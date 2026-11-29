@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0026";
-import {pool,structuralLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0026";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0026";
+import {CORE} from "./linkcore.js?v=0027";
+import {pool,structuralLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0027";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0027";
 const cfg=CORE.repositories;
 export function normalizeRepository(input){const name=String(input.name||"").trim(),description=String(input.description||"").trim();if(!name||name.length>cfg.nameMax||description.length>cfg.descriptionMax)throw Error("repoInvalid");const icon=cfg.icons.includes(input.icon)?input.icon:cfg.icons[0];return {name,description,icon}}
 async function write(dir,name,data){const f=await dir.getFileHandle(name,{create:true}),w=await f.createWritable();try{await w.write(data);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
@@ -40,3 +40,5 @@ export const createRepository=(...args)=>structuralLock(()=>createUnlocked(...ar
 export const updateRepository=(...args)=>repositoryLock(args[1],args[2],()=>updateUnlocked(...args));
 export const saveRepositoryOrder=(...args)=>structuralLock(()=>saveOrderUnlocked(...args));
 export const deleteRepositories=(...args)=>structuralLock(()=>deleteUnlocked(...args));
+
+export async function workspaceDirectory(root,owner,id){const {dir}=await ownRepository(root,owner,id);return dir;}
