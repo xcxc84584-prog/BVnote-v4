@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0011";
-import {initLanguage,t} from "./language.js?v=0011";
-import {initPalette} from "./palette.js?v=0011";
-import {signIn} from "./auth.js?v=0011";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=0011";
-import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0011";
-import {initRepositories} from "./repository-ui.js?v=0011";
+import {CORE} from "./linkcore.js?v=0012";
+import {initLanguage,t} from "./language.js?v=0012";
+import {initPalette} from "./palette.js?v=0012";
+import {signIn} from "./auth.js?v=0012";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=0012";
+import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0012";
+import {initRepositories} from "./repository-ui.js?v=0012";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
@@ -41,7 +41,7 @@ const uiIds=new Set(["settings","language","palette","repository","journal","men
 document.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&uiIds.has(b.id))record("ui",b.id);else if(b?.closest("#languages"))record("ui","language_select");else if(b?.classList.contains("close"))record("ui","dialog_close")},true);
 for(const id of ["plane","hue"])$(id).addEventListener("pointerup",()=>record("ui","palette_change"));
 document.addEventListener("localechange",()=>{if($("journalDialog").open)renderJournal()});
-async function renderJournal(){const current=user;if(!current)return;try{const {durationMs,rows}=await ownSummary();if(user!==current)return;$("journalTotal").textContent=t("usageTotal")+": "+Math.floor(durationMs/3600000)+"h "+Math.floor(durationMs/60000)%60+"m "+Math.floor(durationMs/1000)%60+"s";$("journalRows").replaceChildren();for(const r of rows.slice(-CORE.journal.maxView).reverse()){const tr=document.createElement("tr");for(const value of [r.ts,r.kind+" / "+r.event,r.kind==="http"?(r.status??"network error"):r.kind==="usage"?r.durationMs+" ms":"—"]){const td=document.createElement("td");td.textContent=String(value);tr.append(td)}$("journalRows").append(tr)}}catch(e){if(user===current)$("journalTotal").textContent=t("failed")}}
+async function renderJournal(){const current=user;if(!current)return;try{const {durationMs,rows}=await ownSummary();if(user!==current)return;$("journalTotal").textContent=t("usageTotal")+": "+Math.floor(durationMs/3600000)+"h "+Math.floor(durationMs/60000)%60+"m "+Math.floor(durationMs/1000)%60+"s";$("journalRows").replaceChildren();for(const r of rows.slice(-CORE.journal.maxView).reverse()){const tr=document.createElement("tr");for(const value of [r.ts,r.kind+" / "+r.event,r.kind==="http"?(r.status??"network error"):r.kind==="usage"?r.durationMs+" ms":r.kind==="storage"?(r.ok?"OK":"FAIL")+(r.errors?.length?" / "+r.errors.map(e=>e.code+" @ "+e.stage).join(", "):""):"—"]){const td=document.createElement("td");td.textContent=String(value);tr.append(td)}$("journalRows").append(tr)}}catch(e){if(user===current)$("journalTotal").textContent=t("failed")}}
 $("journalRefresh").onclick=renderJournal;
 $("journalExport").onclick=async()=>{const current=user;if(!current)return;try{const data=await ownSummary();if(user!==current)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="cluster-note-activity.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){if(user===current)$("journalTotal").textContent=t("failed")}};
 
