@@ -1,18 +1,18 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0023";
-import {loadRepoAttention,saveRepoAttention} from "./repo-attention.js?v=0023";
-import {createAttention} from "./attention.js?v=0023";
-import {CORE} from "./linkcore.js?v=0023";
-import {initLanguage,t} from "./language.js?v=0023";
-import {initPalette} from "./palette.js?v=0023";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0023";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0023";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0023";
-import {initRepositories} from "./repository-ui.js?v=0023";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0024";
+import {loadRepoAttention,saveRepoAttention} from "./repo-attention.js?v=0024";
+import {createAttention} from "./attention.js?v=0024";
+import {CORE} from "./linkcore.js?v=0024";
+import {initLanguage,t} from "./language.js?v=0024";
+import {initPalette} from "./palette.js?v=0024";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0024";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0024";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0024";
+import {initRepositories} from "./repository-ui.js?v=0024";
 const $=id=>document.getElementById(id);
 const attention=createAttention(()=>localStorage);
 function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}
 function dismissAttention(id){attention.dismiss(id);$(id).classList.remove("attention")}
-$("repoAdd").dataset.attentionSeen=String(attention.seen("repoAdd"));const repoAttentionReady=loadRepoAttention().then(seen=>{if(seen){$("repoAdd").dataset.attentionSeen="true";$("repoAdd").classList.remove("attention")}});
+$("repoAdd").dataset.attentionState="pending";const repoAttentionReady=loadRepoAttention().then(seen=>{if($("repoAdd").dataset.attentionState!=="seen")$("repoAdd").dataset.attentionState=seen||attention.seen("repoAdd")?"seen":"unseen";if($("repoAdd").dataset.attentionState==="seen")$("repoAdd").classList.remove("attention")});
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
 let user=null,root=null,pending=null,capabilities=null,message="",repositoryMessage="",busy=false,repoUI=null;
@@ -24,7 +24,7 @@ function page(id){menu(false);repoMenu(false);if(id==="login")attention.enterLog
 function menu(open){if(open)repoMenu(false);$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
-$("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;dismissAttention("repoAdd");$("repoAdd").dataset.attentionSeen="true";void saveRepoAttention();repoMenu($("repoMenu").hidden)};
+$("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;dismissAttention("repoAdd");$("repoAdd").dataset.attentionState="seen";void saveRepoAttention();repoMenu($("repoMenu").hidden)};
 document.addEventListener("click",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
 document.addEventListener("keydown",e=>{const pairs=[["repoMenu","repoAdd"],["menu","settings"]];for(const [id,trigger] of pairs){const panel=$(id),button=$(trigger);if(panel.hidden)continue;const items=[...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];if(e.key==="Escape"){e.preventDefault();menu(false);repoMenu(false);button.focus();return}if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)&&(panel.contains(document.activeElement)||document.activeElement===button)){e.preventDefault();const index=items.indexOf(document.activeElement),next=e.key==="Home"?0:e.key==="End"?items.length-1:e.key==="ArrowDown"?(index+1)%items.length:index<0?items.length-1:(index-1+items.length)%items.length;items[next]?.focus();return}}});
 document.addEventListener("focusin",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
