@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0024";
+import {CORE} from "./linkcore.js?v=0025";
 // The active identity is supplied by the authenticated app. No remote transfer by default.
 let identity=null,session=null,last=null,timer=null,queue=Promise.resolve(),clearing=false;
 const store=()=>new Promise((resolve,reject)=>{const r=indexedDB.open(CORE.journal.db,1);r.onupgradeneeded=()=>{const s=r.result.createObjectStore("events",{keyPath:"id"});s.createIndex("owner","owner")};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});

@@ -1,18 +1,18 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0024";
-import {loadRepoAttention,saveRepoAttention} from "./repo-attention.js?v=0024";
-import {createAttention} from "./attention.js?v=0024";
-import {CORE} from "./linkcore.js?v=0024";
-import {initLanguage,t} from "./language.js?v=0024";
-import {initPalette} from "./palette.js?v=0024";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0024";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0024";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0024";
-import {initRepositories} from "./repository-ui.js?v=0024";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0025";
+import {createRepoAttention} from "./repo-attention.js?v=0025";
+import {createAttention} from "./attention.js?v=0025";
+import {CORE} from "./linkcore.js?v=0025";
+import {initLanguage,t} from "./language.js?v=0025";
+import {initPalette} from "./palette.js?v=0025";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0025";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0025";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0025";
+import {initRepositories} from "./repository-ui.js?v=0025";
 const $=id=>document.getElementById(id);
 const attention=createAttention(()=>localStorage);
 function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}
 function dismissAttention(id){attention.dismiss(id);$(id).classList.remove("attention")}
-$("repoAdd").dataset.attentionState="pending";const repoAttentionReady=loadRepoAttention().then(seen=>{if($("repoAdd").dataset.attentionState!=="seen")$("repoAdd").dataset.attentionState=seen||attention.seen("repoAdd")?"seen":"unseen";if($("repoAdd").dataset.attentionState==="seen")$("repoAdd").classList.remove("attention")});
+const repoAttention=createRepoAttention({paint:on=>$("repoAdd").classList.toggle("attention",on)});
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
 let user=null,root=null,pending=null,capabilities=null,message="",repositoryMessage="",busy=false,repoUI=null;
@@ -24,7 +24,7 @@ function page(id){menu(false);repoMenu(false);if(id==="login")attention.enterLog
 function menu(open){if(open)repoMenu(false);$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
-$("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;dismissAttention("repoAdd");$("repoAdd").dataset.attentionState="seen";void saveRepoAttention();repoMenu($("repoMenu").hidden)};
+$("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;repoAttention.dismiss();repoMenu($("repoMenu").hidden)};
 document.addEventListener("click",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
 document.addEventListener("keydown",e=>{const pairs=[["repoMenu","repoAdd"],["menu","settings"]];for(const [id,trigger] of pairs){const panel=$(id),button=$(trigger);if(panel.hidden)continue;const items=[...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];if(e.key==="Escape"){e.preventDefault();menu(false);repoMenu(false);button.focus();return}if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)&&(panel.contains(document.activeElement)||document.activeElement===button)){e.preventDefault();const index=items.indexOf(document.activeElement),next=e.key==="Home"?0:e.key==="End"?items.length-1:e.key==="ArrowDown"?(index+1)%items.length:index<0?items.length-1:(index-1+items.length)%items.length;items[next]?.focus();return}}});
 document.addEventListener("focusin",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
@@ -35,7 +35,7 @@ function errorKey(e){return e.name==="NotAllowedError"?"managementPermission":["
 function fail(e){if(e.name!=="AbortError"){record("error",errorKey(e));status(errorKey(e))}}
 async function exclusive(fn,onError=fail){if(busy||repoUI?.saving)return;busy=true;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=false;document.querySelectorAll(".logout").forEach(b=>b.disabled=false)}}
 const loadPending=Promise.resolve().then(()=>pendingRoot()).then(h=>{if(!pending&&h){pending=h;refreshRepository()}}).catch(()=>{});
-async function ready(h){await repoAttentionReady;root=h;capabilities=await probeManagement(h);record("storage","storage_management_probe",{ok:capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory,...capabilities});record("ui","storage_bound");page("home");refreshRepository();if(repoUI)await repoUI.load(h,user.sub);if(!(capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory))status("managementPermission")}
+async function ready(h){root=h;capabilities=await probeManagement(h);record("storage","storage_management_probe",{ok:capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory,...capabilities});record("ui","storage_bound");page("home");refreshRepository();if(repoUI)await repoUI.load(h,user.sub);if(!(capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory))status("managementPermission")}
 async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();await ready(h)}
 async function enterSession(profile){user=profile;startJournal(user.sub);if(profile.localSession)restoreRemote(user.sub);beginRemote(user.sub);if(profile.localSession)record("session","local_restore");else record("http","google_userinfo",{status:user.httpStatus,ok:true});await loadPending;$("account").textContent=user.email;page("setup");if(!window.showDirectoryPicker){status("unsupported");return}root=await savedRoot(user.sub);const candidate=profile.localSession?root:(pending||root);$("restore").hidden=!candidate;if(candidate&&await candidate.queryPermission({mode:"readwrite"})==="granted"){await activate(candidate,!profile.localSession&&Boolean(pending))}}
 $("signin").onclick=()=>exclusive(async()=>{const profile=await signIn();if(remoteEnabled(profile.sub))void connectRemote(profile,$("rememberDevice").checked);else revokeRemote(profile.sub);delete profile.accessToken;try{if($("rememberDevice").checked)rememberLocalSession(profile);else forgetLocalSession()}catch{status("sessionSaveFailed")}await enterSession(profile)});
@@ -63,7 +63,7 @@ for(const id of ["rgbR","rgbG","rgbB"])$(id).addEventListener("change",()=>recor
 $("repoMenuCreate").onclick=()=>{repoMenu(false);repoUI?.openCreate()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
-repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status});page("login");
+repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
 const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered));
 window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localSession){const current=restoreLocalSession();if(!current||current.sub!==user.sub)location.reload()}});
 
