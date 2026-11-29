@@ -1,13 +1,13 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote} from "./journal-sync.js?v=0022";
-import {loadRepoAttention,saveRepoAttention} from "./repo-attention.js?v=0022";
-import {createAttention} from "./attention.js?v=0022";
-import {CORE} from "./linkcore.js?v=0022";
-import {initLanguage,t} from "./language.js?v=0022";
-import {initPalette} from "./palette.js?v=0022";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0022";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0022";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0022";
-import {initRepositories} from "./repository-ui.js?v=0022";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0023";
+import {loadRepoAttention,saveRepoAttention} from "./repo-attention.js?v=0023";
+import {createAttention} from "./attention.js?v=0023";
+import {CORE} from "./linkcore.js?v=0023";
+import {initLanguage,t} from "./language.js?v=0023";
+import {initPalette} from "./palette.js?v=0023";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0023";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0023";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0023";
+import {initRepositories} from "./repository-ui.js?v=0023";
 const $=id=>document.getElementById(id);
 const attention=createAttention(()=>localStorage);
 function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}
@@ -28,7 +28,7 @@ $("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;d
 document.addEventListener("click",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
 document.addEventListener("keydown",e=>{const pairs=[["repoMenu","repoAdd"],["menu","settings"]];for(const [id,trigger] of pairs){const panel=$(id),button=$(trigger);if(panel.hidden)continue;const items=[...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];if(e.key==="Escape"){e.preventDefault();menu(false);repoMenu(false);button.focus();return}if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)&&(panel.contains(document.activeElement)||document.activeElement===button)){e.preventDefault();const index=items.indexOf(document.activeElement),next=e.key==="Home"?0:e.key==="End"?items.length-1:e.key==="ArrowDown"?(index+1)%items.length:index<0?items.length-1:(index-1+items.length)%items.length;items[next]?.focus();return}}});
 document.addEventListener("focusin",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
-for(const n of ["language","palette","repository","journal"])$(n).onclick=()=>{if(n==="language"&&document.body.dataset.page==="login")dismissAttention("language");menu(false);if(n==="repository")refreshRepository();if(n==="journal"){$("journalClearStatus").textContent="";renderJournal()}$(n+"Dialog").showModal()};
+for(const n of ["language","palette","repository","journal"])$(n).onclick=()=>{if(n==="language"&&document.body.dataset.page==="login")dismissAttention("language");menu(false);if(n==="repository")refreshRepository();if(n==="journal"){$("journalClearStatus").textContent="";$("remoteSync").checked=remoteEnabled(user.sub);$("remoteStatus").textContent=remoteEnabled(user.sub)&&!remoteConnected(user.sub)?t("remoteReauth"):"";renderJournal()}$(n+"Dialog").showModal()};
 document.querySelectorAll("dialog .close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
 document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d)d.close();outside=false})});
 function errorKey(e){return e.name==="NotAllowedError"?"managementPermission":["config","unsupported","mismatch"].includes(e.message)?e.message:"failed"}
@@ -38,7 +38,7 @@ const loadPending=Promise.resolve().then(()=>pendingRoot()).then(h=>{if(!pending
 async function ready(h){await repoAttentionReady;root=h;capabilities=await probeManagement(h);record("storage","storage_management_probe",{ok:capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory,...capabilities});record("ui","storage_bound");page("home");refreshRepository();if(repoUI)await repoUI.load(h,user.sub);if(!(capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory))status("managementPermission")}
 async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();await ready(h)}
 async function enterSession(profile){user=profile;startJournal(user.sub);if(profile.localSession)restoreRemote(user.sub);beginRemote(user.sub);if(profile.localSession)record("session","local_restore");else record("http","google_userinfo",{status:user.httpStatus,ok:true});await loadPending;$("account").textContent=user.email;page("setup");if(!window.showDirectoryPicker){status("unsupported");return}root=await savedRoot(user.sub);const candidate=profile.localSession?root:(pending||root);$("restore").hidden=!candidate;if(candidate&&await candidate.queryPermission({mode:"readwrite"})==="granted"){await activate(candidate,!profile.localSession&&Boolean(pending))}}
-$("signin").onclick=()=>exclusive(async()=>{const profile=await signIn();if($("remoteConsent").checked)void connectRemote(profile,$("rememberDevice").checked);else revokeRemote(profile.sub);delete profile.accessToken;try{if($("rememberDevice").checked)rememberLocalSession(profile);else forgetLocalSession()}catch{status("sessionSaveFailed")}await enterSession(profile)});
+$("signin").onclick=()=>exclusive(async()=>{const profile=await signIn();if(remoteEnabled(profile.sub))void connectRemote(profile,$("rememberDevice").checked);else revokeRemote(profile.sub);delete profile.accessToken;try{if($("rememberDevice").checked)rememberLocalSession(profile);else forgetLocalSession()}catch{status("sessionSaveFailed")}await enterSession(profile)});
 $("choose").onclick=()=>exclusive(async()=>{if(user)await activate(await chooseRoot(),true)});
 $("restore").onclick=()=>exclusive(async()=>{if(user&&(user.localSession?root:(pending||root)))await activate(user.localSession?root:(pending||root),!user.localSession&&Boolean(pending))});
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
@@ -68,3 +68,5 @@ const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(
 window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localSession){const current=restoreLocalSession();if(!current||current.sub!==user.sub)location.reload()}});
 
 window.addEventListener("pageshow",e=>{if(e.persisted&&document.body.dataset.page==="login"){attention.enterLogin();refreshLoginAttention()}});
+
+$("remoteSync").onchange=()=>{if(!user)return;try{setRemoteEnabled(user.sub,$("remoteSync").checked);$("remoteStatus").textContent=$("remoteSync").checked&&!remoteConnected(user.sub)?t("remoteReauth"):"";}catch{$("remoteSync").checked=remoteEnabled(user.sub);$("remoteStatus").textContent=t("failed")}};
