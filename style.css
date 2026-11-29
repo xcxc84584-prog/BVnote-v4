@@ -18,3 +18,5 @@ body[data-page="home"] header .brand span,body[data-page="workspace"] header .br
 #repoList{overflow-anchor:none}#repoList>.repoCard{height:82px;min-height:82px;max-height:82px;box-sizing:border-box;overflow:hidden}#repoList .repoInfo{min-width:0;overflow:hidden}#repoList .repoInfo>span,#repoList .repoInfo>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#repoList .repoTime{flex-shrink:0}#repoList .repoCard[hidden]{display:none!important}
 
 .journalDanger{color:#dc2626;border-color:currentColor}#journalClearStatus:empty{display:none}
+
+.rememberDevice{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;font-size:14px}.rememberDevice input{width:18px;height:18px}.rememberHelp{font-size:12px;max-width:320px;text-align:center;opacity:.8;margin:8px auto}
