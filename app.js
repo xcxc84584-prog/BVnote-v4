@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0013";
-import {initLanguage,t} from "./language.js?v=0013";
-import {initPalette} from "./palette.js?v=0013";
-import {signIn} from "./auth.js?v=0013";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0013";
-import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0013";
-import {initRepositories} from "./repository-ui.js?v=0013";
+import {CORE} from "./linkcore.js?v=0014";
+import {initLanguage,t} from "./language.js?v=0014";
+import {initPalette} from "./palette.js?v=0014";
+import {signIn} from "./auth.js?v=0014";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0014";
+import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0014";
+import {initRepositories} from "./repository-ui.js?v=0014";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
