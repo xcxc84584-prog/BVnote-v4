@@ -12,7 +12,7 @@ document.addEventListener("visibilitychange",()=>{if(!identity)return;checkpoint
 window.addEventListener("pagehide",()=>{checkpoint();last=null});
 window.addEventListener("pageshow",()=>{if(identity&&document.visibilityState==="visible")last=performance.now()});
 export async function ownEvents(){const owner=identity;if(!owner)throw Error("not_authenticated");await queue;const rows=await tx("readonly",s=>s.index("owner").getAll(owner));if(identity!==owner)throw Error("session_changed");return rows.sort((a,b)=>a.ts.localeCompare(b.ts))}
-export async function ownSummary(){const rows=await ownEvents();return {durationMs:rows.reduce((n,r)=>n+(r.durationMs||0),0),rows}}
+export async function ownSummary(){checkpoint();const rows=await ownEvents();return {durationMs:rows.reduce((n,r)=>n+(r.kind==="usage"?r.durationMs||0:0),0),rows}}
 // Future authenticated server adapter. Server must derive owner from verified credentials,
 // enforce authorization, and deduplicate by event id. No endpoint or automatic upload exists.
 export async function syncOwnEvents(adapter){if(typeof adapter!=="function")throw Error("adapter_required");const owner=identity,rows=await ownEvents();if(!owner||identity!==owner)throw Error("session_changed");return adapter({schema:CORE.journal.schema,events:rows})}
