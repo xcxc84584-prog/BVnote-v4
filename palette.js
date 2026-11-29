@@ -6,4 +6,27 @@ const lum=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4
 const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
 const css=a=>"rgb("+a.join(",")+")";
 export function derive(rgb){const black=[0,0,0],white=[255,255,255],fg=contrast(rgb,white)>contrast(rgb,black)?white:black;const mix=a=>rgb.map((v,i)=>Math.round(v*(1-a)+fg[i]*a));const safe=a=>{let c=mix(a);while(a>.001&&contrast(c,fg)<4.5){a/=2;c=mix(a)}return contrast(c,fg)>=4.5?c:rgb};return {bg:css(rgb),surface:css(safe(CORE.mix.surface)),hover:css(safe(CORE.mix.hover)),border:css(mix(CORE.mix.border)),text:css(fg),muted:css(fg)}}
-export function initPalette(){let saved;try{saved=JSON.parse(localStorage.getItem(CORE.keys.palette))}catch{}const initial=Array.isArray(saved)&&saved.length===3&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?saved:CORE.defaultRGB;let [h,s,v]=rgbToHSV(initial);const p=document.querySelector("#plane"),dot=document.querySelector("#dot"),hue=document.querySelector("#hue"),inputs=["R","G","B"].map(k=>document.querySelector("#rgb"+k));let current=[...initial];function draw(skip=null){const rgb=hsvToRGB(h,s,v);current=rgb;inputs.forEach((el,i)=>{if(el!==skip)el.value=String(rgb[i])});for(const [k,val] of Object.entries(derive(rgb)))document.documentElement.style.setProperty("--"+k,val);p.style.background="linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+h+",100%,50%))";dot.style.left=s*100+"%";dot.style.top=(1-v)*100+"%";hue.value=Math.floor(h);try{localStorage.setItem(CORE.keys.palette,JSON.stringify(rgb))}catch{}}function pick(e){const r=p.getBoundingClientRect();s=clamp((e.clientX-r.left)/r.width);v=1-clamp((e.clientY-r.top)/r.height);draw()}p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);pick(e)};p.onpointermove=e=>{if(p.hasPointerCapture(e.pointerId))pick(e)};p.onkeydown=e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;e.preventDefault();s=clamp(s+(e.key==="ArrowRight"?.02:e.key==="ArrowLeft"?-.02:0));v=clamp(v+(e.key==="ArrowUp"?.02:e.key==="ArrowDown"?-.02:0));draw()};hue.oninput=()=>{h=Number(hue.value);draw()};inputs.forEach((el,i)=>{function apply(commit){const raw=el.value.trim();if(!raw||!Number.isFinite(Number(raw))){if(commit)el.value=String(current[i]);return}const value=Math.max(0,Math.min(255,Math.round(Number(raw))));const rgb=[...current];rgb[i]=value;const [nh,ns,nv]=rgbToHSV(rgb);if(ns>0&&nv>0)h=nh;s=ns;v=nv;draw(commit?null:el);if(commit)el.value=String(value)}el.addEventListener("input",()=>apply(false));el.addEventListener("change",()=>apply(true));el.addEventListener("blur",()=>apply(true));el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();apply(true);el.blur()}})});draw()}
+export function initPalette(){
+ let saved;try{saved=JSON.parse(localStorage.getItem(CORE.keys.palette))}catch{}
+ const initial=Array.isArray(saved)&&saved.length===3&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?saved:CORE.defaultRGB;
+ let [h,s,v]=rgbToHSV(initial),current=[...initial],drag=null;
+ const p=document.querySelector("#plane"),dot=document.querySelector("#dot"),hue=document.querySelector("#hue"),inputs=["R","G","B"].map(k=>document.querySelector("#rgb"+k));
+ function render(skip=-1){
+  current=hsvToRGB(h,s,v);
+  inputs.forEach((el,i)=>{if(i!==skip){el.value=String(current[i]);el.defaultValue=String(current[i])}});
+  for(const [k,val] of Object.entries(derive(current)))document.documentElement.style.setProperty("--"+k,val);
+  p.style.background="linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+h+",100%,50%))";
+  dot.style.left=s*100+"%";dot.style.top=(1-v)*100+"%";hue.value=String(Math.floor(h));
+  try{localStorage.setItem(CORE.keys.palette,JSON.stringify(current))}catch{}
+ }
+ function pick(e){const r=p.getBoundingClientRect();if(!r.width||!r.height)return;s=clamp((e.clientX-r.left)/r.width);v=1-clamp((e.clientY-r.top)/r.height);render()}
+ p.addEventListener("pointerdown",e=>{if(e.button!==0||drag!==null)return;e.preventDefault();drag=e.pointerId;try{p.setPointerCapture(drag)}catch{}pick(e)});
+ window.addEventListener("pointermove",e=>{if(e.pointerId===drag)pick(e)});
+ window.addEventListener("pointerup",e=>{if(e.pointerId===drag){pick(e);drag=null}});
+ window.addEventListener("pointercancel",e=>{if(e.pointerId===drag)drag=null});
+ p.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;e.preventDefault();s=clamp(s+(e.key==="ArrowRight"?.02:e.key==="ArrowLeft"?-.02:0));v=clamp(v+(e.key==="ArrowUp"?.02:e.key==="ArrowDown"?-.02:0));render()});
+ hue.addEventListener("input",()=>{h=Number(hue.value);render()});
+ inputs.forEach((el,i)=>{function apply(commit){const raw=el.value.trim();if(!raw||!Number.isFinite(Number(raw))){if(commit)render();return}const rgb=[...current];rgb[i]=Math.max(0,Math.min(255,Math.round(Number(raw))));const [nh,ns,nv]=rgbToHSV(rgb);if(ns>0&&nv>0)h=nh;s=ns;v=nv;render(commit?-1:i)}
+ el.addEventListener("input",()=>apply(false));el.addEventListener("change",()=>apply(true));el.addEventListener("blur",()=>apply(true));el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();apply(true);el.blur()}})});
+ render();
+}
