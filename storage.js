@@ -4,3 +4,6 @@ async function transaction(mode,fn){const d=await db();try{return await new Prom
 export const savedRoot=sub=>transaction("readonly",s=>s.get(sub));
 export async function bindRoot(handle,sub,create){if(await handle.queryPermission({mode:"readwrite"})!=="granted"&&await handle.requestPermission({mode:"readwrite"})!=="granted")throw new Error("failed");let f;try{f=await handle.getFileHandle(CORE.storage.manifest)}catch(e){if(e.name!=="NotFoundError"||!create)throw e}if(f){const m=JSON.parse(await (await f.getFile()).text());if(m.owner!==sub||m.schema!==CORE.schema)throw new Error("mismatch")}else{f=await handle.getFileHandle(CORE.storage.manifest,{create:true});const w=await f.createWritable();await w.write(JSON.stringify({owner:sub,schema:CORE.schema},null,2));await w.close()}await transaction("readwrite",s=>s.put(handle,sub));return handle}
 export async function chooseRoot(){if(!window.showDirectoryPicker)throw new Error("unsupported");return window.showDirectoryPicker({mode:"readwrite"})}
+export const pendingRoot=()=>transaction("readonly",s=>s.get(CORE.storage.pendingKey));
+export const savePendingRoot=handle=>transaction("readwrite",s=>s.put(handle,CORE.storage.pendingKey));
+export const clearPendingRoot=()=>transaction("readwrite",s=>s.delete(CORE.storage.pendingKey));
