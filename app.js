@@ -1,9 +1,9 @@
-import {CORE} from "./linkcore.js";
-import {initLanguage,t} from "./language.js";
-import {initPalette} from "./palette.js";
-import {signIn} from "./auth.js";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js";
-import {startJournal,stopJournal,record,ownSummary} from "./journal.js";
+import {CORE} from "./linkcore.js?v=009";
+import {initLanguage,t} from "./language.js?v=009";
+import {initPalette} from "./palette.js?v=009";
+import {signIn} from "./auth.js?v=009";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=009";
+import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=009";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
