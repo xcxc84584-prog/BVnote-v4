@@ -5,7 +5,7 @@ import {signIn} from "./auth.js";
 import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
-initPalette();initLanguage();$("version").textContent="v"+CORE.version;
+$("version").textContent="v"+CORE.version;
 let user=null,root=null,pending=null,message="",repositoryMessage="",busy=false;
 function status(k=""){message=k;$("status").textContent=k?t(k):""}
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
@@ -22,7 +22,7 @@ document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventList
 function errorKey(e){return ["config","unsupported","mismatch"].includes(e.message)?e.message:"failed"}
 function fail(e){if(e.name!=="AbortError")status(errorKey(e))}
 async function exclusive(fn,onError=fail){if(busy)return;busy=true;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=false;document.querySelectorAll(".logout").forEach(b=>b.disabled=false)}}
-const loadPending=pendingRoot().then(h=>{if(!pending&&h){pending=h;refreshRepository()}}).catch(()=>{});
+const loadPending=Promise.resolve().then(()=>pendingRoot()).then(h=>{if(!pending&&h){pending=h;refreshRepository()}}).catch(()=>{});
 function ready(h){root=h;$("folder").textContent=h.name;page("home");refreshRepository()}
 async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();ready(h)}
 $("signin").onclick=()=>exclusive(async()=>{user=await signIn();await loadPending;$("account").textContent=user.email;page("setup");if(!window.showDirectoryPicker){status("unsupported");return}root=await savedRoot(user.sub);const candidate=pending||root;$("restore").hidden=!candidate;if(candidate&&await candidate.queryPermission({mode:"readwrite"})==="granted"){await activate(candidate,Boolean(pending))}});
@@ -30,3 +30,6 @@ $("choose").onclick=()=>exclusive(async()=>{if(user)await activate(await chooseR
 $("restore").onclick=()=>exclusive(async()=>{if(user&&(pending||root))await activate(pending||root,Boolean(pending))});
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
 document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{user=null;root=null;$("account").textContent="";$("folder").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
+// Optional initialization must never prevent core event registration.
+try{initLanguage()}catch(e){console.error("Language initialization",e)}
+try{initPalette()}catch(e){console.error("Palette initialization",e)}
