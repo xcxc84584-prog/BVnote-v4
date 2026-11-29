@@ -15,7 +15,7 @@ export function initRepositories({t,page,record,context,status}){
  $("repoBack").onclick=()=>{selected=null;record("ui","repository_back");page("home")};
  $("repoCancel").onclick=()=>dialog.close();
  dialog.addEventListener("close",()=>{if(!saving)record("ui","repository_create_close");if(crop.open)crop.close()});
- dialog.addEventListener("cancel",e=>{if(saving)e.preventDefault()});
+ dialog.addEventListener("cancel",e=>{if(saving)e.preventDefault()});dialog.addEventListener("pointerdown",e=>{if(saving)e.stopImmediatePropagation()},true);
  for(const b of $("repoIcons").querySelectorAll("button"))b.onclick=()=>{icon=b.dataset.icon;avatar=null;preview();record("ui","repository_default_icon")};
  function err(key){createError=key;$("repoCreateStatus").textContent=t(key)}
  function bounds(){const scale=Math.max(256/img.width,256/img.height)*zoom;return {w:img.width*scale,h:img.height*scale}}
