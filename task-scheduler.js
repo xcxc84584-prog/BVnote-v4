@@ -1,0 +1,4 @@
+export async function pool(items,limit,fn){const results=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(items.length,Math.max(1,limit))},async()=>{while(next<items.length){const i=next++;try{results[i]={status:"fulfilled",value:await fn(items[i],i)}}catch(reason){results[i]={status:"rejected",reason}}}}));return results}
+let tail=Promise.resolve();
+export function structuralLock(fn){const run=()=>globalThis.navigator?.locks?.request?navigator.locks.request("cluster-note-repository-structure",fn):fn();const job=tail.then(run);tail=job.catch(()=>{});return job}
+export function errorCode(e){const name=e?.name;return ["NotAllowedError","NotFoundError","InvalidModificationError","NoModificationAllowedError","SecurityError","AbortError","TypeError","QuotaExceededError"].includes(name)?name:["mismatch","manageOrderChanged","repoInvalid"].includes(e?.message)?e.message:"UnknownError"}
