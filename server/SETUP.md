@@ -6,7 +6,7 @@
    npm install
    npx wrangler deploy
 3. Existing Worker secrets DATABASE_URL, ADMIN_PASSWORD and SESSION_SECRET must already be configured. Do not commit them. Rotate any disclosed session secret.
-4. Check https://cluster-note-api.xcxc84584.workers.dev/health for {"ok":true}.
+4. Check https://cluster-note-api.xcxc84584.workers.dev/health for {"ok":true,"schema":true}.
 5. APP_ORIGIN must exactly match the GitHub Pages or custom origin in wrangler.toml. Default is https://xcxc84584-prog.github.io. The project Pages path is /BVnote-v4/database/; on a root custom domain it is /database/.
 6. Test administrator sign-in, user consent, Google authorization, log sync, export, retention and clearing before production release.
 

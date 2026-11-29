@@ -2,14 +2,14 @@ import {CORE} from "../linkcore.js?v=0022";
 import {initLanguage} from "../language.js?v=0022";
 import {initPalette} from "../palette.js?v=0022";
 const $=id=>document.getElementById(id),api=CORE.apiOrigin;
-const keys="logs system users requests userLogs globalLogs user requestFilter keyword retention retentionHelp days stats statsHelp save more usage download expand saved empty".split(" ");
+const keys="logs system users requests userLogs globalLogs user requestFilter keyword retention retentionHelp days stats statsHelp save more usage download expand saved empty logout".split(" ");
 const words={
-"zh-TW":["日誌","系統設定","使用者","累計請求","使用者日誌","總日誌","使用者","請求次數 >","Log 關鍵詞","日誌保留時長","適用於總日誌及個別日誌","天","統計資料","累計使用時長與請求次數長期保留","儲存","載入更多","使用時長","下載","展開","已儲存","無符合紀錄"],
-en:["Logs","System settings","Users","Total requests","User logs","Global logs","User","Requests >","Log keyword","Log retention","Applies to global and individual logs","days","Statistics","Usage and request totals are retained","Save","Load more","Usage","Download","Expand","Saved","No records"],
-fr:["Journaux","Paramètres système","Utilisateurs","Requêtes totales","Journaux utilisateur","Journal global","Utilisateur","Requêtes >","Mot-clé","Conservation","Journaux globaux et individuels","jours","Statistiques","Durée et requêtes cumulées conservées","Enregistrer","Afficher plus","Durée","Télécharger","Développer","Enregistré","Aucun résultat"],
-ja:["ログ","システム設定","ユーザー","累計リクエスト","ユーザーログ","全体ログ","ユーザー","リクエスト >","ログ検索","ログ保持期間","全体と個別ログに適用","日","統計","利用時間とリクエスト数を保持","保存","さらに表示","利用時間","ダウンロード","展開","保存済み","記録なし"],
-es:["Registros","Configuración","Usuarios","Solicitudes totales","Registros de usuario","Registro global","Usuario","Solicitudes >","Palabra clave","Retención","Se aplica a registros globales e individuales","días","Estadísticas","Se conservan los totales de uso y solicitudes","Guardar","Cargar más","Duración","Descargar","Expandir","Guardado","Sin resultados"],
-hi:["लॉग","सिस्टम सेटिंग","उपयोगकर्ता","कुल अनुरोध","उपयोगकर्ता लॉग","सभी लॉग","उपयोगकर्ता","अनुरोध >","लॉग शब्द","लॉग अवधि","सभी और व्यक्तिगत लॉग पर लागू","दिन","आँकड़े","कुल उपयोग और अनुरोध सुरक्षित","सहेजें","और लोड करें","उपयोग","डाउनलोड","विस्तार","सहेजा गया","कोई रिकॉर्ड नहीं"]};
+"zh-TW":["日誌","系統設定","使用者","累計請求","使用者日誌","總日誌","使用者","請求次數 >","Log 關鍵詞","日誌保留時長","適用於總日誌及個別日誌","天","統計資料","累計使用時長與請求次數長期保留","儲存","載入更多","使用時長","下載","展開","已儲存","無符合紀錄","登出"],
+en:["Logs","System settings","Users","Total requests","User logs","Global logs","User","Requests >","Log keyword","Log retention","Applies to global and individual logs","days","Statistics","Usage and request totals are retained","Save","Load more","Usage","Download","Expand","Saved","No records","Sign out"],
+fr:["Journaux","Paramètres système","Utilisateurs","Requêtes totales","Journaux utilisateur","Journal global","Utilisateur","Requêtes >","Mot-clé","Conservation","Journaux globaux et individuels","jours","Statistiques","Durée et requêtes cumulées conservées","Enregistrer","Afficher plus","Durée","Télécharger","Développer","Enregistré","Aucun résultat","Déconnexion"],
+ja:["ログ","システム設定","ユーザー","累計リクエスト","ユーザーログ","全体ログ","ユーザー","リクエスト >","ログ検索","ログ保持期間","全体と個別ログに適用","日","統計","利用時間とリクエスト数を保持","保存","さらに表示","利用時間","ダウンロード","展開","保存済み","記録なし","ログアウト"],
+es:["Registros","Configuración","Usuarios","Solicitudes totales","Registros de usuario","Registro global","Usuario","Solicitudes >","Palabra clave","Retención","Se aplica a registros globales e individuales","días","Estadísticas","Se conservan los totales de uso y solicitudes","Guardar","Cargar más","Duración","Descargar","Expandir","Guardado","Sin resultados","Cerrar sesión"],
+hi:["लॉग","सिस्टम सेटिंग","उपयोगकर्ता","कुल अनुरोध","उपयोगकर्ता लॉग","सभी लॉग","उपयोगकर्ता","अनुरोध >","लॉग शब्द","लॉग अवधि","सभी और व्यक्तिगत लॉग पर लागू","दिन","आँकड़े","कुल उपयोग और अनुरोध सुरक्षित","सहेजें","और लोड करें","उपयोग","डाउनलोड","विस्तार","सहेजा गया","कोई रिकॉर्ड नहीं","साइन आउट"]};
 const t=k=>(words[document.documentElement.lang]||words.en)[keys.indexOf(k)]||k;
 let token="",page="logs",scope="user",offset=0,epoch=0,timer=null;
 function text(tag,value){const e=document.createElement(tag);e.textContent=String(value??"");return e}
