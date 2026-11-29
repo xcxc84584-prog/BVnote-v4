@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0016";
-import {initLanguage,t} from "./language.js?v=0016";
-import {initPalette} from "./palette.js?v=0016";
-import {signIn} from "./auth.js?v=0016";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0016";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0016";
-import {initRepositories} from "./repository-ui.js?v=0016";
+import {CORE} from "./linkcore.js?v=0017";
+import {initLanguage,t} from "./language.js?v=0017";
+import {initPalette} from "./palette.js?v=0017";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0017";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0017";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0017";
+import {initRepositories} from "./repository-ui.js?v=0017";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
@@ -27,11 +27,12 @@ async function exclusive(fn,onError=fail){if(busy||repoUI?.saving)return;busy=tr
 const loadPending=Promise.resolve().then(()=>pendingRoot()).then(h=>{if(!pending&&h){pending=h;refreshRepository()}}).catch(()=>{});
 async function ready(h){root=h;capabilities=await probeManagement(h);record("storage","storage_management_probe",{ok:capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory,...capabilities});record("ui","storage_bound");page("home");refreshRepository();if(repoUI)await repoUI.load(h,user.sub);if(!(capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory))status("managementPermission")}
 async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();await ready(h)}
-$("signin").onclick=()=>exclusive(async()=>{user=await signIn();startJournal(user.sub);record("http","google_userinfo",{status:user.httpStatus,ok:true});await loadPending;$("account").textContent=user.email;page("setup");if(!window.showDirectoryPicker){status("unsupported");return}root=await savedRoot(user.sub);const candidate=pending||root;$("restore").hidden=!candidate;if(candidate&&await candidate.queryPermission({mode:"readwrite"})==="granted"){await activate(candidate,Boolean(pending))}});
+async function enterSession(profile){user=profile;startJournal(user.sub);if(profile.localSession)record("session","local_restore");else record("http","google_userinfo",{status:user.httpStatus,ok:true});await loadPending;$("account").textContent=user.email;page("setup");if(!window.showDirectoryPicker){status("unsupported");return}root=await savedRoot(user.sub);const candidate=profile.localSession?root:(pending||root);$("restore").hidden=!candidate;if(candidate&&await candidate.queryPermission({mode:"readwrite"})==="granted"){await activate(candidate,!profile.localSession&&Boolean(pending))}}
+$("signin").onclick=()=>exclusive(async()=>{const profile=await signIn();try{if($("rememberDevice").checked)rememberLocalSession(profile);else forgetLocalSession()}catch{status("sessionSaveFailed")}await enterSession(profile)});
 $("choose").onclick=()=>exclusive(async()=>{if(user)await activate(await chooseRoot(),true)});
-$("restore").onclick=()=>exclusive(async()=>{if(user&&(pending||root))await activate(pending||root,Boolean(pending))});
+$("restore").onclick=()=>exclusive(async()=>{if(user&&(user.localSession?root:(pending||root)))await activate(user.localSession?root:(pending||root),!user.localSession&&Boolean(pending))});
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
-document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{if(repoUI?.saving||journalClearing)return;record("ui","logout");stopJournal();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;capabilities=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
+document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{if(repoUI?.saving||journalClearing)return;try{forgetLocalSession()}catch{status("sessionSaveFailed");return}record("ui","logout");stopJournal();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;capabilities=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
 // Optional initialization must never prevent core event registration.
 try{initLanguage()}catch(e){console.error("Language initialization",e)}
 try{initPalette()}catch(e){console.error("Palette initialization",e)}
@@ -51,3 +52,5 @@ for(const id of ["rgbR","rgbG","rgbB"])$(id).addEventListener("change",()=>recor
 
 $("repoManage").onclick=()=>{menu(false);repoUI?.enterManage()};
 repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status});repoUI.route(document.body.dataset.page||"login");
+const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered));
+window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localSession){const current=restoreLocalSession();if(!current||current.sub!==user.sub)location.reload()}});
