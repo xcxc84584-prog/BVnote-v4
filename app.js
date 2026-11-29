@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0010";
-import {initLanguage,t} from "./language.js?v=0010";
-import {initPalette} from "./palette.js?v=0010";
-import {signIn} from "./auth.js?v=0010";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=0010";
-import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0010";
-import {initRepositories} from "./repository-ui.js?v=0010";
+import {CORE} from "./linkcore.js?v=0011";
+import {initLanguage,t} from "./language.js?v=0011";
+import {initPalette} from "./palette.js?v=0011";
+import {signIn} from "./auth.js?v=0011";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=0011";
+import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0011";
+import {initRepositories} from "./repository-ui.js?v=0011";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
@@ -47,4 +47,5 @@ $("journalExport").onclick=async()=>{const current=user;if(!current)return;try{c
 
 for(const id of ["rgbR","rgbG","rgbB"])$(id).addEventListener("change",()=>record("ui","palette_rgb_change"));
 
+$("repoManage").onclick=()=>{menu(false);repoUI?.enterManage()};
 repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status});repoUI.route(document.body.dataset.page||"login");
