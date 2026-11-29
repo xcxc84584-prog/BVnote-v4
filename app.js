@@ -1,18 +1,19 @@
-import {CORE} from "./linkcore.js?v=009";
-import {initLanguage,t} from "./language.js?v=009";
-import {initPalette} from "./palette.js?v=009";
-import {signIn} from "./auth.js?v=009";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=009";
-import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=009";
+import {CORE} from "./linkcore.js?v=0010";
+import {initLanguage,t} from "./language.js?v=0010";
+import {initPalette} from "./palette.js?v=0010";
+import {signIn} from "./auth.js?v=0010";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot} from "./storage.js?v=0010";
+import {startJournal,stopJournal,record,ownSummary} from "./journal.js?v=0010";
+import {initRepositories} from "./repository-ui.js?v=0010";
 const $=id=>document.getElementById(id);
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
-let user=null,root=null,pending=null,message="",repositoryMessage="",busy=false;
+let user=null,root=null,pending=null,message="",repositoryMessage="",busy=false,repoUI=null;
 function status(k=""){message=k;$("status").textContent=k?t(k):""}
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
 function refreshRepository(){$("repositoryName").textContent=(user?root||pending:pending)?.name||t("unselected");repositoryStatus(repositoryMessage)}
 document.addEventListener("localechange",()=>{status(message);refreshRepository()});
-function page(id){document.body.dataset.page=id;$("menuLogout").hidden=!user;$("journal").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status()}
+function page(id){document.body.dataset.page=id;$("menuLogout").hidden=!user;$("journal").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id)}
 function menu(open){$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>menu($("menu").hidden);
 document.addEventListener("click",e=>{if(!e.target.closest("#menu,#settings"))menu(false)});
@@ -24,13 +25,13 @@ function errorKey(e){return ["config","unsupported","mismatch"].includes(e.messa
 function fail(e){if(e.name!=="AbortError"){record("error",errorKey(e));status(errorKey(e))}}
 async function exclusive(fn,onError=fail){if(busy)return;busy=true;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=false;document.querySelectorAll(".logout").forEach(b=>b.disabled=false)}}
 const loadPending=Promise.resolve().then(()=>pendingRoot()).then(h=>{if(!pending&&h){pending=h;refreshRepository()}}).catch(()=>{});
-function ready(h){root=h;record("ui","storage_bound");page("home");refreshRepository()}
-async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();ready(h)}
+async function ready(h){root=h;record("ui","storage_bound");page("home");refreshRepository();if(repoUI)await repoUI.load(h,user.sub)}
+async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();await ready(h)}
 $("signin").onclick=()=>exclusive(async()=>{user=await signIn();startJournal(user.sub);record("http","google_userinfo",{status:user.httpStatus,ok:true});await loadPending;$("account").textContent=user.email;page("setup");if(!window.showDirectoryPicker){status("unsupported");return}root=await savedRoot(user.sub);const candidate=pending||root;$("restore").hidden=!candidate;if(candidate&&await candidate.queryPermission({mode:"readwrite"})==="granted"){await activate(candidate,Boolean(pending))}});
 $("choose").onclick=()=>exclusive(async()=>{if(user)await activate(await chooseRoot(),true)});
 $("restore").onclick=()=>exclusive(async()=>{if(user&&(pending||root))await activate(pending||root,Boolean(pending))});
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
-document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{record("ui","logout");stopJournal();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";user=null;root=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
+document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{record("ui","logout");stopJournal();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
 // Optional initialization must never prevent core event registration.
 try{initLanguage()}catch(e){console.error("Language initialization",e)}
 try{initPalette()}catch(e){console.error("Palette initialization",e)}
@@ -45,3 +46,5 @@ $("journalRefresh").onclick=renderJournal;
 $("journalExport").onclick=async()=>{const current=user;if(!current)return;try{const data=await ownSummary();if(user!==current)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="cluster-note-activity.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){if(user===current)$("journalTotal").textContent=t("failed")}};
 
 for(const id of ["rgbR","rgbG","rgbB"])$(id).addEventListener("change",()=>record("ui","palette_rgb_change"));
+
+repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status});repoUI.route(document.body.dataset.page||"login");
