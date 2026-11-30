@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0034";
+import {CORE} from "./linkcore.js?v=0035";
 const keys=["tagline","signin","local","language","palette","reset","storage","storageHelp","choose","restore","logout","ready","config","unsupported","failed","mismatch","settings","close","hue","plane"];
 const rows={
 "zh-TW":["你的個人資料管理空間","使用 Google 帳號登入","資料儲存在你的本地裝置","語言","介面調色盤","恢復初始值","設定本地儲存庫","選擇專用文件夾，所有資料將保留在此裝置。","選擇文件夾","恢復儲存庫","登出","儲存庫已就緒","尚未設定 Google Client ID 或登入服務未就緒。","此瀏覽器不支援本地文件夾讀寫。","操作失敗，請重試。","此儲存庫屬於其他帳號或版本不相容。","設定","關閉","色相","色彩平面"],
