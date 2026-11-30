@@ -1,13 +1,13 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0047";
-import {createRepoAttention} from "./repo-attention.js?v=0047";
-import {createAttention} from "./attention.js?v=0047";
-import {CORE} from "./linkcore.js?v=0047";
-import {initLanguage,t} from "./language.js?v=0047";
-import {initPalette} from "./palette.js?v=0047";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0047";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0047";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0047";
-import {initRepositories} from "./repository-ui.js?v=0047";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0048";
+import {createRepoAttention} from "./repo-attention.js?v=0048";
+import {createAttention} from "./attention.js?v=0048";
+import {CORE} from "./linkcore.js?v=0048";
+import {initLanguage,t} from "./language.js?v=0048";
+import {initPalette} from "./palette.js?v=0048";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0048";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0048";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0048";
+import {initRepositories} from "./repository-ui.js?v=0048";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -29,7 +29,7 @@ function refreshRepository(){$("repositoryName").textContent=(user?root||pending
 document.addEventListener("localechange",()=>{status(message);refreshRepository()});
 function page(id){menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id)}
 function menu(open){if(open)repoMenu(false);$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
-function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
+function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;repoUI?.syncMenuState();menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
 $("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;repoAttention.dismiss();repoMenu($("repoMenu").hidden)};
 document.addEventListener("click",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
@@ -40,7 +40,7 @@ document.querySelectorAll("dialog .close").forEach(b=>b.onclick=()=>b.closest("d
 document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d&&!(d.id==="feedbackDialog"&&feedbackBusy))d.close();outside=false})});
 function errorKey(e){return e.name==="NotAllowedError"?"managementPermission":["config","unsupported","mismatch"].includes(e.message)?e.message:"failed"}
 function fail(e){if(e.name!=="AbortError"){record("error",errorKey(e));status(errorKey(e))}}
-async function exclusive(fn,onError=fail){if(busy||repoUI?.saving)return;busy=true;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=false;document.querySelectorAll(".logout").forEach(b=>b.disabled=false)}}
+async function exclusive(fn,onError=fail){if(busy||repoUI?.saving)return;busy=true;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;repoUI?.syncMenuState();for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=false;document.querySelectorAll(".logout").forEach(b=>b.disabled=false)}}
 const loadPending=Promise.resolve().then(()=>pendingRoot()).then(h=>{if(!pending&&h){pending=h;refreshRepository()}}).catch(()=>{});
 async function ready(h){root=h;capabilities=await probeManagement(h);record("storage","storage_management_probe",{ok:capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory,...capabilities});record("ui","storage_bound");page("home");refreshRepository();if(repoUI)await repoUI.load(h,user.sub);if(!(capabilities.create&&capabilities.read&&capabilities.update&&capabilities.deleteFile&&capabilities.deleteDirectory))status("managementPermission")}
 async function activate(h,create){await bindRoot(h,user.sub,create);if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus();await ready(h)}
