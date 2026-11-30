@@ -7,7 +7,7 @@ import {initPalette} from "./palette.js?v=0034";
 import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0034";
 import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0034";
 import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0034";
-import {initRepositories} from "./repository-ui.js?v=0034";
+import {initRepositories} from "./repository-ui.js?v=0034-zoom1";
 const $=id=>document.getElementById(id);
 const attention=createAttention(()=>localStorage);
 function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}

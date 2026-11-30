@@ -1,4 +1,4 @@
-import {initWorkspace} from "./workspace.js?v=0034";
+import {initWorkspace} from "./workspace.js?v=0034-zoom1";
 import {CORE} from "./linkcore.js?v=0034";
 import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0034";
 import {errorCode} from "./task-scheduler.js?v=0034";
