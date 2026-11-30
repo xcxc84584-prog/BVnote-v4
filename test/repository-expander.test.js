@@ -14,11 +14,11 @@ test("Explorer expander has an independent nonshrinking touch target",()=>{
  assert.match(css,/\.repoCard\{width:auto;flex:1 1 0;min-width:0\}/);
  assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size,44px\)/);
 });
-test("v0.0.48 entry point and runtime version agree",()=>{
- assert.equal(JSON.parse(read("package.json")).version,"0.0.48");
- assert.match(read("linkcore.js"),/version:"0\.0\.48"/);
- assert.match(read("index.html"),/app\.js\?v=0048/);
- assert.match(read("index.html"),/style\.css\?v=0048/);
+test("v0.0.49 entry point and runtime version agree",()=>{
+ assert.equal(JSON.parse(read("package.json")).version,"0.0.49");
+ assert.match(read("linkcore.js"),/version:"0\.0\.49"/);
+ assert.match(read("index.html"),/app\.js\?v=0049/);
+ assert.match(read("index.html"),/style\.css\?v=0049/);
 });
 
 test("Explorer uses cached branches and frame-batched rendering",()=>{
@@ -37,7 +37,7 @@ test("Compact chevron retains 44px touch area",()=>{
 
 test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
  const ui=read("repository-ui.js"), core=read("linkcore.js");
- assert.match(ui,/requestIdleCallback\(run\)/);
+ assert.match(ui,/requestIdleCallback\(run,\{timeout:100\}\)/);
  assert.match(ui,/cancelIdleCallback\(prefetchIdle\)/);
  assert.match(ui,/speculative>=cfg.explorer.prefetchMaxBranches/);
  assert.match(ui,/cached.prefetch=false/);
@@ -48,3 +48,5 @@ test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
 test("Refresh closes every expanded branch and invalidates outstanding loads",()=>{const ui=read("repository-ui.js"),html=read("index.html"),app=read("app.js");assert.match(html,/id="repoMenuRefresh"/);assert.match(app,/repoUI\?\.refresh\(\)/);assert.match(ui,/expanded.clear\(\);flushExpanded\(\);resetBranches\(\)/);assert.match(ui,/explorerEpoch\+\+;branches.clear\(\)/);assert.match(ui,/if\(!expanded.size\)return rows/);assert.match(ui,/const fresh=await listRepositories\(root,user.sub,false\)/);});
 
 test("Refresh menu state resynchronizes after initialization and on opening",()=>{const app=read("app.js"),ui=read("repository-ui.js");assert.match(app,/finally\{busy=false;repoUI\?\.syncMenuState\(\)/);assert.match(app,/repoUI\?\.syncMenuState\(\);menu\(false\)/);assert.match(ui,/function syncMenuState\(\)\{\$\("repoMenuRefresh"\).disabled=!loaded\|\|navBusy\(\)/);assert.match(ui,/refresh,syncMenuState,clear/);});
+
+test("Explorer prefetch survives repeated renders and starts without artificial delay",()=>{const ui=read("repository-ui.js"),core=read("linkcore.js");assert.match(core,/prefetchDelayMs:0/);assert.match(ui,/if\(prefetchTimer\|\|prefetchIdle\|\|prefetchActive\)return/);assert.match(ui,/requestIdleCallback\(run,\{timeout:100\}\)/);assert.match(ui,/n.expanderSignature===signature/);assert.match(ui,/const iconTemplates=new Map/);});
