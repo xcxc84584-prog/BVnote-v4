@@ -1,8 +1,8 @@
-import {initWorkspace} from "./workspace.js?v=0032";
-import {CORE} from "./linkcore.js?v=0032";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0032";
-import {errorCode} from "./task-scheduler.js?v=0032";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0032";
+import {initWorkspace} from "./workspace.js?v=0033";
+import {CORE} from "./linkcore.js?v=0033";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0033";
+import {errorCode} from "./task-scheduler.js?v=0033";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0033";
 export function initRepositories({t,page,record,context,status,repoAttention}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false;
