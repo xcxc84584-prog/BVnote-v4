@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0051";
+import {CORE} from "./linkcore.js?v=0052";
 const clamp=x=>Math.max(0,Math.min(1,x));
 export function hsvToRGB(h,s,v){return [5,3,1].map(n=>{let k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))})}
 export function rgbToHSV(rgb){const [r,g,b]=rgb.map(v=>v/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;let h=0;if(d)h=max===r?((g-b)/d+6)%6:max===g?(b-r)/d+2:(r-g)/d+4;return [h*60,max?d/max:0,max]}
@@ -18,6 +18,7 @@ export function initPalette(){
   p.style.background="linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+h+",100%,50%))";
   dot.style.left=s*100+"%";dot.style.top=(1-v)*100+"%";hue.value=String(Math.floor(h));
   try{localStorage.setItem(CORE.keys.palette,JSON.stringify(current))}catch{}
+  if(typeof document.dispatchEvent==="function")document.dispatchEvent(new Event("palettechange"));
  }
  function pick(e){const r=p.getBoundingClientRect();if(!r.width||!r.height)return;s=clamp((e.clientX-r.left)/r.width);v=1-clamp((e.clientY-r.top)/r.height);render()}
  p.addEventListener("pointerdown",e=>{if(e.button!==0||drag!==null)return;e.preventDefault();drag=e.pointerId;try{p.setPointerCapture(drag)}catch{}pick(e)});
