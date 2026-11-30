@@ -1,12 +1,12 @@
-import {initWorkspace} from "./workspace.js?v=0031";
-import {CORE} from "./linkcore.js?v=0031";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0031";
-import {errorCode} from "./task-scheduler.js?v=0031";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0031";
+import {initWorkspace} from "./workspace.js?v=0032";
+import {CORE} from "./linkcore.js?v=0032";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0032";
+import {errorCode} from "./task-scheduler.js?v=0032";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0032";
 export function initRepositories({t,page,record,context,status,repoAttention}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false;
- const workspace=initWorkspace({t,record});
+ const workspace=initWorkspace({t,record,onHome:()=>{selected=null;record("ui","workspace_collection");page("home")}});
  const dialog=$("repoCreateDialog"),crop=$("repoCropDialog"),canvas=$("repoCropCanvas"),ctx=canvas.getContext("2d");
  function releasePicture(target){const old=pictureCache.get(target);if(old?.url)URL.revokeObjectURL(old.url);pictureCache.delete(target)}
  function picture(target,key,bytes){const old=pictureCache.get(target);if(old&&old.key===key&&old.bytes===bytes)return;releasePicture(target);target.replaceChildren();let url=null;if(bytes){url=URL.createObjectURL(bytes instanceof Blob?bytes:new Blob([bytes],{type:"image/png"}));const im=document.createElement("img");im.alt="";im.loading="lazy";im.decoding="async";im.src=url;target.append(im)}else{const template=[...$("repoIcons").querySelectorAll("button")].find(b=>b.dataset.icon===key);if(template)target.append(template.querySelector("svg").cloneNode(true))}pictureCache.set(target,{key,bytes,url})}
