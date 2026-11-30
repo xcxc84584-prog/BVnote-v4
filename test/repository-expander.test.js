@@ -5,7 +5,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("Explorer expander remains available for empty child scopes",()=>{
  const ui=read("repository-ui.js");
  assert.match(ui,/n\.expand\.hidden=!!mode;/);
- assert.match(ui,/if\(branches\.get\(key\)\?\.failed\)branches\.delete\(key\)/);
+ assert.match(ui,/if\(cached\?\.failed\)branches\.delete\(key\)/);
  assert.match(ui,/"aria-expanded":String\(open\)/);
  assert.match(ui,/"aria-busy":String\(busy\)/);
 });
@@ -33,4 +33,14 @@ test("Compact chevron retains 44px touch area",()=>{
  const css=read("style.css");
  assert.match(css,/\.repoExpand svg\{display:block;width:14px;height:14px/);
  assert.match(css,/min-height:44px;padding:0;border:0;border-radius:8px;background:transparent/);
+});
+
+test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
+ const ui=read("repository-ui.js"), core=read("linkcore.js");
+ assert.match(ui,/requestIdleCallback\(run\)/);
+ assert.match(ui,/cancelIdleCallback\(prefetchIdle\)/);
+ assert.match(ui,/speculative>=cfg.explorer.prefetchMaxBranches/);
+ assert.match(ui,/cached.prefetch=false/);
+ assert.match(ui,/prefetchFailures.add\(key\)/);
+ assert.match(core,/prefetchMaxBranches:8/);
 });
