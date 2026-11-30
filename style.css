@@ -75,7 +75,7 @@ body[data-page="workspace"] #workspace{flex:1 0 auto}
 
 /* Reserve a separate, visible touch target at every Explorer depth. */
 #repoList>.repoExplorerRow>.repoCard{width:auto;flex:1 1 0;min-width:0}
-#repoList>.repoExplorerRow>.repoExpand:not([hidden]){display:grid;place-items:center;flex:0 0 var(--repo-expand-size,44px);width:var(--repo-expand-size,44px);min-width:var(--repo-expand-size,44px);height:var(--repo-expand-size,44px);min-height:44px;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);margin-inline-start:4px;touch-action:manipulation}
-#repoList>.repoExplorerRow>.repoExpand:hover:not(:disabled){background:var(--hover)}
+#repoList>.repoExplorerRow>.repoExpand:not([hidden]){display:grid;place-items:center;flex:0 0 var(--repo-expand-size,44px);width:var(--repo-expand-size,44px);min-width:var(--repo-expand-size,44px);height:var(--repo-expand-size,44px);min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text);margin-inline-start:4px;touch-action:manipulation}
+@media(hover:hover){#repoList>.repoExplorerRow>.repoExpand:hover:not(:disabled){background:var(--hover)}} #repoList>.repoExplorerRow>.repoExpand:active{background:var(--hover)}
 #repoList>.repoExplorerRow>.repoExpand:focus-visible{outline-offset:-3px}
-#repoList>.repoExplorerRow>.repoExpand svg{display:block;stroke-linecap:round;stroke-linejoin:round}
+#repoList>.repoExplorerRow>.repoExpand svg{display:block;width:14px;height:14px;stroke-linecap:round;stroke-linejoin:round}
