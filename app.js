@@ -73,7 +73,7 @@ $("repoMenuRefresh").onclick=()=>{repoMenu(false);void repoUI?.refresh()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
 repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
-const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(!$("wsMenu").hidden){$("wsLibrary").click();return true}return repoUI.back()});
+const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered));
 window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localSession){const current=restoreLocalSession();if(!current||current.sub!==user.sub)location.reload()}});
