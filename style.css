@@ -79,3 +79,9 @@ body[data-page="workspace"] #workspace{flex:1 0 auto}
 @media(hover:hover){#repoList>.repoExplorerRow>.repoExpand:hover:not(:disabled){background:var(--hover)}} #repoList>.repoExplorerRow>.repoExpand:active{background:var(--hover)}
 #repoList>.repoExplorerRow>.repoExpand:focus-visible{outline-offset:-3px}
 #repoList>.repoExplorerRow>.repoExpand svg{display:block;width:14px;height:14px;stroke-linecap:round;stroke-linejoin:round}
+
+/* A compact loading indicator without changing row geometry. */
+.repoExpand[aria-busy=true] svg{opacity:.35}
+.repoExpand[aria-busy=true]{position:relative}
+.repoExpand[aria-busy=true]:after{content:"";position:absolute;inset:calc(50% - 9px);border:1px solid var(--border);border-top-color:var(--text);border-radius:50%;animation:repoBusy .8s linear infinite;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.repoExpand[aria-busy=true]:after{animation:none}}
