@@ -6,7 +6,7 @@ import {initLanguage,t} from "./language.js?v=0043";
 import {initPalette} from "./palette.js?v=0043";
 import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0043";
 import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0043";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0043";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0043";
 import {initRepositories} from "./repository-ui.js?v=0043";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
@@ -27,7 +27,7 @@ function status(k=""){message=k;$("status").textContent=k?t(k):""}
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
 function refreshRepository(){$("repositoryName").textContent=(user?root||pending:pending)?.name||t("unselected");repositoryStatus(repositoryMessage)}
 document.addEventListener("localechange",()=>{status(message);refreshRepository()});
-function page(id){menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id)}
+function page(id){menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id)}
 function menu(open){if(open)repoMenu(false);$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
@@ -37,7 +37,7 @@ document.addEventListener("keydown",e=>{const pairs=[["repoMenu","repoAdd"],["me
 document.addEventListener("focusin",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
 for(const n of ["language","palette","repository","journal"])$(n).onclick=()=>{if(n==="language"&&document.body.dataset.page==="login")dismissAttention("language");menu(false);if(n==="repository")refreshRepository();if(n==="journal"){$("journalClearStatus").textContent="";$("remoteSync").checked=remoteEnabled(user.sub);$("remoteStatus").textContent=remoteEnabled(user.sub)&&!remoteConnected(user.sub)?t("remoteReauth"):"";renderJournal()}$(n+"Dialog").showModal()};
 document.querySelectorAll("dialog .close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
-document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d)d.close();outside=false})});
+document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d&&!(d.id==="feedbackDialog"&&feedbackBusy))d.close();outside=false})});
 function errorKey(e){return e.name==="NotAllowedError"?"managementPermission":["config","unsupported","mismatch"].includes(e.message)?e.message:"failed"}
 function fail(e){if(e.name!=="AbortError"){record("error",errorKey(e));status(errorKey(e))}}
 async function exclusive(fn,onError=fail){if(busy||repoUI?.saving)return;busy=true;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;for(const id of ["signin","choose","restore","repositoryChoose"])$(id).disabled=false;document.querySelectorAll(".logout").forEach(b=>b.disabled=false)}}
@@ -49,13 +49,13 @@ $("signin").onclick=()=>exclusive(async()=>{const profile=await signIn();if(remo
 $("choose").onclick=()=>exclusive(async()=>{if(user)await activate(await chooseRoot(),true)});
 $("restore").onclick=()=>exclusive(async()=>{if(user&&(user.localSession?root:(pending||root)))await activate(user.localSession?root:(pending||root),!user.localSession&&Boolean(pending))});
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
-document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{if(repoUI?.saving||journalClearing)return;try{forgetLocalSession()}catch{status("sessionSaveFailed");return}record("ui","logout");stopJournal();endRemote();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;capabilities=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
+document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{if(repoUI?.saving||journalClearing)return;try{forgetLocalSession()}catch{status("sessionSaveFailed");return}record("ui","logout");stopJournal();endRemote();feedbackEpoch++;feedbackSession=null;feedbackRequestId=null;feedbackRating=0;$("feedbackDialog").close();$("feedbackForm").reset();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;capabilities=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
 // Optional initialization must never prevent core event registration.
 try{initLanguage()}catch(e){console.error("Language initialization",e)}
 try{initPalette()}catch(e){console.error("Palette initialization",e)}
 
 // Whitelisted UI action identifiers only; no text input, filenames, tokens or coordinates.
-const uiIds=new Set(["settings","language","palette","repository","journal","menuLogout","choose","restore","repositoryChoose","journalRefresh","journalExport"]);
+const uiIds=new Set(["settings","language","palette","repository","journal","feedback","menuLogout","choose","restore","repositoryChoose","journalRefresh","journalExport"]);
 document.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&uiIds.has(b.id))record("ui",b.id);else if(b?.closest("#languages"))record("ui","language_select");else if(b?.classList.contains("close"))record("ui","dialog_close")},true);
 for(const id of ["plane","hue"])$(id).addEventListener("pointerup",()=>record("ui","palette_change"));
 document.addEventListener("localechange",()=>{if($("journalDialog").open)renderJournal()});
@@ -77,3 +77,16 @@ window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localS
 window.addEventListener("pageshow",e=>{if(e.persisted&&document.body.dataset.page==="login"){attention.enterLogin();refreshLoginAttention()}});
 
 $("remoteSync").onchange=()=>{if(!user)return;try{setRemoteEnabled(user.sub,$("remoteSync").checked);$("remoteStatus").textContent=$("remoteSync").checked&&!remoteConnected(user.sub)?t("remoteReauth"):"";}catch{$("remoteSync").checked=remoteEnabled(user.sub);$("remoteStatus").textContent=t("failed")}};
+
+const feedbackConfig=CORE.feedback;let feedbackSession=null,feedbackEpoch=0,feedbackRating=0,feedbackRequestId=null,feedbackBusy=false,feedbackMessage="";
+async function authorizeFeedback(profile){const epoch=feedbackEpoch;try{const response=await loggedFetch("feedback.auth",CORE.apiOrigin+"/auth/user",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accessToken:profile.accessToken,remember:false})});if(!response.ok)return;const data=await response.json();if(epoch===feedbackEpoch&&data.sub===profile.sub)feedbackSession={sub:data.sub,token:data.token}}catch{}}
+function feedbackStatus(key=""){feedbackMessage=key;$("feedbackStatus").textContent=key?t(key):""}
+function paintFeedback(){for(const b of $("feedbackStars").children){const value=Number(b.dataset.rating);b.textContent=value<=feedbackRating?"★":"☆";b.setAttribute("aria-pressed",String(value===feedbackRating));b.setAttribute("aria-label",t("feedbackRating")+" "+value)}}
+for(let n=feedbackConfig.ratingMin;n<=feedbackConfig.ratingMax;n++){const b=document.createElement("button");b.type="button";b.dataset.rating=n;b.onclick=()=>{feedbackRating=n;feedbackRequestId=null;paintFeedback()};$("feedbackStars").append(b)}
+$("feedbackSubject").maxLength=feedbackConfig.subjectMax;$("feedbackContent").maxLength=feedbackConfig.contentMax;
+$("feedbackForm").addEventListener("input",()=>{feedbackRequestId=null});
+$("feedback").onclick=()=>{if(!user||feedbackBusy)return;menu(false);feedbackStatus();paintFeedback();$("feedbackDialog").showModal()};
+$("feedbackCancel").onclick=()=>$("feedbackDialog").close();
+$("feedbackDialog").addEventListener("cancel",e=>{if(feedbackBusy)e.preventDefault()});
+document.addEventListener("localechange",()=>{paintFeedback();feedbackStatus(feedbackMessage)});
+$("feedbackForm").onsubmit=async e=>{e.preventDefault();if(!user||feedbackBusy)return;const current=user,epoch=feedbackEpoch,subject=$("feedbackSubject").value.trim(),content=$("feedbackContent").value.trim();if(!subject||!content||feedbackRating<feedbackConfig.ratingMin){feedbackStatus("feedbackFailed");return}feedbackBusy=true;for(const b of $("feedbackForm").querySelectorAll("button,input,textarea"))b.disabled=true;try{if(feedbackSession?.sub!==current.sub){const profile=await signIn();if(profile.sub!==current.sub)throw Error("feedbackReauth");await authorizeFeedback(profile)}if(epoch!==feedbackEpoch||user!==current)return;if(feedbackSession?.sub!==current.sub)throw Error("feedbackReauth");feedbackRequestId??=crypto.randomUUID();const response=await loggedFetch("feedback.submit",CORE.apiOrigin+"/user/feedback",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+feedbackSession.token},body:JSON.stringify({id:feedbackRequestId,rating:feedbackRating,subject,content})});if(epoch!==feedbackEpoch||user!==current)return;if(response.status===401){feedbackSession=null;throw Error("feedbackReauth")}if(!response.ok)throw Error("feedbackFailed");$("feedbackForm").reset();feedbackRating=0;feedbackRequestId=null;paintFeedback();$("feedbackDialog").close();status("feedbackSent")}catch(error){if(epoch===feedbackEpoch)feedbackStatus(error.message==="feedbackReauth"?"feedbackReauth":"feedbackFailed")}finally{feedbackBusy=false;for(const b of $("feedbackForm").querySelectorAll("button,input,textarea"))b.disabled=false}};
