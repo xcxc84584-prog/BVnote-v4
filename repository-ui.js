@@ -1,8 +1,8 @@
-import {initWorkspace} from "./workspace.js?v=0029";
-import {CORE} from "./linkcore.js?v=0029";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0029";
-import {errorCode} from "./task-scheduler.js?v=0029";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0029";
+import {initWorkspace} from "./workspace.js?v=0030";
+import {CORE} from "./linkcore.js?v=0030";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar} from "./repositories.js?v=0030";
+import {errorCode} from "./task-scheduler.js?v=0030";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0030";
 export function initRepositories({t,page,record,context,status,repoAttention}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false;
@@ -27,7 +27,7 @@ export function initRepositories({t,page,record,context,status,repoAttention}){
  async function load(root,owner){const token=++generation;avatarCache.clear();avatarPending.clear();loaded=false;rows=[];mode="";picks.clear();notice="";details="";$("repoSearch").value="";render();try{const result=await listRepositories(root,owner,false);if(token!==generation)return;rows=result;loaded=true;render();record("storage","repository_list",{ok:true})}catch(e){if(token!==generation)return;record("storage","repository_list",{ok:false});status(e.message==="mismatch"?"mismatch":"failed")}}
  function reset(){editing=null;keepAvatar=false;$("repoCreateTitle").dataset.t="repoAdd";$("repoCreateTitle").textContent=t("repoAdd");$("repoSubmit").dataset.t="repoCreate";$("repoSubmit").textContent=t("repoCreate");icon=cfg.icons[0];avatar=null;createError="";$("repoForm").reset();$("repoCreateStatus").textContent="";preview()}
  function openCreate(){if(!loaded||saving||moveWriting||movePending||mode||context().busy||document.body.dataset.page!=="home")return;reset();dialog.showModal();record("ui","repository_create_open")}
- $("repoBack").onclick=()=>{if(workspace.busy)return;selected=null;record("ui","repository_back");page("home")};
+ $("repoBack").onclick=()=>{if(workspace.back())return;if(workspace.busy)return;selected=null;record("ui","repository_back");page("home")};
  $("repoCancel").onclick=()=>dialog.close();
  dialog.addEventListener("close",()=>{if(!saving)record("ui","repository_create_close");if(crop.open)crop.close()});
  dialog.addEventListener("cancel",e=>{if(saving)e.preventDefault()});dialog.addEventListener("pointerdown",e=>{if(saving)e.stopImmediatePropagation()},true);
