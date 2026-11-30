@@ -1,0 +1,2 @@
+// Single history guard: native Back dispatches the same in-app action as the header arrow.
+export function installNativeBack(win,back){const key="clusterNoteBack";let armed=win.history.state?.[key]===true;function arm(){if(armed&&win.history.state?.[key])return;try{win.history.pushState({...win.history.state,[key]:true},"");armed=true}catch{armed=false}}function pop(){if(!armed)return;armed=false;if(back())arm()}win.addEventListener("popstate",pop);return {arm,dispose(){win.removeEventListener("popstate",pop)}}}

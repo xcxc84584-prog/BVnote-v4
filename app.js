@@ -1,13 +1,14 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0049";
-import {createRepoAttention} from "./repo-attention.js?v=0049";
-import {createAttention} from "./attention.js?v=0049";
-import {CORE} from "./linkcore.js?v=0049";
-import {initLanguage,t} from "./language.js?v=0049";
-import {initPalette} from "./palette.js?v=0049";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0049";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0049";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0049";
-import {initRepositories} from "./repository-ui.js?v=0049";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0050";
+import {createRepoAttention} from "./repo-attention.js?v=0050";
+import {createAttention} from "./attention.js?v=0050";
+import {CORE} from "./linkcore.js?v=0050";
+import {initLanguage,t} from "./language.js?v=0050";
+import {initPalette} from "./palette.js?v=0050";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0050";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0050";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0050";
+import {installNativeBack} from "./native-back.js?v=0050";
+import {initRepositories} from "./repository-ui.js?v=0050";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -27,7 +28,7 @@ function status(k=""){message=k;$("status").textContent=k?t(k):""}
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
 function refreshRepository(){$("repositoryName").textContent=(user?root||pending:pending)?.name||t("unselected");repositoryStatus(repositoryMessage)}
 document.addEventListener("localechange",()=>{status(message);refreshRepository()});
-function page(id){menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id)}
+function page(id){repoUI?.beforeRoute?.(id);menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id)}
 function menu(open){if(open)repoMenu(false);$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;repoUI?.syncMenuState();menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
@@ -72,6 +73,8 @@ $("repoMenuRefresh").onclick=()=>{repoMenu(false);void repoUI?.refresh()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
 repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
+const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(!$("wsMenu").hidden){$("wsLibrary").click();return true}return repoUI.back()});
+document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered));
 window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localSession){const current=restoreLocalSession();if(!current||current.sub!==user.sub)location.reload()}});
 
