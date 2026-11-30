@@ -1,13 +1,13 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0032";
-import {createRepoAttention} from "./repo-attention.js?v=0032";
-import {createAttention} from "./attention.js?v=0032";
-import {CORE} from "./linkcore.js?v=0032";
-import {initLanguage,t} from "./language.js?v=0032";
-import {initPalette} from "./palette.js?v=0032";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0032";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0032";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0032";
-import {initRepositories} from "./repository-ui.js?v=0032";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0033";
+import {createRepoAttention} from "./repo-attention.js?v=0033";
+import {createAttention} from "./attention.js?v=0033";
+import {CORE} from "./linkcore.js?v=0033";
+import {initLanguage,t} from "./language.js?v=0033";
+import {initPalette} from "./palette.js?v=0033";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0033";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0033";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0033";
+import {initRepositories} from "./repository-ui.js?v=0033";
 const $=id=>document.getElementById(id);
 const attention=createAttention(()=>localStorage);
 function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}
