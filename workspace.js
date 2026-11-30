@@ -1,10 +1,10 @@
-import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0034";
-import {decodeImage} from "./workspace-image.js?v=0034";
-import {HeightTree} from "./workspace-height.js?v=0034";
-import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0034";
-import {RepositoryTree} from "./repository-tree.js?v=0034";
-import {CORE} from "./linkcore.js?v=0034";
-import {workspaceDirectory} from "./repositories.js?v=0034";
+import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0035";
+import {decodeImage} from "./workspace-image.js?v=0035";
+import {HeightTree} from "./workspace-height.js?v=0035";
+import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0035";
+import {RepositoryTree} from "./repository-tree.js?v=0035";
+import {CORE} from "./linkcore.js?v=0035";
+import {workspaceDirectory} from "./repositories.js?v=0035";
 const C=CORE.workspace,K=C.kinds;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const extension=n=>n.includes(".")?n.split(".").at(-1).toLowerCase():"";
@@ -65,7 +65,7 @@ export function initWorkspace({t,record,onHome}){
  function pair(){const [a,b]=points.values();return {center:local((a.x+b.x)/2,(a.y+b.y)/2),distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}}
  function toggle(x,y){zoomAt(zoom>1?1:2,local(x,y))}
  im?.addEventListener("load",paint);if(typeof ResizeObserver==="function"){viewerResize=new ResizeObserver(()=>{if(stage.isConnected)paint()});viewerResize.observe(stage)}
- stage.onpointerdown=e=>{if(e.button!==0||sliding||points.size>=2)return;stage.setPointerCapture(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2){swipe=null;lastTap=null;transform(0);pinch=pair()}else swipe={x:e.clientX,y:e.clientY,pan:zoom>1,moved:false,eligible:true}};
+ stage.onpointerdown=e=>{if((e.pointerType==="mouse"&&e.button!==0)||sliding||points.size>=2)return;try{stage.setPointerCapture(e.pointerId)}catch{}points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2){swipe=null;lastTap=null;transform(0);pinch=pair()}else swipe={x:e.clientX,y:e.clientY,pan:zoom>1,moved:false,eligible:true}};
  stage.onpointermove=e=>{const old=points.get(e.pointerId);if(!old)return;points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2){const next=pair();if(pinch)zoomAt(zoom*next.distance/pinch.distance,pinch.center,next.center);pinch=next;return}if(!swipe)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.hypot(dx,dy)>8)swipe.moved=true;if(swipe.pan||zoom>1){px+=e.clientX-old.x;py+=e.clientY-old.y;paint()}else if(swipe.eligible){let shift=dx;if(idx===0&&shift>0||idx===current.length-1&&shift<0)shift*=.25;transform(shift)}};
  function finish(e,cancel=false){if(!points.has(e.pointerId))return;points.delete(e.pointerId);if(pinch){pinch=null;const p=points.values().next().value;swipe=p?{x:p.x,y:p.y,pan:true,moved:true,eligible:false}:null;return}if(points.size)return;const g=swipe;swipe=null;if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y,n=dx<0?1:-1;if(!cancel&&g.eligible&&!g.pan&&zoom===1&&Math.abs(dx)>=C.swipePx&&Math.abs(dx)>Math.abs(dy)&&idx+n>=0&&idx+n<current.length){sliding=true;lastTap=null;transform(-n*stage.clientWidth,true);setTimeout(()=>{if(viewer.open&&rail.isConnected)step(n)},180);return}transform(0,true);if(!cancel&&!g.moved&&g.eligible&&Math.hypot(dx,dy)<=8){const now=performance.now();if(lastTap&&now-lastTap.time<300&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<32){toggle(e.clientX,e.clientY);lastTap=null}else lastTap={time:now,x:e.clientX,y:e.clientY}}else lastTap=null}
  stage.onpointerup=e=>finish(e);stage.onpointercancel=e=>finish(e,true);stage.onlostpointercapture=e=>finish(e,true);
