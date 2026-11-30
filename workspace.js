@@ -1,10 +1,10 @@
-import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0035";
-import {decodeImage} from "./workspace-image.js?v=0035";
-import {HeightTree} from "./workspace-height.js?v=0035";
-import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0035";
-import {RepositoryTree} from "./repository-tree.js?v=0035";
-import {CORE} from "./linkcore.js?v=0035";
-import {workspaceDirectory} from "./repositories.js?v=0035";
+import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0036";
+import {decodeImage} from "./workspace-image.js?v=0036";
+import {HeightTree} from "./workspace-height.js?v=0036";
+import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0036";
+import {RepositoryTree} from "./repository-tree.js?v=0036";
+import {CORE} from "./linkcore.js?v=0036";
+import {workspaceDirectory} from "./repositories.js?v=0036";
 const C=CORE.workspace,K=C.kinds;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const extension=n=>n.includes(".")?n.split(".").at(-1).toLowerCase():"";

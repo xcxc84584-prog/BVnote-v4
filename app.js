@@ -1,14 +1,21 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0035";
-import {createRepoAttention} from "./repo-attention.js?v=0035";
-import {createAttention} from "./attention.js?v=0035";
-import {CORE} from "./linkcore.js?v=0035";
-import {initLanguage,t} from "./language.js?v=0035";
-import {initPalette} from "./palette.js?v=0035";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0035";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0035";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0035";
-import {initRepositories} from "./repository-ui.js?v=0035";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0036";
+import {createRepoAttention} from "./repo-attention.js?v=0036";
+import {createAttention} from "./attention.js?v=0036";
+import {CORE} from "./linkcore.js?v=0036";
+import {initLanguage,t} from "./language.js?v=0036";
+import {initPalette} from "./palette.js?v=0036";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0036";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0036";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents} from "./journal.js?v=0036";
+import {initRepositories} from "./repository-ui.js?v=0036";
 const $=id=>document.getElementById(id);
+// Sticky toolbars must sit below the actual responsive header height.
+const appHeader=document.querySelector("header");
+function syncHeaderHeight(){document.documentElement.style.setProperty("--app-header-height",appHeader.getBoundingClientRect().height+"px")}
+syncHeaderHeight();
+if(typeof ResizeObserver==="function"){const headerObserver=new ResizeObserver(syncHeaderHeight);headerObserver.observe(appHeader)}
+window.addEventListener("resize",syncHeaderHeight);
+
 const attention=createAttention(()=>localStorage);
 function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}
 function dismissAttention(id){attention.dismiss(id);$(id).classList.remove("attention")}
