@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0039";
+import {CORE} from "./linkcore.js?v=0040";
 const C=CORE.workspace;
 export const validEntry=(r,name)=>r&&r.schema===C.schema&&typeof r.id==="string"&&/^[a-f0-9-]{36}$/.test(r.id)&&r.id+".json"===name&&Object.values(C.kinds).includes(r.kind)&&typeof r.createdAt==="string"&&Number.isFinite(Date.parse(r.createdAt))&&(r.kind===C.kinds.text?typeof r.text==="string":typeof r.name==="string"&&typeof r.mime==="string"&&Number.isFinite(r.size)&&r.size>=0);
 async function write(dir,name,value){const w=await (await dir.getFileHandle(name,{create:true})).createWritable();try{await w.write(value);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
