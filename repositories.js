@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0050";
-import {pool,structuralLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0050";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0050";
+import {CORE} from "./linkcore.js?v=0051";
+import {pool,structuralLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0051";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0051";
 const cfg=CORE.repositories;
 const scopes=new WeakMap();
 // A scoped handle exposes only its own repository directory; ownership is checked on the real root and every ancestor.

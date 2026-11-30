@@ -14,11 +14,11 @@ test("Explorer expander has an independent nonshrinking touch target",()=>{
  assert.match(css,/\.repoCard\{width:auto;flex:1 1 0;min-width:0\}/);
  assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size,44px\)/);
 });
-test("v0.0.50 entry point and runtime version agree",()=>{
- assert.equal(JSON.parse(read("package.json")).version,"0.0.50");
- assert.match(read("linkcore.js"),/version:"0\.0\.50"/);
- assert.match(read("index.html"),/app\.js\?v=0050/);
- assert.match(read("index.html"),/style\.css\?v=0050/);
+test("v0.0.51 entry point and runtime version agree",()=>{
+ assert.equal(JSON.parse(read("package.json")).version,"0.0.51");
+ assert.match(read("linkcore.js"),/version:"0\.0\.51"/);
+ assert.match(read("index.html"),/app\.js\?v=0051/);
+ assert.match(read("index.html"),/style\.css\?v=0051/);
 });
 
 test("Explorer uses cached branches and frame-batched rendering",()=>{
