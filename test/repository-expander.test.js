@@ -5,7 +5,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("Explorer expander remains available for empty child scopes",()=>{
  const ui=read("repository-ui.js");
  assert.match(ui,/n\.expand\.hidden=!!mode;/);
- assert.match(ui,/if\(branches\.get\(key\)\?\.failed\)branches\.delete\(key\)/);
+ assert.match(ui,/if\(cached\?\.failed\)branches\.delete\(key\)/);
  assert.match(ui,/"aria-expanded":String\(open\)/);
  assert.match(ui,/"aria-busy":String\(busy\)/);
 });
@@ -14,11 +14,11 @@ test("Explorer expander has an independent nonshrinking touch target",()=>{
  assert.match(css,/\.repoCard\{width:auto;flex:1 1 0;min-width:0\}/);
  assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size,44px\)/);
 });
-test("v0.0.45 entry point and runtime version agree",()=>{
- assert.equal(JSON.parse(read("package.json")).version,"0.0.45");
- assert.match(read("linkcore.js"),/version:"0\.0\.45"/);
- assert.match(read("index.html"),/app\.js\?v=0045/);
- assert.match(read("index.html"),/style\.css\?v=0045/);
+test("v0.0.46 entry point and runtime version agree",()=>{
+ assert.equal(JSON.parse(read("package.json")).version,"0.0.46");
+ assert.match(read("linkcore.js"),/version:"0\.0\.46"/);
+ assert.match(read("index.html"),/app\.js\?v=0046/);
+ assert.match(read("index.html"),/style\.css\?v=0046/);
 });
 
 test("Explorer uses cached branches and frame-batched rendering",()=>{
@@ -33,4 +33,14 @@ test("Compact chevron retains 44px touch area",()=>{
  const css=read("style.css");
  assert.match(css,/\.repoExpand svg\{display:block;width:14px;height:14px/);
  assert.match(css,/min-height:44px;padding:0;border:0;border-radius:8px;background:transparent/);
+});
+
+test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
+ const ui=read("repository-ui.js"), core=read("linkcore.js");
+ assert.match(ui,/requestIdleCallback\(run\)/);
+ assert.match(ui,/cancelIdleCallback\(prefetchIdle\)/);
+ assert.match(ui,/speculative>=cfg.explorer.prefetchMaxBranches/);
+ assert.match(ui,/cached.prefetch=false/);
+ assert.match(ui,/prefetchFailures.add\(key\)/);
+ assert.match(core,/prefetchMaxBranches:8/);
 });
