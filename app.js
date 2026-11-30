@@ -1,13 +1,13 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0044";
-import {createRepoAttention} from "./repo-attention.js?v=0044";
-import {createAttention} from "./attention.js?v=0044";
-import {CORE} from "./linkcore.js?v=0044";
-import {initLanguage,t} from "./language.js?v=0044";
-import {initPalette} from "./palette.js?v=0044";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0044";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0044";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0044";
-import {initRepositories} from "./repository-ui.js?v=0044";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0045";
+import {createRepoAttention} from "./repo-attention.js?v=0045";
+import {createAttention} from "./attention.js?v=0045";
+import {CORE} from "./linkcore.js?v=0045";
+import {initLanguage,t} from "./language.js?v=0045";
+import {initPalette} from "./palette.js?v=0045";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0045";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0045";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0045";
+import {initRepositories} from "./repository-ui.js?v=0045";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
