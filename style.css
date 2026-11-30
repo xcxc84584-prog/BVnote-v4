@@ -48,3 +48,8 @@ body[data-page="workspace"] header{flex-direction:row;justify-content:space-betw
 .wsImageButton .wsThumb[hidden]{display:none!important}.wsImageLoading{cursor:pointer}.wsVirtualGrid .wsImageLoading{aspect-ratio:1;min-height:0}
 
 .wsOpening[hidden]{display:none!important}.wsOpening{position:fixed;inset:0;z-index:20000;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px}.wsOpening .logo{width:100px;height:100px;flex:none}.wsOpening h1{margin:0}.wsOpeningStatus{font-size:13px;color:var(--muted)}body[data-workspace-opening] header,body[data-workspace-opening] main,body[data-workspace-opening] footer{visibility:hidden;pointer-events:none}body[data-workspace-opening]{overflow:hidden}.wsContext button:disabled{opacity:.65;cursor:default}
+
+/* Keep short chats at full viewport height; preserve document-based virtual scrolling. */
+body[data-page="workspace"] main{flex:1 0 auto}
+body[data-page="workspace"] #workspace{flex:1 0 auto}
+#workspace .wsComposer{margin-top:auto;flex-shrink:0;z-index:2;flex-wrap:nowrap}
