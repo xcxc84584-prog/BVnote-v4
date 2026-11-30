@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0053";
+import {CORE} from "./linkcore.js?v=0054";
 const C=CORE.pdf;
 const cdn="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+C.version+"/";
 let enginePromise;

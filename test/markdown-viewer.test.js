@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {indexMarkdown,blockAtLine,findMarkdown,isMarkdown} from "../markdown-viewer.js";
+test("markdown detection",()=>{assert.ok(isMarkdown({kind:"file",name:"a.MD"}));assert.ok(!isMarkdown({kind:"text",name:"a.md"}))});
+test("headings and fenced code",()=>{const x=indexMarkdown("# First\ntext\n```js\n# not heading\n```\n## Second\nend");assert.deepEqual(x.headings.map(h=>h.line),[1,6]);assert.equal(x.total,7);assert.equal(x.blocks[blockAtLine(x.blocks,6)].start,6)});
+test("million line index and search",()=>{const x=indexMarkdown(Array.from({length:1000000},(_,i)=>i===999999?"target":"line").join("\n"));assert.equal(x.total,1000000);assert.equal(blockAtLine(x.blocks,1000000),x.blocks.length-1);assert.equal(findMarkdown(x.blocks,"target").length,1)});
