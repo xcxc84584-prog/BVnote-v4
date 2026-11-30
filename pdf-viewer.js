@@ -1,0 +1,44 @@
+import {CORE} from "./linkcore.js?v=0051";
+const C=CORE.pdf;
+const cdn="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+C.version+"/";
+let enginePromise;
+function engine(){return enginePromise??=import(cdn+"legacy/build/pdf.mjs").then(lib=>{lib.GlobalWorkerOptions.workerSrc=cdn+"legacy/build/pdf.worker.mjs";return lib}).catch(error=>{enginePromise=null;throw error})}
+export function isPdf(row){return row?.kind==="file"&&(String(row.mime||"").split(";")[0].trim().toLowerCase()==="application/pdf"||/\.pdf$/i.test(row.name||""))}
+export function pageNumber(value,total){const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}
+export function rasterSize(width,height,dpr=1){if(!(width>0&&height>0&&Number.isFinite(width)&&Number.isFinite(height)))throw Error("invalid viewport");const scale=Math.min(Math.max(1,dpr||1),Math.sqrt(C.maxCanvasPixels/(width*height)),C.maxCanvasSide/width,C.maxCanvasSide/height);return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale))}}
+const words={
+"zh-TW":["上一頁","下一頁","頁碼","前往","縮小","放大","適合寬度","載入 PDF…","正在渲染…","無法開啟或渲染 PDF","請輸入有效頁碼","輸入 PDF 密碼","密碼錯誤，請重新輸入"],
+en:["Previous page","Next page","Page number","Go","Zoom out","Zoom in","Fit width","Loading PDF…","Rendering…","Could not open or render PDF","Enter a valid page number","Enter PDF password","Incorrect password; try again"],
+fr:["Page précédente","Page suivante","Numéro de page","Aller","Réduire","Agrandir","Ajuster à la largeur","Chargement du PDF…","Rendu…","Impossible d’ouvrir ou d’afficher le PDF","Numéro de page invalide","Mot de passe du PDF","Mot de passe incorrect"],
+ja:["前のページ","次のページ","ページ番号","移動","縮小","拡大","幅に合わせる","PDF を読み込み中…","描画中…","PDF を開けません","有効なページ番号を入力","PDF のパスワード","パスワードが違います"],
+es:["Página anterior","Página siguiente","Número de página","Ir","Alejar","Acercar","Ajustar al ancho","Cargando PDF…","Renderizando…","No se pudo abrir o mostrar el PDF","Introduce una página válida","Contraseña del PDF","Contraseña incorrecta"],
+hi:["पिछला पृष्ठ","अगला पृष्ठ","पृष्ठ संख्या","जाएँ","छोटा करें","बड़ा करें","चौड़ाई में फिट","PDF लोड हो रहा है…","रेंडर हो रहा है…","PDF नहीं खुल सका","सही पृष्ठ संख्या डालें","PDF पासवर्ड","गलत पासवर्ड"]};
+function el(tag,cls="",value=""){const n=document.createElement(tag);if(cls)n.className=cls;if(value)n.textContent=value;return n}
+export function createPdfViewer({t,record}){
+ const dialog=el("dialog","pdfViewer"),head=el("div","pdfHeader"),name=el("strong"),stage=el("div","pdfStage"),pageHost=el("div","pdfPage"),bar=el("div","pdfToolbar"),form=el("form"),input=el("input"),total=el("output"),status=el("p","pdfStatus");
+ const w=i=>(words[document.documentElement.lang]||words.en)[i];
+ const button=(text,fn)=>{const b=el("button","",text);b.type="button";b.onclick=fn;return b};
+ const closeButton=button("←",()=>close()),prev=button("‹",()=>go(target-1)),next=button("›",()=>go(target+1)),submit=button("",()=>jump()),minus=button("−",()=>resize(zoom-C.zoomStep)),plus=button("+",()=>resize(zoom+C.zoomStep)),fit=button("↔",()=>resize(1));
+ input.type="text";input.inputMode="numeric";input.pattern="[0-9]+";input.autocomplete="off";input.setAttribute("aria-label",w(2));status.setAttribute("role","status");status.setAttribute("aria-live","polite");dialog.setAttribute("aria-label","PDF");
+ head.append(closeButton,name);form.append(input,total,submit);bar.append(prev,form,next,minus,plus,fit);stage.append(pageHost);dialog.append(head,status,stage,bar);document.body.append(dialog);
+ let session=0,revision=0,task=null,doc=null,renderTask=null,activePage=null,canvas=null,target=1,displayed=0,zoom=1,key="",rendering=false,queued=false,resizeTimer=0;
+ function labels(){closeButton.title=t("close");closeButton.setAttribute("aria-label",t("close"));for(const [b,i] of [[prev,0],[next,1],[submit,3],[minus,4],[plus,5],[fit,6]]){b.title=w(i);b.setAttribute("aria-label",w(i))}submit.textContent=w(3);input.setAttribute("aria-label",w(2))}
+ function controls(){const n=doc?.numPages||0;input.disabled=submit.disabled=!n;prev.disabled=!n||target<=1;next.disabled=!n||target>=n;minus.disabled=!n||zoom<=C.minZoom;plus.disabled=!n||zoom>=C.maxZoom;fit.disabled=!n;total.textContent="/ "+(n||"—");input.value=String(target)}
+ function readPosition(){try{const n=JSON.parse(localStorage.getItem(C.positionKey+"."+key)||"null");return pageNumber(n,doc.numPages)||1}catch{return 1}}
+ function savePosition(){if(!displayed||!key)return;try{localStorage.setItem(C.positionKey+"."+key,JSON.stringify(displayed))}catch{}}
+ function releaseCanvas(){if(canvas){canvas.width=canvas.height=0;canvas.remove();canvas=null}activePage?.cleanup();activePage=null;pageHost.replaceChildren()}
+ function close(){session++;revision++;clearTimeout(resizeTimer);queued=false;renderTask?.cancel();renderTask=null;releaseCanvas();const old=task;task=null;doc=null;displayed=0;key="";if(old)void old.destroy().catch(()=>{});if(dialog.open)dialog.close()}
+ function jump(){const n=pageNumber(input.value,doc?.numPages||0);if(n===null){status.textContent=w(10);return}go(n);input.blur()}
+ form.onsubmit=e=>{e.preventDefault();jump()};
+ function go(n){if(pageNumber(n,doc?.numPages||0)===null)return;target=n;controls();queue()}
+ function resize(z){zoom=Math.max(C.minZoom,Math.min(C.maxZoom,z));controls();queue()}
+ function queue(){if(!doc||!dialog.open)return;revision++;queued=true;renderTask?.cancel();if(!rendering)void pump()}
+ async function pump(){rendering=true;try{while(queued&&doc&&dialog.open){queued=false;const token=session,rev=revision,pdf=doc,n=target,z=zoom;let p=null,job=null,draw=null;status.textContent=w(8);try{p=await pdf.getPage(n);if(token!==session||rev!==revision)continue;const natural=p.getViewport({scale:1}),viewport=p.getViewport({scale:Math.max(1,stage.clientWidth-16)/natural.width*z}),size=rasterSize(viewport.width,viewport.height,globalThis.devicePixelRatio||1);releaseCanvas();draw=el("canvas");draw.width=size.width;draw.height=size.height;draw.style.width=viewport.width+"px";draw.style.height=viewport.height+"px";canvas=draw;activePage=p;pageHost.append(draw);const ctx=draw.getContext("2d",{alpha:false});job=p.render({canvasContext:ctx,canvas:draw,viewport,transform:[size.width/viewport.width,0,0,size.height/viewport.height,0,0]});renderTask=job;await job.promise;if(token!==session||rev!==revision)continue;displayed=n;savePosition();stage.scrollTo(0,0);status.textContent="";record("ui","workspace_pdf_page",{page:n})}catch(error){if(token===session&&rev===revision&&error?.name!=="RenderingCancelledException"){status.textContent=w(9);record("error","workspace_pdf_render",{ok:false})}}finally{if(renderTask===job)renderTask=null;if(p&&p!==activePage)p.cleanup();if(draw&&draw!==canvas){draw.width=draw.height=0}}}}finally{rendering=false;if(queued&&doc&&dialog.open)void pump()}}
+ async function open({name:filename,key:positionKey,getFile}){close();const token=session;key=positionKey;target=1;zoom=1;displayed=0;name.textContent=filename;labels();controls();status.textContent=w(7);dialog.showModal();try{const [lib,file]=await Promise.all([engine(),getFile()]);if(token!==session)return;let transport;class LocalRange extends lib.PDFDataRangeTransport{requestDataRange(begin,end){file.slice(begin,end).arrayBuffer().then(buffer=>{if(token===session)this.onDataRange(begin,new Uint8Array(buffer))}).catch(()=>{if(token===session){status.textContent=w(9);void task?.destroy().catch(()=>{})}})}}transport=new LocalRange(file.size,new Uint8Array(0),false);task=lib.getDocument({range:transport,rangeChunkSize:C.rangeChunkBytes,disableStream:true,disableAutoFetch:true,isEvalSupported:false,enableXfa:false,cMapUrl:cdn+"cmaps/",cMapPacked:true,standardFontDataUrl:cdn+"standard_fonts/",wasmUrl:cdn+"wasm/",iccUrl:cdn+"iccs/"});task.onPassword=(update,reason)=>{if(token!==session)return;const password=window.prompt(w(reason===lib.PasswordResponses.INCORRECT_PASSWORD?12:11));if(password===null){close();return}update(password)};const loaded=await task.promise;if(token!==session)return;doc=loaded;record("storage","workspace_pdf_open",{ok:true,pages:doc.numPages});go(readPosition())}catch{if(token===session){status.textContent=w(9);record("error","workspace_pdf_open",{ok:false})}}}
+ dialog.addEventListener("close",()=>{if(!dialog.open&&task)close()});
+ dialog.addEventListener("cancel",e=>{e.preventDefault();close()});
+ dialog.addEventListener("keydown",e=>{if(e.target===input||!doc)return;if(e.key==="ArrowLeft"||e.key==="PageUp"){e.preventDefault();go(target-1)}else if(e.key==="ArrowRight"||e.key==="PageDown"){e.preventDefault();go(target+1)}});
+ window.addEventListener("resize",()=>{if(!dialog.open||!doc)return;clearTimeout(resizeTimer);resizeTimer=setTimeout(queue,120)});
+ document.addEventListener("localechange",labels);
+ return {open,close,get opened(){return dialog.open}};
+}
