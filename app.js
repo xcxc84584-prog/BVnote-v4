@@ -1,13 +1,13 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0046";
-import {createRepoAttention} from "./repo-attention.js?v=0046";
-import {createAttention} from "./attention.js?v=0046";
-import {CORE} from "./linkcore.js?v=0046";
-import {initLanguage,t} from "./language.js?v=0046";
-import {initPalette} from "./palette.js?v=0046";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0046";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0046";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0046";
-import {initRepositories} from "./repository-ui.js?v=0046";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0047";
+import {createRepoAttention} from "./repo-attention.js?v=0047";
+import {createAttention} from "./attention.js?v=0047";
+import {CORE} from "./linkcore.js?v=0047";
+import {initLanguage,t} from "./language.js?v=0047";
+import {initPalette} from "./palette.js?v=0047";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0047";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0047";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0047";
+import {initRepositories} from "./repository-ui.js?v=0047";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -68,6 +68,7 @@ $("journalExport").onclick=async()=>{const current=user,epoch=journalViewEpoch;i
 for(const id of ["rgbR","rgbG","rgbB"])$(id).addEventListener("change",()=>record("ui","palette_rgb_change"));
 
 $("repoMenuCreate").onclick=()=>{repoMenu(false);repoUI?.openCreate()};
+$("repoMenuRefresh").onclick=()=>{repoMenu(false);void repoUI?.refresh()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
 repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
