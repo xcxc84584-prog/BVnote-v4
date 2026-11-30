@@ -1,11 +1,11 @@
-import {resizeComposer} from "./workspace-composer.js?v=0037";
-import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0037";
-import {decodeImage} from "./workspace-image.js?v=0037";
-import {HeightTree} from "./workspace-height.js?v=0037";
-import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0037";
-import {RepositoryTree} from "./repository-tree.js?v=0037";
-import {CORE} from "./linkcore.js?v=0037";
-import {workspaceDirectory} from "./repositories.js?v=0037";
+import {resizeComposer} from "./workspace-composer.js?v=0038";
+import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0038";
+import {decodeImage} from "./workspace-image.js?v=0038";
+import {HeightTree} from "./workspace-height.js?v=0038";
+import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0038";
+import {RepositoryTree} from "./repository-tree.js?v=0038";
+import {CORE} from "./linkcore.js?v=0038";
+import {workspaceDirectory} from "./repositories.js?v=0038";
 const C=CORE.workspace,K=C.kinds;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const extension=n=>n.includes(".")?n.split(".").at(-1).toLowerCase():"";
@@ -49,7 +49,9 @@ export function initWorkspace({t,record,onHome}){
  function snapshot(){return {mode,position:capturePosition()}}
  function navigate(k){if(k===mode){hideMenu();return}const prev=snapshot();storePosition(prev.position);history.push(prev);mode=k;const p=savedPosition(k);applyPosition(p);hideMenu();record("ui","workspace_mode_"+k);render();restorePosition(p)}
  function back(){if(!popup.hidden){dismissContext();return true}if(viewer.open){viewer.close();return true}if(busy)return true;const prev=history.pop();if(!prev)return false;storePosition();mode=prev.mode;applyPosition(prev.position);render();restorePosition(prev.position);record("ui","workspace_back");return true}
- function labels(){label(library,"library");label(select,"search");label(query,"keyword");query.placeholder=tr("search");label(from,"from");label(to,"to");label(ext,"file");label(input,"message");input.placeholder=tr("message");label(attach,"attach");label(send,"send");label(pick,"attach");select.replaceChildren(...C.searchTypes.map(k=>new Option(tr(k),k)));select.value=type;menu.replaceChildren(...C.modes.map(k=>{const b=button(k,tr(k),()=>{navigate(k)});b.setAttribute("aria-current",String(mode===k));return b}),button("collection",tr("collection"),()=>{if(busy)return;hideMenu();onHome()}));}
+ const menuIcons={chat:"M4 4h16v12H9l-5 4Z",images:"M3 3h18v18H3Z M3 16l6-6 4 4 3-3 5 5 M15 7h.01",files:"M5 3h9l5 5v13H5Z M14 3v6h5 M8 13h8 M8 17h8",favorites:"M6 3h12v18l-6-4-6 4Z",collection:"M3 7h7l2 3h10l-3 10H3Z M3 7V4h7l2 3h8v3"};
+ function menuButton(k,fn){const b=button(k,"",fn);const svg=document.createElementNS(svgNS,"svg"),p=document.createElementNS(svgNS,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.6");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");p.setAttribute("d",menuIcons[k]);svg.append(p);b.append(svg,el("span","",tr(k)));return b}
+ function labels(){label(library,"library");label(select,"search");label(query,"keyword");query.placeholder=tr("search");label(from,"from");label(to,"to");label(ext,"file");label(input,"message");input.placeholder=tr("message");label(attach,"attach");label(send,"send");label(pick,"attach");select.replaceChildren(...C.searchTypes.map(k=>new Option(tr(k),k)));select.value=type;menu.replaceChildren(...C.modes.map(k=>{const b=menuButton(k,()=>{navigate(k)});b.setAttribute("aria-current",String(mode===k));return b}),Object.assign(menuButton("collection",()=>{if(busy)return;hideMenu();onHome()}),{className:"wsDirectoryBack"}));}
  function setBusy(v){busy=v;attach.disabled=send.disabled=select.disabled=input.disabled=v;document.getElementById("repoBack").disabled=v;}
  async function run(event,fn,prior=null){if(busy||!dir)return;const token=generation,started=performance.now(),position=prior||capturePosition();if(position&&event==="delete")position.followLatest=false;storePosition(position);setBusy(true);notice.textContent=tr("loading");try{changes=new Map();await markDirty(baseDir);const result=await fn();if(indexWritable){try{indexState=await commitDelta(baseDir,indexState,changes,rows)}catch{indexWritable=false;record("storage","workspace_index_write",{ok:false})}}if(token===generation){log(event,true,started);notice.textContent=typeof result==="string"?result:"";render();restorePosition(position)}}catch{if(token===generation){log(event,false,started);notice.textContent=t("failed");render();restorePosition(position)}}finally{if(token===generation)setBusy(false)}}
  async function save(r){await put(dir,r.id+".json",JSON.stringify(r));changes.set(r.id,{...r})}

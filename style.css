@@ -56,3 +56,6 @@ body[data-page="workspace"] #workspace{flex:1 0 auto}
 
 /* Keep search above virtual rows and composer without changing document scrolling. */
 #workspace .wsSearch{flex-shrink:0;z-index:2}
+
+/* Shared navigation icons and compact responsive header. */
+#wsRoot,#wsChildren{flex:none}#wsRoot svg,#wsChildren svg,#wsMenu svg{width:20px;height:20px;flex:none;vertical-align:middle}#wsMenu button{display:flex;align-items:center;gap:12px}#wsMenu .wsDirectoryBack{border-top:1px solid var(--border);border-radius:0 0 9px 9px;margin-top:4px}body[data-page="workspace"] header .brand,body[data-page="home"] header .brand{min-width:0}body[data-page="workspace"] header .brand span,body[data-page="home"] header .brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header .headerActions{flex-shrink:0}@media(max-width:420px){body[data-page="workspace"] header,body[data-page="home"] header{padding-inline:10px}header .headerActions{gap:2px}body[data-page="workspace"] header .brand span{display:none}}
