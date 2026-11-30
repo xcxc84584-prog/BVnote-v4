@@ -1,8 +1,9 @@
-import {createDocumentColorSwitch} from "./document-color.js?v=0054";
-import {CORE} from "./linkcore.js?v=0054";
-import {HeightTree} from "./workspace-height.js?v=0054";
+import {createDocumentColorSwitch} from "./document-color.js?v=0055";
+import {CORE} from "./linkcore.js?v=0055";
+import {HeightTree} from "./workspace-height.js?v=0055";
 const C=CORE.markdown;
-export function isMarkdown(r){return r?.kind==="file"&&(/\.(md|markdown)$/i.test(r.name||"")||/^text\/markdown(?:;|$)/i.test(r.mime||""))}
+export function isMarkdown(r){if(r?.kind!=="file")return false;const name=String(r.name||"").normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g,"").trim();const mime=String(r.mime||"").split(";")[0].trim().toLowerCase();return /\.(md|markdown|mdown|mkd|mkdn|mdtxt)(?:\.txt)?$/i.test(name)||["text/markdown","text/x-markdown","application/markdown","application/x-markdown"].includes(mime)}
+export function canReadText(r){return r?.kind==="file"&&(/^(text\/plain|application\/octet-stream)?$/i.test(String(r.mime||"").split(";")[0].trim())&&/\.(txt|text)$/i.test(String(r.name||"").trim())||/^text\/plain(?:;|$)/i.test(String(r.mime||"").trim()))}
 export function indexMarkdown(text){
  const lines=text.split(/\r\n|\n|\r/),blocks=[],headings=[];let start=0,fence=null;
  function flush(end){if(end<=start)return;blocks.push({start:start+1,end,source:lines.slice(start,end).join("\n")});start=end}
