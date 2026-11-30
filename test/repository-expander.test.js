@@ -5,18 +5,32 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("Explorer expander remains available for empty child scopes",()=>{
  const ui=read("repository-ui.js");
  assert.match(ui,/n\.expand\.hidden=!!mode;/);
- assert.match(ui,/branches\.delete\(key\);record\("ui","repository_expand"\)/);
- assert.match(ui,/n\.expand\.setAttribute\("aria-expanded"/);
- assert.match(ui,/n\.expand\.setAttribute\("aria-busy"/);
+ assert.match(ui,/if\(branches\.get\(key\)\?\.failed\)branches\.delete\(key\)/);
+ assert.match(ui,/"aria-expanded":String\(open\)/);
+ assert.match(ui,/"aria-busy":String\(busy\)/);
 });
 test("Explorer expander has an independent nonshrinking touch target",()=>{
  const css=read("style.css");
  assert.match(css,/\.repoCard\{width:auto;flex:1 1 0;min-width:0\}/);
  assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size,44px\)/);
 });
-test("v0.0.44 entry point and runtime version agree",()=>{
- assert.equal(JSON.parse(read("package.json")).version,"0.0.44");
- assert.match(read("linkcore.js"),/version:"0\.0\.44"/);
- assert.match(read("index.html"),/app\.js\?v=0044/);
- assert.match(read("index.html"),/style\.css\?v=0044/);
+test("v0.0.45 entry point and runtime version agree",()=>{
+ assert.equal(JSON.parse(read("package.json")).version,"0.0.45");
+ assert.match(read("linkcore.js"),/version:"0\.0\.45"/);
+ assert.match(read("index.html"),/app\.js\?v=0045/);
+ assert.match(read("index.html"),/style\.css\?v=0045/);
+});
+
+test("Explorer uses cached branches and frame-batched rendering",()=>{
+ const ui=read("repository-ui.js");
+ assert.match(ui,/else if\(!branch\)void fetchBranch\(r\)/);
+ assert.match(ui,/if\(branches.has\(key\)\)return/);
+ assert.match(ui,/filterKey=null;queueFilter\(\)\}/);
+ assert.match(ui,/mode\?null:flatView\(visible\)/);
+ assert.match(ui,/setTimeout\(flushExpanded,cfg.explorer.persistDelayMs\)/);
+});
+test("Compact chevron retains 44px touch area",()=>{
+ const css=read("style.css");
+ assert.match(css,/\.repoExpand svg\{display:block;width:14px;height:14px/);
+ assert.match(css,/min-height:44px;padding:0;border:0;border-radius:8px;background:transparent/);
 });
