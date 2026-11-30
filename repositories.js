@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0029";
-import {pool,structuralLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0029";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0029";
+import {CORE} from "./linkcore.js?v=0030";
+import {pool,structuralLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0030";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0030";
 const cfg=CORE.repositories;
 export function normalizeRepository(input){const name=String(input.name||"").trim(),description=String(input.description||"").trim();if(!name||name.length>cfg.nameMax||description.length>cfg.descriptionMax)throw Error("repoInvalid");const icon=cfg.icons.includes(input.icon)?input.icon:cfg.icons[0];return {name,description,icon}}
 async function write(dir,name,data){const f=await dir.getFileHandle(name,{create:true}),w=await f.createWritable();try{await w.write(data);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
