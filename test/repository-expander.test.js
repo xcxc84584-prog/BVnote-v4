@@ -14,11 +14,11 @@ test("Explorer expander has an independent nonshrinking touch target",()=>{
  assert.match(css,/\.repoCard\{width:auto;flex:1 1 0;min-width:0\}/);
  assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size,44px\)/);
 });
-test("v0.0.46 entry point and runtime version agree",()=>{
- assert.equal(JSON.parse(read("package.json")).version,"0.0.46");
- assert.match(read("linkcore.js"),/version:"0\.0\.46"/);
- assert.match(read("index.html"),/app\.js\?v=0046/);
- assert.match(read("index.html"),/style\.css\?v=0046/);
+test("v0.0.47 entry point and runtime version agree",()=>{
+ assert.equal(JSON.parse(read("package.json")).version,"0.0.47");
+ assert.match(read("linkcore.js"),/version:"0\.0\.47"/);
+ assert.match(read("index.html"),/app\.js\?v=0047/);
+ assert.match(read("index.html"),/style\.css\?v=0047/);
 });
 
 test("Explorer uses cached branches and frame-batched rendering",()=>{
@@ -26,7 +26,7 @@ test("Explorer uses cached branches and frame-batched rendering",()=>{
  assert.match(ui,/else if\(!branch\)void fetchBranch\(r\)/);
  assert.match(ui,/if\(branches.has\(key\)\)return/);
  assert.match(ui,/filterKey=null;queueFilter\(\)\}/);
- assert.match(ui,/mode\?null:flatView\(visible\)/);
+ assert.match(ui,/mode\|\|visible===rows\?null:flatView\(visible\)/);
  assert.match(ui,/setTimeout\(flushExpanded,cfg.explorer.persistDelayMs\)/);
 });
 test("Compact chevron retains 44px touch area",()=>{
@@ -44,3 +44,5 @@ test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
  assert.match(ui,/prefetchFailures.add\(key\)/);
  assert.match(core,/prefetchMaxBranches:8/);
 });
+
+test("Refresh closes every expanded branch and invalidates outstanding loads",()=>{const ui=read("repository-ui.js"),html=read("index.html"),app=read("app.js");assert.match(html,/id="repoMenuRefresh"/);assert.match(app,/repoUI\?\.refresh\(\)/);assert.match(ui,/expanded.clear\(\);flushExpanded\(\);resetBranches\(\)/);assert.match(ui,/explorerEpoch\+\+;branches.clear\(\)/);assert.match(ui,/if\(!expanded.size\)return rows/);assert.match(ui,/const fresh=await listRepositories\(root,user.sub,false\)/);});
