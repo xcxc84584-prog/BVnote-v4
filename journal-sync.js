@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0042";
-import {ownEvents} from "./journal.js?v=0042";
+import {CORE} from "./linkcore.js?v=0043";
+import {ownEvents} from "./journal.js?v=0043";
 const key="cluster-note.remote-session",api=CORE.apiOrigin;
 let session=null,owner=null,timer=null,pending=null,epoch=0,clearing=false;
 const consentKey=sub=>"cluster-note.remote-consent."+sub;
