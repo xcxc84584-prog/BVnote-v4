@@ -1,0 +1,14 @@
+import {CORE} from "./linkcore.js?v=0031";
+const C=CORE.workspace;
+export const validEntry=(r,name)=>r&&r.schema===C.schema&&typeof r.id==="string"&&/^[a-f0-9-]{36}$/.test(r.id)&&r.id+".json"===name&&Object.values(C.kinds).includes(r.kind)&&typeof r.createdAt==="string"&&Number.isFinite(Date.parse(r.createdAt))&&(r.kind===C.kinds.text?typeof r.text==="string":typeof r.name==="string"&&typeof r.mime==="string"&&Number.isFinite(r.size)&&r.size>=0);
+async function write(dir,name,value){const w=await (await dir.getFileHandle(name,{create:true})).createWritable();try{await w.write(value);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
+async function read(dir,name){return JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text())}
+export async function markDirty(base){await write(base,C.indexDirty,"1")}
+export async function checkpoint(base,rows){await write(base,C.indexFile,JSON.stringify({schema:C.indexSchema,rows}));try{await base.removeEntry(C.indexDirty)}catch(e){if(e.name!=="NotFoundError")throw e}}
+export async function readIndex(base,entries,onProgress=()=>{},cancel=()=>false){
+ let dirty=true;try{await base.getFileHandle(C.indexDirty)}catch(e){if(e.name==="NotFoundError")dirty=false}
+ if(!dirty){try{const v=await read(base,C.indexFile);if(v.schema===C.indexSchema&&Array.isArray(v.rows)&&v.rows.every(r=>validEntry(r,r.id+".json"))&&new Set(v.rows.map(r=>r.id)).size===v.rows.length)return {rows:v.rows,failed:0,hit:true}}catch{}}
+ const rows=[],pending=[];let failed=0;
+ async function flush(){const results=await Promise.allSettled(pending.splice(0).map(async([name,h])=>{const r=JSON.parse(await (await h.getFile()).text());if(!validEntry(r,name))throw Error("invalid");return r}));for(const r of results){if(r.status==="fulfilled")rows.push(r.value);else failed++}onProgress(rows.length)}
+ for await(const [name,h] of entries.entries()){if(cancel())throw Error("stale");if(h.kind!=="file"||!name.endsWith(".json"))continue;pending.push([name,h]);if(pending.length>=C.loadConcurrency)await flush()}if(pending.length)await flush();if(cancel())throw Error("stale");rows.sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));if(!failed){try{await checkpoint(base,rows)}catch{}}return {rows,failed,hit:false}
+}
