@@ -1,11 +1,11 @@
-import {resizeComposer} from "./workspace-composer.js?v=0037";
-import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0037";
-import {decodeImage} from "./workspace-image.js?v=0037";
-import {HeightTree} from "./workspace-height.js?v=0037";
-import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0037";
-import {RepositoryTree} from "./repository-tree.js?v=0037";
-import {CORE} from "./linkcore.js?v=0037";
-import {workspaceDirectory} from "./repositories.js?v=0037";
+import {resizeComposer} from "./workspace-composer.js?v=0038";
+import {positionKey,readPosition,writePosition,resolvePosition} from "./workspace-position.js?v=0038";
+import {decodeImage} from "./workspace-image.js?v=0038";
+import {HeightTree} from "./workspace-height.js?v=0038";
+import {readIndex,markDirty,checkpoint,commitDelta} from "./workspace-index.js?v=0038";
+import {RepositoryTree} from "./repository-tree.js?v=0038";
+import {CORE} from "./linkcore.js?v=0038";
+import {workspaceDirectory} from "./repositories.js?v=0038";
 const C=CORE.workspace,K=C.kinds;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const extension=n=>n.includes(".")?n.split(".").at(-1).toLowerCase():"";
@@ -19,7 +19,7 @@ export function filterEntries(rows,mode,type,q="",from="",to="",ext=""){
  (type==="keyword"?String(r.kind===K.text?r.text:r.name).toLocaleLowerCase().includes(q.toLocaleLowerCase()):type==="file"?(r.kind===K.file&&(!ext||extension(r.name)===ext)):(!from||new Date(r.createdAt)>=new Date(from+"T00:00:00"))&&(!to||new Date(r.createdAt)<=new Date(to+"T23:59:59.999"))));
 }
 async function put(dir,name,data){const h=await dir.getFileHandle(name,{create:true}),w=await h.createWritable();try{await w.write(data);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
-export function initWorkspace({t,record,onHome}){
+export function initWorkspace({t,record,onHome,onRoot,onChildren,canEnterChildren=()=>false}){
  const host=document.getElementById("workspace"),settings=document.getElementById("settings"),menu=el("nav","headerMenu"),library=el("button","iconButton"),viewer=el("dialog","wsViewer");
  menu.id="wsMenu";menu.hidden=true;library.id="wsLibrary";library.hidden=true;library.type="button";library.setAttribute("aria-controls",menu.id);library.setAttribute("aria-expanded","false");library.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4h5v16H3zM10 4h5v16h-5zM17 5l4-1 3 15-4 1z"/></svg>';settings.before(library);document.querySelector("header").append(menu);document.body.append(viewer);const popup=el("div","wsContext");popup.hidden=true;popup.setAttribute("role","group");document.body.append(popup);let popupReadyAt=0,popupTimer=null,popupTarget=null,holdTimer=null,holdStart=null,suppressUntil=0,wheelAt=0,zoom=1,viewerResize=null;
  let generation=0,dir=null,files=null,rows=[],mode="chat",type="keyword",busy=false,repo=null,urls=[],previewUrls=[],draft="",current=[],idx=0,touch=0;
@@ -49,7 +49,9 @@ export function initWorkspace({t,record,onHome}){
  function snapshot(){return {mode,position:capturePosition()}}
  function navigate(k){if(k===mode){hideMenu();return}const prev=snapshot();storePosition(prev.position);history.push(prev);mode=k;const p=savedPosition(k);applyPosition(p);hideMenu();record("ui","workspace_mode_"+k);render();restorePosition(p)}
  function back(){if(!popup.hidden){dismissContext();return true}if(viewer.open){viewer.close();return true}if(busy)return true;const prev=history.pop();if(!prev)return false;storePosition();mode=prev.mode;applyPosition(prev.position);render();restorePosition(prev.position);record("ui","workspace_back");return true}
- function labels(){label(library,"library");label(select,"search");label(query,"keyword");query.placeholder=tr("search");label(from,"from");label(to,"to");label(ext,"file");label(input,"message");input.placeholder=tr("message");label(attach,"attach");label(send,"send");label(pick,"attach");select.replaceChildren(...C.searchTypes.map(k=>new Option(tr(k),k)));select.value=type;menu.replaceChildren(...C.modes.map(k=>{const b=button(k,tr(k),()=>{navigate(k)});b.setAttribute("aria-current",String(mode===k));return b}),button("collection",tr("collection"),()=>{if(busy)return;hideMenu();onHome()}));}
+ const menuIcons={chat:"M4 4h16v12H9l-5 4Z",images:"M3 3h18v18H3Z M3 16l6-6 4 4 3-3 5 5 M15 7h.01",files:"M5 3h9l5 5v13H5Z M14 3v6h5 M8 13h8 M8 17h8",favorites:"M6 3h12v18l-6-4-6 4Z",root:"m3 10 9-7 9 7v11h-6v-7H9v7H3Z",subrepositories:"M3 4h6l2 2h8v6H3Z M7 12v5h5 M12 15h4l2 2h3v5h-9Z",collection:"M3 7h7l2 3h10l-3 10H3Z M3 7V4h7l2 3h8v3"};
+ function menuButton(k,fn){const b=button(k,"",fn);const svg=document.createElementNS(svgNS,"svg"),p=document.createElementNS(svgNS,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.6");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");p.setAttribute("d",menuIcons[k]);svg.append(p);b.append(svg,el("span","",tr(k)));return b}
+ function labels(){label(library,"library");label(select,"search");label(query,"keyword");query.placeholder=tr("search");label(from,"from");label(to,"to");label(ext,"file");label(input,"message");input.placeholder=tr("message");label(attach,"attach");label(send,"send");label(pick,"attach");select.replaceChildren(...C.searchTypes.map(k=>new Option(tr(k),k)));select.value=type;menu.replaceChildren(...C.modes.map(k=>{const b=menuButton(k,()=>{navigate(k)});b.setAttribute("aria-current",String(mode===k));return b}),...(canEnterChildren()?[Object.assign(menuButton("subrepositories",()=>{if(busy)return;hideMenu();onChildren()}),{className:"wsNavigationStart"})]:[]),Object.assign(menuButton("collection",()=>{if(busy)return;hideMenu();onHome()}),{className:canEnterChildren()?"":"wsNavigationStart"}),menuButton("root",()=>{if(busy)return;hideMenu();onRoot()}));}
  function setBusy(v){busy=v;attach.disabled=send.disabled=select.disabled=input.disabled=v;document.getElementById("repoBack").disabled=v;}
  async function run(event,fn,prior=null){if(busy||!dir)return;const token=generation,started=performance.now(),position=prior||capturePosition();if(position&&event==="delete")position.followLatest=false;storePosition(position);setBusy(true);notice.textContent=tr("loading");try{changes=new Map();await markDirty(baseDir);const result=await fn();if(indexWritable){try{indexState=await commitDelta(baseDir,indexState,changes,rows)}catch{indexWritable=false;record("storage","workspace_index_write",{ok:false})}}if(token===generation){log(event,true,started);notice.textContent=typeof result==="string"?result:"";render();restorePosition(position)}}catch{if(token===generation){log(event,false,started);notice.textContent=t("failed");render();restorePosition(position)}}finally{if(token===generation)setBusy(false)}}
  async function save(r){await put(dir,r.id+".json",JSON.stringify(r));changes.set(r.id,{...r})}
