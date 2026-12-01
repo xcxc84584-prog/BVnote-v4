@@ -1,6 +1,8 @@
+import {CORE} from "./linkcore.js?v=0057";
+const P=CORE.performance;
 // Account-scoped resource pool. Visibility pins override the eviction score.
 export class RetentionCache {
- constructor({capacityKB=65536,seconds=60,timeWeight=.6,clock=()=>performance.now(),dispose=()=>{}}={}){this.clock=clock;this.dispose=dispose;this.entries=new Map();this.used=0;this.sequence=0;this.configure({capacityKB,seconds,timeWeight})}
+ constructor({capacityKB=P.cacheKB,seconds=P.retentionSeconds,timeWeight=P.timeWeight,clock=()=>performance.now(),dispose=()=>{}}={}){this.clock=clock;this.dispose=dispose;this.entries=new Map();this.used=0;this.sequence=0;this.configure({capacityKB,seconds,timeWeight})}
  configure({capacityKB=this.capacity/1024,seconds=this.seconds,timeWeight=this.timeWeight}={}){if(!Number.isFinite(capacityKB)||capacityKB<0||!Number.isFinite(seconds)||seconds<=0||!Number.isFinite(timeWeight)||timeWeight<0||timeWeight>1)throw RangeError("cache config");this.capacity=Math.floor(capacityKB*1024);this.seconds=seconds;this.timeWeight=timeWeight;this.trim()}
  get(key,{view=true}={}){const e=this.entries.get(key);if(!e)return undefined;if(view)this.touch(key);return e.value}
  touch(key){const e=this.entries.get(key);if(!e)return false;e.last=this.clock();e.sequence=++this.sequence;this.entries.delete(key);this.entries.set(key,e);return true}
