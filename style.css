@@ -71,19 +71,19 @@ body[data-page="workspace"] #workspace{flex:1 0 auto}
 
 #feedbackForm{display:grid;gap:12px}#feedbackForm .dialogHead{margin-bottom:0}#feedbackStars{display:flex;justify-content:center;gap:4px}#feedbackStars button{flex:1;min-width:0;font-size:28px;padding:6px 0;border:0;background:transparent;color:var(--text)}.feedbackHint{font-size:12px;text-align:center;margin:0}#feedbackStatus:empty{display:none}#feedbackSend{background:var(--text);color:var(--bg)}
 
-#repoList>.repoExplorerRow{position:relative;display:flex;align-items:center;box-sizing:border-box;height:82px;min-width:0;padding-inline-start:var(--repo-indent,0px);border-bottom:1px solid var(--border)}#repoList>.repoExplorerRow>.repoCard{height:100%;min-height:0;min-width:0;flex:1;border-bottom:0;overflow:hidden}#repoList>.repoExplorerRow.repoNested:before{content:"";position:absolute;inset-inline-start:calc(var(--repo-indent) - 7px);top:0;height:50%;width:7px;border-inline-start:var(--repo-line-size) solid var(--border);border-bottom:var(--repo-line-size) solid var(--border);pointer-events:none}.repoExpand{flex:0 0 var(--repo-expand-size);width:var(--repo-expand-size);height:var(--repo-expand-size);padding:8px;background:transparent;color:var(--text);border:0}.repoExpand svg{width:20px;height:20px}.repoExpanded>.repoExpand svg{transform:rotate(90deg)}.repoExpand[hidden]{display:none!important}.repoExplorerRow:has(.repoExpand:not([hidden])) .repoTime{display:none}
+#repoList>.repoExplorerRow{position:relative;display:flex;align-items:center;box-sizing:border-box;height:var(--repo-row-height);min-width:0;padding-inline-start:var(--repo-indent,0px);border-bottom:var(--repo-line-size) solid var(--border)}#repoList>.repoExplorerRow>.repoCard{height:100%;min-height:0;min-width:0;flex:1;border-bottom:0;overflow:hidden}#repoList>.repoExplorerRow.repoNested:before{content:"";position:absolute;inset-inline-start:calc(var(--repo-indent) - var(--repo-branch-arm));top:0;height:50%;width:var(--repo-branch-arm);border-inline-start:var(--repo-line-size) solid var(--border);border-bottom:var(--repo-line-size) solid var(--border);pointer-events:none}.repoExpand{flex:0 0 var(--repo-expand-size);width:var(--repo-expand-size);height:var(--repo-expand-size);padding:0;background:transparent;color:var(--text);border:0}.repoExpand svg{width:var(--repo-chevron-size);height:var(--repo-chevron-size)}.repoExpanded>.repoExpand svg{transform:rotate(90deg)}.repoExpand[hidden]{display:none!important}.repoExplorerRow:has(.repoExpand:not([hidden])) .repoTime{display:none}
 
 /* Reserve a separate, visible touch target at every Explorer depth. */
 #repoList>.repoExplorerRow>.repoCard{width:auto;flex:1 1 0;min-width:0}
-#repoList>.repoExplorerRow>.repoExpand:not([hidden]){display:grid;place-items:center;flex:0 0 var(--repo-expand-size,44px);width:var(--repo-expand-size,44px);min-width:var(--repo-expand-size,44px);height:var(--repo-expand-size,44px);min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text);margin-inline-start:4px;touch-action:manipulation}
+#repoList>.repoExplorerRow>.repoExpand:not([hidden]){display:grid;place-items:center;flex:0 0 var(--repo-expand-size);width:var(--repo-expand-size);min-width:var(--repo-expand-size);height:var(--repo-expand-size);min-height:var(--repo-expand-size);padding:0;border:0;border-radius:var(--repo-button-radius);background:transparent;color:var(--text);margin-inline-start:var(--repo-button-gap);touch-action:manipulation}
 @media(hover:hover){#repoList>.repoExplorerRow>.repoExpand:hover:not(:disabled){background:var(--hover)}} #repoList>.repoExplorerRow>.repoExpand:active{background:var(--hover)}
-#repoList>.repoExplorerRow>.repoExpand:focus-visible{outline-offset:-3px}
-#repoList>.repoExplorerRow>.repoExpand svg{display:block;width:14px;height:14px;stroke-linecap:round;stroke-linejoin:round}
+#repoList>.repoExplorerRow>.repoExpand:focus-visible{outline-offset:var(--repo-focus-inset)}
+#repoList>.repoExplorerRow>.repoExpand svg{display:block;width:var(--repo-chevron-size);height:var(--repo-chevron-size);stroke-linecap:round;stroke-linejoin:round}
 
 /* A compact loading indicator without changing row geometry. */
-.repoExpand[aria-busy=true] svg{opacity:.35}
+.repoExpand[aria-busy=true] svg{opacity:var(--repo-busy-opacity)}
 .repoExpand[aria-busy=true]{position:relative}
-.repoExpand[aria-busy=true]:after{content:"";position:absolute;inset:calc(50% - 9px);border:1px solid var(--border);border-top-color:var(--text);border-radius:50%;animation:repoBusy .8s linear infinite;pointer-events:none}
+.repoExpand[aria-busy=true]:after{content:"";position:absolute;inset:calc(50% - var(--repo-busy-radius));border:var(--repo-line-size) solid var(--border);border-top-color:var(--text);border-radius:50%;animation:repoBusy var(--repo-busy-animation) linear infinite;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.repoExpand[aria-busy=true]:after{animation:none}}
 
 /* Local PDF reader: one visible canvas, independent scrolling surface. */

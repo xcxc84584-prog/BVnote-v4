@@ -12,7 +12,7 @@ test("Explorer expander remains available for empty child scopes",()=>{
 test("Explorer expander has an independent nonshrinking touch target",()=>{
  const css=read("style.css");
  assert.match(css,/\.repoCard\{width:auto;flex:1 1 0;min-width:0\}/);
- assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size,44px\)/);
+ assert.match(css,/\.repoExpand:not\(\[hidden\]\)\{display:grid;place-items:center;flex:0 0 var\(--repo-expand-size\)/);
 });
 test("entry point and runtime version agree",()=>{const version=JSON.parse(read("package.json")).version,tag=version.replaceAll(".","");assert.ok(read("linkcore.js").includes(`version:"${version}"`));for(const name of ["app.js","style.css"])assert.ok(read("index.html").includes(`${name}?v=${tag}`))});
 
@@ -26,8 +26,8 @@ test("Explorer uses cached branches and frame-batched rendering",()=>{
 });
 test("Compact chevron retains 44px touch area",()=>{
  const css=read("style.css");
- assert.match(css,/\.repoExpand svg\{display:block;width:14px;height:14px/);
- assert.match(css,/min-height:44px;padding:0;border:0;border-radius:8px;background:transparent/);
+ assert.match(css,/\.repoExpand svg\{display:block;width:var\(--repo-chevron-size\);height:var\(--repo-chevron-size\)/);
+ assert.match(css,/min-height:var\(--repo-expand-size\);padding:0;border:0;border-radius:var\(--repo-button-radius\);background:transparent/);
 });
 
 test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
@@ -47,3 +47,5 @@ test("Refresh menu state resynchronizes after initialization and on opening",()=
 test("Explorer prefetch survives repeated renders and starts without artificial delay",()=>{const ui=read("repository-ui.js"),core=read("linkcore.js");assert.match(core,/prefetchDelayMs:0/);assert.match(ui,/if\(prefetchTimer\|\|prefetchIdle\|\|prefetchActive\)return/);assert.match(ui,/requestIdleCallback\(run,\{timeout:cfg\.explorer\.idleTimeoutMs\}\)/);assert.match(ui,/n.expanderSignature===signature/);assert.match(ui,/const iconTemplates=new Map/);});
 
 test("persistent snapshots are verified before rendering and not used for navigation while provisional",()=>{const ui=read("repository-ui.js");assert.match(ui,/boundedIndexRead\(readBranchIndex\(disk,user.sub,key\)\)/);assert.match(ui,/state.provisional=true/);assert.match(ui,/cached.rows.length&&!cached.provisional/);assert.match(ui,/await refreshBranchIndex\(user.sub\)/)});
+
+test("Explorer visual defaults use CORE and palette tokens",()=>{const ui=read("repository-ui.js"),css=read("style.css"),core=read("linkcore.js");for(const v of ["row-height","expand-size","chevron-size","branch-arm","button-radius","button-gap","focus-inset","busy-radius","busy-opacity","busy-animation","line-size"]){assert.ok(ui.includes('"--repo-'+v+'"'),v);assert.ok(css.includes('var(--repo-'+v+')'),v)}assert.match(core,/buttonPx:44,chevronPx:14/);assert.match(css,/border-top-color:var\(--text\)/);assert.match(css,/prefers-reduced-motion:reduce/);assert.match(ui,/t\(open\?"repoCollapseChildren":"repoExpandChildren"\)/)});
