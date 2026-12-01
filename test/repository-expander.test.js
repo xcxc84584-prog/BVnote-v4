@@ -32,7 +32,7 @@ test("Compact chevron retains 44px touch area",()=>{
 
 test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
  const ui=read("repository-ui.js"), core=read("linkcore.js");
- assert.match(ui,/requestIdleCallback\(run,\{timeout:100\}\)/);
+ assert.match(ui,/requestIdleCallback\(run,\{timeout:cfg\.explorer\.idleTimeoutMs\}\)/);
  assert.match(ui,/cancelIdleCallback\(prefetchIdle\)/);
  assert.match(ui,/speculative>=cfg.explorer.prefetchMaxBranches/);
  assert.match(ui,/cached.prefetch=false/);
@@ -44,4 +44,4 @@ test("Refresh closes every expanded branch and invalidates outstanding loads",()
 
 test("Refresh menu state resynchronizes after initialization and on opening",()=>{const app=read("app.js"),ui=read("repository-ui.js");assert.match(app,/finally\{busy=false;repoUI\?\.syncMenuState\(\)/);assert.match(app,/repoUI\?\.syncMenuState\(\);menu\(false\)/);assert.match(ui,/function syncMenuState\(\)\{\$\("repoMenuRefresh"\).disabled=!loaded\|\|navBusy\(\)/);assert.match(ui,/refresh,syncMenuState,clear/);});
 
-test("Explorer prefetch survives repeated renders and starts without artificial delay",()=>{const ui=read("repository-ui.js"),core=read("linkcore.js");assert.match(core,/prefetchDelayMs:0/);assert.match(ui,/if\(prefetchTimer\|\|prefetchIdle\|\|prefetchActive\)return/);assert.match(ui,/requestIdleCallback\(run,\{timeout:100\}\)/);assert.match(ui,/n.expanderSignature===signature/);assert.match(ui,/const iconTemplates=new Map/);});
+test("Explorer prefetch survives repeated renders and starts without artificial delay",()=>{const ui=read("repository-ui.js"),core=read("linkcore.js");assert.match(core,/prefetchDelayMs:0/);assert.match(ui,/if\(prefetchTimer\|\|prefetchIdle\|\|prefetchActive\)return/);assert.match(ui,/requestIdleCallback\(run,\{timeout:cfg\.explorer\.idleTimeoutMs\}\)/);assert.match(ui,/n.expanderSignature===signature/);assert.match(ui,/const iconTemplates=new Map/);});
