@@ -13,3 +13,5 @@ test("feedback routes require authentication",async()=>{for(const [p,method] of 
 test("performance endpoints reject unauthenticated calls",async()=>{for(const [p,method] of [["/user/performance","POST"],["/admin/performance/latest","GET"],["/admin/performance/history","GET"],["/admin/performance/chart","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
 
 test("unified log endpoints require admin authentication",async()=>{for(const p of ["/admin/log-view/users","/admin/log-view/records"])assert.equal((await worker.fetch(new Request("https://api.test"+p),env)).status,401)});
+
+test("mailbox detail, state and snapshots reject unsigned access",async()=>{for(const [p,method] of [["/admin/feedback/detail","GET"],["/admin/feedback/state","PUT"],["/admin/feedback/attachments","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
