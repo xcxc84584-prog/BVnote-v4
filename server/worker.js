@@ -56,7 +56,7 @@ async function handle(req,env){
  if(!C.scopes.includes(scope)||!C.searchTypes.includes(type))return fail("invalid_filter");
  const terms=CORE.performance.metrics.filter(k=>k.toLowerCase().includes(q.toLowerCase()));if(CORE.performance.admin.derivedMetric.toLowerCase().includes(q.toLowerCase()))terms.push("cacheHits","cacheMisses");
  const rows=await sql`WITH rates AS (SELECT owner,count(*)/60.0 AS rps FROM cn_requests WHERE ts>now()-interval '60 seconds' GROUP BY owner)
- SELECT u.id,u.name,u.usage_ms,u.request_count,coalesce(r.rps,0) AS rps,CASE WHEN ${chain} THEN (SELECT max(ts) FROM cn_perf_logs WHERE owner=u.id) ELSE (SELECT max(ts) FROM cn_logs WHERE owner=u.id) END AS ts
+ SELECT u.id,u.name,u.usage_ms,u.request_count,coalesce(r.rps,0) AS rps,CASE WHEN ${chain} THEN (SELECT max(ts) FROM cn_perf_logs WHERE owner=u.id) ELSE (SELECT max(ts) FROM cn_logs WHERE owner=u.id) END AS ts,(SELECT count(*) FROM cn_logs WHERE owner=u.id) AS record_count
  FROM cn_users u LEFT JOIN rates r ON r.owner=u.id WHERE u.id>${cursor}
  AND (NOT ${chain} OR EXISTS(SELECT 1 FROM cn_perf_logs WHERE owner=u.id))
  AND (${scope}<>'global' OR EXISTS(SELECT 1 FROM cn_logs WHERE owner=u.id))
