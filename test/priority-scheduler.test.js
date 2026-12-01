@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {PriorityScheduler} from "../priority-scheduler.js";
+test("deduplication and priority",async()=>{const s=new PriorityScheduler(1),order=[];let release;const a=s.submit("a",4,()=>new Promise(r=>release=r));const b=s.submit("b",4,()=>order.push("b"));const c=s.submit("c",0,()=>order.push("c"));assert.equal(s.submit("b",4,()=>{}),b);await Promise.resolve();release();await Promise.all([a,b,c]);assert.deepEqual(order,["c","b"])});
+test("cancel queued",async()=>{const s=new PriorityScheduler(1);let release;const a=s.submit("a",0,()=>new Promise(r=>release=r));const b=s.submit("b",2,()=>assert.fail());s.cancel("b");await assert.rejects(b,{name:"AbortError"});await Promise.resolve();release();await a});
