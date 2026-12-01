@@ -24,3 +24,11 @@ export function observeFrame(record,chain,valid=()=>true){
  }));
 }
 export function readRateKBps(bytes,ms){return Number.isFinite(bytes)&&bytes>=0&&Number.isFinite(ms)&&ms>=C.minFrameSampleMs?bytes/1024*1000/ms:null}
+
+// Cooperative slices: budget is checked between rows, not a hard preemption guarantee.
+export function frameSlice(level,clock=()=>performance.now()){
+ const index=Math.max(0,Math.min(C.frameSliceMs.length-1,Math.trunc(level||1)-1));
+ const start=clock();let count=0;
+ return {take(){if(count>=C.rowBatchMax[index]||(count>=C.minRowsPerSlice&&clock()-start>=C.frameSliceMs[index]))return false;count++;return true},get count(){return count}};
+}
+export function prefetchLimit(level,normal){return level<=C.lowLevelMax?Math.min(normal,C.lowLevelPrefetchMax):normal}
