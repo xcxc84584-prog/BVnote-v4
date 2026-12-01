@@ -1,7 +1,7 @@
-import {PerformanceQueue} from "./performance-queue.js?v=0064";
-import {perf} from "./performance-monitor.js?v=0064";
-import {CORE} from "./linkcore.js?v=0064";
-import {ownEvents} from "./journal.js?v=0064";
+import {PerformanceQueue} from "./performance-queue.js?v=0065";
+import {perf} from "./performance-monitor.js?v=0065";
+import {CORE} from "./linkcore.js?v=0065";
+import {ownEvents} from "./journal.js?v=0065";
 const P=CORE.performance;
 const key="cluster-note.remote-session",api=CORE.apiOrigin;
 let session=null,owner=null,timer=null,pending=null,epoch=0,clearing=false;
@@ -21,7 +21,7 @@ export function restoreRemote(sub){if(!remoteEnabled(sub))return;try{const r=JSO
 export function beginRemote(sub){if(owner&&owner!==sub){perfAbort?.abort();perfQueue.clear();perf.reset();sent.clear();epoch++}owner=sub;clearInterval(perfTimer);clearInterval(perfSubmitTimer);perfTimer=setInterval(samplePerf,P.sampleMs);clearInterval(timer);timer=setInterval(()=>void flush(),CORE.journal.submitMs);perfSubmitTimer=setInterval(()=>void flushPerf(),P.submitMs);void flush()}
 export function revokeRemote(sub){try{localStorage.removeItem(consentKey(sub))}catch{}endRemote()}
 export function endRemote(){epoch++;perfAbort?.abort();clearInterval(perfTimer);clearInterval(perfSubmitTimer);perfQueue.clear();perfRetryAt=0;perf.reset();clearInterval(timer);timer=null;owner=null;session=null;sent.clear();try{localStorage.removeItem(key)}catch{}}
-async function flush(){if(pending||clearing||!owner||!remoteEnabled(owner)||session?.sub!==owner)return;const credential=session.token,sub=owner,generation=epoch;pending=(async()=>{try{const rows=(await ownEvents()).filter(e=>!sent.has(e.id)&&Date.parse(e.ts)>=Math.max(session.since,Date.now()-CORE.journal.maxAgeMs));for(let i=0;i<rows.length;i+=CORE.journal.reportBatch){if(epoch!==generation||owner!==sub||clearing)return;const batch=rows.slice(i,i+CORE.journal.reportBatch).map(({id,ts,kind,event,status,durationMs,ok})=>({id,ts,kind,event,status,durationMs,ok}));const result=await request("/user/logs","POST",{events:batch},credential);if(epoch!==generation)return;for(const id of result.accepted)sent.add(id);}}catch(e){console.warn("Remote journal sync unavailable",e.message)}})();try{await pending}finally{pending=null}}
+async function flush(){if(pending||clearing||!owner||!remoteEnabled(owner)||session?.sub!==owner)return;const credential=session.token,sub=owner,generation=epoch;pending=(async()=>{try{const rows=(await ownEvents()).filter(e=>!sent.has(e.id)&&Date.parse(e.ts)>=Math.max(session.since,Date.now()-CORE.journal.maxAgeMs));for(let i=0;i<rows.length;i+=CORE.journal.reportBatch){if(epoch!==generation||owner!==sub||clearing)return;const batch=rows.slice(i,i+CORE.journal.reportBatch).map(({id,ts,kind,event,status,durationMs,ok,chainId,stage,progress,cache})=>({id,ts,kind,event:typeof chainId==="string"&&/^workspace_load_(start|stage|complete)$/.test(event)?[event,chainId,stage,progress,cache].filter(v=>v!==undefined&&v!==null).join(":"):event,status,durationMs,ok}));const result=await request("/user/logs","POST",{events:batch},credential);if(epoch!==generation)return;for(const id of result.accepted)sent.add(id);}}catch(e){console.warn("Remote journal sync unavailable",e.message)}})();try{await pending}finally{pending=null}}
 export async function clearRemote(sub){if(session?.sub!==sub)return;const generation=epoch,credential=session.token;clearing=true;try{await Promise.all([pending,perfPending]);if(epoch!==generation||session?.sub!==sub)throw Error("session_changed");await request("/user/logs","DELETE",null,credential);if(epoch===generation){sent.clear();perfQueue.clear();perf.reset()}}finally{clearing=false}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void flush()});
 window.addEventListener("online",()=>{void flush();void flushPerf()});
