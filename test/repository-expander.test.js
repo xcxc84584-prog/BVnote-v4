@@ -16,7 +16,7 @@ test("Explorer expander has an independent nonshrinking touch target",()=>{
 });
 test("v0.0.57 entry point and runtime version agree",()=>{
  assert.equal(JSON.parse(read("package.json")).version,"0.0.57");
- assert.match(read("linkcore.js"),/version:"0\.0\.56"/);
+ assert.match(read("linkcore.js"),/version:"0\.0\.57"/);
  assert.match(read("index.html"),/app\.js\?v=0057/);
  assert.match(read("index.html"),/style\.css\?v=0057/);
 });
