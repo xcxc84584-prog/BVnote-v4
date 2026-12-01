@@ -11,3 +11,5 @@ test("feedback validates rating and payload bounds",()=>{const b={id:"6ec10d09-2
 test("feedback routes require authentication",async()=>{for(const [p,method] of [["/user/feedback","POST"],["/admin/feedback","GET"],["/admin/feedback/history","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
 
 test("performance endpoints reject unauthenticated calls",async()=>{for(const [p,method] of [["/user/performance","POST"],["/admin/performance/latest","GET"],["/admin/performance/history","GET"],["/admin/performance/chart","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
+
+test("unified log endpoints require admin authentication",async()=>{for(const p of ["/admin/log-view/users","/admin/log-view/records"])assert.equal((await worker.fetch(new Request("https://api.test"+p),env)).status,401)});

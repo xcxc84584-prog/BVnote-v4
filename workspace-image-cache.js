@@ -1,4 +1,4 @@
-import {RetentionCache} from "./retention-cache.js?v=0059";
+import {RetentionCache} from "./retention-cache.js?v=0060";
 export class WorkspaceImageCache {
  constructor(config,clock=()=>performance.now()){this.clock=clock;this.owner=null;this.scope=null;this.config=config;this.cache=new RetentionCache({clock});this.preload=new RetentionCache({clock});this.protected=new Set();this.configure(config)}
  configure(config){this.config=config;for(const [pool,capacityKB] of [[this.cache,config.cacheKB],[this.preload,config.preloadKB]]){pool.capacity=capacityKB*1024;pool.seconds=config.retentionSeconds;pool.timeWeight=config.timeWeight}return this.trim()}
