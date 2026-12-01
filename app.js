@@ -20,8 +20,8 @@ if(typeof ResizeObserver==="function"){const headerObserver=new ResizeObserver(s
 window.addEventListener("resize",syncHeaderHeight);
 
 const attention=createAttention(()=>localStorage);
-function refreshLoginAttention(){const login=document.body.dataset.page==="login";for(const id of ["settings","language"])$(id).classList.toggle("attention",login&&!attention.seen(id))}
-function dismissAttention(id){attention.dismiss(id);$(id).classList.remove("attention")}
+function refreshLoginAttention(){const login=document.body.dataset.page==="login";$("loginLanguage").hidden=!login;for(const id of ["settings","language","loginLanguage"])$(id).classList.toggle("attention",login&&!attention.seen(id==="loginLanguage"?"language":id))}
+function dismissAttention(id){attention.dismiss(id);$(id).classList.remove("attention");if(id==="language")$("loginLanguage").classList.remove("attention")}
 const repoAttention=createRepoAttention({paint:on=>$("repoAdd").classList.toggle("attention",on)});
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
@@ -40,6 +40,7 @@ document.addEventListener("click",e=>{if(!e.target.closest("#menu,#settings"))me
 document.addEventListener("keydown",e=>{const pairs=[["repoMenu","repoAdd"],["menu","settings"]];for(const [id,trigger] of pairs){const panel=$(id),button=$(trigger);if(panel.hidden)continue;const items=[...panel.querySelectorAll("button:not([hidden]):not(:disabled)")];if(e.key==="Escape"){e.preventDefault();menu(false);repoMenu(false);button.focus();return}if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)&&(panel.contains(document.activeElement)||document.activeElement===button)){e.preventDefault();const index=items.indexOf(document.activeElement),next=e.key==="Home"?0:e.key==="End"?items.length-1:e.key==="ArrowDown"?(index+1)%items.length:index<0?items.length-1:(index-1+items.length)%items.length;items[next]?.focus();return}}});
 document.addEventListener("focusin",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
 for(const n of ["language","palette","repository","journal"])$(n).onclick=()=>{if(n==="language"&&document.body.dataset.page==="login")dismissAttention("language");menu(false);if(n==="repository")refreshRepository();if(n==="journal"){$("journalClearStatus").textContent="";$("remoteSync").checked=remoteEnabled(user.sub);$("remoteStatus").textContent=remoteEnabled(user.sub)&&!remoteConnected(user.sub)?t("remoteReauth"):"";renderJournal()}$(n+"Dialog").showModal()};
+$("loginLanguage").onclick=()=>{dismissAttention("language");menu(false);authDiagnostic("language_open");record("ui","language");$("languageDialog").showModal()};
 document.querySelectorAll("dialog .close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
 document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d&&!(d.id==="feedbackDialog"&&feedbackBusy))d.close();outside=false})});
 function errorKey(e){return e.name==="NotAllowedError"?"managementPermission":["config","unsupported","mismatch","authTimeout","authPopupClosed","authPopupBlocked","authFailed"].includes(e.message)?e.message:"failed"}
