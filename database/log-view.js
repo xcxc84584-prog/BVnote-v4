@@ -1,10 +1,10 @@
-import {CORE} from "../linkcore.js?v=0070";
-import {packetEvents,eventWindow} from "./service-events.js?v=0070";
-import {PriorityScheduler} from "../priority-scheduler.js?v=0070";
+import {CORE} from "../linkcore.js?v=0071";
+import {packetEvents,eventWindow} from "./service-events.js?v=0071";
+import {PriorityScheduler} from "../priority-scheduler.js?v=0071";
 const C=CORE.adminLogs,A=CORE.performance.admin,P=CORE.performance.priority;
 const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??"");return n};
 const time=v=>v?new Date(v).toLocaleTimeString(document.documentElement.lang,{hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}):"—";
-const fmt=(v,k)=>v==null?"—":new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:2}).format(v)+(k===A.derivedMetric?"%":k.endsWith("Ms")?" ms":k.endsWith("KB")?" KB":k==="averageFPS"?" FPS":"");
+const fmt=(v,k)=>v==null?"—":new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:2}).format(v)+(CORE.performance.units[k]?" "+CORE.performance.units[k]:k===A.derivedMetric?"%":k.endsWith("Ms")?" ms":k.endsWith("KB")?" KB":k==="averageFPS"?" FPS":"");
 export function csvCell(v){let s=v==null?"":typeof v==="object"?JSON.stringify(v):String(v);if(typeof v==="string"&&/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 export function exportColumns(scope){return scope==="chain"?["owner","name","id","ts","sequence","metrics"]:["owner","name","id","ts","kind","event","status","duration_ms","ok"]}
 export function createLogView({call,t,notice,active,pollMs=()=>CORE.adminSettings.logPollSeconds*1000}){

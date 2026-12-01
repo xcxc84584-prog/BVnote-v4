@@ -34,7 +34,7 @@ test("Idle prefetch is bounded, cancelable and promoted by user demand",()=>{
  const ui=read("repository-ui.js"), core=read("linkcore.js");
  assert.match(ui,/requestIdleCallback\(run,\{timeout:cfg\.explorer\.idleTimeoutMs\}\)/);
  assert.match(ui,/cancelIdleCallback\(prefetchIdle\)/);
- assert.match(ui,/speculative>=cfg.explorer.prefetchMaxBranches/);
+ assert.match(ui,/speculative>=prefetchLimit\(effectiveRenderLevel\(performanceController.config.level\),cfg.explorer.prefetchMaxBranches\)/);
  assert.match(ui,/cached.prefetch=false/);
  assert.match(ui,/prefetchFailures.add\(key\)/);
  assert.match(core,/prefetchMaxBranches:8/);
