@@ -56,6 +56,7 @@ COMMIT;
 BEGIN;
 ALTER TABLE cn_settings ADD COLUMN IF NOT EXISTS log_poll_seconds integer NOT NULL DEFAULT 15 CHECK(log_poll_seconds IN (5,10,15,30,60,120,300));
 ALTER TABLE cn_settings ADD COLUMN IF NOT EXISTS read_attachment_hours integer NOT NULL DEFAULT 24 CHECK(read_attachment_hours IN (1,6,12,24,48,72,168));
+ALTER TABLE cn_settings ADD COLUMN IF NOT EXISTS log_reset_at timestamptz NOT NULL DEFAULT '-infinity';
 ALTER TABLE cn_feedback ADD COLUMN IF NOT EXISTS read_at timestamptz;
 UPDATE cn_feedback SET read_at=expires_at-interval '24 hours' WHERE state='read' AND read_at IS NULL AND expires_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS cn_admin_audit(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now(), event text NOT NULL);
