@@ -11,6 +11,7 @@ export class ForegroundGuard {
  remaining(){return Math.max(0,this.until-this.clock())}
 }
 export const foregroundGuard=new ForegroundGuard();
+export function finishInteraction(record,chain,outcome='complete'){if(!chain)return;record(outcome==='error'?'error':'ui','mobile_perf_end',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(performance.now()-chain.start),outcome})}
 export function beginInteraction(record,event,guardMs=C.interactionGuardMs){
  foregroundGuard.protect(guardMs);
  const chainId=crypto.randomUUID(),start=performance.now();
