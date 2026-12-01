@@ -9,3 +9,5 @@ test("sanitize strips extra fields and bounds usage",()=>{const now=Date.now(),e
 
 test("feedback validates rating and payload bounds",()=>{const b={id:"6ec10d09-2731-4aaa-8fbc-a646d47448bd",rating:5,subject:"Subject",content:"Message"};assert.equal(validFeedback(b),true);for(const rating of [0,6,1.5,"5"])assert.equal(validFeedback({...b,rating}),false);assert.equal(validFeedback({...b,subject:" "}),false);assert.equal(validFeedback({...b,content:"x".repeat(2001)}),false)});
 test("feedback routes require authentication",async()=>{for(const [p,method] of [["/user/feedback","POST"],["/admin/feedback","GET"],["/admin/feedback/history","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
+
+test("performance endpoints reject unauthenticated calls",async()=>{for(const [p,method] of [["/user/performance","POST"],["/admin/performance/latest","GET"],["/admin/performance/history","GET"],["/admin/performance/chart","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
