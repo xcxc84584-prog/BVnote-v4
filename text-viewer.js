@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0068";
-import {TextIndex} from "./text-index.js?v=0068";
+import {CORE} from "./linkcore.js?v=0069";
+import {TextIndex} from "./text-index.js?v=0069";
 import {createDocumentColorSwitch} from "./document-color.js?v=0068";
 import {perf} from "./performance-monitor.js?v=0068";
 const C=CORE.textViewer;
