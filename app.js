@@ -1,16 +1,17 @@
-import {initPerformanceSettings} from "./performance-settings.js?v=0067";
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0067";
-import {createRepoAttention} from "./repo-attention.js?v=0067";
-import {createAttention} from "./attention.js?v=0067";
-import {CORE} from "./linkcore.js?v=0067";
-import {initLanguage,t} from "./language.js?v=0067";
-import {initPalette} from "./palette.js?v=0067";
-import {currentBrowser,externalBrowserUrl,chromeIntentUrl,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0067";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0067";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0067";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0067";
-import {installNativeBack} from "./native-back.js?v=0067";
-import {initRepositories} from "./repository-ui.js?v=0067";
+import {initPerformanceSettings} from "./performance-settings.js?v=0068";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0068";
+import {createRepoAttention} from "./repo-attention.js?v=0068";
+import {createAttention} from "./attention.js?v=0068";
+import {CORE} from "./linkcore.js?v=0068";
+import {initLanguage,t} from "./language.js?v=0068";
+import {revealLogin} from "./login-bootstrap.js?v=0068";
+import {initPalette} from "./palette.js?v=0068";
+import {currentBrowser,externalBrowserUrl,chromeIntentUrl,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0068";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0068";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0068";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0068";
+import {installNativeBack} from "./native-back.js?v=0068";
+import {initRepositories} from "./repository-ui.js?v=0068";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -26,7 +27,7 @@ const repoAttention=createRepoAttention({paint:on=>$("repoAdd").classList.toggle
 document.title=CORE.name;document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=CORE.name);
 $("version").textContent="v"+CORE.version;
 let user=null,root=null,pending=null,capabilities=null,message="",repositoryMessage="",busy=false,repoUI=null;
-const browserEnvironment=currentBrowser();let compatMessage="";const compat=$("browserCompat");compat.style.setProperty("--compat-gap",CORE.auth.compatGapPx+"px");compat.style.setProperty("--compat-width",CORE.auth.compatWidthPx+"px");const login=$("login");login.style.setProperty("--login-logo",CORE.auth.compatLogoPx+"px");login.style.setProperty("--login-gap",CORE.auth.compatGapPx+"px");compat.style.setProperty("--chrome-icon",CORE.auth.compatChromeIconPx+"px");function paintCompatibility(){const reason=browserEnvironment.reason;compat.hidden=!reason;login.classList.toggle("compatActive",!!reason);$("browserChrome").hidden=!(reason==="embedded"&&browserEnvironment.android&&browserEnvironment.secureContext);$("signin").hidden=!!reason;document.querySelector(".rememberDevice").hidden=!!reason;$("browserCompatReason").textContent=reason?t(({embedded:"browserEmbedded",storage:"browserStorage",insecure:"browserInsecure"})[reason]):"";$("browserExternal").hidden=reason!=="embedded";$("browserExternal").dataset.t=$("browserChrome").hidden?"browserExternal":"browserOther";$("browserExternal").textContent=t($("browserExternal").dataset.t);$("browserCompatStatus").textContent=compatMessage?t(compatMessage):""}function compatStatus(key){compatMessage=key;paintCompatibility()}function authDiagnostic(event){compatibilityEvent(event,browserEnvironment)}function drainAuthDiagnostics(){for(const row of takeCompatibilityEvents()){if(typeof row.event==="string"&&typeof row.environment==="string"&&/^[a-zA-Z0-9_]+$/.test(row.event)&&/^[a-zA-Z0-9_]+$/.test(row.environment))record("ui","auth:"+row.event+":"+row.environment,{diagnosticTs:row.ts})}}function manualLink(){const input=$("browserLink");input.value=externalBrowserUrl(location.href);input.hidden=false;input.focus();input.select();compatStatus("browserManual")} $("browserChrome").onclick=()=>{authDiagnostic("chrome_requested");try{location.assign(chromeIntentUrl(location.href))}catch{manualLink()}};$("browserExternal").onclick=()=>{authDiagnostic("external_requested");if(browserEnvironment.embedded==="line"){const url=externalBrowserUrl(location.href);if(url!==location.href){try{location.assign(url);return}catch{}}}manualLink()};$("browserCopy").onclick=async()=>{authDiagnostic("copy_requested");try{await navigator.clipboard.writeText(externalBrowserUrl(location.href));compatStatus("browserCopied")}catch{manualLink()}};document.addEventListener("localechange",paintCompatibility);
+const browserEnvironment=currentBrowser();let compatMessage="";const compat=$("browserCompat");const login=$("login");function paintCompatibility(){const reason=browserEnvironment.reason;compat.hidden=!reason;$("loginNormal").hidden=!!reason;$("browserChrome").hidden=!(reason==="embedded"&&browserEnvironment.android&&browserEnvironment.secureContext);$("signin").hidden=!!reason;document.querySelector(".rememberDevice").hidden=!!reason;$("browserCompatReason").textContent=reason?t(({embedded:"browserEmbedded",storage:"browserStorage",insecure:"browserInsecure"})[reason]):"";$("browserExternal").hidden=reason!=="embedded";$("browserExternalText").dataset.t=$("browserChrome").hidden?"browserExternalShort":"browserOther";$("browserExternalText").textContent=t($("browserExternalText").dataset.t);$("browserCompatStatus").textContent=compatMessage?t(compatMessage):""}function compatStatus(key){compatMessage=key;paintCompatibility()}function authDiagnostic(event){compatibilityEvent(event,browserEnvironment)}function drainAuthDiagnostics(){for(const row of takeCompatibilityEvents()){if(typeof row.event==="string"&&typeof row.environment==="string"&&/^[a-zA-Z0-9_]+$/.test(row.event)&&/^[a-zA-Z0-9_]+$/.test(row.environment))record("ui","auth:"+row.event+":"+row.environment,{diagnosticTs:row.ts})}}function manualLink(){const input=$("browserLink");input.value=externalBrowserUrl(location.href);input.hidden=false;input.focus();input.select();compatStatus("browserManual")} $("browserChrome").onclick=()=>{authDiagnostic("chrome_requested");try{location.assign(chromeIntentUrl(location.href))}catch{manualLink()}};$("browserExternal").onclick=()=>{authDiagnostic("external_requested");if(browserEnvironment.embedded==="line"){const url=externalBrowserUrl(location.href);if(url!==location.href){try{location.assign(url);return}catch{}}}manualLink()};$("browserCopy").onclick=async()=>{authDiagnostic("copy_requested");try{await navigator.clipboard.writeText(externalBrowserUrl(location.href));compatStatus("browserCopied")}catch{manualLink()}};document.addEventListener("localechange",paintCompatibility);
 function status(k=""){message=k;$("status").textContent=k?t(k):""}
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
 function refreshRepository(){$("repositoryName").textContent=(user?root||pending:pending)?.name||t("unselected");repositoryStatus(repositoryMessage)}
@@ -78,7 +79,7 @@ for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["re
 repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
 const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
-paintCompatibility();if(browserEnvironment.reason)authDiagnostic("environment_blocked");else{const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered))}
+paintCompatibility();revealLogin();if(browserEnvironment.reason)authDiagnostic("environment_blocked");else{const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered))}
 window.addEventListener("storage",e=>{if(e.key===CORE.keys.session&&user?.localSession){const current=restoreLocalSession();if(!current||current.sub!==user.sub)location.reload()}});
 
 window.addEventListener("pageshow",e=>{if(e.persisted&&document.body.dataset.page==="login"){attention.enterLogin();refreshLoginAttention()}});
