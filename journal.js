@@ -1,4 +1,4 @@
-import {perf} from "./performance-monitor.js";
+import {perf} from "./performance-monitor.js?v=0056";
 import {CORE} from "./linkcore.js?v=0056";
 // The active identity is supplied by the authenticated app. No remote transfer by default.
 let identity=null,session=null,last=null,timer=null,queue=Promise.resolve(),clearing=false;

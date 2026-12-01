@@ -1,4 +1,4 @@
-import {perf} from "./performance-monitor.js";
+import {perf} from "./performance-monitor.js?v=0056";
 import {CORE} from "./linkcore.js?v=0056";
 import {ownEvents} from "./journal.js?v=0056";
 const key="cluster-note.remote-session",api=CORE.apiOrigin;

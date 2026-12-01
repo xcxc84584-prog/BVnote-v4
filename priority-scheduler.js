@@ -1,6 +1,6 @@
 // Priority scheduler. Lower priority numbers run first; foreground keeps one reserved slot.
 export class PriorityScheduler {
- constructor(limit=4){this.limit=Math.max(1,Math.floor(limit));this.active=0;this.background=0;this.jobs=new Map();this.queue=[];this.seq=0}
+ constructor(limit=4){if(!Number.isInteger(limit)||limit<1)throw RangeError("limit");this.limit=limit;this.active=0;this.background=0;this.jobs=new Map();this.queue=[];this.seq=0}
  configure(limit){if(!Number.isInteger(limit)||limit<1)throw RangeError("limit");this.limit=limit;this.drain()}
  submit(key,priority,run){if(!Number.isInteger(priority)||priority<0||priority>4||typeof run!=="function")throw TypeError("job");const old=this.jobs.get(key);if(old){old.priority=Math.min(old.priority,priority);this.drain();return old.promise}let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});const job={key,priority,run,resolve,reject,promise,seq:++this.seq,controller:new AbortController(),started:false};this.jobs.set(key,job);this.queue.push(job);this.drain();return promise}
  promote(key,priority){const j=this.jobs.get(key);if(j&&Number.isInteger(priority)&&priority>=0&&priority<=4){j.priority=Math.min(j.priority,priority);this.drain()}}
