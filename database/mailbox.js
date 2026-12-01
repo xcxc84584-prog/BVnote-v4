@@ -5,6 +5,7 @@ const icons={user:"M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
 function icon(kind){const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(svg.namespaceURI,"path");p.setAttribute("d",icons[kind]);if(kind==="menu")p.setAttribute("stroke-width","3");svg.append(p);return svg}
 export function createMailbox({call,t,notice,active}){
  const $=id=>document.getElementById(id),root=$("feedbackResults"),tabs=$("feedbackTabs"),more=$("feedbackMore"),refresh=$("feedbackRefresh");
+ $("feedbackPage").style.setProperty("--mail-control-size",M.controlSizePx+"px");$("feedbackPage").style.setProperty("--mail-avatar-size",M.avatarSizePx+"px");
  let state=M.defaultState,cursor=null,generation=0,busy=false,timer=null,counts={},openCount=0,exporting=false;
  const alive=g=>g===generation&&active();
  function action(label,kind,fn){const b=el("button");b.type="button";b.className="mailIcon";b.title=t(label);b.setAttribute("aria-label",b.title);b.append(icon(kind));b.onclick=fn;return b}
