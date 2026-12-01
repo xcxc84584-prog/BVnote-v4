@@ -21,3 +21,8 @@ CREATE TABLE IF NOT EXISTS cn_feedback (owner text NOT NULL REFERENCES cn_users(
 CREATE INDEX IF NOT EXISTS cn_feedback_owner_sequence ON cn_feedback(owner,sequence DESC);
 CREATE TABLE IF NOT EXISTS cn_feedback_latest (owner text PRIMARY KEY REFERENCES cn_users(id), id uuid NOT NULL, sequence bigint NOT NULL, rating integer NOT NULL CHECK(rating BETWEEN 1 AND 5), created_at timestamptz NOT NULL, FOREIGN KEY(owner,id) REFERENCES cn_feedback(owner,id));
 CREATE INDEX IF NOT EXISTS cn_feedback_latest_sequence ON cn_feedback_latest(sequence DESC);
+
+CREATE TABLE IF NOT EXISTS cn_perf_logs(owner text NOT NULL REFERENCES cn_users(id),id uuid NOT NULL,ts timestamptz NOT NULL,sequence bigint NOT NULL,metrics jsonb NOT NULL,PRIMARY KEY(owner,id));
+CREATE INDEX IF NOT EXISTS cn_perf_logs_owner_ts ON cn_perf_logs(owner,ts DESC,sequence DESC,id DESC);
+CREATE INDEX IF NOT EXISTS cn_perf_logs_ts ON cn_perf_logs(ts);
+CREATE TABLE IF NOT EXISTS cn_perf_latest(owner text PRIMARY KEY REFERENCES cn_users(id),id uuid NOT NULL,ts timestamptz NOT NULL,sequence bigint NOT NULL,metrics jsonb NOT NULL);

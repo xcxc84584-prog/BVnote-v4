@@ -1,14 +1,14 @@
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0056";
-import {createRepoAttention} from "./repo-attention.js?v=0056";
-import {createAttention} from "./attention.js?v=0056";
-import {CORE} from "./linkcore.js?v=0056";
-import {initLanguage,t} from "./language.js?v=0056";
-import {initPalette} from "./palette.js?v=0056";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0056";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0056";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0056";
-import {installNativeBack} from "./native-back.js?v=0056";
-import {initRepositories} from "./repository-ui.js?v=0056";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0057";
+import {createRepoAttention} from "./repo-attention.js?v=0057";
+import {createAttention} from "./attention.js?v=0057";
+import {CORE} from "./linkcore.js?v=0057";
+import {initLanguage,t} from "./language.js?v=0057";
+import {initPalette} from "./palette.js?v=0057";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0057";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0057";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0057";
+import {installNativeBack} from "./native-back.js?v=0057";
+import {initRepositories} from "./repository-ui.js?v=0057";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");

@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {PerformanceMonitor} from '../performance-monitor.js';
+test('bounded metric vocabulary and interval reset',()=>{const p=new PerformanceMonitor({clock:()=>42});p.observe('chatLoadMs',10);p.observe('chatLoadMs',20);p.observe('private',2);p.observe('chatLoadMs',NaN);assert.deepEqual(p.snapshot(),{sequence:1,timestamp:42,metrics:{chatLoadMs:{sum:30,count:2}}});assert.deepEqual(p.snapshot().metrics,{})});
