@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0063";
+import {CORE} from "./linkcore.js?v=0064";
 const P=CORE.performance;
 // Priority scheduler. Lower priority numbers run first; foreground keeps one reserved slot.
 export class PriorityScheduler {

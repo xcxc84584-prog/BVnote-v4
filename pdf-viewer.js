@@ -1,5 +1,5 @@
-import {createDocumentColorSwitch} from "./document-color.js?v=0063";
-import {CORE} from "./linkcore.js?v=0063";
+import {createDocumentColorSwitch} from "./document-color.js?v=0064";
+import {CORE} from "./linkcore.js?v=0064";
 const C=CORE.pdf;
 const cdn="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+C.version+"/";
 let enginePromise;
