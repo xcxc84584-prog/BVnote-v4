@@ -1,9 +1,9 @@
 import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0068";
 import {performanceController} from "./performance-controller.js?v=0068";
 import {perf} from "./performance-monitor.js?v=0068";
-import {createTextViewer} from "./text-viewer.js?v=0069";
-import {isTextFile} from "./text-index.js?v=0069";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0068";
+import {createTextViewer} from "./text-viewer.js?v=0070";
+import {isTextFile} from "./text-index.js?v=0070";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0070";
 import {createPdfViewer,isPdf} from "./pdf-viewer.js?v=0068";
 import {transferEntries} from "./workspace-transfer.js?v=0068";
 import {resizeComposer} from "./workspace-composer.js?v=0068";
@@ -11,7 +11,7 @@ import {positionKey,readPosition,writePosition,resolvePosition,shouldFollowLates
 import {decodeImage} from "./workspace-image.js?v=0068";
 import {HeightTree,visibleOffsets,rangeChanged,planReads} from "./workspace-height.js?v=0068";
 import {readIndex,markDirty,checkpoint,commitDelta,compareEntries} from "./workspace-index.js?v=0068";
-import {CORE} from "./linkcore.js?v=0069";
+import {CORE} from "./linkcore.js?v=0070";
 import {workspaceDirectory,childRepositoryScope,listRepositories} from "./repositories.js?v=0068";
 const C=CORE.workspace,K=C.kinds;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
