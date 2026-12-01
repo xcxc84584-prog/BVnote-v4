@@ -48,6 +48,6 @@ async function deleteUnlocked(root,owner,ids){await ownerCheck(root,owner);const
 export const createRepository=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(args[1],repositoryPath(args[0]));return createUnlocked(...args)});
 export const updateRepository=(...args)=>structuralLock(()=>repositoryLock(args[1],args[2],async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(args[1],repositoryPath(args[0]));return updateUnlocked(...args)}));
 export const saveRepositoryOrder=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(args[1],repositoryPath(args[0]));return saveOrderUnlocked(...args)});
-export const deleteRepositories=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(args[1],repositoryPath(args[0]),args[2]);return deleteUnlocked(...args)});
+export const deleteRepositories=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(args[1],repositoryPath(args[0]),Array.isArray(args[2])?args[2]:[]);return deleteUnlocked(...args)});
 
 export async function workspaceDirectory(root,owner,id){const {dir}=await ownRepository(root,owner,id);return dir;}
