@@ -1,0 +1,8 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {inspectBrowser,externalBrowserUrl,compatibilityEvent,takeCompatibilityEvents} from "../browser-compat.js";
+const env={secureContext:true,directoryPicker:true};
+test("embedded browsers are blocked even when directory picker exists",()=>{for(const [userAgent,expected] of [["Mozilla/5.0 Line/15.1","line"],["Mozilla/5.0 [FBAN/FB4A;FBAV/1]","facebook"],["Mozilla/5.0 Instagram 123","instagram"],["Mozilla/5.0 (Linux; Android 13; wv) Version/4.0 Chrome/120","android_webview"],["MicroMessenger/8","wechat"]]){const result=inspectBrowser({...env,userAgent});assert.equal(result.embedded,expected);assert.equal(result.reason,"embedded")}});
+test("native browser needs secure context and folder API",()=>{assert.equal(inspectBrowser({...env,userAgent:"Mozilla/5.0 Chrome/140"}).reason,null);assert.equal(inspectBrowser({...env,directoryPicker:false}).reason,"storage");assert.equal(inspectBrowser({...env,secureContext:false}).reason,"insecure")});
+test("external URL preserves query and hash without duplicate flags",()=>{const u=externalBrowserUrl("https://example.test/note/?v=0066#home");assert.equal(u,"https://example.test/note/?v=0066&openExternalBrowser=1#home");assert.equal(externalBrowserUrl(u),u)});
+test("diagnostics exclude raw user agent",()=>{const m=new Map(),storage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};assert.equal(compatibilityEvent("environment_blocked",{embedded:"line",userAgent:"secret"},storage),true);const rows=takeCompatibilityEvents(storage);assert.equal(rows.length,1);assert.equal(rows[0].environment,"line");assert.equal(rows[0].userAgent,undefined);assert.deepEqual(takeCompatibilityEvents(storage),[])});
