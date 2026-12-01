@@ -1,7 +1,7 @@
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0067";
-import {CORE} from "./linkcore.js?v=0067";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0067";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0067";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0068";
+import {CORE} from "./linkcore.js?v=0068";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0068";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0068";
 const cfg=CORE.repositories;
 const scopes=new WeakMap();
 export function repositoryRoot(scope){while(scopes.has(scope))scope=scopes.get(scope).root;return scope}
