@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0068";
+import {CORE} from "./linkcore.js?v=0069";
 const C=CORE.textViewer;
 export function isTextFile(r){return r?.kind==="file"&&(C.extensions.includes(String(r.name||"").trim().toLowerCase().split(".").pop())||/^text\/plain(?:;|$)/i.test(r.mime||""))}
 export class TextIndex{
