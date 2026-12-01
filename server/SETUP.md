@@ -16,3 +16,6 @@ Admin tokens last one hour and are held in memory. User tokens are stored only w
 
 ## Feedback upgrade
 Run schema.sql in Neon before deploying the Worker. Feedback requires explicit submission and Google authentication, independently of journal synchronization. Verify repeated submissions, administrator access and feedback retention before production use.
+
+## v0.0.61 mailbox migration
+Run the complete idempotent schema.sql before deploying. Existing mail starts unread. Latest ratings survive mail deletion; read mail expires 24 hours after transition (cron cleanup cadence 15 minutes). Snapshots cover only synchronized records in the preceding 24 hours; receipts prevent duplicates even after deletion. Remote log clearing removes snapshots. Review privacy disclosure before production use. Test on a staging Neon database before production.
