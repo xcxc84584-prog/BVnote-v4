@@ -1,3 +1,4 @@
+import {performanceController} from "./performance-controller.js?v=0058";
 import {perf} from "./performance-monitor.js?v=0058";
 import {PriorityScheduler} from "./priority-scheduler.js?v=0058";
 import {initWorkspace} from "./workspace.js?v=0058";
@@ -8,7 +9,7 @@ import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0058";
 export function initRepositories({t,page,record,context,status,repoAttention}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false;
- const branchScheduler=new PriorityScheduler(CORE.performance.repositoryParallel);let directoryY=0;let scope=null,parents=[],navigating=false,explorerEpoch=0,expanded=new Set(),branches=new Map(),explorerOwner="",explorerReturn=null;
+ const branchScheduler=new PriorityScheduler(performanceController.config.parallel);performanceController.subscribe(c=>branchScheduler.configure(c.parallel));let directoryY=0;let scope=null,parents=[],navigating=false,explorerEpoch=0,expanded=new Set(),branches=new Map(),explorerOwner="",explorerReturn=null;
  const scopedContext=()=>{const c=context();return {...c,root:scope||c.root}};
  let packCreate=null;
  const workspace=initWorkspace({t,record,onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!parents.length||cfg.allowNestedSubRepositories,onPackCreate:openPackCreate});
