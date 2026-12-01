@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {CORE} from "../linkcore.js?v=0070";
+import {tokensFor,languageFromHint,markdownTokens} from "../syntax-tokenizer.js";
+import {syntaxPalette,contrastRatio} from "../syntax-palette.js";
+import {TextIndex} from "../text-index.js";
+test("language aliases and lossless tokenization",()=>{for(const [hint,line] of [["cpp","int main(){return a-b;}"],["python","def f(): # test"],["javascript","const x = 2;"],["sql","SELECT * FROM table"],["json",'{"x":true}'],["css","color: red;"],["html","<div>hello</div>"]]){const language=languageFromHint(hint);assert.notEqual(language,"plain");const result=tokensFor(line,language);assert.equal(result.tokens.map(t=>t.text).join(""),line);assert.ok(result.tokens.some(t=>t.role!=="plain"))}assert.equal(languageFromHint("c++"),"cpp");assert.equal(languageFromHint("unknown"),"plain")});
+test("multiline comment and embedded language",()=>{let r=tokensFor("<script>","markup");assert.equal(r.state,"embed:script:");r=tokensFor("/* comment","markup",r.state);assert.equal(r.state,"embed:script:*/");r=tokensFor("end */ const x=1;</script>","markup",r.state);assert.equal(r.state,"");assert.ok(r.tokens.some(t=>t.role==="keyword"&&t.text==="const"))});
+test("Markdown fenced code preserves source and bounded fallback",()=>{const source="def f():\n    return 1\n";assert.equal(markdownTokens(source,"py").map(row=>row.map(t=>t.text).join("")).join("\n"),source);assert.equal(markdownTokens("x".repeat(CORE.syntax.maxMarkdownCodeChars+1),"cpp"),null)});
+test("adaptive RGB contrast",()=>{for(let r=0;r<=255;r+=17)for(let g=0;g<=255;g+=17)for(let b=0;b<=255;b+=17){const rgb=[r,g,b];for(const color of Object.values(syntaxPalette(rgb)))assert.ok(contrastRatio(rgb,color)>=CORE.syntax.contrast)}});
+test("sparse lexical checkpoint and shared cached tokens",async()=>{const n=CORE.textViewer.indexStride;const file=new Blob(["/*\n"+"comment\n".repeat(n-1)+"end */ int x;\n"]);Object.defineProperty(file,"name",{value:"test.cpp"});const index=new TextIndex(file);await index.scan();const first=await index.block(1);assert.equal(first.parsed[0][0].role,"comment");const second=await index.block(1);assert.equal(second.hit,true);assert.equal(first.parsed,second.parsed);assert.ok(index.cacheBytes<=CORE.textViewer.cacheBytes)});

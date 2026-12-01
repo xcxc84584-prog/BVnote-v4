@@ -1,4 +1,5 @@
-import {CORE} from "./linkcore.js?v=0068";
+import {CORE} from "./linkcore.js?v=0070";
+import {syntaxPalette} from "./syntax-palette.js?v=0070";
 const clamp=x=>Math.max(0,Math.min(1,x));
 export function hsvToRGB(h,s,v){return [5,3,1].map(n=>{let k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))})}
 export function rgbToHSV(rgb){const [r,g,b]=rgb.map(v=>v/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;let h=0;if(d)h=max===r?((g-b)/d+6)%6:max===g?(b-r)/d+2:(r-g)/d+4;return [h*60,max?d/max:0,max]}
@@ -7,7 +8,7 @@ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05
 const css=a=>"rgb("+a.join(",")+")";
 export function derive(rgb){const black=[0,0,0],white=[255,255,255],fg=contrast(rgb,white)>contrast(rgb,black)?white:black;const mix=a=>rgb.map((v,i)=>Math.round(v*(1-a)+fg[i]*a));const safe=a=>{let c=mix(a);while(a>.001&&contrast(c,fg)<4.5){a/=2;c=mix(a)}return contrast(c,fg)>=4.5?c:rgb};return {bg:css(rgb),surface:css(safe(CORE.mix.surface)),hover:css(safe(CORE.mix.hover)),border:css(mix(CORE.mix.border)),text:css(fg),muted:css(fg)}}
 export function readPalette(){let saved;try{saved=JSON.parse(localStorage.getItem(CORE.keys.palette))}catch{}return Array.isArray(saved)&&saved.length===3&&saved.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?saved:CORE.defaultRGB}
-export function applyPalette(rgb=readPalette()){for(const [k,val] of Object.entries(derive(rgb)))document.documentElement.style.setProperty("--"+k,val)}
+export function applyPalette(rgb=readPalette()){for(const [k,val] of Object.entries({...derive(rgb),...Object.fromEntries(Object.entries(syntaxPalette(rgb)).map(([k,v])=>[k,css(v)]))}))document.documentElement.style.setProperty("--"+k,val)}
 export function initPalette(){
  const initial=readPalette();
  let [h,s,v]=rgbToHSV(initial),current=[...initial],drag=null;
