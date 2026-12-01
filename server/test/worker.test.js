@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker,{sanitize,validFeedback} from "../worker.js";
+import worker,{sanitize,validFeedback,validAdminSettings} from "../worker.js";
 const env={APP_ORIGIN:"https://xcxc84584-prog.github.io",DATABASE_URL:"postgresql://test:test@example.invalid/db",SESSION_SECRET:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="};
 test("reject cross-origin access",async()=>{const r=await worker.fetch(new Request("https://api.test/admin/users",{headers:{Origin:"https://other.test"}}),env);assert.equal(r.status,403)});
 test("reject unsigned admin and user calls",async()=>{for(const p of ["/admin/users","/user/logs"]){const r=await worker.fetch(new Request("https://api.test"+p),env);assert.equal(r.status,401)}});
@@ -15,3 +15,6 @@ test("performance endpoints reject unauthenticated calls",async()=>{for(const [p
 test("unified log endpoints require admin authentication",async()=>{for(const p of ["/admin/log-view/users","/admin/log-view/records"])assert.equal((await worker.fetch(new Request("https://api.test"+p),env)).status,401)});
 
 test("mailbox detail, state and snapshots reject unsigned access",async()=>{for(const [p,method] of [["/admin/feedback/detail","GET"],["/admin/feedback/state","PUT"],["/admin/feedback/attachments","GET"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
+
+test("admin settings and reset require authentication",async()=>{for(const [p,method] of [["/admin/settings","GET"],["/admin/settings","PUT"],["/admin/logs/reset","POST"]])assert.equal((await worker.fetch(new Request("https://api.test"+p,{method}),env)).status,401)});
+test("settings validation rejects invalid or incomplete values",()=>{const b={retention_days:1,log_poll_seconds:15,read_attachment_hours:24};assert.equal(validAdminSettings(b),true);for(const p of [{retention_days:0},{log_poll_seconds:0},{log_poll_seconds:"15"},{read_attachment_hours:0},{read_attachment_hours:25}])assert.equal(validAdminSettings({...b,...p}),false);assert.equal(validAdminSettings({retention_days:1}),false)});
