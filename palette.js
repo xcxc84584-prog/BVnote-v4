@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0061";
+import {CORE} from "./linkcore.js?v=0062";
 const clamp=x=>Math.max(0,Math.min(1,x));
 export function hsvToRGB(h,s,v){return [5,3,1].map(n=>{let k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))})}
 export function rgbToHSV(rgb){const [r,g,b]=rgb.map(v=>v/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;let h=0;if(d)h=max===r?((g-b)/d+6)%6:max===g?(b-r)/d+2:(r-g)/d+4;return [h*60,max?d/max:0,max]}
