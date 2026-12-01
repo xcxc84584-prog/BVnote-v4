@@ -1,15 +1,15 @@
-import {initPerformanceSettings} from "./performance-settings.js?v=0058";
-import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0058";
-import {createRepoAttention} from "./repo-attention.js?v=0058";
-import {createAttention} from "./attention.js?v=0058";
-import {CORE} from "./linkcore.js?v=0058";
-import {initLanguage,t} from "./language.js?v=0058";
-import {initPalette} from "./palette.js?v=0058";
-import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0058";
-import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0058";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0058";
-import {installNativeBack} from "./native-back.js?v=0058";
-import {initRepositories} from "./repository-ui.js?v=0058";
+import {initPerformanceSettings} from "./performance-settings.js?v=0059";
+import {connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0059";
+import {createRepoAttention} from "./repo-attention.js?v=0059";
+import {createAttention} from "./attention.js?v=0059";
+import {CORE} from "./linkcore.js?v=0059";
+import {initLanguage,t} from "./language.js?v=0059";
+import {initPalette} from "./palette.js?v=0059";
+import {signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0059";
+import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0059";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0059";
+import {installNativeBack} from "./native-back.js?v=0059";
+import {initRepositories} from "./repository-ui.js?v=0059";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
