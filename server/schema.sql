@@ -61,3 +61,8 @@ ALTER TABLE cn_feedback ADD COLUMN IF NOT EXISTS read_at timestamptz;
 UPDATE cn_feedback SET read_at=expires_at-interval '24 hours' WHERE state='read' AND read_at IS NULL AND expires_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS cn_admin_audit(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now(), event text NOT NULL);
 COMMIT;
+
+-- Upgrade guard: legacy workers must not delete feedback bodies during deployment.
+CREATE OR REPLACE FUNCTION cn_preserve_feedback_body() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$;
+DROP TRIGGER IF EXISTS cn_feedback_preserve_body ON cn_feedback;
+CREATE TRIGGER cn_feedback_preserve_body BEFORE DELETE ON cn_feedback FOR EACH ROW EXECUTE FUNCTION cn_preserve_feedback_body();

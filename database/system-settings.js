@@ -18,7 +18,7 @@ export function createAdminSettings({call,t,notice,onSaved,active}){
  const $=id=>document.getElementById(id),root=$("systemPage");let ready=false,loading=null,epoch=0,resetting=false,loadFailed=false;
  root.style.setProperty("--system-gap",S.uiGapPx+"px");root.style.setProperty("--system-control-size",CORE.repositories.explorer.buttonPx+"px");
  const queue=createSettingsQueue({save:v=>call("/admin/settings","PUT",v),onSaved,onState:()=>localize()});
- function localize(){const k=queue?.state||"adminSettingsSynced";$("systemSyncStatus").textContent=ready?t(k):t(loadFailed?"adminSettingsFailed":"adminSettingsLoading");$("systemRetry").hidden=ready?k!=="adminSettingsFailed":!loadFailed}
+ function localize(){ $("logsReset").disabled=!ready||resetting;const k=queue?.state||"adminSettingsSynced";$("systemSyncStatus").textContent=ready?t(k):t(loadFailed?"adminSettingsFailed":"adminSettingsLoading");$("systemRetry").hidden=ready?k!=="adminSettingsFailed":!loadFailed}
  function fill(v){for(const [id,key,options] of fields){const e=$(id),values=[...new Set([...options,v[key]])].sort((a,b)=>a-b);e.replaceChildren(...values.map(x=>new Option(String(x),String(x))));e.value=String(v[key]);e.disabled=false}}
  for(const [id,key] of fields){$(id).disabled=true;$(id).onchange=()=>{if(ready)queue.change({[key]:Number($(id).value)})}}
  $("systemRetry").onclick=()=>ready?queue.retry():void load();
@@ -26,7 +26,7 @@ export function createAdminSettings({call,t,notice,onSaved,active}){
  function stop(){epoch++;ready=false;loadFailed=false;loading=null;queue.stop();for(const [id] of fields)$(id).disabled=true;$("logsResetDialog").close()}
  $("logsReset").onclick=()=>{if(ready&&!resetting)$("logsResetDialog").showModal()};
  $("logsResetCancel").onclick=()=>$("logsResetDialog").close();
- $("logsResetApply").onclick=async()=>{if(resetting||!active())return;const g=epoch;resetting=true;$("logsResetApply").disabled=true;try{await call("/admin/logs/reset","POST",{confirm:true});if(g===epoch){$("logsResetDialog").close();notice(t("adminLogsResetDone"))}}catch(e){if(g===epoch)notice(e.message)}finally{resetting=false;$("logsResetApply").disabled=false}};
+ $("logsResetApply").onclick=async()=>{if(resetting||!active())return;const g=epoch;resetting=true;localize();$("logsResetApply").disabled=true;try{await call("/admin/logs/reset","POST",{confirm:true});if(g===epoch){$("logsResetDialog").close();notice(t("adminLogsResetDone"))}}catch(e){if(g===epoch)notice(e.message)}finally{resetting=false;localize();$("logsResetApply").disabled=false}};
  window.addEventListener("beforeunload",e=>{if(queue.pending){e.preventDefault();e.returnValue=""}});
  return {load,stop,localize,queue};
 }
