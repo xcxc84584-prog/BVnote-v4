@@ -26,3 +26,28 @@ CREATE TABLE IF NOT EXISTS cn_perf_logs(owner text NOT NULL REFERENCES cn_users(
 CREATE INDEX IF NOT EXISTS cn_perf_logs_owner_ts ON cn_perf_logs(owner,ts DESC,sequence DESC,id DESC);
 CREATE INDEX IF NOT EXISTS cn_perf_logs_ts ON cn_perf_logs(ts);
 CREATE TABLE IF NOT EXISTS cn_perf_latest(owner text PRIMARY KEY REFERENCES cn_users(id),id uuid NOT NULL,ts timestamptz NOT NULL,sequence bigint NOT NULL,metrics jsonb NOT NULL);
+
+-- Feedback mail lifecycle, independent rating statistics and immutable diagnostic snapshots.
+BEGIN;
+ALTER TABLE cn_feedback ADD COLUMN IF NOT EXISTS state text NOT NULL DEFAULT 'unread' CHECK(state IN ('unread','read','archived'));
+ALTER TABLE cn_feedback ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+ALTER TABLE cn_feedback_latest DROP CONSTRAINT IF EXISTS cn_feedback_latest_owner_id_fkey;
+CREATE INDEX IF NOT EXISTS cn_feedback_state_sequence ON cn_feedback(state,sequence DESC);
+CREATE INDEX IF NOT EXISTS cn_feedback_expiry ON cn_feedback(expires_at) WHERE expires_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS cn_feedback_receipts(
+ owner text NOT NULL REFERENCES cn_users(id), id uuid NOT NULL, PRIMARY KEY(owner,id)
+);
+INSERT INTO cn_feedback_receipts(owner,id) SELECT owner,id FROM cn_feedback ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS cn_feedback_backup_receipts(
+ owner text NOT NULL REFERENCES cn_users(id), source_type text NOT NULL CHECK(source_type IN ('log','chain')), source_id uuid NOT NULL,
+ PRIMARY KEY(owner,source_type,source_id)
+);
+CREATE TABLE IF NOT EXISTS cn_feedback_attachments(
+ owner text NOT NULL, feedback_id uuid NOT NULL, source_type text NOT NULL, source_id uuid NOT NULL,
+ source_ts timestamptz NOT NULL, payload jsonb NOT NULL,
+ PRIMARY KEY(owner,source_type,source_id),
+ FOREIGN KEY(owner,feedback_id) REFERENCES cn_feedback(owner,id) ON DELETE CASCADE,
+ FOREIGN KEY(owner,source_type,source_id) REFERENCES cn_feedback_backup_receipts(owner,source_type,source_id)
+);
+CREATE INDEX IF NOT EXISTS cn_feedback_attachment_mail ON cn_feedback_attachments(owner,feedback_id,source_type,source_ts,source_id);
+COMMIT;
