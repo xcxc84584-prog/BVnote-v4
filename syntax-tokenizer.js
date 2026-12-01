@@ -17,10 +17,10 @@ const sets=Object.fromEntries(Object.entries(words).map(([k,v])=>[k,new Set(v.sp
 const typeSet=new Set(types.split(" "));
 export function languageFor(name){const ext=String(name||"").toLowerCase().trim().split(".").pop();return Object.entries(C.languages).find(([,v])=>v.split(" ").includes(ext))?.[0]||"plain"}
 export function languageFromHint(hint){const v=String(hint||"").trim().toLowerCase();return Object.hasOwn(C.aliases,v)?C.aliases[v]:Object.hasOwn(C.languages,v)?v:languageFor(v)}
-export function tokensFor(line,language,state=""){const source=String(line),limit=Math.min(source.length,C.maxParseChars),out=[];let i=0,mode=state;const emit=(end,role)=>{if(end<=i)return;const text=source.slice(i,end);if(out.at(-1)?.role===role)out.at(-1).text+=text;else out.push({text,role});i=end};
+function lexicalTokens(line,language,state=""){const source=String(line),limit=Math.min(source.length,C.maxParseChars),out=[];let i=0,mode=state;const emit=(end,role)=>{if(end<=i)return;const text=source.slice(i,end);if(out.at(-1)?.role===role)out.at(-1).text+=text;else out.push({text,role});i=end};
 const hash=["python","shell","config"].includes(language),slash=["cpp","javascript","typescript","java","rust","go"].includes(language),block=slash||["css","sql"].includes(language),kw=sets[language]||new Set();
 if(language==="plain")return {tokens:[{text:source,role:"plain"}],state:""};
-while(i<limit&&out.length<C.maxTokensPerLine){const rest=source.slice(i,limit),ch=rest[0];if(mode){const end=rest.indexOf(mode);emit(end<0?limit:i+end+mode.length,mode==="*/"||mode==="-->"?"comment":"string");if(end>=0)mode="";continue}
+while(i<limit&&out.length<C.maxTokensPerLine){const rest=source.slice(i,limit),ch=rest[0];if(mode){let end=rest.indexOf(mode);if(mode!=="*/"&&mode!=="-->"&&language!=="go"){while(end>=0){let escapes=0;for(let p=end-1;p>=0&&rest[p]==="\\";p--)escapes++;if(escapes%2===0)break;end=rest.indexOf(mode,end+mode.length)}}emit(end<0?limit:i+end+mode.length,mode==="*/"||mode==="-->"?"comment":"string");if(end>=0)mode="";continue}
 if(block&&rest.startsWith("/*")||language==="markup"&&rest.startsWith("<!--")){const open=language==="markup"?"<!--":"/*";mode=language==="markup"?"-->":"*/";emit(i+open.length,"comment");continue}
 if((slash&&rest.startsWith("//"))||(hash&&ch==="#")||(language==="sql"&&rest.startsWith("--"))||(language==="assembly"&&ch===";")){emit(limit,"comment");continue}
 if(language==="cpp"&&ch==="#"&&source.slice(0,i).trim()===""){emit(limit,"meta");continue}
@@ -33,4 +33,21 @@ if(language==="markup"&&/[<>\/=]/.test(ch)){emit(i+1,"meta");continue}
 emit(i+1,/[+\-*\/%=!&|^~?:<>]/.test(ch)?"operator":"plain")}
 if(i<source.length)emit(source.length,"plain");return {tokens:out,state:mode}}
 
+export function tokensFor(line,language,state=""){
+ if(language!=="markup")return lexicalTokens(line,language,state);
+ const source=String(line),out=[];let pos=0,mode=state,embedded="",inner="";
+ if(mode.startsWith("embed:")){const parts=mode.split(":");embedded=parts[1];inner=parts.slice(2).join(":");mode=""}
+ const push=(tokens)=>out.push(...tokens);
+ const tags=CORE.syntax.embeddedTags;
+ while(pos<source.length){
+  if(out.length>=C.maxTokensPerLine){out.push({text:source.slice(pos),role:"plain"});break}
+  if(embedded){const end=new RegExp("</"+embedded+"\\s*>","i").exec(source.slice(pos)),stop=end?pos+end.index:source.length;const result=lexicalTokens(source.slice(pos,stop),tags[embedded],inner);push(result.tokens);inner=result.state;pos=stop;if(!end)break;out.push({text:end[0],role:"meta"});pos+=end[0].length;embedded="";inner="";continue}
+  if(mode==="-->"){const end=source.indexOf("-->",pos),stop=end<0?source.length:end+3;out.push({text:source.slice(pos,stop),role:"comment"});pos=stop;if(end>=0)mode="";continue}
+  if(source.startsWith("<!--",pos)){mode="-->";out.push({text:"<!--",role:"comment"});pos+=4;continue}
+  const tag=source.slice(pos).match(/^<\/?([A-Za-z][\w:-]*)(?:\s[^<>]*?)?\s*\/?>/);
+  if(tag){out.push({text:tag[0],role:"meta"});const name=tag[1].toLowerCase();pos+=tag[0].length;if(Object.hasOwn(tags,name)&&!tag[0].startsWith("</")&&!tag[0].endsWith("/>"))embedded=name;continue}
+  const end=source.indexOf("<",pos+1),stop=end<0?source.length:end;out.push({text:source.slice(pos,stop),role:"plain"});pos=stop
+ }
+ return {tokens:out,state:embedded?"embed:"+embedded+":"+inner:mode}
+}
 export function markdownTokens(source,hint){const language=languageFromHint(hint),text=String(source);if(language==="plain"||text.length>C.maxMarkdownCodeChars)return null;const lines=text.split("\n");if(lines.length>C.maxMarkdownCodeLines)return null;let state="";return lines.map(line=>{const result=tokensFor(line,language,state);state=result.state;return result.tokens})}
