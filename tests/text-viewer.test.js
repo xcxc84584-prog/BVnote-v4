@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CORE} from "../linkcore.js?v=0068";
+import {CORE} from "../linkcore.js?v=0069";
 import {TextIndex,isTextFile} from "../text-index.js";
 import {externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,validatedRedirect,inspectBrowser} from "../browser-compat.js";
 const C=CORE.textViewer;
