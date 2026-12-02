@@ -1,8 +1,8 @@
-import {agentRenderPlan,patchText,patchAttr,patchDisabled,patchHidden,patchValue,reconcileGrantRows} from "./agent-render-state.js?v=0076";
-import {CORE} from "./linkcore.js?v=0076";
-import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0076";
-import {perf} from "./performance-monitor.js?v=0076";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0076";
+import {agentRenderPlan,patchText,patchAttr,patchDisabled,patchHidden,patchValue,reconcileGrantRows} from "./agent-render-state.js?v=0077";
+import {CORE} from "./linkcore.js?v=0077";
+import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0077";
+import {perf} from "./performance-monitor.js?v=0077";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0077";
 const C=CORE.agentStorage,M=CORE.agentMenu;
 const ICONS=Object.freeze({grants:"<path d='M12 3 3 7v5c0 5 4 8 9 10 5-2 9-5 9-10V7Z m-4 9 3 3 5-6'/>",storage:"<rect x='3' y='4' width='18' height='16' rx='3'/><path d='M3 14h18M7 17h.01M11 17h.01'/>",ai:"<rect x='4' y='7' width='16' height='13' rx='3'/><path d='M12 7V3M9 13h.01M15 13h.01M8 17h8'/>",powershell:"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='m7 9 4 3-4 3m6 2h4'/>",workspace:"<path d='M3 7V5h6l3 3h9v12H3Z m5 6-2 2 2 2m8-4 2 2-2 2'/>"});
 export function initAgentStorage({t,record,context,loginCredential=async()=>null,recoverLogin=async()=>null,invalidateLogin=()=>{},closeOtherMenus=()=>{}}){
