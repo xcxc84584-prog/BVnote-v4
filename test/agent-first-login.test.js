@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+test("Agent becomes available immediately after first login without another render",()=>{
+ const source=readFileSync(new URL("../repository-ui.js",import.meta.url),"utf8");
+ const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+ const code=source.match(/function syncMenuState\(\)\{[^{}]*\}/);
+ assert.ok(code);
+ assert.match(app,/finally\{busy=false;repoUI\?\.syncMenuState\(\)/);
+ const refresh={},button={},ctx={loaded:false,busy:true,mode:"",document:{body:{dataset:{page:"home"}}},$:()=>refresh,agentStorage:{button}};
+ ctx.navBusy=()=>ctx.busy;
+ runInNewContext(code[0],ctx);
+ const verify=(disabled)=>{ctx.syncMenuState();assert.equal(button.disabled,disabled);assert.equal(refresh.disabled,disabled)};
+ verify(true);
+ ctx.loaded=true;verify(true);
+ ctx.busy=false;verify(false);
+ ctx.mode="edit";verify(true);
+ ctx.mode="";verify(false);
+ ctx.document.body.dataset.page="workspace";verify(true);
+ ctx.document.body.dataset.page="home";verify(false);
+ ctx.loaded=false;verify(true);
+});
