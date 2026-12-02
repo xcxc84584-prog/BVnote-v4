@@ -10,7 +10,7 @@ import {perf} from "./performance-monitor.js?v=0075";
 import {PriorityScheduler} from "./priority-scheduler.js?v=0075";
 import {initWorkspace} from "./workspace.js?v=0075";
 import {CORE} from "./linkcore.js?v=0075";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,moveBlock,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,refreshBranchIndex} from "./repositories.js?v=0075";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,refreshBranchIndex} from "./repositories.js?v=0075";
 import {errorCode} from "./task-scheduler.js?v=0075";
 import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0075";
 export function initRepositories({t,page,record,context,status,repoAttention,agentStorage}){
