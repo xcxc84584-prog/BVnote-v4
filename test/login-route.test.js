@@ -13,6 +13,6 @@ test("bootstrap invokes full login route and route resets both hints",()=>{
  assert.match(source,/repoUI=initRepositories\([^\n]+;page\("login"\);/);
  context.page("login");assert.equal($("settings").classList.attention,true);assert.equal($("language").classList.attention,true);
  attention.dismiss("settings");attention.dismiss("language");context.refreshLoginAttention();assert.equal($("settings").classList.attention,false);
- context.page("home");assert.equal($("language").classList.attention,false);assert.equal(resumes,1);
- context.page("login");assert.equal($("settings").classList.attention,true);assert.equal($("language").classList.attention,true);assert.equal(resumes,1);
+ assert.match(source,/await repoUI.load\(h,user.sub\);repoUI.resumeAgentStorage\(\)/);context.page("home");assert.equal($("language").classList.attention,false);assert.equal(resumes,0);
+ context.page("login");assert.equal($("settings").classList.attention,true);assert.equal($("language").classList.attention,true);assert.equal(resumes,0);
 });
