@@ -1,0 +1,8 @@
+// View topology changes require rebuilding; field changes can patch mounted nodes directly.
+export function agentRenderPlan(previous,next){if(!previous||previous.epoch!==next.epoch||previous.locale!==next.locale||previous.view!==next.view)return "full";if(next.view==="verify")return "verify";if(next.view==="grant"&&previous.durationMode===next.durationMode&&previous.issued===next.issued)return "grant";if(next.view==="grants")return "grants";if(next.view==="manage"&&previous.folderId===next.folderId)return "manage";return "full"}
+export function patchText(node,value){if(!node||node.textContent===String(value))return 0;node.textContent=String(value);return 1}
+export function patchAttr(node,key,value){if(!node||node.getAttribute(key)===String(value))return 0;node.setAttribute(key,String(value));return 1}
+export function patchDisabled(node,value){if(!node||node.disabled===!!value)return 0;node.disabled=!!value;return 1}
+export function patchHidden(node,value){if(!node||node.hidden===!!value)return 0;node.hidden=!!value;return 1}
+export function patchValue(node,value){if(!node||node.value===String(value))return 0;node.value=String(value);return 1}
+export function reconcileGrantRows(host,items,create,patch){const old=new Map([...host.children].filter(n=>n.dataset.grantId).map(n=>[n.dataset.grantId,n]));let count=0,anchor=host.firstElementChild;for(const item of items){let node=old.get(item.id);if(node){old.delete(item.id);count+=patch(node,item)}else{node=create(item);count++}if(anchor!==node){host.insertBefore(node,anchor);count++}anchor=node.nextElementSibling}for(const node of old.values()){node.remove();count++}return count}
