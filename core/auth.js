@@ -1,0 +1,28 @@
+// Internal configuration domain; import CORE from linkcore.js in application code.
+export const auth = Object.freeze({
+  sdkUrl: "https://accounts.google.com/gsi/client",
+  sdkTimeoutMs: 15000,
+  sdkRetryDelayMs: 500,
+  sdkMaxAttempts: 2,
+  appUrl: "https://xcxc84584-prog.github.io/BVnote-v4/",
+  redirectFallbackMs: 1600,
+  localSessionMs: 2592000000,
+  timeoutMs: 120000,
+  userInfoTimeoutMs: 15000,
+  userInfoUrl: "https://openidconnect.googleapis.com/v1/userinfo",
+  scope: "openid email profile",
+  externalBrowserParam: "openExternalBrowser",
+  externalBrowserValue: "1",
+  compatLogoPx: 80,
+  compatGapPx: 8,
+  compatWidthPx: 360,
+  compatChromeIconPx: 24,
+  loginActionMinPx: 200,
+  loginActionButtonMinPx: 64,
+  chromePackage: "com.android.chrome",
+  chromeIntentScheme: "intent",
+  chromeAndroidPattern: "Android",
+  diagnosticLimit: 20,
+  diagnosticKey: "cluster-note.auth-diagnostics",
+  embeddedMarkers: Object.freeze([["line","(?:^|[ /;])Line/"],["facebook","FBAN|FBAV|FB_IAB"],["instagram","Instagram"],["android_webview",";\\s*wv\\)|\\bVersion/4\\.0.*Chrome/"],["wechat","MicroMessenger"]].map(Object.freeze))
+});
