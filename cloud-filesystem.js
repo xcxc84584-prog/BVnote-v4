@@ -13,7 +13,7 @@ export function cloudError(code,status){
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function encode(blob){const bytes=new Uint8Array(await blob.arrayBuffer());let s="";for(const byte of bytes)s+=String.fromCharCode(byte);return btoa(s)}
 function checkedFile(f){if(!f||typeof f.id!=="string"||!f.id||typeof f.name!=="string"||typeof f.mimeType!=="string")throw fail("DataError","invalid_metadata");return f}
-function sizeOf(f){const n=Number(f.size);if(!Number.isSafeInteger(n)||n<0||n>A.transferMaxBytes)throw fail("QuotaExceededError");return n}
+function sizeOf(f){const n=f.size==null?NaN:Number(f.size);if(!Number.isSafeInteger(n)||n<0||n>A.transferMaxBytes)throw fail("QuotaExceededError");return n}
 function checkVersion(f){if(f.version==null)throw fail("DataError","version_unavailable")}
 export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null}){
  return async(op,body={})=>{
@@ -28,7 +28,7 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
    status=response.status;const raw=await response.text();bytesOut=new TextEncoder().encode(raw).length;
    let data;try{data=JSON.parse(raw)}catch{throw fail("DataError","invalid_response")}
    trace=validStorageUUID(data.trace)?data.trace:null;
-   if(!response.ok||data.ok!==true)throw cloudError(data.error,status);
+   if(!response.ok||data.ok!==true){const e=cloudError(data.error,status);if(trace)e.diagnostic=trace;throw e}
    signal?.throwIfAborted();ok=true;return data;
   }finally{const durationMs=performance.now()-started;try{record("http",C.events.http,{chainId,requestId,operation:op,route,method:"POST",status,ok,trace,...transportMetrics(bytesIn,bytesOut,durationMs)});if(trace)record("storage","storage_trace",{chainId,requestId,trace,ok})}catch{}}
  };
@@ -42,7 +42,7 @@ class CloudContext{
  async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
  async lookup(id,name){const key=JSON.stringify([id,name]),rows=(await this.list(id)).filter(f=>f.name===name),recent=this.created.get(key);if(rows.length>1||(recent&&rows.length&&rows[0].id!==recent.id))throw fail("InvalidModificationError","storage_conflict");if(rows.length){this.created.delete(key);return rows[0]}if(recent){try{const file=checkedFile((await this.call("metadata",{id:recent.id})).file);if(file.name!==name)throw fail("NotFoundError");return file}catch(e){if(e.name!=="NotFoundError")throw e;this.created.delete(key)}}return null}
  rememberCreated(parent,file){this.created.set(JSON.stringify([parent,file.name]),file);if(!folder(file)&&String(file.size)==="0")this.freshFiles.add(file.id);this.invalidateList(parent)}
- forgetCreated(parent,name){this.created.delete(JSON.stringify([parent,name]));this.invalidateList(parent)}
+ forgetCreated(parent,name){const key=JSON.stringify([parent,name]),recent=this.created.get(key);if(recent)this.freshFiles.delete(recent.id);this.created.delete(key);this.invalidateList(parent)}
  async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
 }
 class CloudHandle{
@@ -78,7 +78,7 @@ class CloudFile extends CloudHandle{
  }
  async readSnapshot(){
   let f=await this.metadata();const size=sizeOf(f);checkVersion(f);const parts=[];
-  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content),snapshot=checkedFile(r.file);checkVersion(snapshot);if(snapshot.id!==this.id||folder(snapshot))throw fail("DataError","invalid_metadata");if(bytes.length!==sizeOf(snapshot))throw fail("InvalidModificationError","version_conflict");const after=await this.metadata();if(String(after.version)!==String(snapshot.version)||sizeOf(after)!==bytes.length)throw fail("InvalidModificationError","version_conflict");f=snapshot;parts.push(bytes)}
+  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content),snapshot=checkedFile(r.file);checkVersion(snapshot);if(snapshot.id!==this.id||folder(snapshot))throw fail("DataError","invalid_metadata");if(bytes.length!==sizeOf(snapshot))throw fail("InvalidModificationError","version_conflict");if(r.integrity){if(r.integrity.algorithm!=="SHA-256"||typeof r.integrity.digest!=="string"||!/^[0-9a-f]{64}$/.test(r.integrity.digest))throw fail("DataError","invalid_integrity");const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");if(digest!==r.integrity.digest)throw fail("DataError","content_integrity_failed")}else{const after=await this.metadata();if(String(after.version)!==String(snapshot.version)||sizeOf(after)!==bytes.length)throw fail("InvalidModificationError","version_conflict")}f=snapshot;parts.push(bytes)}
   else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(String(r.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");if(r.id!==this.id||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset}}
   return new File(parts,this.name,{type:f.mimeType,lastModified:Date.parse(f.modifiedTime)||0});
  }
