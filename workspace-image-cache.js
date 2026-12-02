@@ -1,13 +1,16 @@
-import {RetentionCache} from "./retention-cache.js?v=0075";
+import {ResourcePool} from "./resource-pool.js?v=0075";
 export class WorkspaceImageCache {
- constructor(config,clock=()=>performance.now()){this.clock=clock;this.owner=null;this.scope=null;this.config=config;this.cache=new RetentionCache({clock});this.preload=new RetentionCache({clock});this.protected=new Set();this.configure(config)}
- configure(config){this.config=config;for(const [pool,capacityKB] of [[this.cache,config.cacheKB],[this.preload,config.preloadKB]]){pool.capacity=capacityKB*1024;pool.seconds=config.retentionSeconds;pool.timeWeight=config.timeWeight}return this.trim()}
- enter(owner,scope){if(this.owner!==owner)this.clear();this.owner=owner;this.scope=scope;this.protected.clear();this.trim()}
+ constructor(config,clock=()=>performance.now()){this.owner=null;this.scope=null;this.config=config;this.pool=new ResourcePool({clock});this.configure(config)}
+ get cache(){return this.pool.cache}
+ get preload(){return this.pool.preload}
+ configure(config){this.config=config;return this.pool.configure(config)}
+ enter(owner,scope){if(this.owner!==owner)this.clear();this.owner=owner;this.scope=scope;this.protect([]);this.trim()}
  key(id){return JSON.stringify([this.scope,id])}
- get(id,view=true){const k=this.key(id);if(this.cache.entries.has(k)){if(view)this.protected.add(k);return this.cache.get(k,{view})}const e=this.preload.entries.get(k);if(!e)return undefined;if(!view)return e.value;this.protected.add(k);this.preload.remove(k);this.store(id,e.value,true);return e.value}
- store(id,file,view){const k=this.key(id),pool=view?this.cache:this.preload;if(view)this.preload.remove(k);if(pool.entries.has(k))return;const e={value:file,bytes:file.size,last:view?this.clock():-Infinity,sequence:view?++pool.sequence:0,pins:0};pool.entries.set(k,e);pool.used+=e.bytes;return this.trim()}
- protect(ids){this.protected=new Set(ids.map(id=>this.key(id)))}
- trim(){return this.cache.trim(this.protected)+this.preload.trim()}
- remove(id){const k=this.key(id);this.cache.remove(k,{force:true});this.preload.remove(k,{force:true})}
- clear(){this.cache.clear();this.preload.clear();this.protected.clear();this.owner=null;this.scope=null}
+ protectOne(id){this.pool.protectKey(this.key(id))}
+ get(id,view=true){return this.pool.get(this.key(id),{view,protect:view})}
+ store(id,file,view){return this.pool.store(this.key(id),file,file.size,{view})}
+ protect(ids){this.pool.protect(ids.map(id=>this.key(id)))}
+ trim(){return this.pool.trim()}
+ remove(id){this.pool.remove(this.key(id))}
+ clear(){this.pool.clear();this.owner=null;this.scope=null}
 }
