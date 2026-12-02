@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {CORE} from "../../linkcore.js";
+import {handleRepositoryStorage} from "../repository-storage.js";
+const C=CORE.storageProvider.cloud,D=CORE.agentStorage;
+const owner={role:"user",sub:"owner"};
+const files={root:{id:"root",mimeType:D.folderMime},sub:{id:"sub",mimeType:D.folderMime,parents:["root"]},file:{id:"file",mimeType:"application/octet-stream",parents:["root"],version:"2"}};
+const sql=async()=>[{folder_id:"root",folder_name:C.directory}];
+const request=(op,b)=>new Request("https://example.test"+C.basePath+"/"+op,{method:"POST",body:JSON.stringify(b)});
+let writes=0;
+const fetcher=async(url,opts)=>{const u=new URL(url);if(opts?.method==="PATCH"){writes++;return Response.json({id:u.pathname.split("/").at(-1)})}if(u.searchParams.has("q"))return Response.json({files:[{id:"child"}]});return Response.json(files[u.pathname.split("/").at(-1)])};
+const invoke=(op,b,c=owner,db=sql)=>handleRepositoryStorage(request(op,b),{},db,c,{fetcher,refresh:async()=>"test"});
+test("owner route rejects Agent tokens and unbound users",async()=>{assert.equal((await invoke("status",{}, {role:"agent_storage",sub:"owner"},async()=>{throw Error("unexpected DB")})).status,401);assert.equal((await invoke("status",{},owner,async()=>[])).status,409);assert.equal((await invoke("status",{})).status,200)});
+test("owner directory trash requires confirmation and recursion when nonempty",async()=>{assert.equal((await invoke("trash",{id:"root",confirm:true,recursive:true})).status,403);assert.equal((await invoke("trash",{id:"sub",confirm:true})).status,409);assert.equal((await invoke("trash",{id:"sub",confirm:true,recursive:true})).status,200)});
+test("stale writes and duplicate creates are rejected before mutation",async()=>{const prior=writes;assert.equal((await invoke("write",{id:"file",version:"1",content:""})).status,409);assert.equal((await invoke("mkdir",{name:"existing"})).status,409);assert.equal(writes,prior)});
