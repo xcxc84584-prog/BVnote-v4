@@ -38,7 +38,8 @@ export async function callback(req,e,sql){
   stage="FOLDER";const folder=await ensureFolder(s.scope,data.access_token);
   stage="VERIFY";await verifyWrite(folder,data.access_token);
   stage="DATABASE";const binding=sql`INSERT INTO cn_drive_bindings(owner,scope,folder_id,folder_name) VALUES(${s.owner},${s.scope},${folder.id},${folder.name}) ON CONFLICT(owner,scope) DO UPDATE SET folder_id=excluded.folder_id,folder_name=excluded.folder_name,updated_at=now()`;
-  if(encrypted)await sql.transaction([sql`INSERT INTO cn_drive_credentials(owner,encrypted_refresh) VALUES(${s.owner},${encrypted}) ON CONFLICT(owner) DO UPDATE SET encrypted_refresh=excluded.encrypted_refresh,updated_at=now()`,binding]);else await binding;
+  const invalidate=[sql`DELETE FROM cn_agent_grants WHERE owner=${s.owner} AND scope=${s.scope}`,sql`DELETE FROM cn_agent_approvals WHERE owner=${s.owner} AND scope=${s.scope}`];
+  if(encrypted)await sql.transaction([...invalidate,sql`INSERT INTO cn_drive_credentials(owner,encrypted_refresh) VALUES(${s.owner},${encrypted}) ON CONFLICT(owner) DO UPDATE SET encrypted_refresh=excluded.encrypted_refresh,updated_at=now()`,binding]);else await sql.transaction([...invalidate,binding]);
   console.info("drive_oauth_success",{trace});return back("ok");
  }catch(err){const reason=typeof err?.providerCode==="string"&&/^(?:invalid_client|invalid_grant|redirect_uri_mismatch|unauthorized_client|invalid_scope|(?:token_)?http_[1-5][0-9]{2})$/.test(err.providerCode)?err.providerCode:typeof err?.code==="string"&&/^[0-9A-Z]{5}$/.test(err.code)?"SQL_"+err.code:"ERROR";return failed(reason)}
 }
