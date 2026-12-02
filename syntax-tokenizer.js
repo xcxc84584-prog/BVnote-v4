@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0078";
+import {CORE} from "./linkcore.js?v=0079";
 const C=CORE.syntax;
 const words={
 cpp:"alignas auto break case catch class concept const constexpr continue decltype default delete do else enum explicit export extern for friend goto if inline namespace new noexcept operator private protected public requires return sizeof static struct switch template throw try typedef typename union using virtual volatile while",

@@ -1,17 +1,17 @@
-import {performance} from "./core/performance.js?v=0078";
-import {auth} from "./core/auth.js?v=0078";
-import {agentMenu, agentAPI, agentStorage} from "./core/agent.js?v=0078";
-import {storage, repositories, storageProvider} from "./core/repository.js?v=0078";
-import {syntax, textViewer, markdown, pdf} from "./core/viewer.js?v=0078";
-import {workspace} from "./core/workspace.js?v=0078";
-import {adminSettings, adminLogs, feedback} from "./core/admin.js?v=0078";
-import {journal} from "./core/journal.js?v=0078";
+import {performance} from "./core/performance.js?v=0079";
+import {auth} from "./core/auth.js?v=0079";
+import {agentMenu, agentAPI, agentStorage} from "./core/agent.js?v=0079";
+import {storage, repositories, storageProvider} from "./core/repository.js?v=0079";
+import {syntax, textViewer, markdown, pdf} from "./core/viewer.js?v=0079";
+import {workspace} from "./core/workspace.js?v=0079";
+import {adminSettings, adminLogs, feedback} from "./core/admin.js?v=0079";
+import {journal} from "./core/journal.js?v=0079";
 
 // Sole public configuration facade. Keep release identity here.
 export const CORE=Object.freeze({
   name:"Cluster Note",
   apiOrigin:"https://cluster-note-api.xcxc84584.workers.dev",
-  version:"0.0.78",
+  version:"0.0.79",
   schema:1,
   defaultRGB:Object.freeze([24,24,24]),
   languages:Object.freeze(["zh-TW","en","fr","ja","es","hi"]),
