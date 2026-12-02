@@ -63,6 +63,7 @@ class CloudDirectory extends CloudHandle{
    return makeHandle(this.ctx,f,this.id);
   });
  }
+ async writeFileContent(name,data){validateName(name);const blob=data instanceof Blob?data:new Blob([data]);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f&&blob.size<=A.maxFileBytes){const result=checkedFile((await this.ctx.call("create",{parentId:this.id,name,content:await encode(blob)})).file);if(folder(result)||result.name!==name)throw fail("DataError","invalid_metadata");this.ctx.rememberCreated(this.id,result);return}if(!f)throw fail("QuotaExceededError");if(folder(f))throw fail("TypeMismatchError");const handle=new CloudFile(this.ctx,f,this.id),w=await handle.createWritable();try{await w.write(blob);await w.close()}catch(e){try{await w.abort()}catch{}throw e}})}
  getDirectoryHandle(name,options){return this.entry(name,"directory",options)}
  getFileHandle(name,options){return this.entry(name,"file",options)}
  async *entries(){const rows=await this.ctx.list(this.id),seen=new Map();for(const f of rows){const prior=seen.get(f.name);if(prior&&prior.id!==f.id)throw fail("InvalidModificationError","storage_conflict");seen.set(f.name,f)}for(const f of seen.values()){if(!this.ctx.active)throw invalid();yield [f.name,makeHandle(this.ctx,f,this.id)]}}
