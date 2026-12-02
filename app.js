@@ -13,6 +13,7 @@ import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession
 import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0072";
 import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0072";
 import {installNativeBack} from "./native-back.js?v=0072";
+import {initAgentStorage} from "./agent-storage-ui.js?v=0072";
 import {initRepositories} from "./repository-ui.js?v=0072";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
@@ -80,7 +81,8 @@ $("repoMenuCreate").onclick=()=>{repoMenu(false);repoUI?.openCreate()};
 $("repoMenuRefresh").onclick=()=>{repoMenu(false);void repoUI?.refresh()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
-repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
+const agentStorage=initAgentStorage({t,record,context:()=>({user,scope:repoUI?.agentScope()})});
+repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention,agentStorage});page("login");
 const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 paintCompatibility();revealLogin();if(browserEnvironment.reason)authDiagnostic("environment_blocked");else{void warmGoogle();const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered))}

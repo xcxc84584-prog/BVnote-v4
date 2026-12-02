@@ -1,0 +1,2 @@
+# Google Drive setup (phase 1)
+This initial slice uses Google Identity Services short-lived access tokens with drive.file and checks the Google subject against the active Note account. Only folder metadata is saved locally; access tokens are never persisted. It does not migrate existing files. Enable Drive API for the existing OAuth project and verify its authorized JavaScript origins and consent configuration. Offline refresh-token exchange and server-side bindings are not implemented in this slice. GitHub/R2 and Agent functions are disabled.
