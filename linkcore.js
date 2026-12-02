@@ -1,7 +1,7 @@
 import {performance} from "./core/performance.js?v=0078";
 import {auth} from "./core/auth.js?v=0078";
 import {agentMenu, agentAPI, agentStorage} from "./core/agent.js?v=0078";
-import {storage, repositories} from "./core/repository.js?v=0078";
+import {storage, repositories, storageProvider} from "./core/repository.js?v=0078";
 import {syntax, textViewer, markdown, pdf} from "./core/viewer.js?v=0078";
 import {workspace} from "./core/workspace.js?v=0078";
 import {adminSettings, adminLogs, feedback} from "./core/admin.js?v=0078";
@@ -28,6 +28,7 @@ export const CORE=Object.freeze({
   agentAPI,
   agentStorage,
   storage,
+  storageProvider,
   repositories,
   syntax,
   textViewer,
