@@ -34,14 +34,14 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
  };
 }
 class CloudContext{
- constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map();this.created=new Map()}
+ constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
  async call(op,body){if(!this.active)throw invalid();const data=await this.request(op,body);if(!this.active)throw invalid();return data}
  async verify(){const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
  async list(id){const existing=this.listPending.get(id);if(existing)return existing;const task=this.scan(id);this.listPending.set(id,task);try{return await task}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
  invalidateList(id){this.listPending.delete(id)}
  async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
  async lookup(id,name){const key=JSON.stringify([id,name]),rows=(await this.list(id)).filter(f=>f.name===name),recent=this.created.get(key);if(rows.length>1||(recent&&rows.length&&rows[0].id!==recent.id))throw fail("InvalidModificationError","storage_conflict");if(rows.length){this.created.delete(key);return rows[0]}if(recent){try{const file=checkedFile((await this.call("metadata",{id:recent.id})).file);if(file.name!==name)throw fail("NotFoundError");return file}catch(e){if(e.name!=="NotFoundError")throw e;this.created.delete(key)}}return null}
- rememberCreated(parent,file){this.created.set(JSON.stringify([parent,file.name]),file);this.invalidateList(parent)}
+ rememberCreated(parent,file){this.created.set(JSON.stringify([parent,file.name]),file);if(!folder(file)&&String(file.size)==="0")this.freshFiles.add(file.id);this.invalidateList(parent)}
  forgetCreated(parent,name){this.created.delete(JSON.stringify([parent,name]));this.invalidateList(parent)}
  async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
 }
@@ -83,11 +83,11 @@ class CloudFile extends CloudHandle{
   const f=await this.metadata();checkVersion(f);
   const initial=keepExistingData?await this.getFile():new Blob();
   if(keepExistingData&&String((await this.metadata()).version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");
-  return new CloudWritable(this,f.version,initial);
+  const firstWrite=!keepExistingData&&sizeOf(f)===0&&this.ctx.freshFiles.delete(this.id);return new CloudWritable(this,f.version,initial,firstWrite);
  }
- async commit(data,version){
+ async commit(data,version,firstWrite=false){
   if(data.size>A.transferMaxBytes)throw fail("QuotaExceededError");
-  if(data.size<=A.maxFileBytes){await this.ctx.call("write",{id:this.id,version,content:await encode(data)});return}
+  if(data.size<=A.maxFileBytes){const content=await encode(data);try{await this.ctx.call("write",{id:this.id,version,content})}catch(e){if(!firstWrite||e.message!=="version_conflict")throw e;const latest=await this.metadata();checkVersion(latest);if(sizeOf(latest)!==0||latest.name!==this.name||String(latest.version)===String(version))throw e;await this.ctx.call("write",{id:this.id,version:latest.version,content})}return}
   const start=await this.ctx.call("upload_start",{id:this.id,parentId:this.parentId,name:this.name,total:data.size,version});
   if(typeof start.session!=="string"||start.nextOffset!==0||start.total!==data.size||start.chunkBytes!==A.chunkBytes)throw fail("DataError","invalid_upload_session");
   let offset=0;while(offset<data.size){const end=Math.min(data.size,offset+A.chunkBytes);const r=await this.ctx.call("upload_chunk",{session:start.session,offset,content:await encode(data.slice(offset,end))});if(r.total!==data.size||r.nextOffset!==end||r.done!==(end===data.size)||(r.done&&r.file?.id!==this.id))throw fail("DataError","invalid_chunk");offset=end}
@@ -96,7 +96,7 @@ class CloudFile extends CloudHandle{
 const makeHandle=(ctx,f,parentId)=>folder(f)?new CloudDirectory(ctx,f,parentId):new CloudFile(ctx,f,parentId);
 function zeroParts(size){const block=new Uint8Array(Math.min(size,A.chunkBytes)),parts=[];for(let remaining=size;remaining>0;remaining-=block.length)parts.push(block.subarray(0,Math.min(remaining,block.length)));return parts}
 class CloudWritable{
- constructor(file,version,data){this.file=file;this.version=version;this.data=data;this.position=0;this.state="open";this.queue=Promise.resolve()}
+ constructor(file,version,data,firstWrite=false){this.file=file;this.version=version;this.firstWrite=firstWrite;this.data=data;this.position=0;this.state="open";this.queue=Promise.resolve()}
  enqueue(fn){if(this.state!=="open")return Promise.reject(invalid());const job=this.queue.then(fn);this.queue=job;return job}
  seek(position){return this.enqueue(()=>{this.checkSize(position);this.position=position})}
  truncate(size){return this.enqueue(()=>this.resize(size))}
@@ -114,7 +114,7 @@ class CloudWritable{
   if(this.position>this.data.size){const pos=this.position;this.resize(pos);this.position=pos}
   this.data=new Blob([this.data.slice(0,this.position),chunk,this.data.slice(end)]);this.position=end;
  })}
- async close(){if(this.state!=="open")throw invalid();this.state="closing";try{await this.queue;await this.file.commit(this.data,this.version);this.state="closed"}catch(e){this.state="failed";throw e}finally{this.data=new Blob()}}
+ async close(){if(this.state!=="open")throw invalid();this.state="closing";try{await this.queue;await this.file.commit(this.data,this.version,this.firstWrite);this.state="closed"}catch(e){this.state="failed";throw e}finally{this.data=new Blob()}}
  async abort(){if(this.state==="closing"||this.state==="closed")throw invalid();this.state="aborted";try{await this.queue}catch{}this.data=new Blob()}
 }
 export async function openCloudFilesystem({owner,request,rootId}){
