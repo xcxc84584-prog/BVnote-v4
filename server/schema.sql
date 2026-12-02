@@ -104,3 +104,9 @@ CREATE TABLE IF NOT EXISTS cn_agent_approvals (
  FOREIGN KEY(owner,scope) REFERENCES cn_drive_bindings(owner,scope) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS cn_agent_approvals_expiry ON cn_agent_approvals(expires_at);
+
+BEGIN;
+ALTER TABLE cn_agent_grants ALTER COLUMN expires_at DROP NOT NULL;
+ALTER TABLE cn_agent_approvals ADD COLUMN IF NOT EXISTS duration_minutes integer;
+DELETE FROM cn_agent_approvals;
+COMMIT;

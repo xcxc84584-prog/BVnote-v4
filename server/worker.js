@@ -13,8 +13,8 @@ const enc=new TextEncoder(), dec=new TextDecoder();
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const key=env=>{if(typeof env.SESSION_SECRET!=="string"||! /^[A-Za-z0-9+/]{43}=$/.test(env.SESSION_SECRET))throw Error("invalid_session_configuration");return crypto.subtle.importKey("raw",unb64(env.SESSION_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"])};
-async function token(env,claims,seconds){const body=b64(enc.encode(JSON.stringify({...claims,exp:Math.floor(Date.now()/1000)+seconds})));return body+"."+b64(await crypto.subtle.sign("HMAC",await key(env),enc.encode(body)))}
-async function claims(req,env,role){try{const [body,sig,...rest]=(req.headers.get("Authorization")||"").replace(/^Bearer /,"").split(".");if(rest.length||!await crypto.subtle.verify("HMAC",await key(env),unb64(sig),enc.encode(body)))return null;const c=JSON.parse(dec.decode(unb64(body)));return c.role===role&&c.exp>Date.now()/1000?c:null}catch{return null}}
+async function token(env,claims,seconds){const body=b64(enc.encode(JSON.stringify({...claims,exp:seconds===null?null:Math.floor(Date.now()/1000)+seconds})));return body+"."+b64(await crypto.subtle.sign("HMAC",await key(env),enc.encode(body)))}
+async function claims(req,env,role){try{const [body,sig,...rest]=(req.headers.get("Authorization")||"").replace(/^Bearer /,"").split(".");if(rest.length||!await crypto.subtle.verify("HMAC",await key(env),unb64(sig),enc.encode(body)))return null;const c=JSON.parse(dec.decode(unb64(body)));return c.role===role&&(c.exp===null?role==="agent_storage":Number.isFinite(c.exp)&&c.exp>Date.now()/1000)?c:null}catch{return null}}
 async function equal(a,b){const x=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(a))),y=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(b)));let v=0;for(let i=0;i<x.length;i++)v|=x[i]^y[i];return v===0}
 const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(code,status=400)=>json({error:code},status);
