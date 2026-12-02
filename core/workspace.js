@@ -1,0 +1,63 @@
+// Internal configuration domain; import CORE from linkcore.js in application code.
+export const workspace = Object.freeze({
+  openingStages: Object.freeze([0,15,30,60,85,100]),
+  openingBarWidthPx: 280,
+  openingBarHeightPx: 5,
+  performance: Object.freeze({
+    searchDebounceMs: 80,
+    viewCacheMax: 8,
+    heightCacheMax: 4
+  }),
+  batch: Object.freeze({
+    actionButtonSizePx: 44,
+    selectionSizePx: 24,
+    selectionGapPx: 8,
+    progressUpdateMs: 100,
+    progressComplete: 100,
+    itemOverheadBytes: 65536
+  }),
+  packSheet: Object.freeze({
+    maxViewportRatio: 0.8,
+    dismissDragPx: 80,
+    animationMs: 200,
+    verifyChunkBytes: 1048576
+  }),
+  schema: 1,
+  entries: "entries",
+  modes: Object.freeze(["chat","images","files","favorites"]),
+  searchTypes: Object.freeze(["keyword","time","file"]),
+  kinds: Object.freeze({
+    text: "text",
+    file: "file"
+  }),
+  imageTypes: Object.freeze(["image/png","image/jpeg","image/gif","image/webp","image/avif","image/bmp","image/svg+xml","image/x-icon"]),
+  fileIcons: Object.freeze([{"label":"C","extensions":["c"],"color":"#5378ae"},{"label":"C++","extensions":["cpp","cc","cxx","hpp","h"],"color":"#46629b"},{"label":"COS","extensions":["cos"],"color":"#657d93"},{"label":"PY","extensions":["py"],"color":"#3878a4"},{"label":"PDF","extensions":["pdf"],"color":"#cb4545"},{"label":"ZIP","extensions":["zip","rar","7z","tar","gz"],"color":"#af923e"},{"label":"DOC","extensions":["doc","docx","odt"],"color":"#346ac0"},{"label":"XLS","extensions":["xls","xlsx","ods"],"color":"#328452"},{"label":"PPT","extensions":["ppt","pptx","odp"],"color":"#cd7140"},{"label":"CSV","extensions":["csv"],"color":"#538e64"},{"label":"TXT","extensions":["txt","log"],"color":"#858585"},{"label":"MD","extensions":["md","markdown"],"color":"#54606e"},{"label":"JSON","extensions":["json"],"color":"#ad8942"},{"label":"JS","extensions":["js","mjs","cjs"],"color":"#b8a12e"},{"label":"TS","extensions":["ts","tsx"],"color":"#3178c6"},{"label":"HTML","extensions":["html","htm"],"color":"#cb673f"},{"label":"CSS","extensions":["css"],"color":"#537aba"},{"label":"XML","extensions":["xml"],"color":"#9a6580"},{"label":"SQL","extensions":["sql"],"color":"#8265a2"}].map(x=>Object.freeze({...x,extensions:Object.freeze(x.extensions)}))),
+  indexFile: "workspace-index.json",
+  indexSchema: 2,
+  indexDelta: "workspace-index-delta.json",
+  indexCompactCount: 128,
+  positionSaveMs: 250,
+  positionSchema: 1,
+  positionKey: "cluster-note.workspace-position",
+  followLatestPx: 100,
+  contextActivationDelayMs: 200,
+  imageTimeoutMs: 15000,
+  imageCacheBytes: 67108864,
+  indexDirty: "workspace-index-dirty",
+  virtualOverscan: 600,
+  estimatedTextHeight: 80,
+  estimatedImageHeight: 240,
+  estimatedFileHeight: 84,
+  initialBatch: 30,
+  nextBatch: 20,
+  loadConcurrency: 4,
+  visibleReadReserve: 2,
+  cacheFactor: 1.5,
+  visibleCacheFactor: 2,
+  preloadMargin: 300,
+  imageCacheMax: 48,
+  swipePx: 45,
+  holdMs: 450,
+  holdTolerance: 10,
+  wheelCooldownMs: 350
+});
