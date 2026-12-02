@@ -1,4 +1,5 @@
 import {callback as driveCallback,handleDrive} from "./drive-oauth.js";
+import {handleAgentStorage,validateGrant} from "./agent-storage.js";
 import {validateReport} from "./performance-report.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
@@ -35,6 +36,8 @@ async function handle(req,env){
  const sql=neon(env.DATABASE_URL);
  if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);
  if(path===CORE.agentStorage.sessionPath&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"drive",sub:u.sub},CORE.agentStorage.sessionSeconds),sub:u.sub,expiresIn:CORE.agentStorage.sessionSeconds})}
+ if(path===CORE.agentAPI.grantPath&&method==="POST"){const c=await claims(req,env,"user")||await claims(req,env,"drive");if(!c)return fail("unauthorized",401);const grant=validateGrant(await body(req));if(!grant)return fail("invalid_grant");const [binding]=await sql`SELECT b.folder_id FROM cn_drive_bindings b JOIN cn_drive_credentials c ON c.owner=b.owner WHERE b.owner=${c.sub} AND b.scope=${grant.scope}`;if(!binding)return fail("not_configured",409);return json({token:await token(env,{role:"agent_storage",sub:c.sub,scope:grant.scope,folder:binding.folder_id,permissions:grant.permissions},CORE.agentAPI.sessionSeconds),scope:grant.scope,permissions:grant.permissions,expiresIn:CORE.agentAPI.sessionSeconds})}
+ if(path===CORE.agentAPI.basePath||path.startsWith(CORE.agentAPI.basePath+"/")){const c=await claims(req,env,"agent_storage");if(!c)return fail("unauthorized",401);return handleAgentStorage(req,env,sql,c)}
  if(path.startsWith("/user/drive/")){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return handleDrive(req,env,sql,c.sub)}
  if(path==="/auth/user"&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"user",sub:u.sub},b.remember===true?2592000:43200),sub:u.sub})}
  if(path==="/auth/admin"&&method==="POST"){const b=await body(req);const bucket=Math.floor(Date.now()/300000);const ip=req.headers.get("CF-Connecting-IP")||"unknown";const k=b64(await crypto.subtle.sign("HMAC",await key(env),enc.encode(ip)));
