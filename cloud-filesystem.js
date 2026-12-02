@@ -65,7 +65,7 @@ class CloudDirectory extends CloudHandle{
  }
  getDirectoryHandle(name,options){return this.entry(name,"directory",options)}
  getFileHandle(name,options){return this.entry(name,"file",options)}
- async *entries(){const rows=await this.ctx.list(this.id),seen=new Set();for(const f of rows){if(seen.has(f.name))throw fail("InvalidModificationError","storage_conflict");seen.add(f.name)}for(const f of rows){if(!this.ctx.active)throw invalid();yield [f.name,makeHandle(this.ctx,f,this.id)]}}
+ async *entries(){const rows=await this.ctx.list(this.id),seen=new Map();for(const f of rows){const prior=seen.get(f.name);if(prior&&prior.id!==f.id)throw fail("InvalidModificationError","storage_conflict");seen.set(f.name,f)}for(const f of seen.values()){if(!this.ctx.active)throw invalid();yield [f.name,makeHandle(this.ctx,f,this.id)]}}
  async *keys(){for await(const [name] of this.entries())yield name}
  async *values(){for await(const [,handle] of this.entries())yield handle}
  [Symbol.asyncIterator](){return this.entries()}
