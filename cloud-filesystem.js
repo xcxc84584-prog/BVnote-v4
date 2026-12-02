@@ -42,6 +42,7 @@ class CloudContext{
 }
 class CloudHandle{
  constructor(ctx,file,parentId){this.ctx=ctx;this.id=file.id;this.name=file.name;this.parentId=parentId;this.kind=folder(file)?"directory":"file"}
+ get supportsRecursiveTrash(){return this.kind==="directory"}
  async isSameEntry(other){return other instanceof CloudHandle&&this.ctx.identity===other.ctx.identity&&this.id===other.id&&this.kind===other.kind}
  async queryPermission(){try{return await this.ctx.verify()}catch(e){if(e.name==="NotAllowedError"||e.name==="NotFoundError"||e.name==="InvalidStateError")return "denied";throw e}}
  async requestPermission(){return this.queryPermission()}
