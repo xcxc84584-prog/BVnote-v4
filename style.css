@@ -145,3 +145,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 #agentStorageDialog .agentBody select,#agentStorageDialog .agentBody textarea{box-sizing:border-box;min-inline-size:0;max-inline-size:100%;width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:.65rem;font:inherit}#agentStorageDialog .agentBody textarea{resize:vertical;min-height:4rem;overflow-wrap:anywhere;word-break:break-all}
 
 #agentStorageDialog .agentBody input[type=number]{box-sizing:border-box;width:100%;min-width:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:.65rem;font:inherit}
+
+#agentMenu .agentMemoryHint{grid-column:2;color:var(--text);opacity:.7;overflow-wrap:anywhere}
