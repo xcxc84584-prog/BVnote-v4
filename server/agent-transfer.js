@@ -8,7 +8,7 @@ const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const b64url=b=>encode64(b).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const fileFields="id,name,mimeType,size,modifiedTime,version,parents,trashed";
 const filePath=id=>"/files/"+encodeURIComponent(id);
-export function sessionURL(value){try{const u=new URL(value);const base=new URL(A.uploadPath);if(u.origin!==base.origin||u.username||u.password||u.hash||!u.pathname.startsWith(base.pathname+"/files")||!u.searchParams.get("upload_id"))throw Error();return u.href}catch{throw error("invalid_upload_session")}}
+export function sessionURL(value){try{const u=new URL(value);const base=new URL(A.uploadPath);if(u.origin!==base.origin||u.username||u.password||u.hash||!new RegExp("^"+base.pathname+"/files(?:/[A-Za-z0-9_-]+)?$").test(u.pathname)||!u.searchParams.get("upload_id"))throw Error();return u.href}catch{throw error("invalid_upload_session")}}
 export function uploadOffset(range,total){if(!range)return 0;const m=/^bytes=0-(\d+)$/.exec(range);if(!m||!integer(Number(m[1])+1,1,total))throw error("invalid_provider_range",502);return Number(m[1])+1}
 export function chunkRange(offset,length,total){if(!integer(total,1,A.allowallMaxBytes)||!integer(offset,0,total-1)||!integer(length,1,A.chunkBytes)||offset+length>total||offset%A.chunkAlignment!==0||(offset+length<total&&length%A.chunkAlignment!==0))throw error("invalid_chunk");return "bytes "+offset+"-"+(offset+length-1)+"/"+total}
 function decodeChunk(s){if(typeof s!=="string"||s.length>Math.ceil(A.chunkBytes/3)*4||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s))throw error("invalid_content");const b=Uint8Array.from(atob(s),x=>x.charCodeAt(0));if(b.length>A.chunkBytes)throw error("too_large",413);return b}
@@ -27,7 +27,7 @@ export async function handleTransfer(req,env,sql,c,op,{fetcher=fetch,refresh=acc
   const check=(id,opts)=>withinRoot(metadata,id,c.folder,opts);
   const ownerKey=JSON.stringify(["agent-upload-v1",c.sub,c.scope,c.folder]);
   if(op==="download_chunk"){
-   const f=await check(b.id,{allowRoot:false});const size=Number(f.size);if(f.mimeType.startsWith("application/vnd.google-apps.")||!integer(size,0,limit))throw error("unsupported_or_large_file",413);if(!integer(b.offset,0,size))throw error("invalid_offset");if(b.version!==undefined&&String(b.version)!==String(f.version))throw error("version_conflict",409);if(b.offset>0&&b.version===undefined)throw error("version_required",409);
+   const f=await check(b.id,{allowRoot:false});const size=Number(f.size);if(f.mimeType.startsWith("application/vnd.google-apps.")||!integer(size,0,limit))throw error("unsupported_or_large_file",413);if(!integer(b.offset,0,size))throw error("invalid_offset");if(typeof f.version!=="string"&&typeof f.version!=="number")throw error("version_unavailable",502);if(b.version!==undefined&&String(b.version)!==String(f.version))throw error("version_conflict",409);if(b.offset>0&&b.version===undefined)throw error("version_required",409);
    if(b.offset===size)return reply({id:f.id,version:f.version,total:size,offset:b.offset,nextOffset:size,done:true,content:""});
    const length=b.length??A.chunkBytes;if(!integer(length,1,A.chunkBytes))throw error("invalid_length");const end=Math.min(size,b.offset+length)-1;
    const r=await provider(D.driveApi+filePath(f.id)+"?alt=media",{headers:{Range:"bytes="+b.offset+"-"+end}});await requireOK(r);

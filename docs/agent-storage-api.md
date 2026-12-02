@@ -34,3 +34,22 @@ node cli/agent-storage.mjs create '{"name":"note.txt"}' --input note.txt
 ```
 
 Grant requires CN_USER_TOKEN; operations require CN_AGENT_TOKEN. CLI JSON on stdout, diagnostics on stderr, nonzero on failure. Output file refuses overwrite. Creating/writing requires write permission; trash requires trash permission and confirmation. Deploy Worker before testing, no new Google scope.
+
+## Large transfers and ALLOWALL
+
+Use the signed-in storage management panel > Agent access grant to issue a token after user consent. The CLI owner commands require CN_USER_TOKEN plus interactive confirmation (not an Agent token). Never supply the owner credential to an automated agent. The allowall API also requires an authenticated owner and explicit confirm:true; this is an owner-authorized API assertion, not cryptographic proof of a human gesture. Agent tokens cannot mint additional grants.
+
+ALLOWALL includes read/write/trash, skips individual file-trash confirmation, and raises the application transfer cap from 1 GiB to 5 GiB for 15 minutes. Root/other-account isolation, folder-trash prohibition, authentication, quotas and per-chunk caps remain. These are application limits, not guaranteed throughput or available Google storage. Existing 128 KiB small-file endpoints remain available.
+
+- download_chunk: {id,offset,length,version?}; version is required after offset zero. Returns base64 data, nextOffset, total, version, done. Checks metadata version after each range request.
+- upload_start: {name,parentId?,total}; creates Google resumable session and returns encrypted owner-bound session ticket (keep private).
+- upload_status: {session}; asks Google for committed offset.
+- upload_chunk: {session,offset,content}; accepts base64 chunks up to 1 MiB; 256 KiB alignment except final chunk.
+
+CLI example: node cli/agent-storage.mjs upload '{"name":"large.pdf"}' --input large.pdf --resume upload-session.json
+CLI example: node cli/agent-storage.mjs download '{"id":"FILE_ID"}' --output large.pdf
+CLI example: node cli/agent-storage.mjs allowall '{"scope":"root"}'
+
+Persisted upload tickets expire after 24h, but each request also requires a valid 15-minute Agent grant for the same binding. Renew the grant with owner approval as needed. An ambiguous completed upload may require manual listing rather than automatic recreation. Download retries individual chunks; restart after process failure. No large-file overwrite yet. No permanent deletion, no folder-trash, no single-token revocation. Keep local resume files private and use trusted CLI processes. Metadata checks do not eliminate concurrent external Drive move races. Base64 adds about one-third overhead. Logs contain timing, bytes, status and trace but no file contents or credentials. Headless calls do not produce FPS.
+
+Design references: https://github.com/googleapis/google-api-nodejs-client ; https://github.com/tus/tus-js-client ; https://github.com/googleapis/gcs-resumable-upload ; https://developers.google.com/workspace/drive/api/guides/manage-uploads . This is an original implementation using native Drive resumable requests, not a tus-compatible server.
