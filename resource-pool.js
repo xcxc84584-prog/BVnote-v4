@@ -14,7 +14,7 @@ export class ResourcePool {
  store(key,value,bytes,{view=true}={}){if(!Number.isSafeInteger(bytes)||bytes<0)throw RangeError("bytes");if(this.cache.has(key))return 0;if(this.preload.has(key)){if(!view)return 0;const e=this.preload.take(key);if(e.value!==value)this.preload.dispose(e.value,key)}const target=view?this.cache:this.preload;target.put(key,value,bytes,{view,defer:true});return this.trim()}
  async speculate(key,estimatedBytes,load){if(!Number.isSafeInteger(estimatedBytes)||estimatedBytes<0)throw RangeError("estimatedBytes");if(this.has(key)||this.inflight.has(key))return false;if(this.preload.used+this.reserved+estimatedBytes>this.preload.capacity)return false;const g=this.generation;this.reserved+=estimatedBytes;this.inflight.set(key,g);try{const result=await load();if(g!==this.generation||this.has(key)){if(!this.cache.has(key)||this.cache.peek(key)!==result.value)if(!this.preload.has(key)||this.preload.peek(key)!==result.value)this.preload.dispose(result.value,key);return false}if(!Number.isSafeInteger(result.bytes)||result.bytes<0||this.preload.used+this.reserved-estimatedBytes+result.bytes>this.preload.capacity){this.preload.dispose(result.value,key);return false}this.store(key,result.value,result.bytes,{view:false});return this.preload.has(key)}finally{if(g===this.generation){this.reserved-=estimatedBytes;this.inflight.delete(key)}}}
  consume(key){return this.promote(key,{pin:true})}
- release(key){this.cache.unpin(key)}
+ release(key){this.cache.unpin(key,this.protected)}
  remove(key){this.protected.delete(key);this.cache.remove(key,{force:true});this.preload.remove(key,{force:true})}
  clear(){this.generation++;this.reserved=0;this.inflight.clear();this.cache.clear();this.preload.clear();this.protected.clear()}
 }
