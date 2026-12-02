@@ -74,9 +74,12 @@ class CloudDirectory extends CloudHandle{
 class CloudFile extends CloudHandle{
  async metadata(){const f=checkedFile((await this.ctx.call("metadata",{id:this.id})).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
  async getFile(){
-  const f=await this.metadata(),size=sizeOf(f);checkVersion(f);const parts=[];
-  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content);if(bytes.length!==size||String(r.file?.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");const after=await this.metadata();if(String(after.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");parts.push(bytes)}
-  else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(r.id!==this.id||String(r.version)!==String(f.version)||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset}}
+  for(let attempt=0;;attempt++){try{return await this.readSnapshot()}catch(e){if(e.message!=="version_conflict"||attempt>=A.retryDelays.length||!this.ctx.active)throw e;await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
+ }
+ async readSnapshot(){
+  let f=await this.metadata();const size=sizeOf(f);checkVersion(f);const parts=[];
+  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content),snapshot=checkedFile(r.file);checkVersion(snapshot);if(snapshot.id!==this.id||folder(snapshot))throw fail("DataError","invalid_metadata");if(bytes.length!==sizeOf(snapshot))throw fail("InvalidModificationError","version_conflict");const after=await this.metadata();if(String(after.version)!==String(snapshot.version)||sizeOf(after)!==bytes.length)throw fail("InvalidModificationError","version_conflict");f=snapshot;parts.push(bytes)}
+  else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(String(r.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");if(r.id!==this.id||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset}}
   return new File(parts,this.name,{type:f.mimeType,lastModified:Date.parse(f.modifiedTime)||0});
  }
  async createWritable({keepExistingData=false}={}){
