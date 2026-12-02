@@ -66,3 +66,6 @@ export const repositories = Object.freeze({
   sourceImageMax: 20971520,
   icons: Object.freeze(["folder","book-open","graduation-cap","file-text","briefcase","archive"])
 });
+
+// Repository storage selection is independent of Agent grants and folder bindings.
+export const storageProvider = Object.freeze({providers: Object.freeze({local: "local", cloud: "cloud"}), descriptorSchema: 1, cloud: Object.freeze({provider: "google-drive", rootName: "Cluster note", directory: "cloud repositories", basePath: "/user/repository/v1/storage", bindingScope: "cloud_repository"}), errors: Object.freeze({invalidDescriptor: "invalid_storage_descriptor", reauthorize: "reauthorize", conflict: "storage_conflict", stale: "storage_context_changed"}), events: Object.freeze({select: "storage_select", authVerify: "storage_auth_verify", rootResolve: "storage_root_resolve", manifestRead: "storage_manifest_read", indexLoad: "storage_index_load", uiRender: "storage_ui_render", ready: "storage_ready", switch: "storage_switch", http: "storage_http"})});

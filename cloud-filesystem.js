@@ -1,0 +1,126 @@
+import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0078";
+import {CORE} from "./linkcore.js?v=0078";
+import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0078";
+const C=CORE.storageProvider,A=CORE.agentAPI,D=CORE.agentStorage;
+const folder=f=>f.mimeType===D.folderMime;
+const fail=(name,message=name)=>new DOMException(message,name);
+const invalid=()=>fail("InvalidStateError");
+function validateName(name){if(typeof name!=="string"||!name.trim()||name==="."||name===".."||/[\\/\x00-\x1f\x7f]/.test(name)||new TextEncoder().encode(name).length>A.maxName)throw new TypeError("Invalid entry name")}
+export function cloudError(code,status){
+ const names={not_found:"NotFoundError",reauthorize:"NotAllowedError",unauthorized:"NotAllowedError",forbidden:"NotAllowedError",outside_scope:"NotAllowedError",root_protected:"NotAllowedError",provider_forbidden:"NotAllowedError",directory_not_empty:"InvalidModificationError",storage_conflict:"InvalidModificationError",version_conflict:"InvalidModificationError",binding_changed:"InvalidStateError",too_large:"QuotaExceededError",timeout:"TimeoutError"};
+ return fail(names[code]||(status===401||status===403?"NotAllowedError":"UnknownError"),code||"cloud_request_failed");
+}
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function encode(blob){const bytes=new Uint8Array(await blob.arrayBuffer());let s="";for(const byte of bytes)s+=String.fromCharCode(byte);return btoa(s)}
+function checkedFile(f){if(!f||typeof f.id!=="string"||!f.id||typeof f.name!=="string"||typeof f.mimeType!=="string")throw fail("DataError","invalid_metadata");return f}
+function sizeOf(f){const n=Number(f.size);if(!Number.isSafeInteger(n)||n<0||n>A.transferMaxBytes)throw fail("QuotaExceededError");return n}
+function checkVersion(f){if(f.version==null)throw fail("DataError","version_unavailable")}
+export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null}){
+ return async(op,body={})=>{
+  if(!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
+  signal?.throwIfAborted();const started=performance.now(),requestId=crypto.randomUUID(),route=C.cloud.basePath+"/"+op;
+  const chainId=getChain()?.chainId||crypto.randomUUID();let status=null,ok=false,trace=null,bytesIn=0,bytesOut=0;
+  try{
+   const token=await getToken();if(!token)throw fail("NotAllowedError","reauthorize");
+   const payload=JSON.stringify({...body,chainId,requestId});bytesIn=new TextEncoder().encode(payload).length;
+   const timeout=AbortSignal.timeout(A.timeoutMs),requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
+   const response=await fetcher(CORE.apiOrigin+route,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:payload,cache:"no-store",signal:requestSignal});
+   status=response.status;const raw=await response.text();bytesOut=new TextEncoder().encode(raw).length;
+   let data;try{data=JSON.parse(raw)}catch{throw fail("DataError","invalid_response")}
+   trace=validStorageUUID(data.trace)?data.trace:null;
+   if(!response.ok||data.ok!==true)throw cloudError(data.error,status);
+   signal?.throwIfAborted();ok=true;return data;
+  }finally{const durationMs=performance.now()-started;try{record("http",C.events.http,{chainId,requestId,operation:op,route,method:"POST",status,ok,trace,...transportMetrics(bytesIn,bytesOut,durationMs)});if(trace)record("storage","storage_trace",{chainId,requestId,trace,ok})}catch{}}
+ };
+}
+class CloudContext{
+ constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map()}
+ async call(op,body){if(!this.active)throw invalid();const data=await this.request(op,body);if(!this.active)throw invalid();return data}
+ async verify(){const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
+ async list(id){const existing=this.listPending.get(id);if(existing)return existing;const task=this.scan(id);this.listPending.set(id,task);try{return await task}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
+ invalidateList(id){this.listPending.delete(id)}
+ async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
+ async lookup(id,name){const rows=(await this.list(id)).filter(f=>f.name===name);if(rows.length>1)throw fail("InvalidModificationError","storage_conflict");return rows[0]||null}
+ async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
+}
+class CloudHandle{
+ constructor(ctx,file,parentId){this.ctx=ctx;this.id=file.id;this.name=file.name;this.parentId=parentId;this.kind=folder(file)?"directory":"file"}
+ get supportsRecursiveTrash(){return this.kind==="directory"}
+ async isSameEntry(other){return other instanceof CloudHandle&&this.ctx.identity===other.ctx.identity&&this.id===other.id&&this.kind===other.kind}
+ async queryPermission(){try{return await this.ctx.verify()}catch(e){if(e.name==="NotAllowedError"||e.name==="NotFoundError"||e.name==="InvalidStateError")return "denied";throw e}}
+ async requestPermission(){return this.queryPermission()}
+}
+class CloudDirectory extends CloudHandle{
+ async entry(name,kind,{create=false}={}){
+  validateName(name);
+  return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{
+   let f=await this.ctx.lookup(this.id,name);
+   if(!f&&create){const data=await this.ctx.call(kind==="directory"?"mkdir":"create",{parentId:this.id,name,...(kind==="file"?{content:""}:{})});f=checkedFile(data.file);this.ctx.invalidateList(this.id)}
+   if(!f)throw fail("NotFoundError");
+   if(folder(f)!==(kind==="directory"))throw fail("TypeMismatchError");
+   return makeHandle(this.ctx,f,this.id);
+  });
+ }
+ getDirectoryHandle(name,options){return this.entry(name,"directory",options)}
+ getFileHandle(name,options){return this.entry(name,"file",options)}
+ async *entries(){const rows=await this.ctx.list(this.id),seen=new Set();for(const f of rows){if(seen.has(f.name))throw fail("InvalidModificationError","storage_conflict");seen.add(f.name)}for(const f of rows){if(!this.ctx.active)throw invalid();yield [f.name,makeHandle(this.ctx,f,this.id)]}}
+ async *keys(){for await(const [name] of this.entries())yield name}
+ async *values(){for await(const [,handle] of this.entries())yield handle}
+ [Symbol.asyncIterator](){return this.entries()}
+ async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.invalidateList(this.id)})}
+}
+class CloudFile extends CloudHandle{
+ async metadata(){const f=checkedFile((await this.ctx.call("metadata",{id:this.id})).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
+ async getFile(){
+  const f=await this.metadata(),size=sizeOf(f);checkVersion(f);const parts=[];
+  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content);if(bytes.length!==size||String(r.file?.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");const after=await this.metadata();if(String(after.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");parts.push(bytes)}
+  else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(r.id!==this.id||String(r.version)!==String(f.version)||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset}}
+  return new File(parts,this.name,{type:f.mimeType,lastModified:Date.parse(f.modifiedTime)||0});
+ }
+ async createWritable({keepExistingData=false}={}){
+  const f=await this.metadata();checkVersion(f);
+  const initial=keepExistingData?await this.getFile():new Blob();
+  if(keepExistingData&&String((await this.metadata()).version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");
+  return new CloudWritable(this,f.version,initial);
+ }
+ async commit(data,version){
+  if(data.size>A.transferMaxBytes)throw fail("QuotaExceededError");
+  if(data.size<=A.maxFileBytes){await this.ctx.call("write",{id:this.id,version,content:await encode(data)});return}
+  const start=await this.ctx.call("upload_start",{id:this.id,parentId:this.parentId,name:this.name,total:data.size,version});
+  if(typeof start.session!=="string"||start.nextOffset!==0||start.total!==data.size||start.chunkBytes!==A.chunkBytes)throw fail("DataError","invalid_upload_session");
+  let offset=0;while(offset<data.size){const end=Math.min(data.size,offset+A.chunkBytes);const r=await this.ctx.call("upload_chunk",{session:start.session,offset,content:await encode(data.slice(offset,end))});if(r.total!==data.size||r.nextOffset!==end||r.done!==(end===data.size)||(r.done&&r.file?.id!==this.id))throw fail("DataError","invalid_chunk");offset=end}
+ }
+}
+const makeHandle=(ctx,f,parentId)=>folder(f)?new CloudDirectory(ctx,f,parentId):new CloudFile(ctx,f,parentId);
+function zeroParts(size){const block=new Uint8Array(Math.min(size,A.chunkBytes)),parts=[];for(let remaining=size;remaining>0;remaining-=block.length)parts.push(block.subarray(0,Math.min(remaining,block.length)));return parts}
+class CloudWritable{
+ constructor(file,version,data){this.file=file;this.version=version;this.data=data;this.position=0;this.state="open";this.queue=Promise.resolve()}
+ enqueue(fn){if(this.state!=="open")return Promise.reject(invalid());const job=this.queue.then(fn);this.queue=job;return job}
+ seek(position){return this.enqueue(()=>{this.checkSize(position);this.position=position})}
+ truncate(size){return this.enqueue(()=>this.resize(size))}
+ checkSize(n){if(!Number.isSafeInteger(n)||n<0)throw new TypeError("Invalid position");if(n>A.transferMaxBytes)throw fail("QuotaExceededError")}
+ resize(size){this.checkSize(size);this.data=size<=this.data.size?this.data.slice(0,size):new Blob([this.data,...zeroParts(size-this.data.size)]);this.position=Math.min(this.position,size)}
+ write(value){return this.enqueue(async()=>{
+  if(value&&typeof value==="object"&&!(value instanceof Blob)&&!(value instanceof ArrayBuffer)&&!ArrayBuffer.isView(value)){
+   if(value.type==="seek"){this.checkSize(value.position);this.position=value.position;return}
+   if(value.type==="truncate"){this.resize(value.size);return}
+   if(value.type!=="write"||!Object.hasOwn(value,"data"))throw new TypeError("Invalid write");
+   if(value.position!==undefined){this.checkSize(value.position);this.position=value.position}value=value.data;
+  }
+  if(typeof value!=="string"&&!(value instanceof Blob)&&!(value instanceof ArrayBuffer)&&!ArrayBuffer.isView(value))throw new TypeError("Invalid data");
+  const chunk=new Blob([value]),end=this.position+chunk.size;this.checkSize(end);
+  if(this.position>this.data.size){const pos=this.position;this.resize(pos);this.position=pos}
+  this.data=new Blob([this.data.slice(0,this.position),chunk,this.data.slice(end)]);this.position=end;
+ })}
+ async close(){if(this.state!=="open")throw invalid();this.state="closing";try{await this.queue;await this.file.commit(this.data,this.version);this.state="closed"}catch(e){this.state="failed";throw e}finally{this.data=new Blob()}}
+ async abort(){if(this.state==="closing"||this.state==="closed")throw invalid();this.state="aborted";try{await this.queue}catch{}this.data=new Blob()}
+}
+export async function openCloudFilesystem({owner,request,rootId}){
+ if(typeof request!=="function")throw new TypeError("Storage request required");
+ const status=await request("status",{}),id=status.folder?.id;
+ if(rootId&&rootId!==id)throw invalid();
+ const descriptor=storageDescriptor({provider:C.providers.cloud,owner,rootId:id}),ctx=new CloudContext(descriptor,request);
+ const root=checkedFile((await ctx.call("metadata",{id})).file);
+ if(root.id!==id||!folder(root))throw fail("TypeMismatchError");
+ return {descriptor,root:makeHandle(ctx,root,null),dispose(){ctx.active=false}};
+}

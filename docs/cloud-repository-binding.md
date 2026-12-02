@@ -1,0 +1,3 @@
+# Repository cloud binding (PR-02)
+
+The owner-authenticated Drive start/status/verify/disconnect routes accept the separate scope `cloud_repository`. Agent grant validation deliberately rejects it. Verify reuses the existing encrypted OAuth credential and resolves or creates the nested root if no binding exists. Existing bindings are checked against the exact path and ID; missing or ambiguous paths fail closed. No new database table is required. Google drive.file only exposes app-authorized files. Simultaneous external folder creation is not transactional; duplicate visible folders are rejected, not silently selected. Frontend selection, OAuth return handling and file CRUD are subsequent PRs.
