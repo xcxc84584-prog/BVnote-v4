@@ -1,3 +1,4 @@
+import {callback as driveCallback,handleDrive} from "./drive-oauth.js";
 import {validateReport} from "./performance-report.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
@@ -32,11 +33,13 @@ async function handle(req,env){
  const p=new URL(req.url),path=p.pathname,method=req.method;
  if(path==="/health"&&method==="GET"){const sql=neon(env.DATABASE_URL);const [r]=await sql`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('cn_users','cn_logs','cn_receipts','cn_requests','cn_settings','cn_admin_attempts','cn_feedback','cn_feedback_latest','cn_perf_logs','cn_perf_latest','cn_feedback_receipts','cn_feedback_backup_receipts','cn_feedback_attachments','cn_admin_audit')`;const [s]=await sql`SELECT retention_days,log_poll_seconds,read_attachment_hours FROM cn_settings WHERE id=true`;if(r.tables!==14||!validAdminSettings(s))return fail("schema_not_ready",503);return json({ok:true,schema:true,version:CORE.version})}
  const sql=neon(env.DATABASE_URL);
+ if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);
  if(path==="/auth/user"&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"user",sub:u.sub},b.remember===true?2592000:43200),sub:u.sub})}
  if(path==="/auth/admin"&&method==="POST"){const b=await body(req);const bucket=Math.floor(Date.now()/300000);const ip=req.headers.get("CF-Connecting-IP")||"unknown";const k=b64(await crypto.subtle.sign("HMAC",await key(env),enc.encode(ip)));
  const [a]=await sql`INSERT INTO cn_admin_attempts(key,bucket,attempts) VALUES(${k},${bucket},1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN cn_admin_attempts.bucket=excluded.bucket THEN cn_admin_attempts.attempts+1 ELSE 1 END,bucket=excluded.bucket RETURNING attempts`;
  if(a.attempts>10)return fail("rate_limit",429);if(typeof env.ADMIN_PASSWORD!=="string"||env.ADMIN_PASSWORD.length<16||/[\x00-\x1f\x7f]/.test(env.ADMIN_PASSWORD))return fail("server_configuration",503);if(typeof b.password!=="string"||b.password.length>1024||!env.ADMIN_PASSWORD||!await equal(b.password,env.ADMIN_PASSWORD))return fail("invalid_password",401);return json({token:await token(env,{role:"admin"},3600)})}
  if(path.startsWith("/user/")){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);
+ if(path.startsWith("/user/drive/"))return handleDrive(req,env,sql,c.sub);
  if(path==="/user/feedback"&&method==="POST"){
  const b=await body(req);if(!validFeedback(b))return fail("invalid_feedback");
  await sql`WITH owner_row AS (SELECT id,cleared_at FROM cn_users WHERE id=${c.sub} FOR UPDATE),

@@ -13,6 +13,7 @@ import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession
 import {savedRoot,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,probeManagement} from "./storage.js?v=0072";
 import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0072";
 import {installNativeBack} from "./native-back.js?v=0072";
+import {initAgentStorage} from "./agent-storage-ui.js?v=0072";
 import {initRepositories} from "./repository-ui.js?v=0072";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
@@ -34,7 +35,7 @@ function status(k=""){message=k;$("status").textContent=k?t(k):""}
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
 function refreshRepository(){$("repositoryName").textContent=(user?root||pending:pending)?.name||t("unselected");repositoryStatus(repositoryMessage)}
 document.addEventListener("localechange",()=>{status(message);refreshRepository()});
-function page(id){const from=document.body.dataset.page,measured=from&&from!==id&&[CORE.routes.home,CORE.routes.workspace].includes(id)&&[CORE.routes.home,CORE.routes.workspace].includes(from),chain=measured?beginInteraction(record,'route_switch',CORE.performance.foreground.navigationGuardMs):null,started=chain?performance.now():0;repoUI?.beforeRoute?.(id);menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("performanceSettings").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id);if(chain){const elapsed=performance.now()-started;routePerf.observe('routeSyncMs',elapsed);record('ui','mobile_perf_route',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(elapsed)});observeFrame(record,chain,()=>document.body.dataset.page===id)}}
+function page(id){const from=document.body.dataset.page,measured=from&&from!==id&&[CORE.routes.home,CORE.routes.workspace].includes(id)&&[CORE.routes.home,CORE.routes.workspace].includes(from),chain=measured?beginInteraction(record,'route_switch',CORE.performance.foreground.navigationGuardMs):null,started=chain?performance.now():0;repoUI?.beforeRoute?.(id);menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("performanceSettings").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id);if(id==="home")repoUI?.resumeAgentStorage?.();if(chain){const elapsed=performance.now()-started;routePerf.observe('routeSyncMs',elapsed);record('ui','mobile_perf_route',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(elapsed)});observeFrame(record,chain,()=>document.body.dataset.page===id)}}
 function menu(open){if(open)repoMenu(false);$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){if($("repoAdd").hidden||$("repoAdd").disabled)return;repoUI?.syncMenuState();menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
@@ -58,7 +59,7 @@ $("signin").onclick=()=>{if(browserEnvironment.reason){paintCompatibility();retu
 $("choose").onclick=()=>exclusive(async()=>{if(user)await activate(await chooseRoot(),true)});
 $("restore").onclick=()=>exclusive(async()=>{if(user&&(user.localSession?root:(pending||root)))await activate(user.localSession?root:(pending||root),!user.localSession&&Boolean(pending))});
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
-document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{if(repoUI?.saving||journalClearing)return;try{forgetLocalSession()}catch{status("sessionSaveFailed");return}record("ui","logout");stopJournal();endRemote();feedbackEpoch++;feedbackSession=null;feedbackRequestId=null;feedbackRating=0;$("feedbackDialog").close();$("feedbackForm").reset();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;capabilities=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
+document.querySelectorAll(".logout").forEach(b=>b.onclick=()=>{if(repoUI?.saving||journalClearing)return;try{forgetLocalSession()}catch{status("sessionSaveFailed");return}agentStorage.clear();record("ui","logout");stopJournal();endRemote();feedbackEpoch++;feedbackSession=null;feedbackRequestId=null;feedbackRating=0;$("feedbackDialog").close();$("feedbackForm").reset();menu(false);$("journalDialog").close();$("journalRows").replaceChildren();$("journalTotal").textContent="";if(repoUI)repoUI.clear();user=null;root=null;capabilities=null;$("account").textContent="";$("restore").hidden=true;repositoryStatus();page("login")});
 // Optional initialization must never prevent core event registration.
 try{initLanguage()}catch(e){console.error("Language initialization",e)}
 try{initPalette()}catch(e){console.error("Palette initialization",e)}
@@ -80,7 +81,8 @@ $("repoMenuCreate").onclick=()=>{repoMenu(false);repoUI?.openCreate()};
 $("repoMenuRefresh").onclick=()=>{repoMenu(false);void repoUI?.refresh()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
-repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention});page("login");
+const agentStorage=initAgentStorage({t,record,context:()=>({user,scope:repoUI?.agentScope()})});
+repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention,agentStorage});page("login");
 const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 paintCompatibility();revealLogin();if(browserEnvironment.reason)authDiagnostic("environment_blocked");else{void warmGoogle();const remembered=restoreLocalSession();if(remembered)exclusive(()=>enterSession(remembered))}
