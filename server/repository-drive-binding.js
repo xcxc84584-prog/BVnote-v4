@@ -19,8 +19,9 @@ async function resolveFolder(drive,parent,name,create){
   folder=await drive("/files?fields="+encodeURIComponent(fields),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,mimeType:D.folderMime,parents:[parent]})});
   // Recheck uniqueness after creation. Concurrent external changes are not transactional.
   const confirmed=await findFolder(drive,parent,name);
-  if(!confirmed||confirmed.id!==folder.id)throw Error(CORE.storageProvider.errors.conflict);
-  folder=confirmed;
+  if(confirmed&&confirmed.id!==folder.id)throw Error(CORE.storageProvider.errors.conflict);
+  // Drive list indexing can lag behind a successful create. Validate returned metadata directly.
+  if(confirmed)folder=confirmed;
  }
  return checked(folder,name);
 }
