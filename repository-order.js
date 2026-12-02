@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0072";
+import {CORE} from "./linkcore.js?v=0073";
 const cfg=CORE.repositories;
 async function read(dir,name){try{return JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text())}catch(e){if(e.name==="NotFoundError")return null;throw e}}
 async function write(dir,name,value){const w=await (await dir.getFileHandle(name,{create:true})).createWritable();try{await w.write(JSON.stringify(value));await w.close()}catch(e){try{await w.abort()}catch{}throw e}}

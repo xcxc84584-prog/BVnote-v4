@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0072";
-import {languageFor,tokensFor} from "./syntax-tokenizer.js?v=0072";
+import {CORE} from "./linkcore.js?v=0073";
+import {languageFor,tokensFor} from "./syntax-tokenizer.js?v=0073";
 const C=CORE.textViewer;
 export function isTextFile(r){return r?.kind==="file"&&(C.extensions.includes(String(r.name||"").trim().toLowerCase().split(".").pop())||/^text\/plain(?:;|$)/i.test(r.mime||""))}
 export class TextIndex{

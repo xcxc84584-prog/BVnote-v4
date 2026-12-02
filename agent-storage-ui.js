@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0072";
-import {prepareGoogle,signIn} from "./auth.js?v=0072";
+import {CORE} from "./linkcore.js?v=0073";
+import {prepareGoogle,signIn} from "./auth.js?v=0073";
 const C=CORE.agentStorage;
 export function initAgentStorage({t,record,context}){
  const button=document.createElement("button");button.id="repoAgent";button.type="button";button.className="iconButton";button.hidden=true;button.dataset.label="agentTitle";button.innerHTML='<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="8" width="38" height="32" rx="5"/><path d="M12 17 L19 24 L12 31 M24 31 H33 M33 13 V23 M28 18 H38"/></svg>';
