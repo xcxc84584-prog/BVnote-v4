@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0071";
+import {CORE} from "./linkcore.js?v=0072";
 const C=CORE.repositories.explorer;
 const validId=id=>typeof id==="string"&&/^repo_[0-9a-f-]{36}$/.test(id);
 export function indexRows(rows){
