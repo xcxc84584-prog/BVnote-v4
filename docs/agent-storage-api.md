@@ -57,3 +57,7 @@ Design references: https://github.com/googleapis/google-api-nodejs-client ; http
 ## Grant management
 
 POST /user/agent/grants {scope} and POST /user/agent/revoke {scope,id} or {scope,all:true}, authenticated as owner. CLI commands grants and revoke use CN_USER_TOKEN. Apply the migration first. The 20-grant cap is best-effort under concurrent issuance; database-backed revocation applies to subsequent requests. Correlation IDs persist across resumed CLI transfers and appear in Worker transfer logs; these logs are not yet persisted as user-visible database event chains. Local download SHA-256 protects checkpoint integrity, not independent remote authenticity.
+
+## Central authorization management
+
+Use Agent > Authorization management for grant issuance and revocation. Grant and approval requests accept durationMinutes (integer 1–525600, defaults to 15) or null (until revoked). ALLOWALL consumes a ticket bound to exactly the requested duration. Persistent grants still require a live database grant record on each request. Apply server/migrations/agent-grant-duration.sql after agent-grants.sql. Existing finite grants remain finite. Revoke persistent grants after use.
