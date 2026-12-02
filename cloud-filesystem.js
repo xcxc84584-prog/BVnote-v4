@@ -1,3 +1,4 @@
+import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0078";
 import {CORE} from "./linkcore.js?v=0078";
 import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0078";
 const C=CORE.storageProvider,A=CORE.agentAPI,D=CORE.agentStorage;
@@ -14,22 +15,22 @@ async function encode(blob){const bytes=new Uint8Array(await blob.arrayBuffer())
 function checkedFile(f){if(!f||typeof f.id!=="string"||!f.id||typeof f.name!=="string"||typeof f.mimeType!=="string")throw fail("DataError","invalid_metadata");return f}
 function sizeOf(f){const n=Number(f.size);if(!Number.isSafeInteger(n)||n<0||n>A.transferMaxBytes)throw fail("QuotaExceededError");return n}
 function checkVersion(f){if(f.version==null)throw fail("DataError","version_unavailable")}
-export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal}){
+export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null}){
  return async(op,body={})=>{
   if(!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
   signal?.throwIfAborted();const started=performance.now(),requestId=crypto.randomUUID(),route=C.cloud.basePath+"/"+op;
-  let status=null,ok=false,trace=null,bytesIn=0,bytesOut=0;
+  const chainId=getChain()?.chainId||crypto.randomUUID();let status=null,ok=false,trace=null,bytesIn=0,bytesOut=0;
   try{
    const token=await getToken();if(!token)throw fail("NotAllowedError","reauthorize");
-   const payload=JSON.stringify(body);bytesIn=new TextEncoder().encode(payload).length;
+   const payload=JSON.stringify({...body,chainId,requestId});bytesIn=new TextEncoder().encode(payload).length;
    const timeout=AbortSignal.timeout(A.timeoutMs),requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
    const response=await fetcher(CORE.apiOrigin+route,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:payload,cache:"no-store",signal:requestSignal});
    status=response.status;const raw=await response.text();bytesOut=new TextEncoder().encode(raw).length;
    let data;try{data=JSON.parse(raw)}catch{throw fail("DataError","invalid_response")}
-   trace=typeof data.trace==="string"&&/^[0-9a-f-]{36}$/i.test(data.trace)?data.trace:null;
+   trace=validStorageUUID(data.trace)?data.trace:null;
    if(!response.ok||data.ok!==true)throw cloudError(data.error,status);
    signal?.throwIfAborted();ok=true;return data;
-  }finally{const durationMs=performance.now()-started;try{record("http",C.events.http,{requestId,route,method:"POST",status,ok,trace,durationMs:Math.round(durationMs),bytesIn,bytesOut,...(durationMs>0?{KBps:Math.round((bytesIn+bytesOut)*1000/1024/durationMs)}:{})})}catch{}}
+  }finally{const durationMs=performance.now()-started;try{record("http",C.events.http,{chainId,requestId,operation:op,route,method:"POST",status,ok,trace,...transportMetrics(bytesIn,bytesOut,durationMs)});if(trace)record("storage","storage_trace",{chainId,requestId,trace,ok})}catch{}}
  };
 }
 class CloudContext{
