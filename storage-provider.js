@@ -13,3 +13,7 @@ export function storageIdentity(descriptor){
 export function storageCacheKey(descriptor,...path){
  return JSON.stringify([storageIdentity(descriptor),...path]);
 }
+
+const identities=new WeakMap();
+export function registerStorageRoot(root,descriptor){const identity=storageIdentity(descriptor);identities.set(root,identity);return identity}
+export function rootStorageIdentity(root,owner){return identities.get(root)||owner}

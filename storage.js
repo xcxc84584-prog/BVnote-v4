@@ -1,3 +1,4 @@
+import {storageDescriptor,storageIdentity,registerStorageRoot} from "./storage-provider.js?v=0078";
 import {CORE} from "./linkcore.js?v=0078";
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open(CORE.storage.db,1);r.onupgradeneeded=()=>r.result.createObjectStore(CORE.storage.store);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function transaction(mode,fn){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction(CORE.storage.store,mode),r=fn(tx.objectStore(CORE.storage.store));tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{d.close()}}
@@ -9,3 +10,13 @@ export const savePendingRoot=handle=>transaction("readwrite",s=>s.put(handle,COR
 export const clearPendingRoot=()=>transaction("readwrite",s=>s.delete(CORE.storage.pendingKey));
 export async function ensureWritePermission(handle){if(await handle.queryPermission({mode:"readwrite"})!=="granted"){if(await handle.requestPermission({mode:"readwrite"})!=="granted")throw new DOMException("Permission denied","NotAllowedError")}return handle}
 export async function probeManagement(handle){const result={create:false,read:false,update:false,deleteFile:false,deleteDirectory:false,errors:[]};const name="probe_"+crypto.randomUUID();const base=await handle.getDirectoryHandle(CORE.repositories.directory,{create:true});let dir=null;let stage="create";try{dir=await base.getDirectoryHandle(name,{create:true});const sub=await dir.getDirectoryHandle("files",{create:true});const nested=await sub.getFileHandle("test.txt",{create:true});const nw=await nested.createWritable();await nw.write("test");await nw.close();const f=await dir.getFileHandle("probe.txt",{create:true});let w=await f.createWritable();await w.write("1");await w.close();result.create=true;stage="read";if(await (await f.getFile()).text()!=="1")throw Error("Probe read");result.read=true;stage="update";w=await f.createWritable();await w.write("2");await w.close();if(await (await f.getFile()).text()!=="2")throw Error("Probe update");result.update=true;stage="deleteFile";await dir.removeEntry("probe.txt");result.deleteFile=true;stage="deleteDirectory";await sub.removeEntry("test.txt");await dir.removeEntry("files");await base.removeEntry(name);result.deleteDirectory=true}catch(e){result.errors.push({stage,code:e.name||"UnknownError"});if(dir){try{await base.removeEntry(name,{recursive:true})}catch{}}}return result}
+
+const S=CORE.storageProvider;
+const selectionKey=owner=>JSON.stringify([CORE.storage.store,S.descriptorSchema,owner]);
+const localKey=owner=>JSON.stringify([selectionKey(owner),S.providers.local]);
+export async function savedStorageSelection(owner){const d=await transaction("readonly",s=>s.get(selectionKey(owner)));if(!d||d.owner!==owner)return null;try{storageIdentity(d);return d}catch{return null}}
+export async function rememberStorageSelection(root,owner,descriptor){
+ let d=descriptor;
+ if(!d){const previous=await transaction("readonly",s=>s.get(localKey(owner)));let same=false;try{same=!!previous&&await root.isSameEntry(previous.handle)}catch{}d=storageDescriptor({provider:S.providers.local,owner,rootId:same?previous.rootId:crypto.randomUUID()});await transaction("readwrite",s=>s.put({handle:root,rootId:d.rootId},localKey(owner)))}
+ if(d.owner!==owner)throw Error("mismatch");storageIdentity(d);await transaction("readwrite",s=>s.put(d,selectionKey(owner)));registerStorageRoot(root,d);return d
+}
