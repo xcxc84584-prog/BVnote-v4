@@ -34,10 +34,12 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
  };
 }
 class CloudContext{
- constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map()}
+ constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map()}
  async call(op,body){if(!this.active)throw invalid();const data=await this.request(op,body);if(!this.active)throw invalid();return data}
  async verify(){const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
- async list(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
+ async list(id){const existing=this.listPending.get(id);if(existing)return existing;const task=this.scan(id);this.listPending.set(id,task);try{return await task}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
+ invalidateList(id){this.listPending.delete(id)}
+ async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
  async lookup(id,name){const rows=(await this.list(id)).filter(f=>f.name===name);if(rows.length>1)throw fail("InvalidModificationError","storage_conflict");return rows[0]||null}
  async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
 }
@@ -53,7 +55,7 @@ class CloudDirectory extends CloudHandle{
   validateName(name);
   return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{
    let f=await this.ctx.lookup(this.id,name);
-   if(!f&&create){const data=await this.ctx.call(kind==="directory"?"mkdir":"create",{parentId:this.id,name,...(kind==="file"?{content:""}:{})});f=checkedFile(data.file)}
+   if(!f&&create){const data=await this.ctx.call(kind==="directory"?"mkdir":"create",{parentId:this.id,name,...(kind==="file"?{content:""}:{})});f=checkedFile(data.file);this.ctx.invalidateList(this.id)}
    if(!f)throw fail("NotFoundError");
    if(folder(f)!==(kind==="directory"))throw fail("TypeMismatchError");
    return makeHandle(this.ctx,f,this.id);
@@ -65,7 +67,7 @@ class CloudDirectory extends CloudHandle{
  async *keys(){for await(const [name] of this.entries())yield name}
  async *values(){for await(const [,handle] of this.entries())yield handle}
  [Symbol.asyncIterator](){return this.entries()}
- async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true})})}
+ async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.invalidateList(this.id)})}
 }
 class CloudFile extends CloudHandle{
  async metadata(){const f=checkedFile((await this.ctx.call("metadata",{id:this.id})).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
@@ -90,13 +92,14 @@ class CloudFile extends CloudHandle{
  }
 }
 const makeHandle=(ctx,f,parentId)=>folder(f)?new CloudDirectory(ctx,f,parentId):new CloudFile(ctx,f,parentId);
+function zeroParts(size){const block=new Uint8Array(Math.min(size,A.chunkBytes)),parts=[];for(let remaining=size;remaining>0;remaining-=block.length)parts.push(block.subarray(0,Math.min(remaining,block.length)));return parts}
 class CloudWritable{
  constructor(file,version,data){this.file=file;this.version=version;this.data=data;this.position=0;this.state="open";this.queue=Promise.resolve()}
  enqueue(fn){if(this.state!=="open")return Promise.reject(invalid());const job=this.queue.then(fn);this.queue=job;return job}
  seek(position){return this.enqueue(()=>{this.checkSize(position);this.position=position})}
  truncate(size){return this.enqueue(()=>this.resize(size))}
  checkSize(n){if(!Number.isSafeInteger(n)||n<0)throw new TypeError("Invalid position");if(n>A.transferMaxBytes)throw fail("QuotaExceededError")}
- resize(size){this.checkSize(size);this.data=size<=this.data.size?this.data.slice(0,size):new Blob([this.data,new Uint8Array(size-this.data.size)]);this.position=Math.min(this.position,size)}
+ resize(size){this.checkSize(size);this.data=size<=this.data.size?this.data.slice(0,size):new Blob([this.data,...zeroParts(size-this.data.size)]);this.position=Math.min(this.position,size)}
  write(value){return this.enqueue(async()=>{
   if(value&&typeof value==="object"&&!(value instanceof Blob)&&!(value instanceof ArrayBuffer)&&!ArrayBuffer.isView(value)){
    if(value.type==="seek"){this.checkSize(value.position);this.position=value.position;return}

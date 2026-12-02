@@ -15,8 +15,10 @@ const S=CORE.storageProvider;
 const selectionKey=owner=>JSON.stringify([CORE.storage.store,S.descriptorSchema,owner]);
 const localKey=owner=>JSON.stringify([selectionKey(owner),S.providers.local]);
 export async function savedStorageSelection(owner){const d=await transaction("readonly",s=>s.get(selectionKey(owner)));if(!d||d.owner!==owner)return null;try{storageIdentity(d);return d}catch{return null}}
-export async function rememberStorageSelection(root,owner,descriptor){
+export async function prepareStorageSelection(root,owner,descriptor){
  let d=descriptor;
- if(!d){const previous=await transaction("readonly",s=>s.get(localKey(owner)));let same=false;try{same=!!previous&&await root.isSameEntry(previous.handle)}catch{}d=storageDescriptor({provider:S.providers.local,owner,rootId:same?previous.rootId:crypto.randomUUID()});await transaction("readwrite",s=>s.put({handle:root,rootId:d.rootId},localKey(owner)))}
- if(d.owner!==owner)throw Error("mismatch");storageIdentity(d);await transaction("readwrite",s=>s.put(d,selectionKey(owner)));registerStorageRoot(root,d);return d
+ if(!d){const saved=await transaction("readonly",s=>s.get(localKey(owner)));const previous=Array.isArray(saved)?saved:saved?[saved]:[];let match=null;for(const candidate of previous){try{if(await root.isSameEntry(candidate.handle)){match=candidate;break}}catch{}}d=storageDescriptor({provider:S.providers.local,owner,rootId:match?.rootId||crypto.randomUUID()})}
+ if(d.owner!==owner)throw Error("mismatch");storageIdentity(d);registerStorageRoot(root,d);return d
 }
+
+export async function rememberStorageSelection(root,owner,descriptor){const d=await prepareStorageSelection(root,owner,descriptor);const saved=d.provider===S.providers.local?await transaction("readonly",s=>s.get(localKey(owner))):null;await transaction("readwrite",s=>{if(d.provider===S.providers.local){const previous=Array.isArray(saved)?saved:saved?[saved]:[];s.put([...previous.filter(x=>x.rootId!==d.rootId),{handle:root,rootId:d.rootId}],localKey(owner));s.put(root,owner)}return s.put(d,selectionKey(owner))});return d}
