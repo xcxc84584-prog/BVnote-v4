@@ -34,6 +34,7 @@ async function absent(base,id,trace){try{await phase("verify_deleted",()=>base.g
 async function removeOwnedDirectory(base,id,owned,trace){
  const dir=owned.dir;
  if(dir.queryPermission&&await phase("permission_check",()=>dir.queryPermission({mode:"readwrite"}),trace)!=="granted")throw Object.assign(new Error("Permission denied"),{name:"NotAllowedError",stage:"permission_check"});
+ if(base.supportsRecursiveTrash===true){await phase("cloud_recursive_trash",()=>base.removeEntry(id,{recursive:true}),trace);return "cloud_recursive"}
  const entries=await phase("enumerate_entries",()=>entriesOf(dir),trace);
  let manifestRemoved=false;
  try{
