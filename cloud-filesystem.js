@@ -34,9 +34,9 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
  };
 }
 class CloudContext{
- constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
+ constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.initialVerification=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
  async call(op,body){if(!this.active)throw invalid();const data=await this.request(op,body);if(!this.active)throw invalid();return data}
- async verify(){const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
+ async verify(){if(this.initialVerification&&this.active){this.initialVerification=false;return "granted"}const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
  async list(id){const existing=this.listPending.get(id);if(existing)return existing;const task=this.scan(id);this.listPending.set(id,task);try{return await task}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
  invalidateList(id){this.listPending.delete(id)}
  async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
