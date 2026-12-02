@@ -20,7 +20,10 @@ export const agentMenu = Object.freeze({
     dialogSectionGap: 16,
     dialogRowHeight: 44,
     dialogButtonHeight: 36,
-    dialogRadius: 12
+    dialogRadius: 12,
+    tokenOutputRows: 4,
+    tokenSpinnerPx: 32,
+    timerMaxMs: 2147483647
   })
 });
 
