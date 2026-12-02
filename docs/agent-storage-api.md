@@ -1,10 +1,10 @@
 # Agent Storage CLI / API v1
 
-CLI and HTTP share the same Worker authorization and implementation. Existing Google Drive OAuth binding is required. This is a bounded first release, not MCP or a background agent. No database migration.
+CLI and HTTP share the same Worker authorization and implementation. Existing Google Drive OAuth binding is required. This is a bounded first release, not MCP or a background agent. Apply server/migrations/agent-grants.sql before deploying the Worker.
 
 ## Authorization
 
-A signed-in owner obtains a short-lived scoped capability using POST /user/agent/grant with an existing user or Drive session Bearer token. Body: {"scope":"root","permissions":["read"]}. Optional permissions are write and trash (explicit opt-in, read required). The response contains a 15-minute token. Never hand an AI the user token or Google refresh token. Put only the scoped token in CN_AGENT_TOKEN. Scope and bound folder ID are signed, and the binding is checked per request. Disconnecting invalidates requests while the binding is absent; re-binding to the same folder does not revoke an unexpired capability. No per-token revocation in v1. Rotate/session expiry as appropriate. There is no token-issuance UI yet.
+A signed-in owner obtains a short-lived scoped capability using POST /user/agent/grant with an existing user or Drive session Bearer token. Body: {"scope":"root","permissions":["read"]}. Optional permissions are write and trash (explicit opt-in, read required). The response contains a 15-minute token. Never hand an AI the user token or Google refresh token. Put only the scoped token in CN_AGENT_TOKEN. Scope and bound folder ID are signed, and the binding is checked per request. Grants are persisted and checked on each request. Disconnect or reauthorization invalidates existing grants; owners can list or revoke them in the storage UI. In-flight requests may finish.
 
 ## API
 
@@ -37,7 +37,7 @@ Grant requires CN_USER_TOKEN; operations require CN_AGENT_TOKEN. CLI JSON on std
 
 ## Large transfers and ALLOWALL
 
-Use the signed-in storage management panel > Agent access grant to issue a token after user consent. The CLI owner commands require CN_USER_TOKEN plus interactive confirmation (not an Agent token). Never supply the owner credential to an automated agent. The allowall API also requires an authenticated owner and explicit confirm:true; this is an owner-authorized API assertion, not cryptographic proof of a human gesture. Agent tokens cannot mint additional grants.
+Use the signed-in storage management panel > Agent access grant to issue a token after user consent. The CLI owner commands require CN_USER_TOKEN plus interactive confirmation (not an Agent token). Never supply the owner credential to an automated agent. POST /user/agent/approval with {scope,confirm:true} issues a 120-second single-use approval; POST /user/agent/allowall with {scope,approval} consumes it atomically. Both require an authenticated owner, not an Agent token. This is an owner-authorized API assertion, not cryptographic proof of a human gesture. Agent tokens cannot mint additional grants.
 
 ALLOWALL includes read/write/trash, skips individual file-trash confirmation, and raises the application transfer cap from 1 GiB to 5 GiB for 15 minutes. Root/other-account isolation, folder-trash prohibition, authentication, quotas and per-chunk caps remain. These are application limits, not guaranteed throughput or available Google storage. Existing 128 KiB small-file endpoints remain available.
 
@@ -50,6 +50,10 @@ CLI example: node cli/agent-storage.mjs upload '{"name":"large.pdf"}' --input la
 CLI example: node cli/agent-storage.mjs download '{"id":"FILE_ID"}' --output large.pdf
 CLI example: node cli/agent-storage.mjs allowall '{"scope":"root"}'
 
-Persisted upload tickets expire after 24h, but each request also requires a valid 15-minute Agent grant for the same binding. Renew the grant with owner approval as needed. An ambiguous completed upload may require manual listing rather than automatic recreation. Download retries individual chunks; restart after process failure. No large-file overwrite yet. No permanent deletion, no folder-trash, no single-token revocation. Keep local resume files private and use trusted CLI processes. Metadata checks do not eliminate concurrent external Drive move races. Base64 adds about one-third overhead. Logs contain timing, bytes, status and trace but no file contents or credentials. Headless calls do not produce FPS.
+Persisted upload tickets expire after 24h, but each request also requires a valid 15-minute Agent grant for the same binding. Renew the grant with owner approval as needed. An ambiguous completed upload may require manual listing rather than automatic recreation. Download supports --resume download-session.json, checks the saved SHA-256 prefix and version, truncates uncommitted bytes, and returns a final local SHA-256. No large-file overwrite yet. No permanent deletion, no folder-trash, single-token and scope-wide revocation supported. Keep local resume files private and use trusted CLI processes. Metadata checks do not eliminate concurrent external Drive move races. Base64 adds about one-third overhead. Logs contain timing, bytes, status and trace but no file contents or credentials. Headless calls do not produce FPS.
 
 Design references: https://github.com/googleapis/google-api-nodejs-client ; https://github.com/tus/tus-js-client ; https://github.com/googleapis/gcs-resumable-upload ; https://developers.google.com/workspace/drive/api/guides/manage-uploads . This is an original implementation using native Drive resumable requests, not a tus-compatible server.
+
+## Grant management
+
+POST /user/agent/grants {scope} and POST /user/agent/revoke {scope,id} or {scope,all:true}, authenticated as owner. CLI commands grants and revoke use CN_USER_TOKEN. Apply the migration first. The 20-grant cap is best-effort under concurrent issuance; database-backed revocation applies to subsequent requests. Correlation IDs persist across resumed CLI transfers and appear in Worker transfer logs; these logs are not yet persisted as user-visible database event chains. Local download SHA-256 protects checkpoint integrity, not independent remote authenticity.

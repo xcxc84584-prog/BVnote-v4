@@ -6,7 +6,7 @@ import {createInterface} from "node:readline/promises";
 import {stdin,stderr} from "node:process";
 import {setTimeout as delay} from "node:timers/promises";
 const A=CORE.agentAPI;let chainId=randomUUID();
-const usage="node cli/agent-storage.mjs <status|list|metadata|read|create|write|mkdir|trash|upload|download> '<JSON>' [--input FILE] [--output FILE] [--resume SESSION_FILE] | grant | allowall\nUse CN_AGENT_TOKEN for operations. Owner-only grant/allowall uses CN_USER_TOKEN and interactive confirmation.";
+const usage="node cli/agent-storage.mjs <status|list|metadata|read|create|write|mkdir|trash|upload|download|grants|revoke> '<JSON>' [--input FILE] [--output FILE] [--resume SESSION_FILE] | grant | allowall\nUse CN_AGENT_TOKEN for operations. Owner-only grant/allowall uses CN_USER_TOKEN and interactive confirmation.";
 function fail(code,status){return Object.assign(Error(code),{status})}
 async function call(op,b,token,path=A.basePath+"/"+op){
  const start=performance.now(),body=JSON.stringify({...b,chainId});let r;try{r=await fetch(CORE.apiOrigin+path,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body,signal:AbortSignal.timeout(A.timeoutMs*2),redirect:"error"})}catch{throw fail("network_error",503)}const raw=await r.text();let d;try{d=JSON.parse(raw)}catch{throw fail("invalid_response",r.status)}const ms=performance.now()-start;stderr.write(JSON.stringify({event:"agent_cli_http",chainId,operation:op,status:r.status,durationMs:Math.round(ms),bytes:Buffer.byteLength(raw),KBps:Math.round(Buffer.byteLength(raw)/1024*1000/Math.max(1,ms)),trace:d.trace})+"\n");if(!r.ok)throw fail(d.error||"http_error",r.status);return d
