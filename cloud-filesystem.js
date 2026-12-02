@@ -34,13 +34,15 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
  };
 }
 class CloudContext{
- constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map()}
+ constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.pending=new Map();this.listPending=new Map();this.created=new Map()}
  async call(op,body){if(!this.active)throw invalid();const data=await this.request(op,body);if(!this.active)throw invalid();return data}
  async verify(){const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
  async list(id){const existing=this.listPending.get(id);if(existing)return existing;const task=this.scan(id);this.listPending.set(id,task);try{return await task}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
  invalidateList(id){this.listPending.delete(id)}
  async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
- async lookup(id,name){const rows=(await this.list(id)).filter(f=>f.name===name);if(rows.length>1)throw fail("InvalidModificationError","storage_conflict");return rows[0]||null}
+ async lookup(id,name){const key=JSON.stringify([id,name]),rows=(await this.list(id)).filter(f=>f.name===name),recent=this.created.get(key);if(rows.length>1||(recent&&rows.length&&rows[0].id!==recent.id))throw fail("InvalidModificationError","storage_conflict");if(rows.length){this.created.delete(key);return rows[0]}if(recent){try{const file=checkedFile((await this.call("metadata",{id:recent.id})).file);if(file.name!==name)throw fail("NotFoundError");return file}catch(e){if(e.name!=="NotFoundError")throw e;this.created.delete(key)}}return null}
+ rememberCreated(parent,file){this.created.set(JSON.stringify([parent,file.name]),file);this.invalidateList(parent)}
+ forgetCreated(parent,name){this.created.delete(JSON.stringify([parent,name]));this.invalidateList(parent)}
  async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
 }
 class CloudHandle{
@@ -55,7 +57,7 @@ class CloudDirectory extends CloudHandle{
   validateName(name);
   return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{
    let f=await this.ctx.lookup(this.id,name);
-   if(!f&&create){const data=await this.ctx.call(kind==="directory"?"mkdir":"create",{parentId:this.id,name,...(kind==="file"?{content:""}:{})});f=checkedFile(data.file);this.ctx.invalidateList(this.id)}
+   if(!f&&create){const data=await this.ctx.call(kind==="directory"?"mkdir":"create",{parentId:this.id,name,...(kind==="file"?{content:""}:{})});f=checkedFile(data.file);this.ctx.rememberCreated(this.id,f)}
    if(!f)throw fail("NotFoundError");
    if(folder(f)!==(kind==="directory"))throw fail("TypeMismatchError");
    return makeHandle(this.ctx,f,this.id);
@@ -67,7 +69,7 @@ class CloudDirectory extends CloudHandle{
  async *keys(){for await(const [name] of this.entries())yield name}
  async *values(){for await(const [,handle] of this.entries())yield handle}
  [Symbol.asyncIterator](){return this.entries()}
- async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.invalidateList(this.id)})}
+ async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.forgetCreated(this.id,name)})}
 }
 class CloudFile extends CloudHandle{
  async metadata(){const f=checkedFile((await this.ctx.call("metadata",{id:this.id})).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
