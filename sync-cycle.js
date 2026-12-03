@@ -15,7 +15,7 @@ export async function executeSyncCycle({mode="sync",streams,engine,commit,store,
   const pushed=await step("push",async()=>{for(let i=0;i<C.maxRequestsPerCycle;i++){signal?.throwIfAborted();checkSyncCancel(shouldStop);const r=await commit.flush({shouldStop});ackCount+=r.ackCount??0;publish();if(r.blocked)return r;if(r.empty||!r.ackCount)break}return {}});
   if(pushed.blocked)return {...pushed,ackCount,merged};
  }
- const finished=await step("finish",async()=>{const r=await finish({mode,signal,shouldStop,onProgress});const s=await store.summary(descriptor);remaining=s.pendingCount;return r??{}});if(finished.blocked)return {...finished,ackCount,merged,remaining};
+ const finished=await step("finish",async()=>{const r=await finish({mode,signal,shouldStop,onProgress});if(Number.isSafeInteger(r?.merged))merged=r.merged;const s=await store.summary(descriptor);remaining=s.pendingCount;return r??{}});if(finished.blocked)return {...finished,ackCount,merged,remaining};
  return {ackCount,merged:finished.merged??merged,remaining,partial:!!finished.partial||mode!=="pull"&&remaining>0,empty:mode!=="pull"&&ackCount===0&&remaining===0};
  }catch(e){if(!(e instanceof SyncCancelled))throw e;const s=await store.summary(descriptor);remaining=s.pendingCount;publish();return {cancelled:true,reason:"sync_cancelled",ackCount,merged,remaining}}
 }

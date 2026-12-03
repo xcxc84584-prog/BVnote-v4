@@ -54,7 +54,7 @@ export async function stageMirrorPush({store,descriptor,container,dirs,ctx}){
  for(const row of [...local.values()].sort(compareEntries)){check(ctx);if(remote.has(row.id))continue;
   const known=await store.get(descriptor,"messages",container,row.id);if(known?.pending){if(!sameValue(known.value,row))throw conflict();continue}if(known)throw conflict(); // do not resurrect a previously confirmed/deleted ID
   const cost=row.kind===W.kinds.file?2:1;if(cost>budget){left++;continue}
-  await bridge.append(row,row.kind===W.kinds.file?await file(dirs.localFiles,row,ctx):undefined);budget-=cost;staged++;ctx.onProgress?.({reused,downloaded:0,remaining:summary.pendingCount+C.localCommit.maxOperations-summary.pendingCount-budget})
+  await bridge.append(row,row.kind===W.kinds.file?await file(dirs.localFiles,row,ctx):undefined);budget-=cost;staged++;ctx.onProgress?.({reused,downloaded:0,remaining:C.localCommit.maxOperations-budget})
  }
  return {staged,left,reused}
 }
@@ -84,10 +84,10 @@ export function createLocalMirrorSession({connect,getWorkspace,getToken,record=(
     check(ctx);rememberMirrorBinding(w.descriptor,descriptor,storage);v.root.ctx?.invalidateCaches?.();const t=performance.now();dirs=await mirrorPath({localRoot:w.root,remoteRoot:v.root,owner:descriptor.owner,container:w.container,create:direction!=="pull",ctx});
     if(direction!=="pull"){staged=await stageMirrorPush({store,descriptor,container:w.container,dirs,ctx})}
     emit("storage",M.events.prepare,{ok:true,count:staged?.staged??0,durationMs:Math.round(performance.now()-t)});return {}
-   }catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}},finish:async ({mode:direction})=>{try{if(direction==="pull"){dirty=true;v.root.ctx?.invalidateCaches?.();return await importMirrorPull({dirs,ctx})}return {partial:!!staged?.left}}catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}}});
+   }catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}},finish:async ({mode:direction})=>{try{if(direction==="pull"||direction==="sync"){dirty=true;v.root.ctx?.invalidateCaches?.();return {...await importMirrorPull({dirs,ctx}),partial:!!staged?.left}}return {partial:!!staged?.left}}catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}}});
    const result=await session[mode]({...options,shouldStop:()=>signal.aborted||!!options.shouldStop?.()});state={running:false,blocked:!!result.blocked,reason:result.reason??null};return result
   }catch(e){if(e instanceof SyncCancelled)return {cancelled:true,reason:"sync_cancelled"};if(e.mirrorBlocked||e.message==="reauthorize"||e.message===C.errors.conflict){const reason=e.message===C.errors.conflict?"mirror_conflict":e.message;state={running:false,blocked:true,reason};return {blocked:true,reason}}throw e}
-  finally{if(session)await session.dispose().catch(()=>{});else if(store)await store.close().catch(()=>{});v?.dispose();try{await w.release({refresh:dirty})}catch{}state={...state,running:false};controller=null;active=null}});return active
+  finally{if(session)await session.dispose().catch(()=>{});else if(store)await store.close().catch(()=>{});v?.dispose();try{await w.release({refresh:dirty})}catch{emit("storage",M.events.import,{ok:false})}state={...state,running:false};controller=null;active=null}});return active
  }
- return {mirror:true,push:opts=>run("push",opts),pull:opts=>run("pull",opts),sync:opts=>run("push",opts),get descriptor(){return descriptor},get status(){return {...state}},async dispose(){disposed=true;controller?.abort();try{await active}catch{}}}
+ return {mirror:true,push:opts=>run("push",opts),pull:opts=>run("pull",opts),sync:opts=>run("sync",opts),get descriptor(){return descriptor},get status(){return {...state}},async dispose(){disposed=true;controller?.abort();try{await active}catch{}}}
 }
