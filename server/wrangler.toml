@@ -1,7 +1,9 @@
 name = "cluster-note-api"
 main = "worker.js"
 compatibility_date = "2026-11-01"
-compatibility_flags = ["enable_request_signal"]
+# Keep redirect:error fail-closed for credential-bearing OpenAI requests.
+# Required before the 2026-12-22 compatibility date.
+compatibility_flags = ["enable_request_signal", "fetch_redirect_error"]
 [vars]
 APP_ORIGIN = "https://xcxc84584-prog.github.io"
 GOOGLE_CLIENT_ID = "578636361277-8rula6n3onslc02tjvkd1rghge6b0jli.apps.googleusercontent.com"
