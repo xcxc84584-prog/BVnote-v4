@@ -13,3 +13,5 @@ The four implementation iterations deliver a gated candidate, not production acc
 5. Verify local pending overlay, move/dependency conflicts, rejection of unsupported mutations, logout/context switch and no cross-account disclosure.
 6. Test modal on Android/iOS/desktop in six locales and light/dark palettes; measure ms/FPS/KB/s from actual journal. Ensure no credentials or document content enter logs.
 7. Rollback must preserve IndexedDB, Drive and receipts; no destructive migration. Only enable gate after all blockers and real smoke tests pass.
+
+Additional regression: stop after a confirmed attachment chunk, reload IndexedDB, resume at provider offset without replaying prior chunk. Record actual cancellation delay in the existing cloudCancellationMs metric and expose paused state in sync details.

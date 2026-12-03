@@ -1,6 +1,6 @@
 // Content-free numeric samples. Existing admin charts consume CORE.performance.metrics.
 export function observeSyncEvent(perf,event,d={}){
- const add=(k,v)=>perf.observe(k,v),duration={local_commit:"localCommitMs",cloud_commit:"cloudCommitMs",sync_pull:"syncPullMs",attachment_transfer:"attachmentTransferMs",storage_cancel_complete:"cloudCancellationMs"}[event];
+ const add=(k,v)=>perf.observe(k,v),duration={local_commit:"localCommitMs",cloud_commit:"cloudCommitMs",sync_pull:"syncPullMs",attachment_transfer:"attachmentTransferMs",storage_cancel_complete:"cloudCancellationMs",tsac_cancel_complete:"cloudCancellationMs"}[event];
  if(duration)add(duration,d.durationMs);
  if(event==="cloud_commit")add("cloudAckCount",d.ackCount);
  if(event==="cloud_commit_retry")add("cloudCommitRetryCount",1);
