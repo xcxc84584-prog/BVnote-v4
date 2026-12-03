@@ -23,7 +23,7 @@ test("local API lists metadata and reads only scoped text and bounded attachment
  const {api,logs}=await fixture(t);
  assert.equal((await api.call("list_repositories",{path:""})).items[0].id,id);
  const list=await api.call("list_entries",{path:id});assert.equal(list.items.length,2);assert.ok(list.items.every(x=>!("text" in x)));
- assert.equal((await api.call("read_entry",{path:id,id:entry})).text,"Private note");
+ assert.equal((await api.call("read_entry",{path:id,id:entry})).text,"Private note");assert.equal((await api.call("search_entries",{path:id,query:"private"})).items[0].id,entry);
  assert.deepEqual(await api.call("read_attachment",{path:id,id:file,offset:2,length:2,encoding:"utf8"}),{id:file,offset:2,size:6,next:4,encoding:"utf8",data:"cd"});
  assert.ok(!JSON.stringify(logs).includes("Private note"));
  await assert.rejects(api.call("read_attachment",{path:id,id:file,length:CORE.agentAPI.ai.readBytes+1}),/invalid_range/);
@@ -38,7 +38,7 @@ test("rejects traversal, non-read tools, foreign owners and symlinks",async t=>{
 test("MCP advertises read-only tools, returns results and handles invalid methods",async t=>{
  const {api}=await fixture(t);const msg=(method,params={})=>({jsonrpc:"2.0",id:1,method,params});
  const init=await dispatchMcp(api,msg("initialize",{protocolVersion:"2025-03-26"}));assert.equal(init.result.protocolVersion,"2025-03-26");
- const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,4);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
+ const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,5);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
  const r=await dispatchMcp(api,msg("tools/call",{name:"read_entry",arguments:{path:id,id:entry}}));assert.equal(JSON.parse(r.result.content[0].text).text,"Private note");
  assert.equal((await dispatchMcp(api,msg("write"))).error.code,-32601);
  assert.equal(await dispatchMcp(api,{jsonrpc:"2.0",method:"notifications/initialized"}),null);
