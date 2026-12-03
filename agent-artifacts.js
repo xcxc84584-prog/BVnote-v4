@@ -24,7 +24,7 @@ export function makeZip(entries,{office=false}={}){
  return new Blob([...chunks,...central,end.b],{type:"application/zip"});
 }
 // Store-only archive generation; read only metadata / selected text, never unpack onto disk.
-export async function inspectZip(blob,{member,offset=0}={}){
+export async function inspectZip(blob,{member,offset=0,filter}={}){
  if(blob.size>C.documentReadBytes)throw agentError("attachment_too_large");const b=new Uint8Array(await blob.arrayBuffer()),v=new DataView(b.buffer);let end=-1;
  for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--)if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===b.length){end=i;break}
  if(end<0||v.getUint16(end+4,true)||v.getUint16(end+6,true)||v.getUint16(end+8,true)!==v.getUint16(end+10,true))throw agentError("invalid_archive");
@@ -32,7 +32,7 @@ export async function inspectZip(blob,{member,offset=0}={}){
  const rows=[];let p=start;const dec=new TextDecoder("utf-8",{fatal:true});
  for(let i=0;i<count;i++){if(p+46>start+size||v.getUint32(p,true)!==0x02014b50)throw agentError("invalid_archive");const flags=v.getUint16(p+8,true),method=v.getUint16(p+10,true),crc=v.getUint32(p+16,true),packed=v.getUint32(p+20,true),bytes=v.getUint32(p+24,true),n=v.getUint16(p+28,true),x=v.getUint16(p+30,true),c=v.getUint16(p+32,true),local=v.getUint32(p+42,true);if(p+46+n+x+c>start+size)throw agentError("invalid_archive");let name;try{name=dec.decode(b.subarray(p+46,p+46+n))}catch{throw agentError("unsupported_archive_encoding")}rows.push({name,bytes,packed,method,flags,crc,local});p+=46+n+x+c}
  if(p!==start+size)throw agentError("invalid_archive");
- if(member===undefined)return {items:rows.slice(offset,offset+C.searchPage).map(({name,bytes})=>({name,bytes})),next:offset+C.searchPage<rows.length?offset+C.searchPage:null};
+ if(member===undefined){const selected=typeof filter==="function"?rows.filter(r=>filter(r.name)):rows;return {items:selected.slice(offset,offset+C.searchPage).map(({name,bytes})=>({name,bytes})),next:offset+C.searchPage<selected.length?offset+C.searchPage:null}}
  const matches=rows.filter(r=>r.name===member);if(matches.length!==1)throw agentError("archive_member_not_found");const r=matches[0];if(r.flags&1||!Object.hasOwn(textMimes,ext(r.name))||r.bytes>C.readBytes||![0,8].includes(r.method))throw agentError("unsupported_archive_member");
  const l=r.local;if(l+30>start||v.getUint32(l,true)!==0x04034b50||v.getUint16(l+8,true)!==r.method||(v.getUint16(l+6,true)&1))throw agentError("invalid_archive");const from=l+30+v.getUint16(l+26,true)+v.getUint16(l+28,true);if(from+r.packed>start)throw agentError("invalid_archive");let data=b.subarray(from,from+r.packed);
  if(r.method===8){if(typeof DecompressionStream!=="function")throw agentError("unsupported_archive_member");let reader;try{reader=new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();let parts=[],total=0;for(;;){const q=await reader.read();if(q.done)break;total+=q.value.length;if(total>r.bytes||total>C.readBytes)throw agentError("archive_limit");parts.push(q.value)}data=new Uint8Array(total);let at=0;for(const q of parts){data.set(q,at);at+=q.length}}catch(e){try{await reader?.cancel()}catch{}throw e?.code?e:agentError("invalid_archive")}}
