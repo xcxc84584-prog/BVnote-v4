@@ -255,3 +255,21 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 
 /* Agent configuration: fit narrow mobile viewports without clipping. */
 #aiAgentConfigDialog{max-width:calc(100% - 2 * var(--agent-dialog-edge,16px));max-height:calc(100dvh - 2 * var(--agent-dialog-edge,16px));margin:auto;padding:var(--agent-dialog-padding,16px);overflow-y:auto;overflow-x:hidden}#aiAgentConfigForm,#aiAgentChoose,#aiAgentSetup{min-width:0;justify-items:stretch}#aiAgentConfigForm .repoField{min-width:0;width:100%}#aiAgentConfigForm .repoField input{box-sizing:border-box;max-width:100%}#aiAgentConfigForm code{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}#aiAgentConfigForm button{justify-self:center;max-width:100%}.aiAgentRelease{display:block;text-align:center;overflow-wrap:anywhere;color:var(--muted);font-size:.75rem}
+
+/* Agent configuration and scoped file permissions. */
+#aiAgentConfigDialog .dialogHead{margin-block-end:var(--agent-dialog-gap);border-bottom:1px solid var(--border);padding-block-end:var(--agent-dialog-gap)}
+#aiAgentConfigDialog form{width:100%;margin:0;min-width:0;text-align:start}
+#aiAgentConfigForm #aiAgentModel{font-weight:600;font-size:.95rem}
+#aiAgentConfigForm .aiAgentRelease{text-align:start;font-size:.7rem;overflow-wrap:anywhere}
+#aiAgentConfigForm .aiAgentHint,#aiAgentConfigForm .aiAgentAdvancedBody p{font-size:.8rem;line-height:1.45;color:var(--muted)}
+#aiAgentConfigForm .aiAgentActions{display:flex;flex-wrap:wrap;gap:var(--agent-dialog-gap)}
+#aiAgentConfigForm .aiAgentActions button{flex:1 1 auto;min-height:var(--agent-dialog-button);font-size:.85rem}
+#aiAgentConfigForm #aiAgentStatus:empty,#aiAgentConfigForm #aiAgentReadStatus:empty{display:none}
+#aiAgentConfigForm #aiAgentStatus{font-size:.85rem;line-height:1.45}
+.aiAgentAdvanced{border-top:1px solid var(--border);padding-block-start:var(--agent-dialog-gap);min-width:0}
+.aiAgentAdvanced summary{cursor:pointer;font-size:.85rem;font-weight:600}
+.aiAgentAdvancedBody{display:grid;gap:var(--agent-dialog-gap);padding-block-start:var(--agent-dialog-gap)}
+#aiAgentConfigForm .aiAgentBack{justify-self:start;font-size:.85rem}
+#wsAgentManagementDialog .wsAgentManagementBody{min-height:0}
+#wsAgentManagementDialog .wsAgentToggle:not(:first-child){border-top:1px solid var(--border)}
+#wsAgentManagementDialog .wsAgentManagementBody p{line-height:1.45;margin-block:0 var(--agent-dialog-gap,10px)}
