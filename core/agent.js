@@ -1,6 +1,6 @@
 // Internal configuration domain; import CORE from linkcore.js in application code.
 export const agentMenu = Object.freeze({
-  items: Object.freeze([Object.freeze({id:"storage",label:"agentMenuStorage",enabled:true}),Object.freeze({id:"grants",label:"agentMenuGrants",enabled:true}),Object.freeze({id:"ai",label:"agentMenuAI",enabled:false}),Object.freeze({id:"powershell",label:"agentMenuPowerShell",enabled:false}),Object.freeze({id:"workspace",label:"agentMenuWorkspace",enabled:false,separator:true})]),
+  items: Object.freeze([Object.freeze({id:"storage",label:"agentMenuStorage",enabled:true}),Object.freeze({id:"grants",label:"agentMenuGrants",enabled:true}),Object.freeze({id:"ai",label:"agentMenuAI",enabled:true}),Object.freeze({id:"powershell",label:"agentMenuPowerShell",enabled:false}),Object.freeze({id:"workspace",label:"agentMenuWorkspace",enabled:false,separator:true})]),
   panelId: "agentMenu",
   triggerId: "repoAgent",
   eventPrefix: "agent_menu",
@@ -28,6 +28,7 @@ export const agentMenu = Object.freeze({
 });
 
 export const agentAPI = Object.freeze({
+  ai: Object.freeze({"profile":"chatgpt-6-api-key-mcp","label":"ChatGPT 6 API-KEY-MCP","model":"gpt-6-luna","verifyPath":"/user/agent/ai/verify","modelsUrl":"https://api.openai.com/v1/models/","responsesUrl":"https://api.openai.com/v1/responses","keyMax":512,"requestMax":4096,"timeoutMs":15000,"readBytes":65536,"jsonBytes":131072,"listMax":50,"scanMax":5000,"depthMax":16,"toolRounds":8,"maxOutputTokens":2048,"protocol":"2025-11-25","cli":"node tools/local-agent.mjs","dialogWidth":420}),
   version: 1,
   basePath: "/agent/v1/storage",
   grantPath: "/user/agent/grant",
