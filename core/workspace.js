@@ -1,5 +1,6 @@
 // Internal configuration domain; import CORE from linkcore.js in application code.
 export const workspace = Object.freeze({
+  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
   openingStages: Object.freeze([0,15,30,60,85,100]),
   openingBarWidthPx: 280,
   openingBarHeightPx: 5,
