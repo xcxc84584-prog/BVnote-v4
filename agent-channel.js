@@ -11,7 +11,7 @@ export function createMcpChannel(api,tools){
  const ok=result=>({jsonrpc:"2.0",id:msg.id,result}),bad=(code,message)=>({jsonrpc:"2.0",id:msg.id,error:{code,message}});
  if(msg.method==="initialize")return ok({protocolVersion:["2024-11-05","2025-03-26","2025-06-18",C.protocol].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:C.protocol,capabilities:{tools:{listChanged:false}},serverInfo:{name:"cluster-note-agent",version:CORE.version}});
  if(msg.method==="ping")return ok({});
- if(msg.method==="tools/list")return ok({tools:tools.map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}}))});
+ if(msg.method==="tools/list")return ok({tools:tools.map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,...t.annotations}}))});
  if(msg.method==="tools/call"){try{if(!tools.some(t=>t.name===msg.params?.name))throw agentError("invalid_operation");const value=await api.call(msg.params.name,msg.params.arguments);return ok({content:[{type:"text",text:JSON.stringify(value)}]})}catch(e){return ok({isError:true,content:[{type:"text",text:safeAgentCode(e)}]})}}
  return bad(-32601,"Method not found");
  };

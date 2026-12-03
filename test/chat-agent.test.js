@@ -35,7 +35,7 @@ test("configuration gating and persist-after-user-send wiring",()=>{
  const w=read("workspace.js"),h=read("index.html"),a=read("ai-agent-config.js");
  assert.match(w,/if\(!agentReady\(\)\)\{aiConfig\?\.open\(\);return false\}/);
  assert.match(w,/result\.ok&&token===generation&&wantsAgent/);
- assert.match(w,/agentEnabled=false;cancelAgent\("route"\)/);
+ assert.match(w,/agentEnabled=false;agentFiles=false;cancelAgent\("route"\)/);
  assert.match(h,/id="wsAgentResponseToggle"/);
  assert.match(a,/sessionKey=secret/);assert.doesNotMatch(a,/localStorage|sessionStorage/);
  assert.ok(CORE.agentAPI.ai.toolRounds>1);
