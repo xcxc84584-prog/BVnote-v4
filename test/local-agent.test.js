@@ -38,7 +38,7 @@ test("rejects traversal, non-read tools, foreign owners and symlinks",async t=>{
 test("MCP advertises read-only tools, returns results and handles invalid methods",async t=>{
  const {api}=await fixture(t);const msg=(method,params={})=>({jsonrpc:"2.0",id:1,method,params});
  const init=await dispatchMcp(api,msg("initialize",{protocolVersion:"2025-03-26"}));assert.equal(init.result.protocolVersion,"2025-03-26");
- const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,5);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
+ const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,9);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
  const r=await dispatchMcp(api,msg("tools/call",{name:"read_entry",arguments:{path:id,id:entry}}));assert.equal(JSON.parse(r.result.content[0].text).text,"Private note");
  assert.equal((await dispatchMcp(api,msg("write"))).error.code,-32601);
  assert.equal(await dispatchMcp(api,{jsonrpc:"2.0",method:"notifications/initialized"}),null);
@@ -59,3 +59,5 @@ test("loopback API requires separate local bearer and rejects browser origins",a
  const tools=await fetch(mcp,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list"})});assert.ok((await tools.json()).result.tools.some(x=>x.name==="search_entries"));
  const note=await fetch(mcp,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});assert.equal(note.status,202);
 });
+
+test("opt-in local file CRUD marks the browser index dirty and never writes outside the authorized repo",async t=>{const {root,repo}=await fixture(t);const adapter=await nodeLocalAdapter(root,{write:true,destructive:true}),api=createLocalAgentAPI({adapter,owner,write:true,destructive:true});const made=await api.call("create_attachment",{path:id,name:"answer.docx",content:"中文"}),newId=made.items[0].id;assert.equal((await api.call("read_document",{path:id,id:newId,member:"word/document.xml"})).text.includes("中文"),true);await api.call("rename_attachment",{path:id,id:newId,name:"notes.docx"});assert.equal((await api.call("read_entry",{path:id,id:newId})).name,"notes.docx");const replacement=await api.call("replace_attachment",{path:id,id:newId,name:"new.txt",content:"new"});await assert.rejects(api.call("read_entry",{path:id,id:newId}));await api.call("delete_attachment",{path:id,id:replacement.items[0].id});await assert.rejects(api.call("read_entry",{path:id,id:replacement.items[0].id}));assert.equal((await adapter.read(["repositories",id,CORE.workspace.indexDirty],0,1)).bytes[0],49);const readOnly=createLocalAgentAPI({adapter,owner});await assert.rejects(readOnly.call("create_attachment",{path:id,name:"bad.txt",content:"x"}),/invalid_operation/);await assert.rejects(api.call("create_attachment",{path:"../",name:"bad.txt",content:"x"}),/invalid_path/)});

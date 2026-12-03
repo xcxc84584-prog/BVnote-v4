@@ -37,6 +37,6 @@ test("configuration gating and persist-after-user-send wiring",()=>{
  assert.match(w,/result\.ok&&token===generation&&wantsAgent/);
  assert.match(w,/agentEnabled=false;agentFiles=false;cancelAgent\("route"\)/);
  assert.match(h,/id="wsAgentResponseToggle"/);
- assert.match(a,/sessionKey=secret/);assert.doesNotMatch(a,/localStorage|sessionStorage/);
+ assert.match(a,/sessionKey=secret/);assert.doesNotMatch(a,/localStorage|sessionStorage/);assert.match(a,/vault.save\(owner,secret\)/);
  assert.ok(CORE.agentAPI.ai.toolRounds>1);
 });
