@@ -19,7 +19,7 @@ export function initCloudProgress({getSession,record,t,doc=document,enabled=manu
  function reopen(){if(!dialog.open){paint();dialog.showModal();const chain=current?.chain??lastPush?.chain;if(chain)record("ui",X.events.backgroundShow,{chainId:chain.chainId,operation:"push",ok:true});availability()}return {reopened:true}}
  async function run(mode,{fresh=false}={}){if(!X.modes.includes(mode))return {skipped:true,reason:"sync_unavailable"};const session=getSession();
   if(mode==="push"&&current?.mode==="push"&&current.session===session)return reopen();
-  if(mode==="push"&&!current&&!fresh&&lastPush?.session===session){model=lastPush.model;return reopen()}
+  if(mode==="push"&&!current&&!fresh&&lastPush&&lastPush.session===session){model=lastPush.model;return reopen()}
   if(!availability())return {skipped:true,reason:"sync_unavailable"};
   const chain=beginInteraction(record,X.events.dialogOpen),job={session,mode,chain,stop:false,stopAt:null};current=job;model={mode,mirror:!!session.mirror,source:mode==="push"&&session.mirror?getSource():""};if(mode==="push")lastPush=null;let outcome="error";
  const valid=()=>current===job&&getSession()===session;
