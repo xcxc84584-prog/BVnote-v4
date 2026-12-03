@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,mkdir,writeFile,rm,symlink} from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {CORE} from "../linkcore.js";
+import {createLocalAgentAPI} from "../local-agent-api.js";
+import {nodeLocalAdapter,dispatchMcp,askLocal,serveLocal} from "../tools/local-agent.mjs";
+const owner="test-owner",id="repo_11111111-1111-4111-8111-111111111111",entry="22222222-2222-4222-8222-222222222222",file="33333333-3333-4333-8333-333333333333";
+async function fixture(t){
+ const root=await mkdtemp(path.join(os.tmpdir(),"cn-agent-"));t.after(()=>rm(root,{recursive:true,force:true}));
+ const put=(p,v)=>writeFile(path.join(root,...p),JSON.stringify(v));const repo=path.join(root,"repositories",id);
+ await mkdir(path.join(repo,"entries"),{recursive:true});await mkdir(path.join(repo,"files"));
+ await put([".cluster-note.json"],{owner,schema:1});
+ await put(["repositories",id,"repository.json"],{id,owner,schema:1,name:"Test"});
+ await put(["repositories",id,"entries",entry+".json"],{id:entry,schema:1,kind:"text",text:"Private note"});
+ await put(["repositories",id,"entries",file+".json"],{id:file,schema:1,kind:"file",name:"example.txt",mime:"text/plain",size:6});
+ await writeFile(path.join(repo,"files",file),"abcdef");
+ const adapter=await nodeLocalAdapter(root),logs=[];
+ return {root,repo,adapter,api:createLocalAgentAPI({adapter,owner,record:(...x)=>logs.push(x)}),logs};
+}
+test("local API lists metadata and reads only scoped text and bounded attachment ranges",async t=>{
+ const {api,logs}=await fixture(t);
+ assert.equal((await api.call("list_repositories",{path:""})).items[0].id,id);
+ const list=await api.call("list_entries",{path:id});assert.equal(list.items.length,2);assert.ok(list.items.every(x=>!("text" in x)));
+ assert.equal((await api.call("read_entry",{path:id,id:entry})).text,"Private note");
+ assert.deepEqual(await api.call("read_attachment",{path:id,id:file,offset:2,length:2,encoding:"utf8"}),{id:file,offset:2,size:6,next:4,encoding:"utf8",data:"cd"});
+ assert.ok(!JSON.stringify(logs).includes("Private note"));
+ await assert.rejects(api.call("read_attachment",{path:id,id:file,length:CORE.agentAPI.ai.readBytes+1}),/invalid_range/);
+});
+test("rejects traversal, non-read tools, foreign owners and symlinks",async t=>{
+ const {api,adapter,repo}=await fixture(t);
+ await assert.rejects(api.call("list_entries",{path:"../"}),/invalid_path/);
+ await assert.rejects(api.call("write",{path:id}),/invalid_operation/);
+ await assert.rejects(createLocalAgentAPI({adapter,owner:"foreign"}).call("list_repositories",{path:""}),/owner_mismatch/);
+ if(process.platform!=="win32"){await rm(path.join(repo,"files",file));await symlink("/etc/passwd",path.join(repo,"files",file));await assert.rejects(api.call("read_attachment",{path:id,id:file}),/symlink_denied/)}
+});
+test("MCP advertises read-only tools, returns results and handles invalid methods",async t=>{
+ const {api}=await fixture(t);const msg=(method,params={})=>({jsonrpc:"2.0",id:1,method,params});
+ const init=await dispatchMcp(api,msg("initialize",{protocolVersion:"2025-03-26"}));assert.equal(init.result.protocolVersion,"2025-03-26");
+ const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,4);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
+ const r=await dispatchMcp(api,msg("tools/call",{name:"read_entry",arguments:{path:id,id:entry}}));assert.equal(JSON.parse(r.result.content[0].text).text,"Private note");
+ assert.equal((await dispatchMcp(api,msg("write"))).error.code,-32601);
+ assert.equal(await dispatchMcp(api,{jsonrpc:"2.0",method:"notifications/initialized"}),null);
+});
+test("GPT-6 CLI handles function calls using selected model and no persistent response storage",async t=>{
+ const {api}=await fixture(t);let n=0;
+ const answer=await askLocal(api,"Read my note",{key:"test-key",fetcher:async(url,opts)=>{const b=JSON.parse(opts.body);assert.equal(url,CORE.agentAPI.ai.responsesUrl);assert.equal(b.model,CORE.agentAPI.ai.model);assert.equal(b.store,false);if(n++===0)return Response.json({output:[{type:"function_call",name:"read_entry",call_id:"c1",arguments:JSON.stringify({path:id,id:entry})}]});assert.ok(b.input.some(x=>x.type==="function_call_output"&&JSON.parse(x.output).text==="Private note"));return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text:"Summary"}]}]})}});
+ assert.equal(answer,"Summary");
+});
+test("loopback API requires separate local bearer and rejects browser origins",async t=>{
+ const {api}=await fixture(t),token="x".repeat(40),server=serveLocal(api,{token});t.after(()=>new Promise(resolve=>server.close(resolve)));await new Promise((resolve,reject)=>{server.once("listening",resolve);server.once("error",reject)});
+ const url="http://127.0.0.1:"+server.address().port+"/v1/read",body=JSON.stringify({operation:"list_repositories",arguments:{path:""}});
+ assert.equal((await fetch(url,{method:"POST",body})).status,403);
+ assert.equal((await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,Origin:"https://example.org"},body})).status,403);
+ const r=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token},body});assert.equal(r.status,200);assert.equal((await r.json()).items[0].id,id);
+});
