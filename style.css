@@ -273,3 +273,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 #wsAgentManagementDialog .wsAgentManagementBody{min-height:0}
 #wsAgentManagementDialog .wsAgentToggle:not(:first-child){border-top:1px solid var(--border)}
 #wsAgentManagementDialog .wsAgentManagementBody p{line-height:1.45;margin-block:0 var(--agent-dialog-gap,10px)}
+
+.wsAgentApproval{box-sizing:border-box;width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:start}.wsAgentApproval h2{font-size:1rem;line-height:1.45}.wsAgentApprovalFile{overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--border);border-radius:var(--agent-dialog-radius,12px);padding:var(--agent-dialog-gap,10px)}.wsAgentApprovalActions{display:flex;gap:var(--agent-dialog-gap,10px)}.wsAgentApprovalActions button{flex:1;min-width:0}
