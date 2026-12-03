@@ -1,0 +1,19 @@
+import {CORE} from "./linkcore.js?v=0079";
+import {localScope} from "./local-store.js?v=0079";
+import {collectChanges,validCursor} from "./sync-checkpoints.js?v=0079";
+const limit=CORE.storageProvider.localCommit.maxOperations;
+// A Drive cursor is only an invalidation hint; verified snapshots are the source of truth.
+// One checkpoint per stream; all pages must succeed before advancing it.
+export function createSyncEngine({descriptor,store,request,scan,push,record=()=>{},signal,clock=()=>performance.now()}){
+ const active=new Map();function pull(stream){if(active.has(stream))return active.get(stream);const run=()=>perform(stream),locks=globalThis.navigator?.locks;const p=(locks?locks.request("cluster-note-tsac-sync:"+JSON.stringify([localScope(descriptor),stream]),{mode:"exclusive",...(signal?{signal}:{})},run):run()).finally(()=>active.delete(stream));active.set(stream,p);return p}
+ async function perform(stream){const start=clock();let count=0,blocked=0,ok=false;
+  try{signal?.throwIfAborted();const checkpoint=await store.checkpoint(descriptor,stream),revision=checkpoint?.revision??0;let cursor=checkpoint?.cursor,full=!cursor,changed=false;
+   if(cursor){const delta=await collectChanges(request,cursor,signal);if(delta.reset){full=true;cursor=null}else{cursor=delta.cursor;changed=delta.changed}}
+   if(!cursor){const initial=await request({});if(initial.ok!==true||!validCursor(initial.cursor))throw Error("invalid_sync_cursor");cursor=initial.cursor}
+   if(full||changed){for await(const page of scan(stream,{signal,full})){signal?.throwIfAborted();if(!Array.isArray(page)||page.length>limit)throw Error("invalid_sync_page");const result=await store.applyRemote(descriptor,stream,revision,page);count+=result.merged;blocked+=result.blocked}}
+   signal?.throwIfAborted();await store.applyRemote(descriptor,stream,revision,[],{cursor,advance:true});ok=true;return {count,blocked,full,cursor}
+  }finally{try{record("storage","sync_pull",{ok,count,blocked,durationMs:Math.round(clock()-start)})}catch{}}
+ }
+ async function sync(stream){const pulled=await pull(stream);if(pulled.blocked||(await store.conflicts(descriptor)).length)return {...pulled,blocked:true};const result=push?await push():null;return {pulled,push:result}}
+ return {pull,sync};
+}

@@ -48,7 +48,22 @@ export const performance = Object.freeze({
   units: Object.freeze({
     imageReadKBps: 'KB/s',
     interactionFrameFPS: 'FPS',
-    agentReadKBps: 'KB/s'
+    agentReadKBps: 'KB/s',
+    localCommitMs: "ms",
+    cloudCommitMs: "ms",
+    syncPullMs: "ms",
+    attachmentTransferMs: "ms",
+    cloudAckCount: "",
+    cloudCommitRetryCount: "",
+    cloudRequestDedupCount: "",
+    cloudDirectoryCacheHitPercent: "%",
+    cloudMetadataCacheHitPercent: "%",
+    commitCompressionPercent: "%",
+    cloudTransferKBps: "KB/s",
+    cloudCancellationMs: "ms",
+    syncConflictCount: "",
+    syncPendingCount: "",
+    syncPendingKB: "KB"
   }),
   pageCacheMax: 3,
   levels: Object.freeze([[16384,2048,2,15,0],[32768,8192,3,20,1],[65536,16384,4,30,1],[131072,32768,6,60,2],[262144,65536,8,100,2]].map(x=>Object.freeze({cacheKB:x[0],preloadKB:x[1],parallel:x[2],batchSize:x[3],preloadRadius:x[4]}))),
@@ -90,5 +105,5 @@ export const performance = Object.freeze({
     sync: 3,
     maintenance: 4
   }),
-  metrics: Object.freeze("repositoryExpandMs repositoryCollapseMs chatLoadMs imageLoadMs httpLatencyMs cacheUsedKB preloadUsedKB cacheHits cacheMisses evictionCount averageFPS longTaskMs repositoryRenderMs routeSyncMs interactionFrameGapMs interactionFrameFPS imageReadKBps workspaceRenderMs workspaceRenderYieldCount repositoryContentMs imageFileAccessMs repositoryFilterMs repositoryReconcileSkipCount branchIndexWriteMs workspaceCleanupMs shortPressureCount imageDecodeMs imageDecodeWaitMs decodedImageKB journalWriteMs journalBatchCount journalDroppedCount agentRenderMs agentViewSwitchMs agentLayoutMs agentDomPatchCount agentHttpLatencyMs agentReadKBps".split(" "))
+  metrics: Object.freeze("repositoryExpandMs repositoryCollapseMs chatLoadMs imageLoadMs httpLatencyMs cacheUsedKB preloadUsedKB cacheHits cacheMisses evictionCount averageFPS longTaskMs repositoryRenderMs routeSyncMs interactionFrameGapMs interactionFrameFPS imageReadKBps workspaceRenderMs workspaceRenderYieldCount repositoryContentMs imageFileAccessMs repositoryFilterMs repositoryReconcileSkipCount branchIndexWriteMs workspaceCleanupMs shortPressureCount imageDecodeMs imageDecodeWaitMs decodedImageKB journalWriteMs journalBatchCount journalDroppedCount agentRenderMs agentViewSwitchMs agentLayoutMs agentDomPatchCount agentHttpLatencyMs agentReadKBps localCommitMs cloudCommitMs syncPullMs attachmentTransferMs cloudAckCount cloudCommitRetryCount cloudRequestDedupCount cloudDirectoryCacheHitPercent cloudMetadataCacheHitPercent commitCompressionPercent cloudTransferKBps cloudCancellationMs syncConflictCount syncPendingCount syncPendingKB".split(" "))
 });

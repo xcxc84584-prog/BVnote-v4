@@ -14,6 +14,7 @@ export function storageCacheKey(descriptor,...path){
  return JSON.stringify([storageIdentity(descriptor),...path]);
 }
 
-const identities=new WeakMap();
-export function registerStorageRoot(root,descriptor){const identity=storageIdentity(descriptor);identities.set(root,identity);return identity}
+const identities=new WeakMap(),descriptors=new WeakMap();
+export const registeredStorageDescriptor=root=>descriptors.get(root)||null;
+export function registerStorageRoot(root,descriptor){const identity=storageIdentity(descriptor);identities.set(root,identity);descriptors.set(root,Object.freeze({...descriptor}));return identity}
 export function rootStorageIdentity(root,owner){return identities.get(root)||owner}

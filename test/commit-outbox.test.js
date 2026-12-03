@@ -1,0 +1,13 @@
+import "fake-indexeddb/auto";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createLocalStore} from "../local-store.js";
+import {createLocalCommit} from "../local-commit.js";
+import {createCommitOutbox} from "../commit-outbox.js";
+import {storageDescriptor} from "../storage-provider.js";
+const d=storageDescriptor({provider:"cloud",owner:"a",rootId:"root"});
+const make=()=>{const name="test-"+crypto.randomUUID(),store=createLocalStore({name}),local=createLocalCommit({store}),outbox=createCommitOutbox({store});return {name,store,local,outbox}};
+test("empty outbox returns no batch",async()=>{const {store,outbox}=make();assert.equal(await outbox.prepare(d),null);await store.close()});
+test("frozen batch persists, new changes cannot mutate it",async()=>{const {name,store,local,outbox}=make();await local.change(d,"messages","r","m","create",{text:"a"});await local.change(d,"messages","r","m","update",{text:"b"});const first=await outbox.prepare(d);assert.equal(first.commandCount,1);first.commands[0].payload.text="tamper";await local.change(d,"messages","r","m","update",{text:"c"});await store.close();const restored=createLocalStore({name}),next=await createCommitOutbox({store:restored}).prepare(d);assert.equal(next.batchId,first.batchId);assert.equal(next.commands[0].payload.text,"b");assert.deepEqual((await restored.pending(d)).map(x=>x.status),["frozen","frozen","pending"]);await restored.close()});
+test("two connections claim the same immutable batch and prefix limit",async()=>{const {name,store,local,outbox}=make();await local.change(d,"messages","r","m","create",{});await local.change(d,"messages","r","n","create",{});const other=createLocalStore({name});const [a,b]=await Promise.all([outbox.prepare(d,{limit:1}),createCommitOutbox({store:other}).prepare(d,{limit:1})]);assert.equal(a.batchId,b.batchId);assert.equal(a.sourceCount,1);assert.equal((await store.pending(d))[1].status,"pending");await other.close();await store.close()});
+test("unresolved dependency leaves entire outbox pending",async()=>{const {store,local,outbox}=make();await local.change(d,"messages","r","m","create",{},{dependencies:["missing"]});await assert.rejects(outbox.prepare(d),{name:"InvalidStateError"});assert.equal(await outbox.active(d),undefined);assert.equal((await store.pending(d))[0].status,"pending");await store.close()});
