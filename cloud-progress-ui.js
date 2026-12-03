@@ -3,7 +3,9 @@ import {beginInteraction,finishInteraction,observeFrame} from "./foreground-perf
 const X=CORE.storageProvider.syncUI.execution;
 export function initCloudProgress({getSession,record,t,doc=document,enabled=()=>CORE.storageProvider.localCommit.enabled}){
  const $=id=>doc.getElementById(id),dialog=$("cloudProgressDialog"),bar=$("cloudProgressBar"),close=$("cloudProgressClose"),commit=$("wsCloudCommit"),pull=$("wsCloudPull"),note=$("wsCloudNote");
- let current=null,model=null;
+ let current=null,model=null,paintFrame=null;
+ function cancelPaint(){if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}}
+ function schedulePaint(){if(paintFrame===null)paintFrame=requestAnimationFrame(()=>{paintFrame=null;paint()})}
  const setLabel=(el,key)=>{el.dataset.t=key;el.textContent=t(key)};
  const fmt=n=>new Intl.NumberFormat(doc.documentElement.lang,{maximumFractionDigits:1}).format(n);
  const value=(id,n)=>{$(id).textContent=n==null?"—":String(n)};
@@ -12,15 +14,15 @@ export function initCloudProgress({getSession,record,t,doc=document,enabled=()=>
  value("cloudProgressCount",m.total?fmt(m.completed??0)+" / "+fmt(m.total):null);
  value("cloudProgressStreams",m.streamsTotal==null?null:fmt(m.streamsDone??0)+" / "+fmt(m.streamsTotal));value("cloudProgressAck",m.ackCount==null?null:fmt(m.ackCount));value("cloudProgressMerged",m.merged==null?null:fmt(m.merged));value("cloudProgressReused",m.scan?fmt(m.scan.reused):m.reused==null?null:fmt(m.reused));value("cloudProgressDownloaded",m.scan?fmt(m.scan.downloaded):m.downloaded==null?null:fmt(m.downloaded));value("cloudProgressRemaining",m.remaining==null?null:fmt(m.remaining));value("cloudProgressAttachment",m.attachment?fmt(m.attachment.bytes/1024)+" / "+fmt(m.attachment.total/1024)+" KB":null);close.disabled=!!current}
  function dismiss(){if(current)return false;if(dialog.open)dialog.close();model=null;availability();return true}
- function invalidate(){const job=current;if(job){current=null;finishInteraction(record,job.chain,"cancelled")}model=null;if(dialog.open)dialog.close();availability()}
+ function invalidate(){cancelPaint();const job=current;if(job){current=null;finishInteraction(record,job.chain,"cancelled")}model=null;if(dialog.open)dialog.close();availability()}
  async function run(mode){if(!X.modes.includes(mode)||!availability())return {skipped:true,reason:"sync_unavailable"};const session=getSession(),chain=beginInteraction(record,X.events.dialogOpen),job={session,chain};current=job;model={mode};let outcome="error";
  const valid=()=>current===job&&getSession()===session;
  try{paint();if(!dialog.open)dialog.showModal();record("storage",X.events.dialogOpen,{chainId:chain.chainId,operation:mode,ok:true});observeFrame(record,chain,valid);availability();
- const result=await session[mode]({chainId:chain.chainId,onProgress:update=>{if(!valid())return;model={...model,...update,...(Object.hasOwn(update,"reused")?{scan:null}:{})};paint()}});
+ const result=await session[mode]({chainId:chain.chainId,onProgress:update=>{if(!valid())return;model={...model,...update,...(Object.hasOwn(update,"reused")?{scan:null}:{})};schedulePaint()}});
  if(!valid())return result;
  model.result=result?.blocked?"cloudProgressBlocked":result?.skipped?"cloudProgressSkipped":result?.partial?"cloudProgressPartial":"cloudProgressComplete";outcome=result?.blocked?"blocked":result?.skipped?"skipped":result?.partial?"partial":"complete";return result;
  }catch{if(valid())model.result="cloudProgressFailed";return {failed:true}}
- finally{if(valid()){current=null;paint();availability();record("storage",X.events.dialogResult,{chainId:chain.chainId,operation:mode,ok:outcome==="complete",durationMs:Math.round(performance.now()-chain.start)});finishInteraction(record,chain,outcome);}}
+ finally{if(valid()){current=null;cancelPaint();paint();availability();record("storage",X.events.dialogResult,{chainId:chain.chainId,operation:mode,ok:outcome==="complete",durationMs:Math.round(performance.now()-chain.start)});finishInteraction(record,chain,outcome);}}
  }
  close.addEventListener("click",dismiss);dialog.addEventListener("cancel",e=>{e.preventDefault();dismiss()});dialog.addEventListener("close",()=>{if(!current){model=null;availability()}});doc.addEventListener("localechange",()=>{paint();availability()});globalThis.addEventListener?.("online",availability);globalThis.addEventListener?.("offline",availability);return {run,availability,invalidate};
 }
