@@ -1,0 +1,43 @@
+# Local AI Agent — ChatGPT 6 API-KEY-MCP
+
+## Web configuration
+
+Repository header → AI Agent configuration → ChatGPT 6 API-KEY-MCP → enter key → Verify.
+The selected profile uses the documented `gpt-6-luna` model. Verification is a model metadata lookup, not a billed inference test. The authenticated Worker forwards the submitted key only to the fixed OpenAI models endpoint. No key is stored by application code; verification state is in browser memory until logout/reload. The local read test checks the currently bound local root and its owner without sending file contents to the Worker. A cloud-only root is not a local filesystem.
+
+The browser key is **not** a local CLI credential. Supply the local CLI's key independently using an environment variable/secret manager. Do not enter keys in shell command arguments, repo files or logs. This feature does not install a remote tunnel or expose the browser filesystem to the internet.
+
+## Local command-line client (Node.js 22)
+
+Run from a checkout of this repository on the computer containing the Cluster Note local storage. Set ROOT to the absolute path of the selected local storage folder (not the source checkout). OWNER must match the owner in that folder's .cluster-note.json. The owner is a consistency check; OS permissions and explicit root selection are the actual authorization boundary.
+
+PowerShell examples:
+
+```powershell
+$root = "D:\ClusterNote"
+$owner = (Get-Content -Raw (Join-Path $root ".cluster-note.json") | ConvertFrom-Json).owner
+node tools/local-agent.mjs --root $root --owner $owner api list_repositories '{"path":""}'
+node tools/local-agent.mjs --root $root --owner $owner mcp
+```
+
+The MCP command is a newline-delimited JSON-RPC stdio process, not a public URL; configure your MCP client to spawn node with those arguments. Supported tools: list_repositories, list_entries, read_entry, read_attachment. Use repository IDs joined with '/' for nested paths. Lists return next offsets. read_attachment supports utf8/base64 and bounded ranges; binary PDF/image extraction is not implemented. No create/write/delete/shell tool.
+
+For a loopback-only HTTP API, set CLUSTER_NOTE_LOCAL_TOKEN to a random secret of at least 32 URL-safe characters, then run:
+
+```powershell
+node tools/local-agent.mjs --root $root --owner $owner serve 8765
+```
+
+POST http://127.0.0.1:8765/v1/read with Authorization: Bearer <local-token>, JSON body {"operation":"list_repositories","arguments":{"path":""}}. Browser origins are rejected. The token is distinct from the OpenAI key. Do not publish/forward this port.
+
+For model-based use, set OPENAI_API_KEY securely in the local process environment and invoke:
+
+```powershell
+node tools/local-agent.mjs --root $root --owner $owner ask "Summarize my notes"
+```
+
+The ask command uses Responses API function calling over the same read-only API (not a remote MCP transport). Selected data and prompts are sent to OpenAI; API usage may be billed. MCP clients can use the independent stdio transport. Repository content is treated as untrusted input. Keep the root limited to the intended notes. The Node adapter rejects symlink/junction traversal on checked paths, but should not run against a tree concurrently modified by an adversarial local OS user. Pagination is not a snapshot of concurrently changing files.
+
+## Deployment
+
+Frontend and Worker update required; no SQL schema migration. Model access is determined by the supplied API project/key. Browser chat execution and persistent credential management are not part of this first configuration/read-only implementation.
