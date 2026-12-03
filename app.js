@@ -4,7 +4,7 @@ import {createWorkspaceLocal} from "./workspace-local.js?v=0080";
 import {createSyncSession} from "./sync-session.js?v=0080";
 import {createLocalMirrorSession} from "./local-mirror.js?v=0080";
 import {registeredStorageDescriptor} from "./storage-provider.js?v=0080";
-import {manualTransferEnabled,manualTransferSupported} from "./sync-policy.js?v=0080";
+import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0080";
 import {initCloudProgress} from "./cloud-progress-ui.js?v=0080";
 import {createLocalStore} from "./local-store.js?v=0080";
 import {syncStream} from "./sync-snapshot.js?v=0080";
@@ -49,7 +49,7 @@ const storageEvents=CORE.storageProvider.events;
 for(const [k,v] of Object.entries(CORE.storageProvider.layout))document.documentElement.style.setProperty("--storage-choice-"+k.replace(/[A-Z]/g,c=>"-"+c.toLowerCase()),v+"px");
 async function withStorageChain(provider,fn){const current=user,chain=storageChain(record,provider);activeStorageChain=chain;if(provider===CORE.storageProvider.providers.cloud){chain.task=createCloudTask({record,chainId:chain.chainId});chain.onStorageStage=(event,phase,ok)=>storageProgress.stage(chain,event,phase,ok);storageProgress.begin(chain)}let outcome="error";try{const result=await fn();chain.task?.check();outcome=result===false?"redirect":"complete";return result}catch(e){if(chain.task?.signal.aborted){outcome="cancelled";status("storageCancelled");return false}throw e}finally{chain.task?.finish();if(user===current)endStorageChain(record,chain,outcome,()=>user===current);storageProgress.end(chain);if(activeStorageChain===chain)activeStorageChain=null}}
 let cloudContext=null,lastLocal=null,lastCloud=null,lastSelection=null,tsacSession=null,tsacWorkspace=null;
-const cloudProgress=initCloudProgress({getSession:()=>tsacSession,record,t,canStart:()=>document.body.dataset.page===CORE.routes.workspace,getSource:()=>repoUI?.workspaceName??"",onVisibility:show=>{$("wsCloud").hidden=document.body.dataset.page!==CORE.routes.workspace&&!(document.body.dataset.page===CORE.routes.home&&show);syncStorageButtons()}});
+const cloudProgress=initCloudProgress({getSession:()=>tsacSession,record,t,canStart:()=>document.body.dataset.page===CORE.routes.workspace,getSource:()=>repoUI?.workspaceName??"",onVisibility:show=>{$("wsCloud").hidden=!chatTransferEnabled()||(document.body.dataset.page!==CORE.routes.workspace&&!(document.body.dataset.page===CORE.routes.home&&show));syncStorageButtons()}});
 function stopTSAC(){const previous=tsacSession;tsacSession=null;tsacWorkspace=null;cloudProgress.invalidate();if(previous)void previous.dispose().catch(()=>{})}
 function bindTSAC(){stopTSAC();const context=cloudContext,current=user,descriptor=context?.descriptor;if(!manualTransferEnabled()||!current)return;
  if(!context){const valid=()=>user===current&&!cloudContext;tsacSession=createLocalMirrorSession({connect:(owner,options)=>cloudSelection.open(owner,{...options,authorize:false,reuseRoot:true}),getWorkspace:mode=>{if(!valid()||!root||document.body.dataset.page!==CORE.routes.workspace)return null;const localRoot=root,localDescriptor=registeredStorageDescriptor(localRoot);if(localDescriptor?.provider!==CORE.storageProvider.providers.local||localDescriptor.owner!==current.sub)return null;const w=repoUI?.beginLocalMirror?.(mode);if(!w)return null;return {...w,root:localRoot,descriptor:localDescriptor,valid:()=>valid()&&root===localRoot&&w.valid()}},getToken:async()=>{if(!valid())return null;const c=await mirrorCredential(current.sub);return valid()?c?.token:null},record:(...args)=>{if(valid())record(...args)}});cloudProgress.availability();return}
@@ -66,12 +66,12 @@ let statusDetail="";function status(k="",detail=""){message=k;statusDetail=detai
 function repositoryStatus(k=""){repositoryMessage=k;$("repositoryStatus").textContent=k?t(k):""}
 function refreshRepository(){$("repositoryName").textContent=(user?root||pending:pending)?.name||t("unselected");repositoryStatus(repositoryMessage);syncStorageButtons()}
 document.addEventListener("localechange",()=>{status(message,statusDetail);refreshRepository()});
-function page(id){const from=document.body.dataset.page,measured=from&&from!==id&&[CORE.routes.home,CORE.routes.workspace].includes(id)&&[CORE.routes.home,CORE.routes.workspace].includes(from),chain=measured?beginInteraction(record,'route_switch',CORE.performance.foreground.navigationGuardMs):null,started=chain?performance.now():0;repoUI?.beforeRoute?.(id);cloudMenu(false,"route");menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("performanceSettings").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id);$("wsCloud").hidden=id!==CORE.routes.workspace;cloudProgress.availability();$("repoBack").before($("wsCloud"));if(chain){const elapsed=performance.now()-started;routePerf.observe('routeSyncMs',elapsed);record('ui','mobile_perf_route',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(elapsed)});observeFrame(record,chain,()=>document.body.dataset.page===id)}}
+function page(id){const from=document.body.dataset.page,measured=from&&from!==id&&[CORE.routes.home,CORE.routes.workspace].includes(id)&&[CORE.routes.home,CORE.routes.workspace].includes(from),chain=measured?beginInteraction(record,'route_switch',CORE.performance.foreground.navigationGuardMs):null,started=chain?performance.now():0;repoUI?.beforeRoute?.(id);cloudMenu(false,"route");menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("performanceSettings").hidden=!user;$("feedback").hidden=!user;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id);$("wsCloud").hidden=!chatTransferEnabled()||id!==CORE.routes.workspace;cloudProgress.availability();$("repoBack").before($("wsCloud"));if(chain){const elapsed=performance.now()-started;routePerf.observe('routeSyncMs',elapsed);record('ui','mobile_perf_route',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(elapsed)});observeFrame(record,chain,()=>document.body.dataset.page===id)}}
 function menu(open){if(open){cloudMenu(false,"other_menu");repoUI?.closeAgentMenu?.("other_menu");repoMenu(false)}$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){cloudMenu(false,"other_menu");if($("repoAdd").hidden||$("repoAdd").disabled)return;repoUI?.closeAgentMenu?.("other_menu");repoUI?.syncMenuState();menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 function cloudMenu(open,reason="toggle"){
  const panel=$("wsCloudMenu"),button=$("wsCloud");
- if(open&&(button.hidden||![CORE.routes.workspace,CORE.routes.home].includes(document.body.dataset.page)))return false;
+ if(open&&(!chatTransferEnabled()||button.hidden||![CORE.routes.workspace,CORE.routes.home].includes(document.body.dataset.page)))return false;
  if(open===!panel.hidden)return false;
  if(open){cloudProgress.availability();menu(false);repoMenu(false);repoUI?.closeWorkspaceMenu?.();repoUI?.closeAgentMenu?.("other_menu")}
  const E=CORE.storageProvider.syncUI.events,event=open?E.menuOpen:E.menuClose,chain=beginInteraction(record,event);
@@ -81,8 +81,8 @@ function cloudMenu(open,reason="toggle"){
  return true;
 }
 $("wsCloud").onclick=()=>cloudMenu($("wsCloudMenu").hidden);
-$("wsCloudCommit").onclick=()=>{cloudMenu(false,"action");void cloudProgress.run("push")};
-$("wsCloudPull").onclick=()=>{cloudMenu(false,"action");void cloudProgress.run("pull")};
+$("wsCloudCommit").onclick=()=>{if(!chatTransferEnabled())return;cloudMenu(false,"action");void cloudProgress.run("push")};
+$("wsCloudPull").onclick=()=>{if(!chatTransferEnabled())return;cloudMenu(false,"action");void cloudProgress.run("pull")};
 document.addEventListener("click",e=>{if(!e.target.closest("#wsCloudMenu,#wsCloud"))cloudMenu(false,"outside")},{capture:true});
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
 $("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;repoAttention.dismiss();repoMenu($("repoMenu").hidden)};

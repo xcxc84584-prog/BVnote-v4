@@ -13,11 +13,11 @@ class Element extends EventTarget{
  removeAttribute(k){delete this[k]}
  click(){if(!this.disabled)this.dispatchEvent(new Event("click"))}
 }
-function uiFixture(){
+function uiFixture(enabled=()=>true){
  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id)},doc=Object.assign(new EventTarget(),{getElementById:get,documentElement:{lang:"en"},visibilityState:"visible"}),logs=[],visible=[];let session,canStart=true;
  const previous={document:globalThis.document,requestAnimationFrame:globalThis.requestAnimationFrame,cancelAnimationFrame:globalThis.cancelAnimationFrame};
  globalThis.document=doc;globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
- const ui=initCloudProgress({getSession:()=>session,record:(...args)=>logs.push(args),t:k=>k,doc,enabled:()=>true,supported:()=>true,canStart:()=>canStart,getSource:()=>"source chat",onVisibility:v=>visible.push(v)});
+ const ui=initCloudProgress({getSession:()=>session,record:(...args)=>logs.push(args),t:k=>k,doc,enabled,supported:()=>true,canStart:()=>canStart,getSource:()=>"source chat",onVisibility:v=>visible.push(v)});
  return {ui,get,logs,visible,setSession:v=>session=v,setCanStart:v=>canStart=v,restore(){for(const [k,v] of Object.entries(previous)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}}}
 }
 test("background Push reopens the same running job and retains the final progress; Pull stays modal",async()=>{
@@ -35,3 +35,5 @@ test("session invalidation clears upload history and stops hidden job",async()=>
 
 test("compact footer includes all four controls in one horizontal group",()=>{const h=read("index.html"),group=h.match(/<div class="cloudProgressActions">([^]*?)<\/div>/)?.[1];assert.ok(group);for(const id of ["cloudProgressCancel","cloudProgressBackground","cloudProgressRestart","cloudProgressClose"])assert.ok(group.includes('id="'+id+'"'));assert.match(read("style.css"),/\.cloudProgressActions\{display:flex;gap:var\(--sync-ui-row-gap\)/);assert.match(read("style.css"),/\.cloudProgressActions>button\[hidden\][^}]*display:none!important/)});
 test("background failure retains ACK diagnostic and shows only valid footer actions",async()=>{const f=uiFixture();let finish,resolvePull;const session={mirror:true,status:{running:false},push:()=>new Promise(r=>finish=r),pull:()=>new Promise(r=>resolvePull=r)};f.setSession(session);const visible=()=>["Cancel","Background","Restart","Close"].filter(k=>!f.get("cloudProgress"+k).hidden);try{const job=f.ui.run("push");assert.deepEqual(visible(),["Cancel","Background"]);f.get("cloudProgressBackground").click();finish({blocked:true,reason:"uncertain",diagnostic:"server_error",remaining:11,ackCount:1});await job;await f.ui.run("push");assert.deepEqual(visible(),["Restart","Close"]);assert.equal(f.get("cloudProgressDiagnostic").textContent,"cloudCommitDiagnostic · server_error");assert.equal(f.get("cloudProgressRemaining").textContent,"11");f.get("cloudProgressClose").click();const pull=f.ui.run("pull");assert.deepEqual(visible(),["Cancel"]);resolvePull({merged:1});await pull;assert.deepEqual(visible(),["Close"])}finally{f.ui.invalidate();f.restore()}});
+
+test("paused transfers cannot be started or reopened by any progress action",async()=>{const f=uiFixture(()=>false);let calls=0;f.setSession({status:{running:false},push:()=>{calls++},pull:()=>{calls++},sync:()=>{calls++}});try{assert.equal(f.ui.availability(),false);assert.equal(f.visible.at(-1),false);for(const id of ["wsCloudCommit","wsCloudPull","cloudProgressRestart"])assert.equal(f.get(id).disabled,true);for(const mode of ["push","pull","sync"])assert.deepEqual(await f.ui.run(mode),{skipped:true,reason:"sync_unavailable"});assert.equal(calls,0);assert.equal(f.get("cloudProgressDialog").open,false)}finally{f.ui.invalidate();f.restore()}});
