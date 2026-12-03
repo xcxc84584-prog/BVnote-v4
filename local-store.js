@@ -160,6 +160,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  async function checkpoint(descriptor,stream){const scope=localScope(descriptor);if(!nonempty(stream))throw invalid("invalid_sync_stream");return transact([S.checkpoints],"readonly",({store,request,finish})=>request(store(S.checkpoints).get([scope,stream]),finish))}
  async function conflicts(descriptor){const scope=localScope(descriptor);return transact([S.conflicts],"readonly",({store,request,finish})=>{const rows=[],req=store(S.conflicts).openCursor();request(req,c=>{if(!c){finish(rows);return}if(c.value.scope===scope)rows.push(c.value);c.continue()})})}
  // Remote snapshots are verified by the caller; absence is never inferred from a partial listing.
+ async function beginRemoteScan(descriptor,stream,expectedRevision){const scope=localScope(descriptor);if(!nonempty(stream)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw invalid("invalid_sync_page");return transact([S.checkpoints],"readwrite",({store,request,finish,abort})=>{const table=store(S.checkpoints);request(table.get([scope,stream]),cp=>{if((cp?.revision??0)!==expectedRevision){abort(invalid("stale_sync_checkpoint"));return}request(table.put({scope,stream,cursor:cp?.cursor??null,revision:expectedRevision,scanning:true}),()=>finish(true))})})}
  async function applyRemote(descriptor,stream,expectedRevision,changes,{cursor,advance=false}={}){
   const scope=localScope(descriptor);if(!nonempty(stream)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!Array.isArray(changes)||changes.length>C.maxOperations||advance&&!nonempty(cursor))throw invalid("invalid_sync_page");
   const keys=new Set();for(const r of changes){key(scope,r.kind,r.container,r.id);const k=JSON.stringify([r.kind,r.container,r.id]);if(keys.has(k)||typeof r.deleted!=="boolean"||(!r.deleted&&(!nonempty(r.version)||!Object.hasOwn(r,"value")))||(r.deleted&&r.version!==null))throw invalid("invalid_sync_snapshot");keys.add(k)}
@@ -184,7 +185,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
    }
   })
  }
- async function streamSnapshot(descriptor,stream,kind,container){const scope=localScope(descriptor);key(scope,kind,container,"_");return transact([S.checkpoints,S[kind]],"readonly",({store,request,finish})=>request(store(S.checkpoints).get([scope,stream]),cp=>{if(!cp?.cursor){finish(null);return}request(store(S[kind]).index("byContainer").getAll([scope,container]),rows=>finish(rows.filter(r=>!r.deleted).map(r=>r.value))) }))}
+ async function streamSnapshot(descriptor,stream,kind,container){const scope=localScope(descriptor);key(scope,kind,container,"_");return transact([S.checkpoints,S[kind]],"readonly",({store,request,finish})=>request(store(S.checkpoints).get([scope,stream]),cp=>{if(!cp?.cursor||cp.scanning){finish(null);return}request(store(S[kind]).index("byContainer").getAll([scope,container]),rows=>finish(rows.filter(r=>!r.deleted).map(r=>r.value))) }))}
  async function transfer(descriptor,operationId){const scope=localScope(descriptor);return transact([S.transfers],"readonly",({store,request,finish})=>request(store(S.transfers).get([scope,operationId]),finish))}
  async function saveTransfer(descriptor,batchId,operationId,state){const scope=localScope(descriptor);return transact([S.transfers,S.batches],"readwrite",({store,request,finish,abort})=>request(store(S.batches).get(scope),batch=>{const cmd=batch?.commands.find(c=>c.operationId===operationId&&c.channel==="data");if(!cmd||batch.batchId!==batchId||(batch.acknowledged||[]).includes(operationId)){abort(invalid("stale_attachment_transfer"));return}request(store(S.transfers).put({...state,scope,batchId,operationId}),()=>finish(state))}))}
  async function summary(descriptor){const scope=localScope(descriptor);return transact([S.outbox,S.status,S.conflicts],"readonly",({store,request,finish})=>{
@@ -211,5 +212,5 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   })
  }
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,rewriteUnsentText,resolveTextConflict,streamSnapshot,transfer,saveTransfer,summary,evictConfirmedAttachments};
+ return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,beginRemoteScan,applyRemote,rewriteUnsentText,resolveTextConflict,streamSnapshot,transfer,saveTransfer,summary,evictConfirmedAttachments};
 }
