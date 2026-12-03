@@ -138,6 +138,25 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   const result={pendingCount:0,pendingBytes:0,conflictCount:0,lastAckAt:null},range=IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]);
   request(store(S.status).get(scope),r=>{result.lastAckAt=r?.lastAckAt??null;request(store(S.conflicts).count(IDBKeyRange.bound([scope],[scope,[]])),n=>{result.conflictCount=n;const req=store(S.outbox).index("bySequence").openCursor(range);request(req,c=>{if(!c){finish(result);return}const v=c.value.payload;result.pendingCount++;result.pendingBytes+=v instanceof Blob?v.size:new TextEncoder().encode(JSON.stringify(v??null)).length;c.continue()})})})
  })}
+ // Evict only acknowledged file bytes, not pending data, metadata or receipt history.
+ async function evictConfirmedAttachments(descriptor,container,{targetBytes}={}){
+  const scope=localScope(descriptor);key(scope,"attachments",container,"_");if(!Number.isSafeInteger(targetBytes)||targetBytes<1)throw invalid("invalid_eviction_target");
+  return transact([S.attachments,S.messages,S.outbox,S.conflicts],"readwrite",({store,request,finish})=>{
+   const attachments=store(S.attachments),outbox=store(S.outbox),conflicts=store(S.conflicts);let bytes=0,count=0;const req=attachments.index("byContainer").openCursor(IDBKeyRange.only([scope,container]));
+   request(req,cursor=>{if(!cursor||bytes>=targetBytes||count>=C.maxOperations){finish({bytes,count});return}const a=cursor.value;
+    if(a.pending||a.deleted||!a.baseVersion||!(a.value instanceof Blob)||!a.value.size){cursor.continue();return}
+    const entity=[scope,"attachments",container,a.id],message=[scope,"messages",container,a.id];
+    request(store(S.messages).get([scope,container,a.id]),m=>{
+     if(!m||m.pending||m.deleted||!m.baseVersion||m.value?.kind!==CORE.workspace.kinds.file||m.value.id!==a.id||m.value.size!==a.value.size){cursor.continue();return}
+     request(conflicts.get(entity),ac=>request(conflicts.get(message),mc=>{if(ac||mc){cursor.continue();return}
+      request(outbox.index("byEntity").count(entity),ap=>request(outbox.index("byEntity").count(message),mp=>{if(ap||mp){cursor.continue();return}
+       const size=a.value.size;request(cursor.update({...a,value:null,baseValue:null,evicted:true}),()=>{bytes+=size;count++;cursor.continue()})
+      }))
+     }))
+    })
+   })
+  })
+ }
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,transfer,saveTransfer,summary};
+ return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,transfer,saveTransfer,summary,evictConfirmedAttachments};
 }
