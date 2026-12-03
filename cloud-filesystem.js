@@ -81,7 +81,7 @@ class CloudDirectory extends CloudHandle{
 class CloudFile extends CloudHandle{
  async metadata(options){const f=checkedFile((await this.ctx.call("metadata",{id:this.id},options)).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
  async getFile(options={}){
-  for(let attempt=0;;attempt++){try{return await this.readSnapshot(options)}catch(e){if(e.message!=="version_conflict"||attempt>=A.retryDelays.length||!this.ctx.active)throw e;this.ctx.invalidateCaches();await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
+  for(let attempt=0;;attempt++){try{return await this.readSnapshot(options)}catch(e){if(e.message!=="version_conflict"||options.useListedMetadata||attempt>=A.retryDelays.length||!this.ctx.active)throw e;this.ctx.invalidateCaches();await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
  }
  async readSnapshot({expectedSize,onProgress,chainId,useListedMetadata=false,shouldStop}={}){
   const options=validStorageUUID(chainId)?{chainId}:undefined;

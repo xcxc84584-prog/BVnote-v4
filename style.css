@@ -220,3 +220,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 #cloudProgressCancel[hidden]{display:none}
 
 .wsManualHint,.syncManualNote{font-size:.82em;color:var(--text);opacity:.8;margin-block:var(--sync-ui-row-gap);overflow-wrap:anywhere}.wsManualHint[hidden]{display:none}
+
+#cloudProgressDetail[hidden],#cloudProgressDetailBar[hidden]{display:none!important}#cloudProgressDetail{overflow-wrap:anywhere;margin-block:var(--sync-ui-row-gap)}#cloudProgressDetailBar{width:100%;accent-color:var(--text)}
