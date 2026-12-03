@@ -53,7 +53,7 @@ export async function stageMirrorPush({store,descriptor,container,dirs,ctx}){
  const bridge=createWorkspaceLocal({descriptor,container,store,record:ctx.record,valid:ctx.valid});let staged=0,left=0,budget=C.localCommit.maxOperations-summary.pendingCount;
  for(const row of [...local.values()].sort(compareEntries)){check(ctx);if(remote.has(row.id))continue;
   const known=await store.get(descriptor,"messages",container,row.id);if(known?.pending){if(!sameValue(known.value,row))throw conflict();continue}if(known)throw conflict(); // do not resurrect a previously confirmed/deleted ID
-  const cost=row.kind===W.kinds.file?2:1;if(cost>budget){left++;continue}
+  const cost=row.kind===W.kinds.file?2:1;if(cost>budget){left+=cost;continue}
   await bridge.append(row,row.kind===W.kinds.file?await file(dirs.localFiles,row,ctx):undefined);budget-=cost;staged++;ctx.onProgress?.({reused,downloaded:0,remaining:C.localCommit.maxOperations-budget})
  }
  return {staged,left,reused}
@@ -68,7 +68,7 @@ export async function importMirrorPull({dirs,ctx}){
  check(ctx);await markDirty(dirs.local);
  for(const row of newRows){check(ctx);if(await optional(()=>entries.getFileHandle(row.id+".json")))throw conflict();
   if(row.kind===W.kinds.file){const incoming=await file(dirs.remoteFiles,row,ctx),prior=await optional(()=>files.getFileHandle(row.id));if(prior){if(!await equalBlobs(await prior.getFile(),incoming,ctx))throw conflict()}else{await writeLocalNew(files,row.id,incoming,ctx);if(!await equalBlobs(await (await files.getFileHandle(row.id)).getFile(),incoming,ctx))throw conflict()}bytes+=incoming.size}
-  await writeLocalNew(entries,row.id+".json",JSON.stringify(row),ctx);if(!sameValue(await json(entries,row.id+".json"),row))throw conflict();merged++;ctx.onProgress?.({merged,downloaded:merged})
+  if(!sameValue(await json(dirs.remoteEntries,row.id+".json"),row))throw conflict();await writeLocalNew(entries,row.id+".json",JSON.stringify(row),ctx);if(!sameValue(await json(entries,row.id+".json"),row))throw conflict();merged++;ctx.onProgress?.({merged,downloaded:merged})
  }
  const durationMs=performance.now()-started;ctx.record?.("storage",M.events.import,{ok:true,count:merged,bytes,durationMs:Math.round(durationMs),KBps:Math.round(readRateKBps(bytes,durationMs)||0)});return {merged,bytes}
 }
@@ -79,12 +79,12 @@ export function createLocalMirrorSession({connect,getWorkspace,getToken,record=(
   if(disposed||active)return {skipped:true,reason:"sync_busy"};const w=getWorkspace();if(!w)return {skipped:true,reason:"sync_busy"};
   controller=new AbortController();const signal=controller.signal,chainId=options.chainId??crypto.randomUUID(),emit=(kind,event,detail={})=>{if(w.valid()&&!disposed)try{record(kind,event,{...detail,chainId})}catch{}},ctx={signal,chainId,valid:()=>!disposed&&w.valid(),shouldStop:options.shouldStop,onProgress:options.onProgress,record:emit};let v=null,session=null,store=null,dirs=null,staged=null,dirty=false;
   state={running:true,blocked:false,reason:null};active=Promise.resolve().then(async()=>{try{
-   options.onProgress?.({stage:"prepare",completed:0,total:mode==="pull"?3:4});check(ctx);const started=performance.now();v=await connect(w.descriptor.owner,{signal,chainId});check(ctx);if(!v)throw Error("reauthorize");descriptor=v.descriptor;emit("storage",M.events.connect,{ok:true,durationMs:Math.round(performance.now()-started)});store=createStore();
-   session=createSession({descriptor,store,record:emit,getToken,automatic:()=>false,streams:()=>[syncStream("messages",w.container)],prepare:async ({mode:direction})=>{try{
-    check(ctx);rememberMirrorBinding(w.descriptor,descriptor,storage);v.root.ctx?.invalidateCaches?.();const t=performance.now();dirs=await mirrorPath({localRoot:w.root,remoteRoot:v.root,owner:descriptor.owner,container:w.container,create:direction!=="pull",ctx});
-    if(direction!=="pull"){staged=await stageMirrorPush({store,descriptor,container:w.container,dirs,ctx})}
+   options.onProgress?.({stage:"prepare",completed:0,total:mode==="pull"?3:4});check(ctx);const started=performance.now();v=await connect(w.descriptor.owner,{signal,chainId});check(ctx);if(!v)throw Error("reauthorize");const target=v.descriptor;emit("storage",M.events.connect,{ok:true,durationMs:Math.round(performance.now()-started)});store=createStore();
+   session=createSession({descriptor:target,store,record:emit,getToken,automatic:()=>false,streams:()=>[syncStream("messages",w.container)],prepare:async ({mode:direction})=>{try{
+    check(ctx);rememberMirrorBinding(w.descriptor,target,storage);descriptor=target;v.root.ctx?.invalidateCaches?.();const t=performance.now();dirs=await mirrorPath({localRoot:w.root,remoteRoot:v.root,owner:target.owner,container:w.container,create:direction!=="pull",ctx});
+    if(direction!=="pull"){staged=await stageMirrorPush({store,descriptor:target,container:w.container,dirs,ctx})}
     emit("storage",M.events.prepare,{ok:true,count:staged?.staged??0,durationMs:Math.round(performance.now()-t)});return {}
-   }catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}},finish:async ({mode:direction})=>{try{if(direction==="pull"||direction==="sync"){dirty=true;v.root.ctx?.invalidateCaches?.();return {...await importMirrorPull({dirs,ctx}),partial:!!staged?.left}}return {partial:!!staged?.left}}catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}}});
+   }catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}},finish:async ({mode:direction})=>{try{if(direction==="pull"||direction==="sync"){dirty=true;v.root.ctx?.invalidateCaches?.();return {...await importMirrorPull({dirs,ctx}),partial:!!staged?.left,unstaged:staged?.left??0}}return {partial:!!staged?.left,unstaged:staged?.left??0}}catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}}});
    const result=await session[mode]({...options,shouldStop:()=>signal.aborted||!!options.shouldStop?.()});state={running:false,blocked:!!result.blocked,reason:result.reason??null};return result
   }catch(e){if(e instanceof SyncCancelled)return {cancelled:true,reason:"sync_cancelled"};if(e.mirrorBlocked||e.message==="reauthorize"||e.message===C.errors.conflict){const reason=e.message===C.errors.conflict?"mirror_conflict":e.message;state={running:false,blocked:true,reason};return {blocked:true,reason}}throw e}
   finally{if(session)await session.dispose().catch(()=>{});else if(store)await store.close().catch(()=>{});v?.dispose();try{await w.release({refresh:dirty})}catch{emit("storage",M.events.import,{ok:false})}state={...state,running:false};controller=null;active=null}});return active
