@@ -1,0 +1,6 @@
+# Four-stage implementation — stage 1
+- Separate Push (preflight pull then bounded commit), Pull (no commit), and Sync (preflight pull then bounded commit) entries share one scheduler and one root-wide Web Lock. Manual overlap is rejected, not relabeled. No change to server APIs, DB schema or activation flag.
+- Current scope is the entire bound cloud repository's tracked streams (root, visible and pending containers), not all descendants or current-chat-only. No new unsupported mutators.
+- UI menu uses dynamic availability and a modal with actual completed stage count, stream counts, command ACKs, merged items, current attachment transfer and remaining outbox count. A bounded partial result is not reported as complete. Modal cannot be dismissed mid-operation; no abort control until safe per-operation cancellation is implemented. Local queue remains durable. UI progress observer cannot affect the transaction.
+- Chain ID spans UI, stage events and HTTP logs. Existing content-free latency, FPS, transfer KB/s metrics retained. Six languages and shared palette / CORE values. No activation, deploy, or schema migration.
+- Remaining stages: incremental snapshot and on-demand attachment reads / UI reconciliation; safe mutation adapters and conflict management; production acceptance, recovery, performance, version release. Existing release blockers stay in effect.

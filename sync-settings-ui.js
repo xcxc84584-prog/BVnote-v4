@@ -8,7 +8,7 @@ export function initSyncSettings({getContext,record,preferences=syncPreferences,
  const $=id=>document.getElementById(id),dialog=$("performanceDialog"),batch=$("syncBatch"),interval=$("syncInterval"),now=$("syncNow"),state=$("syncState"),error=$("syncSettingsError"),exportConflicts=$("syncExportConflicts");
  const details=$("syncDetails");
  for(const [key,value] of Object.entries(U.layout))document.documentElement.style.setProperty("--sync-ui-"+key.replace(/[A-Z]/g,c=>"-"+c.toLowerCase()),value+"px");
- now.hidden=!CORE.storageProvider.localCommit.enabled;
+ now.hidden=true;
  let generation=0,timer=null,working=false,reading=false,lastScope=null;
  details.querySelector("summary").addEventListener("click",()=>{
   const opening=!details.open,event=opening?U.events.detailsOpen:U.events.detailsClose,chain=beginInteraction(record,event);
