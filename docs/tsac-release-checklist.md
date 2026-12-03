@@ -10,3 +10,5 @@ Consolidated 010-tsac-release.sql combines 006 and 008 in one transaction with s
 Stage 3 adds isolated never-frozen text CREATE rewrite/delete/move and explicit local-only conflict resolution. Existing acknowledged remote update/delete/move, attachments, root mutations, and provider atomic CAS remain blocked. Do not interpret these limited local mutations as full destructive protocol support.
 
 Stage 4 adds cooperative cancellation and durable incomplete-scan guard; see tsac-stage-4.md. Release remains NO GO. User previously reported receipt schema applied; no schema changes in stages 1–4. Verify actual deployed schema before migration. No real Drive cross-device or device UI acceptance performed.
+
+Limited manual mode is introduced separately (tsac-manual-release.md). Full gate remains false. Manual route requires matching Worker and receipt schema. It does not grant remote destructive operations or automatic sync.

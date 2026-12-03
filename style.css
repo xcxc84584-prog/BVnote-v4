@@ -218,3 +218,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 .conflictVersions,.conflictActions{display:grid;gap:var(--sync-ui-row-gap)}.conflictVersions details{border:1px solid var(--border);border-radius:12px;padding:var(--sync-ui-detail-padding);min-width:0}.conflictVersions summary{cursor:pointer}.conflictVersions pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto;color:var(--text);margin-block:var(--sync-ui-row-gap)}.conflictActions button{white-space:normal;overflow-wrap:anywhere}#conflictPick{max-width:100%}#conflictProgress[hidden]{display:none}
 
 #cloudProgressCancel[hidden]{display:none}
+
+.wsManualHint,.syncManualNote{font-size:.82em;color:var(--text);opacity:.8;margin-block:var(--sync-ui-row-gap);overflow-wrap:anywhere}.wsManualHint[hidden]{display:none}
