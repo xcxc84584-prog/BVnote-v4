@@ -3,7 +3,7 @@ import {CORE} from "./linkcore.js?v=0080";
 const C=CORE.pdf;
 const cdn="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+C.version+"/";
 let enginePromise;
-function engine(){return enginePromise??=import(cdn+"legacy/build/pdf.mjs").then(lib=>{lib.GlobalWorkerOptions.workerSrc=cdn+"legacy/build/pdf.worker.mjs";return lib}).catch(error=>{enginePromise=null;throw error})}
+export function engine(){return enginePromise??=import(cdn+"legacy/build/pdf.mjs").then(lib=>{lib.GlobalWorkerOptions.workerSrc=cdn+"legacy/build/pdf.worker.mjs";return lib}).catch(error=>{enginePromise=null;throw error})}
 export function isPdf(row){return row?.kind==="file"&&(String(row.mime||"").split(";")[0].trim().toLowerCase()==="application/pdf"||/\.pdf$/i.test(row.name||""))}
 export function pageNumber(value,total){const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}
 export function fitScale(w,h,pw,ph,padding=C.fitPaddingPx){return Math.max(Number.EPSILON,Math.min(Math.max(1,w-2*padding)/pw,Math.max(1,h-2*padding)/ph))}
