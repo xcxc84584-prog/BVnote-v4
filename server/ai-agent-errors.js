@@ -1,3 +1,4 @@
+import {transportCause} from "./ai-agent-transport.js";
 import {CORE} from "../linkcore.js";
 import {bounded} from "./agent-storage.js";
 const C=CORE.agentAPI.ai;
@@ -25,5 +26,5 @@ export async function providerFailure(response,stage){
  const status=d.error==="rate_limit"||d.error==="billing_quota"?429:response.status>=500?502:422;
  return agentReply(d,status);
 }
-export function transportFailure(error,stage){return agentReply({error:error?.name==="TimeoutError"?"provider_timeout":"provider_unavailable",source:"worker",stage},502)}
+export function transportFailure(error,stage,deadline){const cause=transportCause(error,deadline);return agentReply({error:cause==="deadline"?"provider_timeout":"provider_unavailable",source:"worker",stage,cause},502)}
 export function validAiKey(key){return typeof key==="string"&&key.length<=C.keyMax&&/^sk-[A-Za-z0-9_-]+$/.test(key)}
