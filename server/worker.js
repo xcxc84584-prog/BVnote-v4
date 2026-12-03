@@ -1,4 +1,5 @@
 import {callback as driveCallback,handleDrive} from "./drive-oauth.js";
+import {respondAi} from "./ai-agent-response.js";
 import {verifyAiKey} from "./ai-agent-verify.js";
 import {handleAgentStorage} from "./agent-storage.js";
 import {handleTransfer} from "./agent-transfer.js";
@@ -39,6 +40,7 @@ async function handle(req,env){
  const p=new URL(req.url),path=p.pathname,method=req.method;
  if(path==="/health"&&method==="GET"){const sql=neon(env.DATABASE_URL);const [r]=await sql`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('cn_users','cn_logs','cn_receipts','cn_requests','cn_settings','cn_admin_attempts','cn_feedback','cn_feedback_latest','cn_perf_logs','cn_perf_latest','cn_feedback_receipts','cn_feedback_backup_receipts','cn_feedback_attachments','cn_admin_audit','cn_drive_credentials','cn_drive_bindings','cn_drive_oauth_states','cn_agent_grants','cn_agent_approvals')`;const [s]=await sql`SELECT retention_days,log_poll_seconds,read_attachment_hours FROM cn_settings WHERE id=true`;if(r.tables!==19||!validAdminSettings(s))return fail("schema_not_ready",503);const tsacManual=(CORE.storageProvider.manualTransfer.enabled||CORE.storageProvider.localCommit.enabled)&&await receiptSchemaReady(sql);if(CORE.storageProvider.localCommit.enabled&&!tsacManual)return fail("schema_not_ready",503);return json({ok:true,schema:true,version:CORE.version,tsac:CORE.storageProvider.localCommit.enabled,tsacManual})}
  const sql=neon(env.DATABASE_URL);
+ if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return respondAi(req)}
  if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return verifyAiKey(req)}
  if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);
  if(path===CORE.agentStorage.sessionPath&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"drive",sub:u.sub},CORE.agentStorage.sessionSeconds),sub:u.sub,expiresIn:CORE.agentStorage.sessionSeconds})}
