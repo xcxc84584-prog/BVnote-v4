@@ -1,17 +1,18 @@
 import {CORE} from "./linkcore.js?v=0079";
+import {checkSyncCancel} from "./sync-cancel.js?v=0079";
 import {createCommitOutbox} from "./commit-outbox.js?v=0079";
 import {transportMetrics} from "./storage-telemetry.js?v=0079";
 const C=CORE.storageProvider.cloudCommit,A=CORE.agentAPI;
 export function classifyCommitFailure(e){if(["unresolved_sync_conflict","stale_commit_ack","version_conflict","storage_conflict","binding_changed","reauthorize","commit_disabled","forbidden","outside_scope","unauthorized"].includes(e?.message))return e.message;if([400,401,403,404,409,413].includes(e?.status))return "commit_rejected";return null}
 const bytes=s=>new TextEncoder().encode(s).length;
 export function createCloudCommit({descriptor,outbox=createCommitOutbox(),send,attachments,record=()=>{},clock=()=>performance.now()}){
- let active=null;function flush(){if(active)return active;active=perform().finally(()=>{active=null});return active}
- async function perform(){const start=clock();let batch,ok=false,ackCount=0;
-  try{batch=await outbox.prepare(descriptor);if(!batch){ok=true;return {empty:true}}
+ let active=null;function flush({shouldStop}={}){if(active)return active;active=perform(shouldStop).finally(()=>{active=null});return active}
+ async function perform(shouldStop){const start=clock();let batch,ok=false,ackCount=0;
+  try{checkSyncCancel(shouldStop);batch=await outbox.prepare(descriptor);if(!batch){ok=true;return {empty:true}}
    const done=new Set(batch.acknowledged||[]),remaining=batch.commands.filter(c=>!done.has(c.operationId)),commands=[];
-   if(remaining[0]?.channel==="data"&&attachments){try{commands.push(await attachments.prepare(batch,remaining[0]))}catch(e){if(e.attachmentBlocked)return {blocked:true,reason:e.message};throw e}}else for(const cmd of remaining){if(cmd.channel!=="control"||commands.length>=C.maxCommands)break;const next=[...commands,cmd];if(bytes(JSON.stringify({batchId:batch.batchId,commands:next}))>A.maxBodyBytes)break;commands.push(cmd)}
+   if(remaining[0]?.channel==="data"&&attachments){try{commands.push(await attachments.prepare(batch,remaining[0],{shouldStop}))}catch(e){if(e.attachmentBlocked)return {blocked:true,reason:e.message};throw e}}else for(const cmd of remaining){if(cmd.channel!=="control"||commands.length>=C.maxCommands)break;const next=[...commands,cmd];if(bytes(JSON.stringify({batchId:batch.batchId,commands:next}))>A.maxBodyBytes)break;commands.push(cmd)}
    if(!commands.length)return {blocked:true,reason:"data_or_oversize_command"};
-   const result=await send({batchId:batch.batchId,commands});
+   checkSyncCancel(shouldStop);const result=await send({batchId:batch.batchId,commands});
    if(result?.ok!==true||result.batchId!==batch.batchId||!Array.isArray(result.results)||result.results.length!==commands.length)throw Error("invalid_commit_response");
    const acks=[];let reason=null;
    for(let i=0;i<commands.length;i++){const r=result.results[i];if(r?.operationId!==commands[i].operationId)throw Error("invalid_commit_response");if(r.status==="ack"){if(reason)throw Error("noncausal_commit_ack");acks.push(r)}else{if(!["retry","unsupported","conflict","uncertain","dependency","deferred"].includes(r.status))throw Error("invalid_commit_response");reason??=r.status}}

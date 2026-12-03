@@ -2,6 +2,7 @@ import {perf as routePerf} from "./performance-monitor.js?v=0079";
 import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0079";
 import {createWorkspaceLocal} from "./workspace-local.js?v=0079";
 import {createSyncSession} from "./sync-session.js?v=0079";
+import {initCloudProgress} from "./cloud-progress-ui.js?v=0079";
 import {createLocalStore} from "./local-store.js?v=0079";
 import {syncStream} from "./sync-snapshot.js?v=0079";
 import {initPerformanceSettings} from "./performance-settings.js?v=0079";
@@ -45,11 +46,12 @@ const storageEvents=CORE.storageProvider.events;
 for(const [k,v] of Object.entries(CORE.storageProvider.layout))document.documentElement.style.setProperty("--storage-choice-"+k.replace(/[A-Z]/g,c=>"-"+c.toLowerCase()),v+"px");
 async function withStorageChain(provider,fn){const current=user,chain=storageChain(record,provider);activeStorageChain=chain;if(provider===CORE.storageProvider.providers.cloud){chain.task=createCloudTask({record,chainId:chain.chainId});chain.onStorageStage=(event,phase,ok)=>storageProgress.stage(chain,event,phase,ok);storageProgress.begin(chain)}let outcome="error";try{const result=await fn();chain.task?.check();outcome=result===false?"redirect":"complete";return result}catch(e){if(chain.task?.signal.aborted){outcome="cancelled";status("storageCancelled");return false}throw e}finally{chain.task?.finish();if(user===current)endStorageChain(record,chain,outcome,()=>user===current);storageProgress.end(chain);if(activeStorageChain===chain)activeStorageChain=null}}
 let cloudContext=null,lastLocal=null,lastCloud=null,lastSelection=null,tsacSession=null,tsacWorkspace=null;
-function stopTSAC(){const previous=tsacSession;tsacSession=null;tsacWorkspace=null;if(previous)void previous.dispose().catch(()=>{})}
+const cloudProgress=initCloudProgress({getSession:()=>tsacSession,record,t});
+function stopTSAC(){const previous=tsacSession;tsacSession=null;tsacWorkspace=null;cloudProgress.invalidate();if(previous)void previous.dispose().catch(()=>{})}
 function bindTSAC(){stopTSAC();const context=cloudContext,current=user,descriptor=context?.descriptor;if(!CORE.storageProvider.localCommit.enabled||!current||descriptor?.owner!==current.sub)return;
  const store=createLocalStore(),visibleStreams=new Set(),valid=()=>user===current&&cloudContext===context;
- const session=createSyncSession({descriptor,store,record:(...args)=>{if(valid())record(...args)},getToken:async()=>{if(!valid())return null;const credential=await userSessions.get(current.sub);return valid()?credential?.token:null},streams:async()=>{const pending=await store.pendingStreams(descriptor),keys=new Set([syncStream("repositories",""),...visibleStreams]);for(const p of pending)keys.add(syncStream(p.kind==="attachments"?"messages":p.kind,p.container));return [...keys]}});
- tsacSession=session;tsacWorkspace=container=>valid()?createWorkspaceLocal({descriptor,container,store,record:(...args)=>{if(valid())record(...args)},valid,track:s=>visibleStreams.add(s)}):null;session.start()
+ const session=createSyncSession({descriptor,store,record:(...args)=>{if(valid())record(...args)},getToken:async()=>{if(!valid())return null;const credential=await userSessions.get(current.sub);return valid()?credential?.token:null},onPull:async(stream,result,chainId)=>{if(valid()&&result.scanned){context.root?.ctx?.invalidateCaches?.();await repoUI?.refreshCloudWorkspace?.(stream,chainId,true)}},streams:async()=>{const pending=await store.pendingStreams(descriptor),keys=new Set([syncStream("repositories",""),...visibleStreams]);for(const p of pending)keys.add(syncStream(p.kind==="attachments"?"messages":p.kind,p.container));return [...keys]}});
+ tsacSession=session;tsacWorkspace=container=>valid()?createWorkspaceLocal({descriptor,container,store,record:(...args)=>{if(valid())record(...args)},valid,track:s=>visibleStreams.add(s)}):null;session.start();cloudProgress.availability()
 }
 const storageButtons=["choose","restore","repositoryChoose","repositoryRestore"];
 function syncStorageButtons(){for(const id of storageButtons){const b=$(id);b.disabled=busy||((id==="choose"||id==="repositoryChoose")&&!window.showDirectoryPicker)||((id==="restore"||id==="repositoryRestore")&&(!user||!(lastLocal||lastCloud||pending)))}}
@@ -66,7 +68,7 @@ function cloudMenu(open,reason="toggle"){
  const panel=$("wsCloudMenu"),button=$("wsCloud");
  if(open&&(button.hidden||document.body.dataset.page!==CORE.routes.workspace))return false;
  if(open===!panel.hidden)return false;
- if(open){menu(false);repoMenu(false);repoUI?.closeWorkspaceMenu?.();repoUI?.closeAgentMenu?.("other_menu")}
+ if(open){cloudProgress.availability();menu(false);repoMenu(false);repoUI?.closeWorkspaceMenu?.();repoUI?.closeAgentMenu?.("other_menu")}
  const E=CORE.storageProvider.syncUI.events,event=open?E.menuOpen:E.menuClose,chain=beginInteraction(record,event);
  panel.hidden=!open;button.setAttribute("aria-expanded",String(open));
  record("ui",event,{chainId:chain.chainId,operation:reason,durationMs:Math.round(performance.now()-chain.start),ok:true});
@@ -74,6 +76,8 @@ function cloudMenu(open,reason="toggle"){
  return true;
 }
 $("wsCloud").onclick=()=>cloudMenu($("wsCloudMenu").hidden);
+$("wsCloudCommit").onclick=()=>{cloudMenu(false,"action");void cloudProgress.run("push")};
+$("wsCloudPull").onclick=()=>{cloudMenu(false,"action");void cloudProgress.run("pull")};
 document.addEventListener("click",e=>{if(!e.target.closest("#wsCloudMenu,#wsCloud"))cloudMenu(false,"outside")},{capture:true});
 $("settings").onclick=()=>{if(document.body.dataset.page==="login")dismissAttention("settings");menu($("menu").hidden)};
 $("repoAdd").onclick=()=>{if($("repoAdd").disabled||$("repoAdd").hidden)return;repoAttention.dismiss();repoMenu($("repoMenu").hidden)};
@@ -82,7 +86,7 @@ document.addEventListener("keydown",e=>{const pairs=[["wsCloudMenu","wsCloud"],[
 document.addEventListener("focusin",e=>{if(!e.target.closest("#menu,#settings"))menu(false);if(!e.target.closest("#repoMenu,#repoAdd"))repoMenu(false)});
 for(const n of ["language","palette","repository","journal"])$(n).onclick=()=>{if(n==="language"&&document.body.dataset.page==="login")dismissAttention("language");menu(false);if(n==="repository")refreshRepository();if(n==="journal"){$("journalClearStatus").textContent="";$("remoteSync").checked=remoteEnabled(user.sub);$("remoteStatus").textContent=remoteEnabled(user.sub)&&!remoteConnected(user.sub)?t("remoteReauth"):"";renderJournal()}$(n+"Dialog").showModal()};
 document.querySelectorAll("dialog .close").forEach(b=>b.onclick=()=>b.closest("dialog").close());
-document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d&&d.id!=="storageProgressDialog"&&!(d.id==="feedbackDialog"&&feedbackBusy))d.close();outside=false})});
+document.querySelectorAll("dialog").forEach(d=>{let outside=false;d.addEventListener("pointerdown",e=>{const r=d.getBoundingClientRect();outside=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)});d.addEventListener("click",e=>{if(outside&&e.target===d&&d.id!=="storageProgressDialog"&&d.id!=="cloudProgressDialog"&&d.id!=="conflictManagerDialog"&&!(d.id==="feedbackDialog"&&feedbackBusy))d.close();outside=false})});
 function errorKey(e){if(e.message===CORE.storageProvider.errors.reauthorize)return "storageReauthorize";return e.name==="NotAllowedError"?"managementPermission":["config","authSdkFailed","unsupported","mismatch","authTimeout","authPopupClosed","authPopupBlocked","authFailed"].includes(e.message)?e.message:"failed"}
 function fail(e){if(e.name!=="AbortError"){record("error",errorKey(e));status(errorKey(e));if(typeof e.diagnostic==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(e.diagnostic)){status(errorKey(e),e.diagnostic);record("error","storage_diagnostic",{diagnostic:e.diagnostic})}}}
 async function exclusive(fn,onError=fail){if(busy||repoUI?.saving)return;busy=true;for(const id of ["signin",...storageButtons])$(id).disabled=true;document.querySelectorAll(".logout").forEach(b=>b.disabled=true);try{await fn()}catch(e){onError(e)}finally{busy=false;repoUI?.syncMenuState();for(const id of ["signin",...storageButtons])$(id).disabled=id==="signin"&&sdkLoading;document.querySelectorAll(".logout").forEach(b=>b.disabled=false);syncStorageButtons()}}
