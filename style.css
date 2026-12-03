@@ -183,3 +183,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 .storageChoices{max-width:var(--storage-choice-max-width);margin-inline:auto}.storageChoices .storageChoice{height:auto;min-block-size:var(--storage-choice-height)}
 
 #storageProgressDialog{max-inline-size:var(--storage-choice-max-width);box-sizing:border-box}#storageProgressBar{width:100%;accent-color:var(--text);block-size:var(--storage-choice-label-gap)}#storageProgressCount{text-align:end;font-variant-numeric:tabular-nums;color:var(--text)}
+
+#syncPerformance{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:12px}#syncPerformance h3{margin:0;font-size:1rem}#performanceForm .syncToggle{display:flex;align-items:center;gap:8px}#performanceForm #syncBatch{width:20px;min-height:20px;accent-color:var(--text);padding:0}#syncPerformance .syncStats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0;font-size:.875rem}#syncPerformance dd{margin:0;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#syncState,#syncSettingsError{font-size:.875rem;overflow-wrap:anywhere}#syncSettingsError:empty{display:none}

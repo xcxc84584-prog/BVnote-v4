@@ -18,6 +18,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
     if(!db.objectStoreNames.contains(S.conflicts))db.createObjectStore(S.conflicts,{keyPath:["scope","kind","container","id"]});
     if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"});
     if(!db.objectStoreNames.contains(S.batches))db.createObjectStore(S.batches,{keyPath:"scope"});
+    if(!db.objectStoreNames.contains(S.status))db.createObjectStore(S.status,{keyPath:"scope"});
     if(!db.objectStoreNames.contains(S.transfers))db.createObjectStore(S.transfers,{keyPath:["scope","operationId"]});
     if(!db.objectStoreNames.contains(S.receipts))db.createObjectStore(S.receipts,{keyPath:["scope","operationId"]})};
    request.onblocked=()=>{blocked=true;reject(invalid("local_db_blocked"))};request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;if(blocked){db.close();return}db.onversionchange=()=>{db.close();opening=null};resolve(db)}
@@ -84,14 +85,14 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  // ACKs are applied only against the current immutable batch and committed with entity/outbox changes.
  async function acknowledge(descriptor,batchId,acks){const scope=localScope(descriptor);
   if(!nonempty(batchId)||!Array.isArray(acks)||!acks.length||acks.length>C.maxOperations||new Set(acks.map(a=>a?.operationId)).size!==acks.length)throw invalid("invalid_commit_ack");
-  return transact([S.batches,S.outbox,S.receipts,S.transfers,...localEntityKinds.map(k=>S[k])],"readwrite",({store,request,finish,abort})=>{
+  return transact([S.batches,S.outbox,S.receipts,S.transfers,S.status,...localEntityKinds.map(k=>S[k])],"readwrite",({store,request,finish,abort})=>{
    const batches=store(S.batches),outbox=store(S.outbox),receipts=store(S.receipts);
    request(batches.get(scope),batch=>{
     if(!batch||batch.batchId!==batchId){abort(invalid("stale_commit_ack"));return}
     const done=new Set(batch.acknowledged||[]),byId=new Map(batch.commands.map(c=>[c.operationId,c]));
     for(const a of acks){const cmd=byId.get(a?.operationId);if(!cmd||a.status!=="ack"||(cmd.action!=="delete"&&!nonempty(a.version))||(cmd.action==="delete"&&a.version!==null)){abort(invalid("invalid_commit_ack"));return}}
     let i=0;
-    function next(){if(i===acks.length){const complete=done.size===batch.commands.length,result={complete,acknowledged:done.size};request(complete?batches.delete(scope):batches.put({...batch,acknowledged:[...done]}),()=>finish(result));return}
+    function next(){if(i===acks.length){const complete=done.size===batch.commands.length,result={complete,acknowledged:done.size};request(complete?batches.delete(scope):batches.put({...batch,acknowledged:[...done]}),()=>request(store(S.status).put({scope,lastAckAt:Date.now()}),()=>finish(result)));return}
      const a=acks[i++],cmd=byId.get(a.operationId);if(done.has(a.operationId)){next();return}
      // A later command must not be confirmed before the previous causal prefix.
      const expected=batch.commands.find(c=>!done.has(c.operationId));if(expected!==cmd){abort(invalid("out_of_order_commit_ack"));return}
@@ -132,6 +133,10 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  }
  async function transfer(descriptor,operationId){const scope=localScope(descriptor);return transact([S.transfers],"readonly",({store,request,finish})=>request(store(S.transfers).get([scope,operationId]),finish))}
  async function saveTransfer(descriptor,batchId,operationId,state){const scope=localScope(descriptor);return transact([S.transfers,S.batches],"readwrite",({store,request,finish,abort})=>request(store(S.batches).get(scope),batch=>{const cmd=batch?.commands.find(c=>c.operationId===operationId&&c.channel==="data");if(!cmd||batch.batchId!==batchId||(batch.acknowledged||[]).includes(operationId)){abort(invalid("stale_attachment_transfer"));return}request(store(S.transfers).put({...state,scope,batchId,operationId}),()=>finish(state))}))}
+ async function summary(descriptor){const scope=localScope(descriptor);return transact([S.outbox,S.status,S.conflicts],"readonly",({store,request,finish})=>{
+  const result={pendingCount:0,pendingBytes:0,conflictCount:0,lastAckAt:null},range=IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]);
+  request(store(S.status).get(scope),r=>{result.lastAckAt=r?.lastAckAt??null;request(store(S.conflicts).count(IDBKeyRange.bound([scope],[scope,[]])),n=>{result.conflictCount=n;const req=store(S.outbox).index("bySequence").openCursor(range);request(req,c=>{if(!c){finish(result);return}const v=c.value.payload;result.pendingCount++;result.pendingBytes+=v instanceof Blob?v.size:new TextEncoder().encode(JSON.stringify(v??null)).length;c.continue()})})})
+ })}
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,transfer,saveTransfer};
+ return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,transfer,saveTransfer,summary};
 }
