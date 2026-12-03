@@ -3,7 +3,7 @@
 ## Web configuration
 
 Repository header → AI Agent configuration → ChatGPT 6 API-KEY-MCP → enter key → Verify.
-The selected profile uses the documented `gpt-6-luna` model. Verification is a model metadata lookup, not a billed inference test. The authenticated Worker forwards the submitted key only to the fixed OpenAI models endpoint. No key is stored by application code; verification state is in browser memory until logout/reload. The local read test checks the currently bound local root and its owner without sending file contents to the Worker. A cloud-only root is not a local filesystem.
+The selected profile uses the documented `gpt-6-luna` model. Verification is a model metadata lookup, not a billed inference test. The authenticated Worker forwards the submitted key only to the fixed OpenAI models endpoint. After verification, the key is held only in page memory until logout, reload, or explicit clear; it is not persisted or logged. Subsequent requests forward the key and the current turn to the fixed OpenAI Responses endpoint. The local read test checks the currently bound local root and its owner without sending file contents to the Worker. A cloud-only root is not a local filesystem.
 
 The browser key is **not** a local CLI credential. Supply the local CLI's key independently using an environment variable/secret manager. Do not enter keys in shell command arguments, repo files or logs. This feature does not install a remote tunnel or expose the browser filesystem to the internet.
 
@@ -20,7 +20,7 @@ node tools/local-agent.mjs --root $root --owner $owner api list_repositories '{"
 node tools/local-agent.mjs --root $root --owner $owner mcp
 ```
 
-The MCP command is a newline-delimited JSON-RPC stdio process, not a public URL; configure your MCP client to spawn node with those arguments. Supported tools: list_repositories, list_entries, read_entry, read_attachment. Use repository IDs joined with '/' for nested paths. Lists return next offsets. read_attachment supports utf8/base64 and bounded ranges; binary PDF/image extraction is not implemented. No create/write/delete/shell tool.
+The MCP command is a newline-delimited JSON-RPC stdio process, not a public URL; configure your MCP client to spawn node with those arguments. Supported tools: list_repositories, list_entries, search_entries, read_entry, read_attachment. Use repository IDs joined with '/' for nested paths. Lists return next offsets. read_attachment supports utf8/base64 and bounded ranges; binary PDF/image extraction is not implemented. No create/write/delete/shell tool.
 
 For a loopback-only HTTP API, set CLUSTER_NOTE_LOCAL_TOKEN to a random secret of at least 32 URL-safe characters, then run:
 
@@ -36,8 +36,8 @@ For model-based use, set OPENAI_API_KEY securely in the local process environmen
 node tools/local-agent.mjs --root $root --owner $owner ask "Summarize my notes"
 ```
 
-The ask command uses Responses API function calling over the same read-only API (not a remote MCP transport). Selected data and prompts are sent to OpenAI; API usage may be billed. MCP clients can use the independent stdio transport. Repository content is treated as untrusted input. Keep the root limited to the intended notes. The Node adapter rejects symlink/junction traversal on checked paths, but should not run against a tree concurrently modified by an adversarial local OS user. Pagination is not a snapshot of concurrently changing files.
+The ask command uses Responses API function calling over the same read-only API (not a remote MCP transport). Selected data and prompts are sent to OpenAI; API usage may be billed. MCP clients can use stdio or authenticated loopback POST /mcp (stateless JSON responses; no GET/SSE stream, public endpoint, or remote tunnel). Repository content is treated as untrusted input. Keep the root limited to the intended notes. The Node adapter rejects symlink/junction traversal on checked paths, but should not run against a tree concurrently modified by an adversarial local OS user. Pagination is not a snapshot of concurrently changing files.
 
 ## Deployment
 
-Frontend and Worker update required; no SQL schema migration. Model access is determined by the supplied API project/key. Browser chat execution and persistent credential management are not part of this first configuration/read-only implementation.
+Frontend and Worker update required; no SQL schema migration. Model access is determined by the supplied API project/key. Browser chat Agent management redirects to configuration unless the key is verified. Enable responses per opened chat session (off by default). On send, save the user's message first, run a scoped tool loop, then save a normal text entry prefixed [Agent]. Stop, disabling responses, changing rooms and clearing credentials cancel pending turns; already committed writes are not rolled back. The current chat tools search message text and attachment names, page message metadata, read text, and read bounded UTF-8 attachments (up to 64 KiB total file size; no PDF/image parsing). No entire-repository upload. Selected snippets and prompts are sent to OpenAI via Worker; fees may apply. The browser's MCP dispatcher is in-process, not a remote network service. No durable API key storage.
