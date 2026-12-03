@@ -1,11 +1,11 @@
-import {agentError,runAgentTurn,createMcpChannel} from "./agent-channel.js?v=0081";
-import {toolsForChat} from "./chat-agent-tools.js?v=0081";
-import {aiDiagnostic,diagnosticText,withAgentLogin,isVerifiedAiResponse,releaseMatch,releaseDiagnostic} from "./agent-diagnostics.js?v=0081";
-import {CORE} from "./linkcore.js?v=0081";
-import {createLocalAgentAPI,browserLocalAdapter} from "./local-agent-api.js?v=0081";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0081";
-import {loggedFetch} from "./journal.js?v=0081";
-import {createAgentKeyVault} from "./agent-key-vault.js?v=0081";
+import {agentError,runAgentTurn,createMcpChannel} from "./agent-channel.js?v=0082";
+import {toolsForChat} from "./chat-agent-tools.js?v=0082";
+import {aiDiagnostic,diagnosticText,withAgentLogin,isVerifiedAiResponse,releaseMatch,releaseDiagnostic} from "./agent-diagnostics.js?v=0082";
+import {CORE} from "./linkcore.js?v=0082";
+import {createLocalAgentAPI,browserLocalAdapter} from "./local-agent-api.js?v=0082";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0082";
+import {loggedFetch} from "./journal.js?v=0082";
+import {createAgentKeyVault} from "./agent-key-vault.js?v=0082";
 const C=CORE.agentAPI.ai;
 export function initAiAgentConfig({t,record,context,loginCredential,recoverLogin,invalidateLogin=()=>{},trigger}){
  const $=id=>document.getElementById(id),dialog=$("aiAgentConfigDialog"),form=$("aiAgentConfigForm"),choose=$("aiAgentChoose"),setup=$("aiAgentSetup"),key=$("aiAgentKey"),verify=$("aiAgentVerify"),testRead=$("aiAgentReadTest"),status=$("aiAgentStatus"),readStatus=$("aiAgentReadStatus"),probe=$("aiAgentProbe"),diagnostic=$("aiAgentDiagnostic");
