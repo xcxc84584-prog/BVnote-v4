@@ -29,7 +29,7 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
    status=response.status;const raw=await response.text();bytesOut=new TextEncoder().encode(raw).length;
    let data;try{data=JSON.parse(raw)}catch{throw fail("DataError","invalid_response")}
    trace=validStorageUUID(data.trace)?data.trace:null;
-   if(!response.ok||data.ok!==true){const e=cloudError(data.error,status);if(trace)e.diagnostic=trace;throw e}
+   if(!response.ok||data.ok!==true){const e=cloudError(data.error,status);if(trace)e.diagnostic=trace;e.status=status;throw e}
    signal?.throwIfAborted();ok=true;return data;
   }finally{const durationMs=performance.now()-started;try{record("http",C.events.http,{chainId,requestId,operation:op,route,method:"POST",status,ok,trace,...transportMetrics(bytesIn,bytesOut,durationMs)});if(trace)record("storage","storage_trace",{chainId,requestId,trace,ok})}catch{}}
  };

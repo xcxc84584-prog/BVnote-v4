@@ -18,6 +18,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
     if(!db.objectStoreNames.contains(S.conflicts))db.createObjectStore(S.conflicts,{keyPath:["scope","kind","container","id"]});
     if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"});
     if(!db.objectStoreNames.contains(S.batches))db.createObjectStore(S.batches,{keyPath:"scope"});
+    if(!db.objectStoreNames.contains(S.transfers))db.createObjectStore(S.transfers,{keyPath:["scope","operationId"]});
     if(!db.objectStoreNames.contains(S.receipts))db.createObjectStore(S.receipts,{keyPath:["scope","operationId"]})};
    request.onblocked=()=>{blocked=true;reject(invalid("local_db_blocked"))};request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;if(blocked){db.close();return}db.onversionchange=()=>{db.close();opening=null};resolve(db)}
   }).catch(e=>{opening=null;throw e});return opening
@@ -83,7 +84,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  // ACKs are applied only against the current immutable batch and committed with entity/outbox changes.
  async function acknowledge(descriptor,batchId,acks){const scope=localScope(descriptor);
   if(!nonempty(batchId)||!Array.isArray(acks)||!acks.length||acks.length>C.maxOperations||new Set(acks.map(a=>a?.operationId)).size!==acks.length)throw invalid("invalid_commit_ack");
-  return transact([S.batches,S.outbox,S.receipts,...localEntityKinds.map(k=>S[k])],"readwrite",({store,request,finish,abort})=>{
+  return transact([S.batches,S.outbox,S.receipts,S.transfers,...localEntityKinds.map(k=>S[k])],"readwrite",({store,request,finish,abort})=>{
    const batches=store(S.batches),outbox=store(S.outbox),receipts=store(S.receipts);
    request(batches.get(scope),batch=>{
     if(!batch||batch.batchId!==batchId){abort(invalid("stale_commit_ack"));return}
@@ -96,7 +97,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
      const expected=batch.commands.find(c=>!done.has(c.operationId));if(expected!==cmd){abort(invalid("out_of_order_commit_ack"));return}
      let j=0;function removeSource(){if(j<cmd.sourceOperationIds.length){const id=cmd.sourceOperationIds[j++];request(outbox.get([scope,id]),row=>{if(!row||row.batchId!==batchId||row.status!=="frozen"){abort(invalid("missing_frozen_operation"));return}request(receipts.add({scope,operationId:id,wireOperationId:cmd.operationId,batchId,version:a.version}),()=>request(outbox.delete([scope,id]),removeSource))});return}
       const table=store(S[cmd.kind]);request(table.get([scope,cmd.container,cmd.id]),row=>{if(!row){abort(invalid("missing_local_entity"));return}const latest=cmd.sourceOperationIds.includes(row.lastOperationId);const updated={...row,baseVersion:a.version,baseValue:cmd.payload,baseDeleted:cmd.action==="delete",pending:!latest};if(latest)delete updated.lastOperationId;
-       request(table.put(updated),()=>request(outbox.index("byEntity").getAll([scope,cmd.kind,cmd.container,cmd.id]),later=>{const pending=later.filter(x=>x.status==="pending");let pi=0;function adjust(){if(pi===pending.length){done.add(a.operationId);next();return}const p=pending[pi++];request(outbox.put({...p,baseVersion:a.version}),adjust)}adjust()}))})
+       request(table.put(updated),()=>request(outbox.index("byEntity").getAll([scope,cmd.kind,cmd.container,cmd.id]),later=>{const pending=later.filter(x=>x.status==="pending");let pi=0;function adjust(){if(pi===pending.length){done.add(a.operationId);request(store(S.transfers).delete([scope,a.operationId]),next);return}const p=pending[pi++];request(outbox.put({...p,baseVersion:a.version}),adjust)}adjust()}))})
      }removeSource()
     }next()
    })
@@ -129,6 +130,8 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
    }
   })
  }
+ async function transfer(descriptor,operationId){const scope=localScope(descriptor);return transact([S.transfers],"readonly",({store,request,finish})=>request(store(S.transfers).get([scope,operationId]),finish))}
+ async function saveTransfer(descriptor,batchId,operationId,state){const scope=localScope(descriptor);return transact([S.transfers,S.batches],"readwrite",({store,request,finish,abort})=>request(store(S.batches).get(scope),batch=>{const cmd=batch?.commands.find(c=>c.operationId===operationId&&c.channel==="data");if(!cmd||batch.batchId!==batchId||(batch.acknowledged||[]).includes(operationId)){abort(invalid("stale_attachment_transfer"));return}request(store(S.transfers).put({...state,scope,batchId,operationId}),()=>finish(state))}))}
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote};
+ return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,transfer,saveTransfer};
 }
