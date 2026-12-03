@@ -7,5 +7,5 @@ export function createCommitOutbox({store=createLocalStore(),record=()=>{},clock
   try{batch=await store.freezeBatch(descriptor,{batchId:uuid(),createdAt:now(),limit});ok=true;return batch}
   finally{try{record("storage","commit_batch_prepare",{ok,batchId:batch?.batchId,count:batch?.sourceCount??0,commandCount:batch?.commandCount??0,durationMs:Math.round(clock()-start)})}catch{}}
  }
- return {prepare,active:store.activeBatch,pending:store.pending,close:store.close};
+ return {prepare,active:store.activeBatch,pending:store.pending,acknowledge:store.acknowledge,close:store.close};
 }

@@ -13,7 +13,8 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
    request.onupgradeneeded=()=>{const db=request.result;for(const kind of localEntityKinds){if(!db.objectStoreNames.contains(S[kind])){const store=db.createObjectStore(S[kind],{keyPath:["scope","container","id"]});store.createIndex("byContainer",["scope","container"])}}
     if(!db.objectStoreNames.contains(S.outbox)){const store=db.createObjectStore(S.outbox,{keyPath:["scope","operationId"]});store.createIndex("bySequence",["scope","sequence"],{unique:true})}
     if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"});
-    if(!db.objectStoreNames.contains(S.batches))db.createObjectStore(S.batches,{keyPath:"scope"})};
+    if(!db.objectStoreNames.contains(S.batches))db.createObjectStore(S.batches,{keyPath:"scope"});
+    if(!db.objectStoreNames.contains(S.receipts))db.createObjectStore(S.receipts,{keyPath:["scope","operationId"]})};
    request.onblocked=()=>{blocked=true;reject(invalid("local_db_blocked"))};request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;if(blocked){db.close();return}db.onversionchange=()=>{db.close();opening=null};resolve(db)}
   }).catch(e=>{opening=null;throw e});return opening
  }
@@ -34,12 +35,12 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  async function commit(descriptor,operations){const scope=localScope(descriptor);
   if(!Array.isArray(operations)||!operations.length||operations.length>C.maxOperations)throw invalid("invalid_local_operations");
   const ids=new Set();for(const op of operations){key(scope,op.kind,op.container,op.id);if(!["create","update","delete"].includes(op.action)||!nonempty(op.operationId)||ids.has(op.operationId)||op.action!=="delete"&&!Object.hasOwn(op,"value"))throw invalid("invalid_local_operation");if(op.dependencies!==undefined&&(!Array.isArray(op.dependencies)||op.dependencies.some(x=>!nonempty(x)||x===op.operationId)))throw invalid("invalid_local_dependencies");ids.add(op.operationId)}
-  const names=[...new Set(operations.map(o=>S[o.kind])),S.outbox,S.sequences];
+  const names=[...new Set(operations.map(o=>S[o.kind])),S.outbox,S.sequences,S.receipts];
   return transact(names,"readwrite",({store,request,finish,abort})=>{const outbox=store(S.outbox),sequences=store(S.sequences),results=[];let i=0,sequence=0;
    request(sequences.get(scope),counter=>{sequence=counter?.sequence??0;next()});
    function next(){if(i===operations.length){request(sequences.put({scope,sequence}),()=>finish(results));return}
     const op=operations[i++],table=store(S[op.kind]),k=[scope,op.container,op.id];
-    request(outbox.get([scope,op.operationId]),duplicate=>{if(duplicate){abort(invalid("duplicate_operation_id"));return}
+    request(store(S.receipts).get([scope,op.operationId]),receipt=>{if(receipt){abort(invalid("duplicate_operation_id"));return}request(outbox.get([scope,op.operationId]),duplicate=>{if(duplicate){abort(invalid("duplicate_operation_id"));return}
      request(table.get(k),prior=>{
       if(op.action==="create"?!!prior:!prior||prior.deleted){abort(invalid("local_entity_conflict"));return}
       if(op.expectedRevision!==undefined&&op.expectedRevision!==(prior?.localRevision??0)){abort(invalid("local_revision_conflict"));return}
@@ -49,14 +50,14 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
       const entry={scope,operationId:op.operationId,sequence:++sequence,kind:op.kind,container:op.container,id:op.id,action:op.action,baseVersion,localRevision,payload:row.value,dependencies:[...new Set([...(op.dependencies||[]),...(prior?.lastOperationId?[prior.lastOperationId]:[])])],status:"pending",createdAt:op.createdAt};
       row.lastOperationId=op.operationId;request(table.put(row),()=>request(outbox.add(entry),()=>{results.push({row,operation:entry});next()}))
      })
-    })
+    })})
    }
   })}
  // Freeze the oldest causal prefix and its source mapping atomically; subsequent edits append new operations.
  async function freezeBatch(descriptor,{batchId,createdAt,limit=C.maxOperations}={}){
   const scope=localScope(descriptor);
   if(!nonempty(batchId)||!nonempty(createdAt)||!Number.isInteger(limit)||limit<1||limit>C.maxOperations)throw invalid("invalid_commit_batch");
-  return transact([S.batches,S.outbox],"readwrite",({store,request,finish,abort})=>{
+  return transact([S.batches,S.outbox,S.receipts],"readwrite",({store,request,finish,abort})=>{
    const batches=store(S.batches),outbox=store(S.outbox);
    request(batches.get(scope),existing=>{
     if(existing){finish(existing);return}
@@ -64,14 +65,38 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
     request(req,cursor=>{
      if(cursor&&rows.length<limit){rows.push(cursor.value);cursor.continue();return}
      if(!rows.length){finish(null);return}
-     let plan;try{plan=compactCommit(rows)}catch(e){abort(e);return}
-     const batch={scope,batchId,createdAt,status:"frozen",firstSequence:rows[0].sequence,lastSequence:rows.at(-1).sequence,...plan};
-     let i=0;function mark(){if(i===rows.length){request(batches.add(batch),()=>finish(batch));return}const row=rows[i++];request(outbox.put({...row,status:"frozen",batchId}),mark)}mark();
+     const own=new Set(rows.map(r=>r.operationId)),external=[...new Set(rows.flatMap(r=>r.dependencies).filter(id=>!own.has(id)))],confirmed=new Map();let dep=0;
+     function resolveDependency(){if(dep<external.length){const id=external[dep++];request(store(S.receipts).get([scope,id]),receipt=>{if(!receipt){abort(invalid("unresolved_commit_dependency"));return}confirmed.set(id,receipt.wireOperationId);resolveDependency()});return}
+      let plan;try{plan=compactCommit(rows,{acknowledged:[...confirmed.keys()]});for(const cmd of plan.commands)cmd.dependencies=[...new Set(cmd.dependencies.map(id=>confirmed.get(id)||id))]}catch(e){abort(e);return}
+      const batch={scope,batchId,createdAt,status:"frozen",firstSequence:rows[0].sequence,lastSequence:rows.at(-1).sequence,acknowledged:[],...plan};
+      let i=0;function mark(){if(i===rows.length){request(batches.add(batch),()=>finish(batch));return}const row=rows[i++];request(outbox.put({...row,status:"frozen",batchId}),mark)}mark();
+     }resolveDependency();
     });
    })
   })
  }
  async function activeBatch(descriptor){const scope=localScope(descriptor);return transact([S.batches],"readonly",({store,request,finish})=>request(store(S.batches).get(scope),finish))}
+ // ACKs are applied only against the current immutable batch and committed with entity/outbox changes.
+ async function acknowledge(descriptor,batchId,acks){const scope=localScope(descriptor);
+  if(!nonempty(batchId)||!Array.isArray(acks)||!acks.length||acks.length>C.maxOperations||new Set(acks.map(a=>a?.operationId)).size!==acks.length)throw invalid("invalid_commit_ack");
+  return transact([S.batches,S.outbox,S.receipts,...localEntityKinds.map(k=>S[k])],"readwrite",({store,request,finish,abort})=>{
+   const batches=store(S.batches),outbox=store(S.outbox),receipts=store(S.receipts);
+   request(batches.get(scope),batch=>{
+    if(!batch||batch.batchId!==batchId){abort(invalid("stale_commit_ack"));return}
+    const done=new Set(batch.acknowledged||[]),byId=new Map(batch.commands.map(c=>[c.operationId,c]));
+    for(const a of acks){const cmd=byId.get(a?.operationId);if(!cmd||a.status!=="ack"||(cmd.action!=="delete"&&!nonempty(a.version))||(cmd.action==="delete"&&a.version!==null)){abort(invalid("invalid_commit_ack"));return}}
+    let i=0;
+    function next(){if(i===acks.length){const complete=done.size===batch.commands.length,result={complete,acknowledged:done.size};request(complete?batches.delete(scope):batches.put({...batch,acknowledged:[...done]}),()=>finish(result));return}
+     const a=acks[i++],cmd=byId.get(a.operationId);if(done.has(a.operationId)){next();return}
+     // A later command must not be confirmed before the previous causal prefix.
+     const expected=batch.commands.find(c=>!done.has(c.operationId));if(expected!==cmd){abort(invalid("out_of_order_commit_ack"));return}
+     let j=0;function removeSource(){if(j<cmd.sourceOperationIds.length){const id=cmd.sourceOperationIds[j++];request(outbox.get([scope,id]),row=>{if(!row||row.batchId!==batchId||row.status!=="frozen"){abort(invalid("missing_frozen_operation"));return}request(receipts.add({scope,operationId:id,wireOperationId:cmd.operationId,batchId,version:a.version}),()=>request(outbox.delete([scope,id]),removeSource))});return}
+      const table=store(S[cmd.kind]);request(table.get([scope,cmd.container,cmd.id]),row=>{if(!row){abort(invalid("missing_local_entity"));return}const latest=cmd.sourceOperationIds.includes(row.lastOperationId);const updated={...row,baseVersion:a.version,pending:!latest};if(latest)delete updated.lastOperationId;request(table.put(updated),()=>{done.add(a.operationId);next()})})
+     }removeSource()
+    }next()
+   })
+  })
+ }
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch};
+ return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge};
 }

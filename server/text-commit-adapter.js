@@ -1,0 +1,25 @@
+import {CORE} from "../linkcore.js";
+import {handleAgentStorage} from "./agent-storage.js";
+import {openCloudFilesystem} from "../cloud-filesystem.js";
+import {readJsonFile,writeStorageFile} from "../storage-json.js";
+const R=CORE.repositories,W=CORE.workspace;
+const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
+const pathOK=v=>typeof v==="string"&&v.split("/").length<=CORE.agentAPI.maxDepth&&v.split("/").every(x=>x.startsWith("repo_")&&uuid(x.slice(5)));
+export function createTextCommitAdapter(req,env,sql,c,opts){
+ // Initial materializer supports new text messages only. Other mutations fail closed
+ // until version reconciliation and entity-specific adapters are implemented.
+ function supports(cmd){const r=cmd?.payload;return cmd.kind==="messages"&&cmd.action==="create"&&cmd.baseVersion===null&&pathOK(cmd.container)&&uuid(cmd.id)&&r?.id===cmd.id&&r.schema===W.schema&&r.kind===W.kinds.text&&typeof r.text==="string"&&typeof r.pinned==="boolean"&&typeof r.createdAt==="string"&&Number.isFinite(Date.parse(r.createdAt))&&Object.keys(r).every(k=>["id","schema","kind","text","pinned","createdAt"].includes(k))&&new TextEncoder().encode(JSON.stringify(r)).length<=CORE.agentAPI.maxFileBytes}
+ async function apply(cmd){const request=async(op,body)=>{const url=new URL(req.url);url.pathname=CORE.storageProvider.cloud.basePath+"/"+op;const res=await handleAgentStorage(new Request(url,{method:"POST",body:JSON.stringify(body)}),env,sql,c,{...opts,repositoryOwner:true});const data=await res.json();if(!res.ok||!data.ok)throw new DOMException(data.error||"cloud_failed",data.error==="not_found"?"NotFoundError":"InvalidStateError");return data};
+  const fs=await openCloudFilesystem({owner:c.sub,rootId:c.folder,request});try{let dir=fs.root;const root=await readJsonFile(await dir.getFileHandle(CORE.storage.manifest));if(root.owner!==c.sub||root.schema!==CORE.schema)throw Error("mismatch");
+   for(const id of cmd.container.split("/")){dir=await (await dir.getDirectoryHandle(R.directory)).getDirectoryHandle(id);const meta=await readJsonFile(await dir.getFileHandle(R.manifest));if(meta.id!==id||meta.owner!==c.sub||meta.schema!==R.schema)throw Error("mismatch")}
+   const entries=await dir.getDirectoryHandle(W.entries,{create:true}),name=cmd.id+".json";
+   // Never overwrite an existing message, even if another client used the same ID.
+   try{await entries.getFileHandle(name);throw Error("message_exists")}catch(e){if(e.name!=="NotFoundError")throw e}
+   await writeStorageFile(dir,W.indexDirty,"1");
+   await writeStorageFile(entries,name,JSON.stringify(cmd.payload));
+   const handle=await entries.getFileHandle(name),file=await handle.getFile();if(await file.text()!==JSON.stringify(cmd.payload))throw Error("message_verification_failed");
+   await writeStorageFile(dir,W.indexDirty,"1");const meta=await handle.metadata();return String(meta.version??"")
+  }finally{fs.dispose()}
+ }
+ return {supports,apply};
+}
