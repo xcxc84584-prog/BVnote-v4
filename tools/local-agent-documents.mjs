@@ -1,0 +1,6 @@
+import {CORE} from "../linkcore.js";
+import {readAgentPdf} from "../agent-pdf-read.js";
+const C=CORE.agentAPI.ai;
+const failure=code=>Object.assign(new Error(code),{code});
+export async function readNodePdf(blob,page,offset){return readAgentPdf(blob,page,offset,undefined,()=>import("pdfjs-dist/legacy/build/pdf.mjs"))}
+export async function createNodePdf(content,{font=process.env.CLUSTER_NOTE_PDF_FONT}={}){if(typeof content!=="string"||content.length>C.artifactChars)throw failure("artifact_text_limit");if(!font&&/[^\x00-\x7f]/.test(content))throw failure("pdf_font_required");const {default:PDFDocument}=await import("pdfkit");return new Promise((resolve,reject)=>{const doc=new PDFDocument({size:"A4",margin:50,autoFirstPage:false}),chunks=[];let bytes=0,pages=0,failed=false;const stop=code=>{if(failed)return;failed=true;reject(failure(code))};doc.on("data",c=>{bytes+=c.length;if(bytes>C.artifactBytes)stop("artifact_size_limit");else if(!failed)chunks.push(c)});doc.on("error",()=>stop("pdf_generation_failed"));doc.on("pageAdded",()=>{if(++pages>C.pdfPages)stop("pdf_page_limit")});doc.on("end",()=>{if(!failed)resolve(new Blob(chunks,{type:"application/pdf"}))});try{doc.addPage();if(font)doc.font(font);doc.fontSize(12).text(content);doc.end()}catch{stop("pdf_generation_failed");try{doc.end()}catch{}}})}

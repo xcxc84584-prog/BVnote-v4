@@ -10,7 +10,7 @@ export const chatAgentTools=Object.freeze([
  {name:"search_entries",description:"Search current chat messages and attachment filenames by keyword. Use next offset to continue scanning.",inputSchema:schema({query:{type:"string"},offset:{type:"integer"}},["query"])},
  {name:"read_entry",description:"Read a message by ID, optionally with character offset.",inputSchema:schema({id:{type:"string"},offset:{type:"integer"}},["id"])},
  {name:"read_attachment",description:"Read UTF-8 text attachment in the current chat by ID and character offset. For PDFs and ZIPs use dedicated tools.",inputSchema:schema({id:{type:"string"},offset:{type:"integer"}},["id"])},
- {name:"read_visual",description:"Read actual image pixels (PNG/JPEG/WebP/GIF) or PDF visual content from a current-chat attachment, up to 512 KiB. Use only when user requests analysis of the attachment.",inputSchema:schema({id:{type:"string"}},["id"])},
+ {name:"read_visual",description:"Read actual image pixels (PNG/JPEG/WebP/GIF) or PDF visual content from a current-chat attachment, within the configured binary attachment size limit. Use only when user requests analysis of the attachment.",inputSchema:schema({id:{type:"string"}},["id"])},
  {name:"read_pdf",description:"Extract bounded text from one page of a current-chat PDF. Image-only pages have no extractable text.",inputSchema:schema({id:{type:"string"},page:{type:"integer"},offset:{type:"integer"}},["id","page"])},
  {name:"read_document",description:"List DOCX, XLSX, PPTX text-bearing package parts or read one selected XML member with offset. Read only; no macros or external links.",inputSchema:schema({id:{type:"string"},member:{type:"string"},offset:{type:"integer"}},["id"])},
  {name:"read_zip",description:"List ZIP members or read a selected UTF-8 text member without extracting to disk.",inputSchema:schema({id:{type:"string"},member:{type:"string"},offset:{type:"integer"}},["id"])}
@@ -22,22 +22,22 @@ export const chatFileTools=Object.freeze([
  {name:"replace_attachment",description:"Replace an existing attachment with a generated file after user approval. The new attachment is saved first; its ID may change. Use the same content format as create_attachment; replacement regenerates the document and does not preserve its original layout.",inputSchema:schema({id:{type:"string"},...artifactFields},["id","name"]),annotations:{readOnlyHint:false,destructiveHint:true}},
  {name:"delete_attachment",description:"Delete a specific current-chat attachment after user approval; never delete a repository.",inputSchema:schema({id:{type:"string"}},["id"]),annotations:{readOnlyHint:false,destructiveHint:true}}
 ]);
-export const toolsForChat=(write=false)=>write?[...chatAgentTools,...chatFileTools]:chatAgentTools;
+export const toolsForChat=(write=false,extended=true)=>{const read=extended?chatAgentTools:chatAgentTools.filter(t=>!["read_visual","read_document"].includes(t.name));return write?[...read,...chatFileTools]:read};
 const integer=(n,max)=>{if(!Number.isSafeInteger(n)||n<0||n>max)throw agentError("invalid_range");return n};
 const meta=r=>({id:r.id,kind:r.kind,createdAt:r.createdAt,...(r.kind==="file"?{name:r.name,mime:r.mime,size:r.size}:{excerpt:String(r.text||"").slice(0,160)})});
 const isText=r=>/^text\//i.test(r.mime||"")||supportedText(r.name);
-export function createChatAgentAPI({rows,readAttachment,readPdf,mutate,canWrite=()=>false,createPdf,valid=()=>true,signal,record=()=>{}}){
+export function createChatAgentAPI({rows,readAttachment,readPdf,mutate,canWrite=()=>false,createPdf,extended=true,valid=()=>true,signal,record=()=>{}}){
  let actions=0,written=0;const snapshot=rows.map(r=>({...r})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id))),ids=new Map(snapshot.map(r=>[r.id,r]));
  const guard=()=>{checkAbort(signal);if(!valid())throw agentError("scope_expired")};
  async function checkedBlob(r,max){guard();if(!r||r.kind!=="file")throw agentError("not_attachment");if(!Number.isSafeInteger(r.size)||r.size<0||r.size>max)throw agentError("attachment_too_large");const b=await readAttachment(r);guard();if(!(b instanceof Blob)||b.size!==r.size||b.size>max)throw agentError("attachment_size_mismatch");return b}
  function syncChanges(value){for(const id of value.removed||[]){ids.delete(id);const i=snapshot.findIndex(r=>r.id===id);if(i>=0)snapshot.splice(i,1)}for(const row of value.rows||[]){const copy={...row},i=snapshot.findIndex(r=>r.id===copy.id);ids.set(copy.id,copy);if(i>=0)snapshot[i]=copy;else snapshot.unshift(copy)}}
  return {async call(name,args={}){
- const start=performance.now();let ok=false,bytes=0;try{guard();if(!args||typeof args!=="object"||Array.isArray(args)||!toolsForChat(true).some(t=>t.name===name))throw agentError("invalid_operation");
- const spec=toolsForChat(true).find(t=>t.name===name);if(Object.keys(args).some(k=>!Object.hasOwn(spec.inputSchema.properties,k)))throw agentError("invalid_argument");
+ const start=performance.now();let ok=false,bytes=0;try{guard();if(!args||typeof args!=="object"||Array.isArray(args)||!toolsForChat(true,extended).some(t=>t.name===name))throw agentError("invalid_operation");
+ const spec=toolsForChat(true,extended).find(t=>t.name===name);if(Object.keys(args).some(k=>!Object.hasOwn(spec.inputSchema.properties,k)))throw agentError("invalid_argument");
  const offset=integer(args.offset??0,Number.MAX_SAFE_INTEGER);let result;
  if(chatFileTools.some(t=>t.name===name)){
  if(!mutate||!canWrite())throw agentError("file_permission_denied");if(++actions>C.fileActionsMax)throw agentError("file_action_limit");const target=name==="create_attachment"?null:ids.get(args.id);if(name!=="create_attachment"&&(!target||target.kind!=="file"))throw agentError("not_found");
- let artifact=null;if(name==="create_attachment"||name==="replace_attachment"){artifact=await makeArtifact(args,{...(createPdf?{pdf:createPdf}:{}),readSource:(id,max)=>checkedBlob(ids.get(id),max)});bytes=artifact.blob.size;if(written+bytes>C.fileActionBytes)throw agentError("artifact_size_limit");written+=bytes}
+ let artifact=null;if(name==="create_attachment"||name==="replace_attachment"){if(!extended&&Object.hasOwn(officeMime,String(args.name||"").split(".").at(-1).toLowerCase()))throw agentError("unsupported_artifact");artifact=await makeArtifact(args,{...(createPdf?{pdf:createPdf}:{}),readSource:(id,max)=>checkedBlob(ids.get(id),max)});bytes=artifact.blob.size;if(written+bytes>C.fileActionBytes)throw agentError("artifact_size_limit");written+=bytes}
  else if(name==="rename_attachment")safeFilename(args.name);
  guard();if(!canWrite())throw agentError("file_permission_denied");const change=await mutate({operation:name,target,artifact,name:args.name});guard();if(!change||typeof change!=="object")throw agentError("file_operation_failed");syncChanges(change);result={status:change.status||"ok",items:(change.rows||[]).map(meta),removed:change.removed||[]};
  }

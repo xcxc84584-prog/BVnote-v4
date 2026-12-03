@@ -7,5 +7,9 @@
   "version": "0.0.80",
   "devDependencies": {
     "fake-indexeddb": "6.0.0"
+  },
+  "optionalDependencies": {
+    "pdfkit": "0.17.1",
+    "pdfjs-dist": "5.4.624"
   }
 }

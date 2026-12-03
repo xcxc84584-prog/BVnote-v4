@@ -20,7 +20,7 @@ node tools/local-agent.mjs --root $root --owner $owner api list_repositories '{"
 node tools/local-agent.mjs --root $root --owner $owner mcp
 ```
 
-The MCP command is a newline-delimited JSON-RPC stdio process, not a public URL; configure your MCP client to spawn node with those arguments. Supported tools: list_repositories, list_entries, search_entries, read_entry, read_attachment. Use repository IDs joined with '/' for nested paths. Lists return next offsets. read_attachment supports utf8/base64 and bounded ranges; binary PDF/image extraction is not implemented. No create/write/delete/shell tool.
+The MCP command is a newline-delimited JSON-RPC stdio process, not a public URL; configure your MCP client to spawn node with those arguments. Supported read tools: list_repositories, list_entries, search_entries, read_entry, read_attachment, read_visual, read_pdf, read_document, read_zip. Use repository IDs joined with '/' for nested paths. Lists return next offsets. read_attachment supports utf8/base64 and bounded ranges. Native visual input is limited to 2 MiB per attachment; read_pdf uses PDF.js for one page. Install optional PDF libraries with npm install. MCP is read-only by default.
 
 For a loopback-only HTTP API, set CLUSTER_NOTE_LOCAL_TOKEN to a random secret of at least 32 URL-safe characters, then run:
 
@@ -28,7 +28,7 @@ For a loopback-only HTTP API, set CLUSTER_NOTE_LOCAL_TOKEN to a random secret of
 node tools/local-agent.mjs --root $root --owner $owner serve 8765
 ```
 
-POST http://127.0.0.1:8765/v1/read with Authorization: Bearer <local-token>, JSON body {"operation":"list_repositories","arguments":{"path":""}}. Browser origins are rejected. The token is distinct from the OpenAI key. Do not publish/forward this port.
+POST http://127.0.0.1:8765/v1/read with Authorization: Bearer <local-token>, JSON body {"operation":"list_repositories","arguments":{"path":""}}. Browser origins are rejected. /v1/call permits configured mutations; /v1/read remains read-only. The token is distinct from the OpenAI key. Do not publish/forward this port.
 
 For model-based use, set OPENAI_API_KEY securely in the local process environment and invoke:
 
@@ -41,3 +41,19 @@ The ask command uses Responses API function calling over the same read-only API 
 ## Deployment
 
 Frontend and Worker update required; no SQL schema migration. Model access is determined by the supplied API project/key. Browser chat Agent management redirects to configuration unless the key is verified. Enable responses per opened chat session (off by default). On send, save the user's message first, run a scoped tool loop, then save a normal text entry prefixed [Agent]. Stop, disabling responses, changing rooms and clearing credentials cancel pending turns; already committed writes are not rolled back. The current chat tools search message text and attachment names, page message metadata, read text, and read bounded UTF-8 attachments (up to 64 KiB total file size; no PDF/image parsing). No entire-repository upload. Selected snippets and prompts are sent to OpenAI via Worker; fees may apply. The browser's MCP dispatcher is in-process, not a remote network service. The browser vault does not share credentials with CLI/MCP.
+
+## Local file actions (opt-in)
+
+Close all web tabs using the selected local repository before enabling CLI writes; use only one writer process and reload the web app afterwards. These changes target a real local folder, not the cloud or TSAC outbox. Use `--write` before the command to create attachments; add `--allow-destructive` only after explicitly approving rename, replace and delete for this process. MCP clients should request per-call confirmation for destructive operations. No arbitrary path or shell execution is exposed. Repository owner manifests and attachment IDs are checked. Writes mark the existing browser workspace index dirty. A replacement saves a new attachment before removing the original and may change the ID.
+
+```powershell
+npm install --ignore-scripts
+node tools/local-agent.mjs --root $root --owner $owner --write api create_attachment '{"path":"repo_UUID","name":"notes.docx","content":"Notes"}'
+node tools/local-agent.mjs --root $root --owner $owner --write mcp
+node tools/local-agent.mjs --root $root --owner $owner --write serve 8765
+node tools/local-agent.mjs --root $root --owner $owner --write ask "Generate a Word summary in the specified repository"
+```
+
+PDF generation in the local CLI uses PDFKit; non-ASCII text requires a configured Unicode font file via CLUSTER_NOTE_PDF_FONT. PDF reading uses PDF.js. Office documents use a bounded basic Open XML package writer, with native content types and ZIP integrity; read_document returns selected OOXML parts, not fully rendered documents. For XLSX use JSON rows, for PPTX use JSON objects with title and body. ZIP, plain text, code and Office outputs are saved as real repository attachments. Office replacement regenerates the file rather than preserving its original layout, charts, styles, formulas or macros. See docs/agent-file-tools.md.
+
+References: https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem (scoped tools and native media); https://github.com/mozilla/pdf.js (PDF reading); https://github.com/foliojs/pdfkit (PDF generation); https://github.com/dolanmiu/docx and https://github.com/gitbrent/PptxGenJS (Office package generation interfaces). No third-party runtime browser script added.
