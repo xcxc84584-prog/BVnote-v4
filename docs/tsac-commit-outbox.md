@@ -1,0 +1,7 @@
+# CP-05 — Durable batch snapshot and compaction
+
+Schema 2 adds commit_batches to IndexedDB without deleting schema 1 stores. One active frozen batch per storage identity. An atomic transaction reads the oldest pending prefix (max 150), validates strictly increasing sequences and dependencies, compacts adjacent full-snapshot mutations, stores the batch plus source-to-command mapping, and marks source rows frozen. New edits append to outbox, never edit frozen rows. Concurrent tabs reuse the active batch. No ACK or transmission yet.
+
+Safe rules: CREATE + UPDATE => CREATE with final snapshot; UPDATE + UPDATE => UPDATE with final snapshot; UPDATE + DELETE => DELETE. No cross-entity reordering; preserve attachments, intermediate externally referenced source IDs and different base versions. CREATE + DELETE is intentionally retained until durable no-op ACK, dependency and remote-existence semantics are available. MOVE/SORT adapters must express atomic source/destination or order-snapshot changes; not yet wired. Dependencies missing from the selected prefix fail closed; CP-06 will integrate durable receipts and acknowledged-dependency handling. The frozen snapshot includes blobs for now; CP-08 must separate data transport. All snapshots use IndexedDB structured clone, so caller mutations cannot alter stored batches.
+
+No Neon migration, Worker deployment or main merge. Local-first release gate remains off.

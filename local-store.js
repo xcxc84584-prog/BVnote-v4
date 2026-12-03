@@ -1,4 +1,5 @@
 import {CORE} from "./linkcore.js?v=0079";
+import {compactCommit} from "./commit-compactor.js?v=0079";
 import {storageIdentity} from "./storage-provider.js?v=0079";
 const C=CORE.storageProvider.localCommit,S=C.stores;
 export const localEntityKinds=Object.freeze(["repositories","messages","attachments","orders"]);
@@ -11,7 +12,8 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   opening=new Promise((resolve,reject)=>{const request=factory.open(name,C.schema);let blocked=false;
    request.onupgradeneeded=()=>{const db=request.result;for(const kind of localEntityKinds){if(!db.objectStoreNames.contains(S[kind])){const store=db.createObjectStore(S[kind],{keyPath:["scope","container","id"]});store.createIndex("byContainer",["scope","container"])}}
     if(!db.objectStoreNames.contains(S.outbox)){const store=db.createObjectStore(S.outbox,{keyPath:["scope","operationId"]});store.createIndex("bySequence",["scope","sequence"],{unique:true})}
-    if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"})};
+    if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"});
+    if(!db.objectStoreNames.contains(S.batches))db.createObjectStore(S.batches,{keyPath:"scope"})};
    request.onblocked=()=>{blocked=true;reject(invalid("local_db_blocked"))};request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;if(blocked){db.close();return}db.onversionchange=()=>{db.close();opening=null};resolve(db)}
   }).catch(e=>{opening=null;throw e});return opening
  }
@@ -50,6 +52,26 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
     })
    }
   })}
+ // Freeze the oldest causal prefix and its source mapping atomically; subsequent edits append new operations.
+ async function freezeBatch(descriptor,{batchId,createdAt,limit=C.maxOperations}={}){
+  const scope=localScope(descriptor);
+  if(!nonempty(batchId)||!nonempty(createdAt)||!Number.isInteger(limit)||limit<1||limit>C.maxOperations)throw invalid("invalid_commit_batch");
+  return transact([S.batches,S.outbox],"readwrite",({store,request,finish,abort})=>{
+   const batches=store(S.batches),outbox=store(S.outbox);
+   request(batches.get(scope),existing=>{
+    if(existing){finish(existing);return}
+    const rows=[],req=outbox.index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));
+    request(req,cursor=>{
+     if(cursor&&rows.length<limit){rows.push(cursor.value);cursor.continue();return}
+     if(!rows.length){finish(null);return}
+     let plan;try{plan=compactCommit(rows)}catch(e){abort(e);return}
+     const batch={scope,batchId,createdAt,status:"frozen",firstSequence:rows[0].sequence,lastSequence:rows.at(-1).sequence,...plan};
+     let i=0;function mark(){if(i===rows.length){request(batches.add(batch),()=>finish(batch));return}const row=rows[i++];request(outbox.put({...row,status:"frozen",batchId}),mark)}mark();
+    });
+   })
+  })
+ }
+ async function activeBatch(descriptor){const scope=localScope(descriptor);return transact([S.batches],"readonly",({store,request,finish})=>request(store(S.batches).get(scope),finish))}
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending};
+ return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch};
 }
