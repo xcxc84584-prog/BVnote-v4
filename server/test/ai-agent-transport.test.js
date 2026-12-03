@@ -35,3 +35,15 @@ test("transport failure gives only an allowlisted cause, no exception or credent
  const s=await r.text();assert.equal(r.status,502);assert.equal(JSON.parse(s).cause,"fetch_binding");assert.ok(!s.includes(key));
  for(const [message,cause] of [["DNS resolve host","dns"],["TLS certificate","tls"],["network connection","network"],["redirect disallowed","redirect"]])assert.equal(transportCause(new TypeError(message)),cause)
 });
+
+import {readFileSync} from "node:fs";
+test("Workers deployment explicitly enables fail-closed fetch redirect mode",()=>{
+ const config=readFileSync(new URL("../wrangler.toml",import.meta.url),"utf8");
+ const flags=config.match(/^compatibility_flags\s*=\s*(\[[^\n]+\])/m);assert.ok(flags,"explicit compatibility flags are required");
+ assert.ok(JSON.parse(flags[1]).includes("fetch_redirect_error"));
+ assert.ok(JSON.parse(flags[1]).includes("enable_request_signal"));
+});
+test("redirect rejection never retries or exposes API credentials",async()=>{
+ let calls=0;const r=await verifyAiKey(make({...payload,mode:"response"}),(_url,opts)=>{calls++;assert.equal(opts.redirect,"error");throw new TypeError("redirect rejected "+key)});
+ assert.equal(calls,1);assert.equal(r.status,502);const s=await r.text();assert.equal(JSON.parse(s).cause,"redirect");assert.ok(!s.includes(key));
+});
