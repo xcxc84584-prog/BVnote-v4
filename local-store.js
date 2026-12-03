@@ -129,7 +129,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
      function write(){request(outbox.put({...op,container:target,payload:next.value,localRevision:next.localRevision}),()=>request(table.put(next),()=>{if(action==="move")request(table.delete(k),()=>finish(next));else finish(next)}))}
      if(action!=="move"){write();return}
      const parts=target.split("/"),repoId=parts.pop(),parent=parts.join("/");
-     request(store(S.repositories).get([scope,parent,repoId]),dest=>{if(!dest||dest.deleted||dest.pending||!dest.baseVersion||dest.value?.id!==repoId||dest.value?.owner!==descriptor.owner){reject();return}request(table.get([scope,target,id]),existing=>request(conflicts.get([scope,kind,target,id]),other=>{if(existing||other){reject();return}write()}))})
+     request(store(S.repositories).get([scope,parent,repoId]),dest=>{if(!dest||dest.deleted||dest.pending||!dest.baseVersion||!nonempty(dest.remoteFileId)||dest.value?.schema!==CORE.repositories.schema||dest.value?.id!==repoId||dest.value?.owner!==descriptor.owner){reject();return}request(table.get([scope,target,id]),existing=>request(conflicts.get([scope,kind,target,id]),other=>{if(existing||other){reject();return}write()}))})
     }
    })))
   })
@@ -142,7 +142,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   return transact([S.messages,S.outbox,S.conflicts,S.batches,S.sequences,S.receipts],"readwrite",({store,request,finish,abort})=>{
    const table=store(S.messages),outbox=store(S.outbox),conflicts=store(S.conflicts),reject=()=>abort(invalid("conflict_resolution_blocked"));
    request(conflicts.get(ck),conflict=>request(table.get(k),row=>request(outbox.index("byEntity").getAll(ck),ops=>{
-    if(!conflict||!sameValue(conflict,expected)||!row?.pending||row.localRevision!==conflict.localRevision||!textRow(row.value,id)||!sameValue(row.value,conflict.local)||!ops.length||ops.length>C.maxOperations||ops.some(o=>o.status!=="pending")||(!conflict.remoteDeleted&&(!textRow(conflict.remote,id)||!nonempty(conflict.remoteVersion)))){reject();return}
+    if(!conflict||!sameValue(conflict,expected)||!row?.pending||row.localRevision!==conflict.localRevision||!textRow(row.value,id)||!sameValue(row.value,conflict.local)||!ops.length||ops.length>C.maxOperations||ops.some(o=>o.status!=="pending")||(conflict.remoteDeleted?conflict.remoteVersion!==null:(!textRow(conflict.remote,id)||!nonempty(conflict.remoteVersion)))){reject();return}
     const own=new Set(ops.map(o=>o.operationId));if(!own.has(row.lastOperationId)||ops.some(o=>o.dependencies.some(dep=>!own.has(dep)))){reject();return}
     request(store(S.batches).get(scope),batch=>{if(batch?.commands.some(c=>c.sourceOperationIds.some(x=>own.has(x)))){reject();return}
      const cursor=outbox.index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));request(cursor,c=>{if(c){if(!own.has(c.value.operationId)&&c.value.dependencies.some(x=>own.has(x))){reject();return}c.continue();return}prepare()})
