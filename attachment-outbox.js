@@ -1,7 +1,7 @@
 import {CORE} from "./linkcore.js?v=0079";
 import {checkSyncCancel} from "./sync-cancel.js?v=0079";
 import {openCloudFilesystem} from "./cloud-filesystem.js?v=0079";
-import {readJsonFile} from "./storage-json.js?v=0079";
+import {readVerifiedManifest} from "./sync-manifest.js?v=0079";
 const A=CORE.agentAPI,R=CORE.repositories,W=CORE.workspace;
 const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 async function encode(blob){const data=new Uint8Array(await blob.arrayBuffer());let s="";for(let i=0;i<data.length;i+=8192)s+=String.fromCharCode(...data.subarray(i,i+8192));return btoa(s)}
@@ -10,14 +10,14 @@ export function createAttachmentOutbox({descriptor,store,request,record=()=>{},s
  const log=(event,detail)=>{try{record("storage",event,detail)}catch{}};
  async function prepare(batch,cmd,{shouldStop}={}){const start=performance.now();let ok=false,offset=0,fs;
   try{checkSyncCancel(shouldStop);const blob=cmd.payload;if(cmd.kind!=="attachments"||cmd.action!=="create"||cmd.baseVersion!==null||!(blob instanceof Blob)||blob.size>A.transferMaxBytes||!uuid(cmd.id)||typeof cmd.container!=="string"||!cmd.container.split("/").every(x=>x.startsWith("repo_")&&uuid(x.slice(5))))throw blocked("unsupported_attachment");
-   signal?.throwIfAborted();fs=await openCloudFilesystem({owner:descriptor.owner,rootId:descriptor.rootId,request});let dir=fs.root;
-   const root=await readJsonFile(await dir.getFileHandle(CORE.storage.manifest));if(root.owner!==descriptor.owner||root.schema!==CORE.schema)throw blocked("mismatch");
-   for(const id of cmd.container.split("/")){signal?.throwIfAborted();dir=await (await dir.getDirectoryHandle(R.directory)).getDirectoryHandle(id);const m=await readJsonFile(await dir.getFileHandle(R.manifest));if(m.owner!==descriptor.owner||m.id!==id||m.schema!==R.schema)throw blocked("mismatch")}
+   signal?.throwIfAborted();fs=await openCloudFilesystem({owner:descriptor.owner,rootId:descriptor.rootId,request,cacheReads:true});let dir=fs.root;
+   const root=await readVerifiedManifest(request,await dir.getFileHandle(CORE.storage.manifest));if(root.owner!==descriptor.owner||root.schema!==CORE.schema)throw blocked("mismatch");
+   for(const id of cmd.container.split("/")){signal?.throwIfAborted();dir=await (await dir.getDirectoryHandle(R.directory)).getDirectoryHandle(id);const m=await readVerifiedManifest(request,await dir.getFileHandle(R.manifest));if(m.owner!==descriptor.owner||m.id!==id||m.schema!==R.schema)throw blocked("mismatch")}
    const files=await dir.getDirectoryHandle(R.files,{create:true});signal?.throwIfAborted();
    let state=await store.transfer(descriptor,cmd.operationId);
    const save=async patch=>{state={...state,...patch,total:blob.size,parentId:files.id};await store.saveTransfer(descriptor,batch.batchId,cmd.operationId,state)};
    if(state&&(state.parentId!==files.id||state.total!==blob.size||state.batchId!==batch.batchId))throw blocked("attachment_context_changed");
-   async function find(){try{return await files.getFileHandle(cmd.id)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
+   async function find(){files.ctx?.invalidateCaches();try{return await files.getFileHandle(cmd.id)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
    async function verify(handle){const meta=await request("metadata",{id:handle.id});const version=String(meta.file?.version??"");if(!version||meta.file?.name!==cmd.id||Number(meta.file.size)!==blob.size)throw blocked("attachment_conflict");
     if(blob.size===0){const r=await request("read",{id:handle.id});if(r.content!==""||String(r.file?.version)!==version)throw blocked("attachment_conflict")}
     for(let p=0;p<blob.size;p+=A.chunkBytes){signal?.throwIfAborted();checkSyncCancel(shouldStop);const end=Math.min(blob.size,p+A.chunkBytes),r=await request("download_chunk",{id:handle.id,offset:p,length:end-p,version});if(r.id!==handle.id||String(r.version)!==version||r.total!==blob.size||r.offset!==p||r.nextOffset!==end||r.content!==await encode(blob.slice(p,end)))throw blocked("attachment_conflict")}
