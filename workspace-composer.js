@@ -31,12 +31,13 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  trigger.onclick=e=>{if(!closeMenu("toggle",true))openMenu(e.detail===0)};
  upload.button.onclick=()=>{if(menu.hidden||!available())return;closeMenu("upload",true);record("ui","workspace_composer_upload_select");onUpload()}; // synchronous native picker activation
  let restoreDialogFocus=true;
- agent.button.onclick=()=>{if(menu.hidden||!available()||dialog.open)return;closeMenu("agent",true);if(onAgent()===false)return;restoreDialogFocus=true;measure("workspace_agent_management_open",()=>{dialog.showModal();record("ui","workspace_agent_management_open")})};
+ function openAgent(){if(!available()||dialog.open)return false;restoreDialogFocus=true;measure("workspace_agent_management_open",()=>{dialog.showModal();record("ui","workspace_agent_management_open")});return true}
+ agent.button.onclick=()=>{if(menu.hidden||!available()||dialog.open)return;closeMenu("agent",true);if(onAgent()!==false)openAgent()};
  dialog.addEventListener("close",()=>{record("ui","workspace_agent_management_close");if(restoreDialogFocus&&available())trigger.focus({preventScroll:true})});
  doc.addEventListener("pointerdown",e=>{if(!menu.hidden&&!wrapper.contains(e.target))closeMenu("outside")});
  doc.addEventListener("focusin",e=>{if(!menu.hidden&&!wrapper.contains(e.target))closeMenu("focus_out")});
  wrapper.addEventListener("keydown",e=>{if(e.key==="Escape"&&closeMenu("escape",true)){e.preventDefault();e.stopPropagation()}});
  function dismiss(reason){closeMenu(reason);if(dialog.open){restoreDialogFocus=false;dialog.close()}}
  function back(){if(dialog.open){dialog.close();return true}return closeMenu("back",true)}
- labels();return {element:wrapper,labels,dismiss,back};
+ labels();return {element:wrapper,labels,dismiss,back,openAgent};
 }

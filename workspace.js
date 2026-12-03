@@ -72,7 +72,15 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  const composerActions=initComposerActions({trigger:attach,dialog:document.getElementById("wsAgentManagementDialog"),t,record,config:C.composerActions,
   available:()=>!!repo&&!busy&&!host.inert&&mode==="chat"&&!batchMode&&!attach.disabled&&!composer.hidden&&document.body.dataset.page==="workspace",
   onUpload:()=>{if(agentTurn)return;pickerGeneration=generation;pick.click()},
-  onAgent:()=>{if(!agentReady()){aiConfig?.open();return false}paintAgent();return true},
+  onAgent:()=>{
+   if(agentReady()){paintAgent();return true}
+   const token=generation;
+   aiConfig?.open(()=>{
+    if(token!==generation||!agentReady())return;
+    paintAgent();return composerActions.openAgent();
+   });
+   return false;
+  },
   measure:(event,apply)=>{const token=generation,chain=beginInteraction(record,event);try{apply();observeFrame(record,chain,()=>token===generation&&document.body.dataset.page==="workspace");finishInteraction(record,chain)}catch(error){finishInteraction(record,chain,"error");throw error}}
  });
  const manualHint=el("p","wsManualHint");manualHint.hidden=true;composer.append(composerActions.element,input,send,pick);search.append(select,query,from,to,ext);host.append(title,manualHint,search,batchHead,list,notice,agentProgress,composer,batchBar);
