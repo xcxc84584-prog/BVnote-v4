@@ -54,4 +54,8 @@ test("loopback API requires separate local bearer and rejects browser origins",a
  assert.equal((await fetch(url,{method:"POST",body})).status,403);
  assert.equal((await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,Origin:"https://example.org"},body})).status,403);
  const r=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token},body});assert.equal(r.status,200);assert.equal((await r.json()).items[0].id,id);
+ const mcp="http://127.0.0.1:"+server.address().port+"/mcp",headers={Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json, text/event-stream"};
+ const init=await fetch(mcp,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:CORE.agentAPI.ai.protocol}})});assert.equal(init.status,200);assert.equal((await init.json()).result.protocolVersion,CORE.agentAPI.ai.protocol);
+ const tools=await fetch(mcp,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list"})});assert.ok((await tools.json()).result.tools.some(x=>x.name==="search_entries"));
+ const note=await fetch(mcp,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});assert.equal(note.status,202);
 });
