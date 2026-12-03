@@ -27,12 +27,12 @@ export async function rememberStorageSelection(root,owner,descriptor){const d=aw
 // A successful capability probe is advisory only. Every real operation still uses the owner-bound Worker authorization and version checks.
 const capabilityKeys=Object.freeze(["create","read","update","deleteFile","deleteDirectory"]);
 export const managementComplete=result=>capabilityKeys.every(k=>result?.[k]===true)&&Array.isArray(result.errors)&&result.errors.length===0;
-export function validProbeMemory(value,identity,now=Date.now()){return value?.identity===identity&&value?.version===CORE.version&&Number.isFinite(value.checkedAt)&&now>=value.checkedAt&&now-value.checkedAt<CORE.agentStorage.sessionSeconds*1000&&managementComplete(value.result)}
+export function validProbeMemory(value,identity,now=Date.now()){return value?.identity===identity&&value?.schema===S.cache.probeSchema&&Number.isFinite(value.checkedAt)&&now>=value.checkedAt&&now-value.checkedAt<S.cache.probeMaxAgeMs&&managementComplete(value.result)}
 export async function cloudManagementProbe(handle,descriptor,{record=()=>{},force=false}={}){
  const identity=storageIdentity(descriptor),key=JSON.stringify([CORE.storage.store,"cloud-management-probe",identity]);let saved=null;
  if(!force)try{saved=await transaction("readonly",s=>s.get(key))}catch{}
  if(validProbeMemory(saved,identity)){record("storage","storage_probe_memory",{ok:true,cache:"hit"});return {...saved.result,errors:[]}}
  record("storage","storage_probe_memory",{cache:"miss"});const result=await probeManagement(handle,{compact:true});
- try{await transaction("readwrite",s=>managementComplete(result)?s.put({identity,version:CORE.version,checkedAt:Date.now(),result},key):s.delete(key))}catch{}
+ try{await transaction("readwrite",s=>managementComplete(result)?s.put({identity,schema:S.cache.probeSchema,checkedAt:Date.now(),result},key):s.delete(key))}catch{}
  return result
 }

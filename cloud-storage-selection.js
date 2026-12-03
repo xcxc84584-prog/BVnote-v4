@@ -18,7 +18,7 @@ export function createCloudSelection({credential,record,fetcher=fetch,storage=()
  }
  async function connect(owner,rootId,signal){signal?.throwIfAborted();
   const abort=new AbortController(),cancel=()=>abort.abort();signal?.addEventListener("abort",cancel,{once:true});const transport=createCloudRequest({getToken:async()=>(await credential(owner))?.token,fetcher,record,signal:abort.signal,getChain});
-  try{const v=await storageStage(record,getChain(),C.events.rootResolve,()=>openCloudFilesystem({owner,request:transport,rootId}));return {...v,dispose(){abort.abort();v.dispose()}}}catch(e){abort.abort();throw e}finally{signal?.removeEventListener("abort",cancel)}
+  try{const v=await storageStage(record,getChain(),C.events.rootResolve,()=>openCloudFilesystem({owner,request:transport,rootId,cacheReads:true,record}));return {...v,dispose(){abort.abort();v.dispose()}}}catch(e){abort.abort();throw e}finally{signal?.removeEventListener("abort",cancel)}
  }
  function resume(owner,url=location.href){const u=new URL(url);if(!u.searchParams.has("driveSetup"))return null;let saved;try{saved=JSON.parse(storage().getItem(resumeKey)||"null")}catch{}if(!saved)return null;try{storage().removeItem(resumeKey)}catch{}const result=u.searchParams.get("driveSetup"),detail=u.searchParams.get("driveDiagnostic"),diagnostic=typeof detail==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(detail)?detail:null;u.searchParams.delete("driveSetup");u.searchParams.delete("driveDiagnostic");if(saved.owner!==owner||!Number.isFinite(saved.createdAt)||saved.createdAt>Date.now()||Date.now()-saved.createdAt>D.stateSeconds*1000)return {url:u.href,ok:false};return {url:u.href,ok:result==="ok",diagnostic}}
  function clear(){try{storage().removeItem(resumeKey)}catch{}}

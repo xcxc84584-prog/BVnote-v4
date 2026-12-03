@@ -1,3 +1,4 @@
+import {CloudReadCache} from "./cloud-read-cache.js?v=0079";
 import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0079";
 import {CORE} from "./linkcore.js?v=0079";
 import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0079";
@@ -34,13 +35,16 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
  };
 }
 class CloudContext{
- constructor(descriptor,request){this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.initialVerification=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
- async call(op,body){if(!this.active)throw invalid();const data=await this.request(op,body);if(!this.active)throw invalid();return data}
+ constructor(descriptor,request,{cacheReads=false,record=()=>{}}={}){this.record=record;this.cacheReads=cacheReads;this.directoryCache=new CloudReadCache({ttlMs:C.cache.directoryTtlMs,maxEntries:C.cache.maxEntries});this.metadataCache=new CloudReadCache({ttlMs:C.cache.metadataTtlMs,maxEntries:C.cache.maxEntries});this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.initialVerification=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
+ async call(op,body){if(!this.active)throw invalid();const mutating=["mkdir","create","write","trash","upload_start","upload_chunk"].includes(op);if(mutating)this.invalidateCaches();try{const data=await this.request(op,body);if(!this.active)throw invalid();return data}catch(e){if(e.name==="NotAllowedError"||e.name==="InvalidStateError"||e.message==="version_conflict")this.invalidateCaches();throw e}finally{if(mutating)this.invalidateCaches()}}
+ invalidateCaches(){this.directoryCache.clear();this.metadataCache.clear();this.listPending.clear()}
+ cacheEvent(kind,hit){try{this.record("storage","cloud_"+kind+"_cache",{cache:hit?"hit":"miss"})}catch{}}
+ async advisoryMetadata(id){if(!this.active)throw invalid();const hit=this.cacheReads?this.metadataCache.get(id):undefined;this.cacheEvent("metadata",!!hit);if(hit)return hit;const epoch=this.metadataCache.epoch,f=checkedFile((await this.call("metadata",{id})).file);if(this.cacheReads)this.metadataCache.put(id,f,epoch);return f}
  async verify(){if(this.initialVerification&&this.active){this.initialVerification=false;return "granted"}const result=await this.call("status",{});if(result.folder?.id!==this.descriptor.rootId)throw invalid();await this.call("metadata",{id:this.descriptor.rootId});return "granted"}
- async list(id){const existing=this.listPending.get(id);if(existing)return existing;const task=this.scan(id);this.listPending.set(id,task);try{return await task}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
- invalidateList(id){this.listPending.delete(id)}
+ async list(id,{fresh=false}={}){if(!this.active)throw invalid();const hit=this.cacheReads&&!fresh?this.directoryCache.get(id):undefined;if(this.cacheReads&&!fresh)this.cacheEvent("directory",!!hit);if(hit)return hit;const existing=fresh?null:this.listPending.get(id);if(existing)return existing;const epoch=this.directoryCache.epoch,task=this.scan(id);if(!fresh)this.listPending.set(id,task);try{const rows=await task;if(this.cacheReads&&!fresh){this.directoryCache.put(id,rows,epoch);for(const f of rows)this.metadataCache.put(f.id,f,epoch)}return rows}finally{if(this.listPending.get(id)===task)this.listPending.delete(id)}}
+ invalidateList(id){this.invalidateCaches()}
  async scan(id){const out=[],tokens=new Set();let pageToken;do{const page=await this.call("list",{parentId:id,pageSize:A.maxList,...(pageToken?{pageToken}:{})});if(!Array.isArray(page.files))throw fail("DataError");out.push(...page.files.map(checkedFile));pageToken=page.nextPageToken;if(pageToken){if(typeof pageToken!=="string"||tokens.has(pageToken))throw fail("DataError","invalid_pagination");tokens.add(pageToken)}}while(pageToken);return out}
- async lookup(id,name){const key=JSON.stringify([id,name]),rows=(await this.list(id)).filter(f=>f.name===name),recent=this.created.get(key);if(rows.length>1||(recent&&rows.length&&rows[0].id!==recent.id))throw fail("InvalidModificationError","storage_conflict");if(rows.length){this.created.delete(key);return rows[0]}if(recent){try{const file=checkedFile((await this.call("metadata",{id:recent.id})).file);if(file.name!==name)throw fail("NotFoundError");return file}catch(e){if(e.name!=="NotFoundError")throw e;this.created.delete(key)}}return null}
+ async lookup(id,name,{fresh=false}={}){const key=JSON.stringify([id,name]),rows=(await this.list(id,{fresh})).filter(f=>f.name===name),recent=this.created.get(key);if(rows.length>1||(recent&&rows.length&&rows[0].id!==recent.id))throw fail("InvalidModificationError","storage_conflict");if(rows.length){this.created.delete(key);return rows[0]}if(recent){try{const file=checkedFile((await this.call("metadata",{id:recent.id})).file);if(file.name!==name)throw fail("NotFoundError");return file}catch(e){if(e.name!=="NotFoundError")throw e;this.created.delete(key)}}return null}
  rememberCreated(parent,file){this.created.set(JSON.stringify([parent,file.name]),file);if(!folder(file)&&String(file.size)==="0")this.freshFiles.add(file.id);this.invalidateList(parent)}
  forgetCreated(parent,name){const key=JSON.stringify([parent,name]),recent=this.created.get(key);if(recent)this.freshFiles.delete(recent.id);this.created.delete(key);this.invalidateList(parent)}
  async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
@@ -56,7 +60,7 @@ class CloudDirectory extends CloudHandle{
  async entry(name,kind,{create=false}={}){
   validateName(name);
   return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{
-   let f=await this.ctx.lookup(this.id,name);
+   let f=await this.ctx.lookup(this.id,name,{fresh:create});
    if(!f&&create){const data=await this.ctx.call(kind==="directory"?"mkdir":"create",{parentId:this.id,name,...(kind==="file"?{content:""}:{})});f=checkedFile(data.file);this.ctx.rememberCreated(this.id,f)}
    if(!f)throw fail("NotFoundError");
    if(folder(f)!==(kind==="directory"))throw fail("TypeMismatchError");
@@ -64,22 +68,22 @@ class CloudDirectory extends CloudHandle{
   });
  }
  get directWriteMaxBytes(){return A.maxFileBytes}
- async writeFileContent(name,data){validateName(name);const blob=data instanceof Blob?data:new Blob([data]);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f&&blob.size<=A.maxFileBytes){const result=checkedFile((await this.ctx.call("create",{parentId:this.id,name,content:await encode(blob)})).file);if(folder(result)||result.name!==name)throw fail("DataError","invalid_metadata");this.ctx.rememberCreated(this.id,result);return}if(!f)throw fail("QuotaExceededError");if(folder(f))throw fail("TypeMismatchError");const handle=makeHandle(this.ctx,f,this.id),w=await handle.createWritable();try{await w.write(blob);await w.close()}catch(e){try{await w.abort()}catch{}throw e}})}
+ async writeFileContent(name,data){validateName(name);const blob=data instanceof Blob?data:new Blob([data]);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name,{fresh:true});if(!f&&blob.size<=A.maxFileBytes){const result=checkedFile((await this.ctx.call("create",{parentId:this.id,name,content:await encode(blob)})).file);if(folder(result)||result.name!==name)throw fail("DataError","invalid_metadata");this.ctx.rememberCreated(this.id,result);return}if(!f)throw fail("QuotaExceededError");if(folder(f))throw fail("TypeMismatchError");const handle=makeHandle(this.ctx,f,this.id),w=await handle.createWritable();try{await w.write(blob);await w.close()}catch(e){try{await w.abort()}catch{}throw e}})}
  getDirectoryHandle(name,options){return this.entry(name,"directory",options)}
  getFileHandle(name,options){return this.entry(name,"file",options)}
  async *entries(){const rows=await this.ctx.list(this.id),seen=new Map();for(const f of rows){const prior=seen.get(f.name);if(prior&&prior.id!==f.id)throw fail("InvalidModificationError","storage_conflict");seen.set(f.name,f)}for(const f of seen.values()){if(!this.ctx.active)throw invalid();yield [f.name,makeHandle(this.ctx,f,this.id)]}}
  async *keys(){for await(const [name] of this.entries())yield name}
  async *values(){for await(const [,handle] of this.entries())yield handle}
  [Symbol.asyncIterator](){return this.entries()}
- async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name);if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.forgetCreated(this.id,name)})}
+ async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name,{fresh:true});if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.forgetCreated(this.id,name)})}
 }
 class CloudFile extends CloudHandle{
  async metadata(){const f=checkedFile((await this.ctx.call("metadata",{id:this.id})).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
  async getFile(){
-  for(let attempt=0;;attempt++){try{return await this.readSnapshot()}catch(e){if(e.message!=="version_conflict"||attempt>=A.retryDelays.length||!this.ctx.active)throw e;await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
+  for(let attempt=0;;attempt++){try{return await this.readSnapshot()}catch(e){if(e.message!=="version_conflict"||attempt>=A.retryDelays.length||!this.ctx.active)throw e;this.ctx.invalidateCaches();await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
  }
  async readSnapshot(){
-  let f=await this.metadata();const size=sizeOf(f);checkVersion(f);const parts=[];
+  let f=this.ctx.cacheReads?await this.ctx.advisoryMetadata(this.id):await this.metadata();if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");const size=sizeOf(f);checkVersion(f);const parts=[];
   if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content),snapshot=checkedFile(r.file);checkVersion(snapshot);if(snapshot.id!==this.id||folder(snapshot))throw fail("DataError","invalid_metadata");if(bytes.length!==sizeOf(snapshot))throw fail("InvalidModificationError","version_conflict");if(r.integrity){if(r.integrity.algorithm!=="SHA-256"||typeof r.integrity.digest!=="string"||!/^[0-9a-f]{64}$/.test(r.integrity.digest))throw fail("DataError","invalid_integrity");const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");if(digest!==r.integrity.digest)throw fail("DataError","content_integrity_failed")}else{const after=await this.metadata();if(String(after.version)!==String(snapshot.version)||sizeOf(after)!==bytes.length)throw fail("InvalidModificationError","version_conflict")}f=snapshot;parts.push(bytes)}
   else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(String(r.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");if(r.id!==this.id||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset}}
   return new File(parts,this.name,{type:f.mimeType,lastModified:Date.parse(f.modifiedTime)||0});
@@ -122,12 +126,12 @@ class CloudWritable{
  async close(){if(this.state!=="open")throw invalid();this.state="closing";try{await this.queue;await this.file.commit(this.data,this.version,this.firstWrite);this.state="closed"}catch(e){this.state="failed";throw e}finally{this.data=new Blob()}}
  async abort(){if(this.state==="closing"||this.state==="closed")throw invalid();this.state="aborted";try{await this.queue}catch{}this.data=new Blob()}
 }
-export async function openCloudFilesystem({owner,request,rootId}){
+export async function openCloudFilesystem({owner,request,rootId,cacheReads=false,record}){
  if(typeof request!=="function")throw new TypeError("Storage request required");
  const status=await request("status",{}),id=status.folder?.id;
  if(rootId&&rootId!==id)throw invalid();
- const descriptor=storageDescriptor({provider:C.providers.cloud,owner,rootId:id}),ctx=new CloudContext(descriptor,request);
+ const descriptor=storageDescriptor({provider:C.providers.cloud,owner,rootId:id}),ctx=new CloudContext(descriptor,request,{cacheReads,record});
  const root=checkedFile((await ctx.call("metadata",{id})).file);
  if(root.id!==id||!folder(root))throw fail("TypeMismatchError");
- return {descriptor,root:makeHandle(ctx,root,null),dispose(){ctx.active=false}};
+ return {descriptor,root:makeHandle(ctx,root,null),dispose(){ctx.active=false;ctx.invalidateCaches()}};
 }
