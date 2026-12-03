@@ -1,5 +1,6 @@
 import {perf as routePerf} from "./performance-monitor.js?v=0079";
 import {beginInteraction,observeFrame} from "./foreground-performance.js?v=0079";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0079";
 import {createSyncSession} from "./sync-session.js?v=0079";
 import {createLocalStore} from "./local-store.js?v=0079";
 import {syncStream} from "./sync-snapshot.js?v=0079";
@@ -43,12 +44,12 @@ document.addEventListener("localechange",()=>storageProgress.paint());
 const storageEvents=CORE.storageProvider.events;
 for(const [k,v] of Object.entries(CORE.storageProvider.layout))document.documentElement.style.setProperty("--storage-choice-"+k.replace(/[A-Z]/g,c=>"-"+c.toLowerCase()),v+"px");
 async function withStorageChain(provider,fn){const current=user,chain=storageChain(record,provider);activeStorageChain=chain;if(provider===CORE.storageProvider.providers.cloud){chain.task=createCloudTask({record,chainId:chain.chainId});chain.onStorageStage=(event,phase,ok)=>storageProgress.stage(chain,event,phase,ok);storageProgress.begin(chain)}let outcome="error";try{const result=await fn();chain.task?.check();outcome=result===false?"redirect":"complete";return result}catch(e){if(chain.task?.signal.aborted){outcome="cancelled";status("storageCancelled");return false}throw e}finally{chain.task?.finish();if(user===current)endStorageChain(record,chain,outcome,()=>user===current);storageProgress.end(chain);if(activeStorageChain===chain)activeStorageChain=null}}
-let cloudContext=null,lastLocal=null,lastCloud=null,lastSelection=null,tsacSession=null;
-function stopTSAC(){const previous=tsacSession;tsacSession=null;if(previous)void previous.dispose().catch(()=>{})}
+let cloudContext=null,lastLocal=null,lastCloud=null,lastSelection=null,tsacSession=null,tsacWorkspace=null;
+function stopTSAC(){const previous=tsacSession;tsacSession=null;tsacWorkspace=null;if(previous)void previous.dispose().catch(()=>{})}
 function bindTSAC(){stopTSAC();const context=cloudContext,current=user,descriptor=context?.descriptor;if(!CORE.storageProvider.localCommit.enabled||!current||descriptor?.owner!==current.sub)return;
- const store=createLocalStore(),valid=()=>user===current&&cloudContext===context;
- const session=createSyncSession({descriptor,store,record:(...args)=>{if(valid())record(...args)},getToken:async()=>{if(!valid())return null;const credential=await userSessions.get(current.sub);return valid()?credential?.token:null},streams:async()=>{const pending=await store.pending(descriptor),keys=new Set([syncStream("repositories","")]);for(const p of pending){if(p.kind==="attachments")keys.add(syncStream("messages",p.container));else keys.add(syncStream(p.kind,p.container))}return [...keys]}});
- tsacSession=session;session.start()
+ const store=createLocalStore(),visibleStreams=new Set(),valid=()=>user===current&&cloudContext===context;
+ const session=createSyncSession({descriptor,store,record:(...args)=>{if(valid())record(...args)},getToken:async()=>{if(!valid())return null;const credential=await userSessions.get(current.sub);return valid()?credential?.token:null},streams:async()=>{const pending=await store.pendingStreams(descriptor),keys=new Set([syncStream("repositories",""),...visibleStreams]);for(const p of pending)keys.add(syncStream(p.kind==="attachments"?"messages":p.kind,p.container));return [...keys]}});
+ tsacSession=session;tsacWorkspace=container=>valid()?createWorkspaceLocal({descriptor,container,store,record:(...args)=>{if(valid())record(...args)},valid,track:s=>visibleStreams.add(s)}):null;session.start()
 }
 const storageButtons=["choose","chooseCloud","restore","repositoryChoose","repositoryCloud","repositoryRestore"];
 function syncStorageButtons(){for(const id of storageButtons){const b=$(id);b.disabled=busy||((id==="choose"||id==="repositoryChoose")&&!window.showDirectoryPicker)||((id==="chooseCloud"||id==="repositoryCloud")&&!user)||((id==="restore"||id==="repositoryRestore")&&(!user||!(lastLocal||lastCloud||pending)))}}
@@ -115,7 +116,7 @@ const userSessions=createSessionManager({record,exchange:async(accessToken,remem
 let recovery=null;async function recoverUserSession(sub){const current=user;if(!current||current.sub!==sub)return null;const valid=await userSessions.get(sub);if(valid)return valid;if(recovery?.user===current)return recovery.promise;const promise=(async()=>{const profile=await signIn();if(user!==current||profile.sub!==sub)throw Error("mismatch");const credential=userSessions.establish(profile,userSessions.remembered()||restoreLocalSession()?.sub===sub);if(remoteEnabled(sub))void connectRemote(sub,credential);return credential})();const entry={user:current,promise};recovery=entry;try{return await promise}finally{if(recovery===entry)recovery=null}}
 const cloudSelection=createCloudSelection({credential:recoverUserSession,record,getChain:()=>activeStorageChain});
 const agentStorage=initAgentStorage({t,record,loginCredential:sub=>userSessions.get(sub),recoverLogin:recoverUserSession,invalidateLogin:token=>userSessions.invalidate(token),context:()=>({user,scope:repoUI?.agentScope()}),closeOtherMenus:()=>{menu(false);repoMenu(false)}});
-repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention,agentStorage});page("login");
+repoUI=initRepositories({t,page,record,context:()=>({user,root,busy}),status,repoAttention,agentStorage,getLocalWorkspace:path=>tsacWorkspace?.(path)??null});page("login");
 const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(agentStorage.closeMenu("native_back",true))return true;if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 configureRemoteSession(sub=>userSessions.peek(sub),token=>userSessions.invalidate(token));
