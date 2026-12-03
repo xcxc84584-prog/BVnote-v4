@@ -17,7 +17,7 @@ export function createAttachmentOutbox({descriptor,store,request,record=()=>{},s
    let state=await store.transfer(descriptor,cmd.operationId);
    const save=async patch=>{state={...state,...patch,total:blob.size,parentId:files.id};await store.saveTransfer(descriptor,batch.batchId,cmd.operationId,state)};
    if(state&&(state.parentId!==files.id||state.total!==blob.size||state.batchId!==batch.batchId))throw blocked("attachment_context_changed");
-   async function find(){try{return await files.getFileHandle(cmd.id)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
+   async function find(){files.ctx?.invalidateCaches();try{return await files.getFileHandle(cmd.id)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
    async function verify(handle){const meta=await request("metadata",{id:handle.id});const version=String(meta.file?.version??"");if(!version||meta.file?.name!==cmd.id||Number(meta.file.size)!==blob.size)throw blocked("attachment_conflict");
     if(blob.size===0){const r=await request("read",{id:handle.id});if(r.content!==""||String(r.file?.version)!==version)throw blocked("attachment_conflict")}
     for(let p=0;p<blob.size;p+=A.chunkBytes){signal?.throwIfAborted();checkSyncCancel(shouldStop);const end=Math.min(blob.size,p+A.chunkBytes),r=await request("download_chunk",{id:handle.id,offset:p,length:end-p,version});if(r.id!==handle.id||String(r.version)!==version||r.total!==blob.size||r.offset!==p||r.nextOffset!==end||r.content!==await encode(blob.slice(p,end)))throw blocked("attachment_conflict")}
