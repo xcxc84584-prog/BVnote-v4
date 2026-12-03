@@ -18,7 +18,7 @@ function sizeOf(f){const n=f.size==null?NaN:Number(f.size);if(!Number.isSafeInte
 function checkVersion(f){if(f.version==null)throw fail("DataError","version_unavailable")}
 export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null}){
  return async(op,body={})=>{
-  if(!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
+  if(op!=="batch"&&!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
   signal?.throwIfAborted();const started=performance.now(),requestId=crypto.randomUUID(),route=C.cloud.basePath+"/"+op;
   const chainId=getChain()?.chainId||crypto.randomUUID();let status=null,ok=false,trace=null,bytesIn=0,bytesOut=0;
   try{
@@ -36,7 +36,7 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
 }
 class CloudContext{
  constructor(descriptor,request,{cacheReads=false,record=()=>{}}={}){this.record=record;this.cacheReads=cacheReads;this.directoryCache=new CloudReadCache({ttlMs:C.cache.directoryTtlMs,maxEntries:C.cache.maxEntries});this.metadataCache=new CloudReadCache({ttlMs:C.cache.metadataTtlMs,maxEntries:C.cache.maxEntries});this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.initialVerification=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
- async call(op,body){if(!this.active)throw invalid();const mutating=["mkdir","create","write","trash","upload_start","upload_chunk"].includes(op);if(mutating)this.invalidateCaches();try{const data=await this.request(op,body);if(!this.active)throw invalid();return data}catch(e){if(e.name==="NotAllowedError"||e.name==="InvalidStateError"||e.message==="version_conflict")this.invalidateCaches();throw e}finally{if(mutating)this.invalidateCaches()}}
+ async call(op,body){if(!this.active)throw invalid();const mutating=["mkdir","create","write","trash","upload_start","upload_chunk"].includes(op);if(mutating)this.invalidateCaches();try{const data=await this.request(op,body);if(!this.active)throw invalid();return data}catch(error){const e=Number.isInteger(error.status)?cloudError(error.message,error.status):error;if(e.name==="NotAllowedError"||e.name==="InvalidStateError"||e.message==="version_conflict")this.invalidateCaches();throw e}finally{if(mutating)this.invalidateCaches()}}
  invalidateCaches(){this.directoryCache.clear();this.metadataCache.clear();this.listPending.clear()}
  cacheEvent(kind,hit){try{this.record("storage","cloud_"+kind+"_cache",{cache:hit?"hit":"miss"})}catch{}}
  async advisoryMetadata(id){if(!this.active)throw invalid();const hit=this.cacheReads?this.metadataCache.get(id):undefined;this.cacheEvent("metadata",!!hit);if(hit)return hit;const epoch=this.metadataCache.epoch,f=checkedFile((await this.call("metadata",{id})).file);if(this.cacheReads)this.metadataCache.put(id,f,epoch);return f}
