@@ -7,6 +7,8 @@ export function observeSyncEvent(perf,event,d={}){
  if(event==="cloud_request_dedup")add("cloudRequestDedupCount",1);
  if(event==="cloud_directory_cache"||event==="cloud_metadata_cache")add(event==="cloud_directory_cache"?"cloudDirectoryCacheHitPercent":"cloudMetadataCacheHitPercent",d.cache==="hit"?100:0);
  if(event==="commit_batch_prepare"&&d.count>0&&d.commandCount>=0&&d.commandCount<=d.count)add("commitCompressionPercent",100*(d.count-d.commandCount)/d.count);
+ if(event==="ai_tool_result")add("agentReadKBps",d.KBps);
+ if(event==="ai_agent_respond")add("agentHttpLatencyMs",d.durationMs);
  if(event==="storage_http")add("cloudTransferKBps",d.KBps);
  if(event==="sync_pull")add("syncConflictCount",d.blocked);
  if(event==="sync_summary"){add("syncPendingCount",d.count);add("syncPendingKB",d.bytes/1024)}
