@@ -126,3 +126,11 @@ CREATE TABLE IF NOT EXISTS cn_tsac_receipts (
 );
 CREATE INDEX IF NOT EXISTS cn_tsac_receipts_batch ON cn_tsac_receipts(owner,root_id,batch_id);
 COMMIT;
+
+-- CP-08: additive receipt target binding, apply after 006 at CP-10.
+BEGIN;
+ALTER TABLE cn_tsac_receipts ADD COLUMN IF NOT EXISTS entity_kind text;
+ALTER TABLE cn_tsac_receipts ADD COLUMN IF NOT EXISTS entity_container text;
+ALTER TABLE cn_tsac_receipts ADD COLUMN IF NOT EXISTS entity_id text;
+ALTER TABLE cn_tsac_receipts ADD COLUMN IF NOT EXISTS remote_file_id text;
+COMMIT;

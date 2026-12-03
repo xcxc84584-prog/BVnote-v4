@@ -12,7 +12,7 @@ export function createAttachmentOutbox({descriptor,store,request,record=()=>{},s
    signal?.throwIfAborted();fs=await openCloudFilesystem({owner:descriptor.owner,rootId:descriptor.rootId,request});let dir=fs.root;
    const root=await readJsonFile(await dir.getFileHandle(CORE.storage.manifest));if(root.owner!==descriptor.owner||root.schema!==CORE.schema)throw blocked("mismatch");
    for(const id of cmd.container.split("/")){signal?.throwIfAborted();dir=await (await dir.getDirectoryHandle(R.directory)).getDirectoryHandle(id);const m=await readJsonFile(await dir.getFileHandle(R.manifest));if(m.owner!==descriptor.owner||m.id!==id||m.schema!==R.schema)throw blocked("mismatch")}
-   const files=await dir.getDirectoryHandle(R.files,{create:true});
+   const files=await dir.getDirectoryHandle(R.files,{create:true});signal?.throwIfAborted();
    let state=await store.transfer(descriptor,cmd.operationId);
    const save=async patch=>{state={...state,...patch,total:blob.size,parentId:files.id};await store.saveTransfer(descriptor,batch.batchId,cmd.operationId,state)};
    if(state&&(state.parentId!==files.id||state.total!==blob.size||state.batchId!==batch.batchId))throw blocked("attachment_context_changed");
