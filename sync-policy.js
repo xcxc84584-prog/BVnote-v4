@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0079";
+import {CORE} from "./linkcore.js?v=0080";
 const C=CORE.storageProvider;
 export const manualTransferEnabled=()=>C.manualTransfer.enabled||C.localCommit.enabled;
 export const automaticTransferEnabled=()=>C.localCommit.enabled||C.manualTransfer.enabled&&C.manualTransfer.automatic;

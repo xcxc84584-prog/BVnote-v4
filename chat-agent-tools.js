@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0079";
-import {agentError,checkAbort} from "./agent-channel.js?v=0079";
+import {CORE} from "./linkcore.js?v=0080";
+import {agentError,checkAbort} from "./agent-channel.js?v=0080";
 const C=CORE.agentAPI.ai;
 const schema=(properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
 export const chatAgentTools=Object.freeze([
