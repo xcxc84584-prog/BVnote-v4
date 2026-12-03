@@ -277,3 +277,13 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 .wsAgentApproval{box-sizing:border-box;width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:start}.wsAgentApproval h2{font-size:1rem;line-height:1.45}.wsAgentApprovalFile{overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--border);border-radius:var(--agent-dialog-radius,12px);padding:var(--agent-dialog-gap,10px)}.wsAgentApprovalActions{display:flex;gap:var(--agent-dialog-gap,10px)}.wsAgentApprovalActions button{flex:1;min-width:0}
 
 #aiAgentSuccessDialog{box-sizing:border-box;width:min(var(--ai-agent-width),calc(100vw - 2 * var(--agent-dialog-edge)));max-width:calc(100% - 2 * var(--agent-dialog-edge));background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--agent-dialog-radius);padding:var(--agent-dialog-padding);margin:auto}#aiAgentSuccessDialog .aiAgentSuccessBody{display:grid;justify-items:center;gap:var(--agent-dialog-gap);text-align:center}#aiAgentSuccessDialog .aiAgentSuccessIcon{width:var(--agent-dialog-button);height:var(--agent-dialog-button);color:var(--text)}#aiAgentSuccessDialog h2,#aiAgentSuccessDialog p{margin:0;overflow-wrap:anywhere}#aiAgentSuccessDialog p{color:var(--muted);line-height:1.5}#aiAgentSuccessOK{width:100%;min-height:var(--agent-dialog-button);background:var(--text);color:var(--bg)}
+
+/* Shared Agent autonomy range follows the active palette and dialog spacing. */
+.wsAgentAutonomy{border-top:1px solid var(--border);padding-block:var(--agent-dialog-gap);display:grid;gap:var(--agent-dialog-gap);min-width:0}
+.wsAgentAutonomyHead{display:flex;align-items:center;justify-content:space-between;gap:var(--agent-dialog-gap)}
+.wsAgentAutonomyHead label{min-width:0;overflow-wrap:anywhere}
+.wsAgentAutonomyHead output{flex:none;font-variant-numeric:tabular-nums;font-size:.85rem}
+.wsAgentAutonomy input[type=range]{width:100%;min-width:0;margin:0;accent-color:var(--text);color:var(--text)}
+.wsAgentAutonomyScale{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:var(--agent-dialog-gap);font-size:.75rem;color:var(--muted)}
+.wsAgentAutonomyScale span:nth-child(2){text-align:center;overflow-wrap:anywhere;visibility:visible}
+.wsAgentAutonomyScale span:nth-child(2)[hidden]{display:block!important;visibility:hidden}

@@ -4,7 +4,7 @@
   "scripts": {
     "test": "node --test"
   },
-  "version": "0.0.81",
+  "version": "0.0.82",
   "devDependencies": {
     "fake-indexeddb": "6.0.0"
   },
