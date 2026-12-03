@@ -13,9 +13,9 @@ export function aiFailureLabel(code){return Object.hasOwn(keys,code)?keys[code]:
 export function diagnosticText(d){if(!d)return "";return [C.model,d.source.toUpperCase(),d.stage,d.httpStatus?"HTTP "+d.httpStatus:null,d.upstreamStatus?"OpenAI HTTP "+d.upstreamStatus:null,d.providerCode||d.error].filter(Boolean).join(" · ")}
 // Retry only Cluster Note's explicitly unauthorized response; never retry upstream charges or quota failures.
 export async function withAgentLogin({sub,loginCredential,recoverLogin,invalidateLogin,active,request}){
- let c=await loginCredential(sub)||await recoverLogin(sub);if(!active())return null;if(!c?.token)return {status:401,body:{error:"unauthorized"}};
+ let c=await loginCredential(sub);if(!active())return null;if(!c?.token)c=await recoverLogin(sub);if(!active())return null;if(!c?.token)return {status:401,body:{error:"unauthorized"}};
  let result=await request(c.token);if(!active())return null;
- if(result.status===401&&result.body?.error==="unauthorized"){invalidateLogin(c.token);c=await recoverLogin(sub);if(!active())return null;if(!c?.token)return result;result=await request(c.token);if(!active())return null}
+ if(result.status===401&&result.body?.error==="unauthorized"){invalidateLogin(c.token);c=await recoverLogin(sub);if(!active())return null;if(!c?.token)return result;result=await request(c.token);if(!active())return null;if(result.status===401&&result.body?.error==="unauthorized")invalidateLogin(c.token)}
  return result;
 }
 export function isVerifiedAiResponse(result,mode){return result?.status===200&&result.body?.ok===true&&result.body.model===C.model&&(mode==="model"?(result.body.mode===undefined||result.body.mode==="model"):result.body.mode==="response")}
