@@ -1,9 +1,21 @@
 import {CORE} from "../linkcore.js";
 import {bounded} from "./agent-storage.js";
+import {agentReply,providerFailure,transportFailure,validAiKey} from "./ai-agent-errors.js";
 const C=CORE.agentAPI.ai;
-const result=(error,status)=>Response.json(error?{error}:{ok:true,model:C.model},{status,headers:{"Cache-Control":"no-store"}});
 export async function verifyAiKey(req,fetcher=fetch){
- let key;
- try{const b=JSON.parse(new TextDecoder().decode(await bounded(req.body,C.requestMax)));if(b.profile!==C.profile||typeof b.key!=="string"||!/^sk-[A-Za-z0-9_-]+$/.test(b.key)||b.key.length>C.keyMax)return result("invalid_key",400);key=b.key}catch{return result("invalid_request",400)}
- try{const response=await fetcher(C.modelsUrl+encodeURIComponent(C.model),{headers:{Authorization:"Bearer "+key},redirect:"error",signal:AbortSignal.timeout(C.timeoutMs)});await response.body?.cancel();return response.ok?result(null,200):result("model_access_failed",422)}catch{return result("provider_unavailable",502)}
+ let b;try{b=JSON.parse(new TextDecoder().decode(await bounded(req.body,C.requestMax)))}catch{return agentReply({error:"invalid_request",source:"worker",stage:"verify"},400)}
+ if(b?.profile!==C.profile||!["model","response"].includes(b.mode??"model"))return agentReply({error:"invalid_request",source:"worker",stage:"verify"},400);
+ if(!validAiKey(b.key))return agentReply({error:"invalid_key",source:"worker",stage:"verify"},400);
+ const mode=b.mode??"model",signal=AbortSignal.any([req.signal,AbortSignal.timeout(C.timeoutMs)]);
+ try{
+ const response=await fetcher(mode==="model"?C.modelsUrl+encodeURIComponent(C.model):C.responsesUrl,{
+ method:mode==="model"?"GET":"POST",headers:{Authorization:"Bearer "+b.key,...(mode==="response"?{"Content-Type":"application/json"}:{})},redirect:"error",signal,
+ ...(mode==="response"?{body:JSON.stringify({model:C.model,input:"Reply only with OK.",store:false,reasoning:{effort:"none"},max_output_tokens:C.probeOutputTokens})}:{})
+ });
+ if(!response.ok)return await providerFailure(response,mode);
+ // Validate provider JSON rather than trusting a proxy's generic HTTP 200 page.
+ let result;try{result=JSON.parse(new TextDecoder().decode(await bounded(response.body,C.responseMaxBytes)))}catch{return agentReply({error:"invalid_response",source:"openai",stage:mode,upstreamStatus:response.status},502)}
+ if(mode==="model"?result?.id!==C.model:result?.status!=="completed"||!Array.isArray(result.output)||!result.output.some(x=>x.type==="message"&&Array.isArray(x.content)&&x.content.some(c=>c.type==="output_text"&&typeof c.text==="string"&&c.text.trim())))return agentReply({error:"invalid_response",source:"openai",stage:mode,upstreamStatus:response.status},502);
+ return agentReply({ok:true,model:C.model,mode});
+ }catch(error){return transportFailure(error,mode)}
 }
