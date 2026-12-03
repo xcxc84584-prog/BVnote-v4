@@ -14,7 +14,7 @@ import {executeSyncCycle} from "./sync-cycle.js?v=0079";
 // Session owner supplies current credentials, never persist bearer tokens in IndexedDB.
 // Activation remains explicitly gated until all entity materializers and recovery paths are ready.
 export function createSyncSession({descriptor,getToken,fetcher=fetch,record=()=>{},store=createLocalStore(),streams=()=>[],preferences=syncPreferences,intervalMs=preferences.value.intervalMs}){
- const abort=new AbortController(),signal=abort.signal;let chainId=null,progress=null;const emit=record;record=(kind,event,detail={})=>{emit(kind,event,{...detail,...(chainId?{chainId}:{})});if(event==="attachment_progress"&&progress)try{progress({attachment:{bytes:detail.bytes,total:detail.total}})}catch{}};const options={getToken,fetcher,record,signal,getChain:()=>chainId?{chainId}:null};
+ const abort=new AbortController(),signal=abort.signal;let chainId=null,progress=null;const emit=record;record=(kind,event,detail={})=>{try{emit(kind,event,{...detail,...(chainId?{chainId}:{})})}catch{}if(event==="attachment_progress"&&progress)try{progress({attachment:{bytes:detail.bytes,total:detail.total}})}catch{}};const options={getToken,fetcher,record,signal,getChain:()=>chainId?{chainId}:null};
  const request=createCloudRequest(options),leader=createCommitLeader(descriptor,{signal}),attachments=createAttachmentOutbox({descriptor,store,request,record,signal});
  const outbox=createCommitOutbox({store,record}),commit=createCloudCommit({descriptor,outbox,attachments,record,send:createCloudCommitTransport(options)});
  const scan=createCloudSnapshotScanner({descriptor,request:createCloudRequest(options),store});

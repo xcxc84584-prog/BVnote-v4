@@ -20,7 +20,7 @@ export function initCloudProgress({getSession,record,t,doc=document,enabled=()=>
  if(!valid())return result;
  model.result=result?.blocked?"cloudProgressBlocked":result?.skipped?"cloudProgressSkipped":result?.partial?"cloudProgressPartial":"cloudProgressComplete";outcome=result?.blocked?"blocked":result?.skipped?"skipped":result?.partial?"partial":"complete";return result;
  }catch{if(valid())model.result="cloudProgressFailed";return {failed:true}}
- finally{if(valid()){current=null;paint();availability();record("storage",X.events.dialogClose,{chainId:chain.chainId,operation:mode,ok:outcome==="complete",durationMs:Math.round(performance.now()-chain.start)});finishInteraction(record,chain,outcome);}}
+ finally{if(valid()){current=null;paint();availability();record("storage",X.events.dialogResult,{chainId:chain.chainId,operation:mode,ok:outcome==="complete",durationMs:Math.round(performance.now()-chain.start)});finishInteraction(record,chain,outcome);}}
  }
  close.addEventListener("click",dismiss);dialog.addEventListener("cancel",e=>{e.preventDefault();dismiss()});dialog.addEventListener("close",()=>{if(!current){model=null;availability()}});doc.addEventListener("localechange",()=>{paint();availability()});globalThis.addEventListener?.("online",availability);globalThis.addEventListener?.("offline",availability);return {run,availability,invalidate};
 }
