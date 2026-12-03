@@ -56,7 +56,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  function paintAgent(){agentToggle.checked=agentEnabled&&agentReady();agentToggle.disabled=!agentReady();agentProgress.hidden=!agentTurn&&!agentStatusKey;agentStop.hidden=!agentTurn;agentStop.textContent=t("aiStop");agentProgressText.textContent=agentStatusKey?t(agentStatusKey):"";if(agentTurn)send.disabled=true;else send.disabled=busy||!!mirrorPush||!!localWorkspace&&!localWorkspace.writable}
  function cancelAgent(reason){const turn=agentTurn;if(turn){agentTurn=null;turn.controller.abort();record("ui","ai_chat_cancel",{reason});}agentStatusKey="";paintAgent()}
  agentToggle.onchange=()=>{if(!agentReady()){agentEnabled=false;paintAgent();return}agentEnabled=agentToggle.checked;record("ui","ai_chat_response_toggle",{enabled:agentEnabled});if(!agentEnabled)cancelAgent("disabled");paintAgent()};
- document.addEventListener("aiagentchange",()=>{if(!agentReady()){agentEnabled=false;cancelAgent("credential")}paintAgent()});
+ document.addEventListener("aiagentchange",e=>{if(!agentReady()){const rejected=!!agentTurn&&e.detail?.reason==="key_rejected";agentEnabled=false;cancelAgent("credential");if(rejected)agentStatusKey=aiFailureLabel("key_rejected")}paintAgent()});
  const composerActions=initComposerActions({trigger:attach,dialog:document.getElementById("wsAgentManagementDialog"),t,record,config:C.composerActions,
   available:()=>!!repo&&!busy&&!host.inert&&mode==="chat"&&!batchMode&&!attach.disabled&&!composer.hidden&&document.body.dataset.page==="workspace",
   onUpload:()=>{if(agentTurn)return;pickerGeneration=generation;pick.click()},
