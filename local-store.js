@@ -6,6 +6,9 @@ const C=CORE.storageProvider.localCommit,S=C.stores;
 export const localEntityKinds=Object.freeze(["repositories","messages","attachments","orders"]);
 const invalid=message=>new DOMException(message,"InvalidStateError");
 const nonempty=v=>typeof v==="string"&&v.length>0;
+const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const textRow=(v,id)=>!!v&&v.id===id&&v.schema===CORE.workspace.schema&&v.kind===CORE.workspace.kinds.text&&typeof v.text==="string"&&typeof v.pinned==="boolean"&&typeof v.createdAt==="string"&&Number.isFinite(Date.parse(v.createdAt))&&Object.keys(v).every(k=>["id","schema","kind","text","pinned","createdAt"].includes(k))&&new TextEncoder().encode(JSON.stringify(v)).length<=CORE.agentAPI.maxFileBytes;
+const repoPath=v=>typeof v==="string"&&v.split("/").length<=CORE.agentAPI.maxDepth&&v.split("/").every(x=>x.startsWith("repo_")&&uuid(x.slice(5)));
 export function localScope(descriptor){if(descriptor?.provider!==CORE.storageProvider.providers.cloud)throw invalid("cloud_descriptor_required");return storageIdentity(descriptor)}
 export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  let opening=null;
@@ -53,7 +56,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
       if(op.expectedRevision!==undefined&&op.expectedRevision!==(prior?.localRevision??0)){abort(invalid("local_revision_conflict"));return}
       if(sequence>=Number.MAX_SAFE_INTEGER){abort(invalid("local_sequence_exhausted"));return}
       const baseVersion=prior?prior.baseVersion:op.baseVersion??null,localRevision=(prior?.localRevision??0)+1;
-      const row={scope,container:op.container,id:op.id,value:op.action==="delete"?null:op.value,...(prior&&Object.hasOwn(prior,"baseValue")?{baseValue:prior.baseValue,baseDeleted:prior.baseDeleted}:!prior?{baseValue:null,baseDeleted:true}:{}),baseVersion,localRevision,pending:true,deleted:op.action==="delete"};
+      const row={scope,container:op.container,id:op.id,value:op.action==="delete"?null:op.value,...(prior&&Object.hasOwn(prior,"baseValue")?{baseValue:prior.baseValue,baseDeleted:prior.baseDeleted}:!prior?{baseValue:null,baseDeleted:true}:{}),baseVersion,remoteFileId:prior?.remoteFileId??null,localRevision,pending:true,deleted:op.action==="delete"};
       const entry={scope,operationId:op.operationId,sequence:++sequence,kind:op.kind,container:op.container,id:op.id,action:op.action,baseVersion,localRevision,payload:row.value,dependencies:[...new Set([...(op.dependencies||[]),...(prior?.lastOperationId?[prior.lastOperationId]:[])])],status:"pending",createdAt:op.createdAt};
       row.lastOperationId=op.operationId;request(table.put(row),()=>request(outbox.add(entry),()=>{results.push({row,operation:entry});next()}))
      })
@@ -105,6 +108,55 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
    })
   })
  }
+ // Mutate only an isolated, never-frozen text CREATE. All checks and writes share the outbox transaction.
+ async function rewriteUnsentText(descriptor,container,id,{action,expected,value,destination}={}){
+  const scope=localScope(descriptor),kind="messages",k=key(scope,kind,container,id),ck=[scope,kind,container,id];
+  if(!repoPath(container)||!uuid(id)||!["update","delete","move"].includes(action)||!textRow(expected,id)||action==="update"&&(!textRow(value,id)||value.createdAt!==expected.createdAt)||action==="move"&&(!repoPath(destination)||destination===container))throw invalid("invalid_local_rewrite");
+  return transact([S.messages,S.repositories,S.outbox,S.conflicts,S.batches],"readwrite",({store,request,finish,abort})=>{
+   const table=store(S.messages),outbox=store(S.outbox),conflicts=store(S.conflicts);
+   const reject=()=>abort(invalid("local_rewrite_blocked"));
+   request(table.get(k),row=>request(conflicts.get(ck),conflict=>request(outbox.index("byEntity").getAll(ck),ops=>{
+    if(conflict||!row?.pending||row.deleted||!row.baseDeleted||row.baseVersion!==null||!sameValue(row.value,expected)||ops.length!==1){reject();return}
+    const op=ops[0];if(op.status!=="pending"||op.action!=="create"||op.baseVersion!==null||op.dependencies.length||op.operationId!==row.lastOperationId||!sameValue(op.payload,row.value)){reject();return}
+    request(store(S.batches).get(scope),batch=>{if(batch?.commands.some(c=>c.sourceOperationIds.includes(op.operationId))){reject();return}
+     // External dependency check includes the entire scope, not merely the first batch.
+     const cursor=outbox.index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));
+     request(cursor,c=>{if(c){if(c.value.operationId!==op.operationId&&c.value.dependencies.includes(op.operationId)){reject();return}c.continue();return}apply()});
+    });
+    function apply(){
+     if(action==="delete"){request(outbox.delete([scope,op.operationId]),()=>request(table.delete(k),()=>finish(null)));return}
+     const target=action==="move"?destination:container,next={...row,container:target,value:action==="update"?value:row.value,localRevision:row.localRevision+1};
+     function write(){request(outbox.put({...op,container:target,payload:next.value,localRevision:next.localRevision}),()=>request(table.put(next),()=>{if(action==="move")request(table.delete(k),()=>finish(next));else finish(next)}))}
+     if(action!=="move"){write();return}
+     const parts=target.split("/"),repoId=parts.pop(),parent=parts.join("/");
+     request(store(S.repositories).get([scope,parent,repoId]),dest=>{if(!dest||dest.deleted||dest.pending||!dest.baseVersion||dest.value?.id!==repoId||dest.value?.owner!==descriptor.owner){reject();return}request(table.get([scope,target,id]),existing=>request(conflicts.get([scope,kind,target,id]),other=>{if(existing||other){reject();return}write()}))})
+    }
+   })))
+  })
+ }
+ // Resolve only unsent text conflicts with no frozen or external dependent operations.
+ // Keep-local makes a new CREATE; neither option overwrites or deletes remote files.
+ async function resolveTextConflict(descriptor,expected,{choice,copyId,operationId,createdAt}={}){
+  const scope=localScope(descriptor),kind="messages",container=expected?.container,id=expected?.id,k=key(scope,kind,container,id),ck=[scope,kind,container,id];
+  if(!repoPath(container)||!uuid(id)||expected.kind!==kind||!["remote","copy"].includes(choice)||choice==="copy"&&(!uuid(copyId)||!uuid(operationId)||copyId===id||typeof createdAt!=="string"||!Number.isFinite(Date.parse(createdAt))))throw invalid("invalid_conflict_resolution");
+  return transact([S.messages,S.outbox,S.conflicts,S.batches,S.sequences,S.receipts],"readwrite",({store,request,finish,abort})=>{
+   const table=store(S.messages),outbox=store(S.outbox),conflicts=store(S.conflicts),reject=()=>abort(invalid("conflict_resolution_blocked"));
+   request(conflicts.get(ck),conflict=>request(table.get(k),row=>request(outbox.index("byEntity").getAll(ck),ops=>{
+    if(!conflict||!sameValue(conflict,expected)||!row?.pending||row.localRevision!==conflict.localRevision||!textRow(row.value,id)||!sameValue(row.value,conflict.local)||!ops.length||ops.length>C.maxOperations||ops.some(o=>o.status!=="pending")||(!conflict.remoteDeleted&&(!textRow(conflict.remote,id)||!nonempty(conflict.remoteVersion)))){reject();return}
+    const own=new Set(ops.map(o=>o.operationId));if(!own.has(row.lastOperationId)||ops.some(o=>o.dependencies.some(dep=>!own.has(dep)))){reject();return}
+    request(store(S.batches).get(scope),batch=>{if(batch?.commands.some(c=>c.sourceOperationIds.some(x=>own.has(x)))){reject();return}
+     const cursor=outbox.index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));request(cursor,c=>{if(c){if(!own.has(c.value.operationId)&&c.value.dependencies.some(x=>own.has(x))){reject();return}c.continue();return}prepare()})
+    });
+    function prepare(){if(choice==="remote"){replace(null);return}const copy={...row.value,id:copyId,createdAt};if(!textRow(copy,copyId)){reject();return}
+     request(table.get([scope,container,copyId]),existing=>request(conflicts.get([scope,kind,container,copyId]),other=>request(outbox.get([scope,operationId]),pending=>request(store(S.receipts).get([scope,operationId]),receipt=>{if(existing||other||pending||receipt){reject();return}request(store(S.sequences).get(scope),counter=>{const sequence=(counter?.sequence??0)+1;if(!Number.isSafeInteger(sequence)){reject();return}replace({copy,sequence})})}))))
+    }
+    function replace(newCopy){let i=0;function remove(){if(i<ops.length){request(outbox.delete([scope,ops[i++].operationId]),remove);return}
+      const deleted=conflict.remoteDeleted,value=deleted?null:conflict.remote,remote={scope,container,id,value,baseValue:value,baseDeleted:deleted,baseVersion:conflict.remoteVersion,remoteFileId:deleted?null:conflict.remoteFileId??null,localRevision:row.localRevision+1,pending:false,deleted};
+      request(table.put(remote),()=>request(conflicts.delete(ck),()=>{if(!newCopy){finish({choice,container,id});return}const {copy,sequence}=newCopy,newRow={scope,container,id:copyId,value:copy,baseValue:null,baseDeleted:true,baseVersion:null,remoteFileId:null,localRevision:1,pending:true,deleted:false,lastOperationId:operationId},entry={scope,operationId,sequence,kind,container,id:copyId,action:"create",baseVersion:null,localRevision:1,payload:copy,dependencies:[],status:"pending",createdAt};request(store(S.sequences).put({scope,sequence}),()=>request(table.add(newRow),()=>request(outbox.add(entry),()=>finish({choice,container,id,copyId}))))}))
+     }remove()}
+   })))
+  })
+ }
  async function checkpoint(descriptor,stream){const scope=localScope(descriptor);if(!nonempty(stream))throw invalid("invalid_sync_stream");return transact([S.checkpoints],"readonly",({store,request,finish})=>request(store(S.checkpoints).get([scope,stream]),finish))}
  async function conflicts(descriptor){const scope=localScope(descriptor);return transact([S.conflicts],"readonly",({store,request,finish})=>{const rows=[],req=store(S.conflicts).openCursor();request(req,c=>{if(!c){finish(rows);return}if(c.value.scope===scope)rows.push(c.value);c.continue()})})}
  // Remote snapshots are verified by the caller; absence is never inferred from a partial listing.
@@ -125,7 +177,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
       // A matching frozen create is not itself an ACK. Leave it for receipt reconciliation.
       if(!priorConflict&&!remote.deleted&&row.baseDeleted&&ops.length&&ops.every(o=>o.status==="frozen")&&ops[0].action==="create"&&sameValue(row.value,remote.value)){next();return}
       const rebase=priorConflict?{ok:false,reason:priorConflict.reason}:rebaseUpdates(row,ops,remote);
-      if(!rebase.ok){request(conflicts.put({scope,kind:remote.kind,container:remote.container,id:remote.id,reason:rebase.reason,base:row?.baseValue,local:row?.value,remote:remote.deleted?null:remote.value,remoteDeleted:remote.deleted,remoteVersion:remote.version,localRevision:row?.localRevision,fields:rebase.fields||[]}),()=>{blocked++;next()});return}
+      if(!rebase.ok){request(conflicts.put({scope,kind:remote.kind,container:remote.container,id:remote.id,reason:rebase.reason,base:row?.baseValue,local:row?.value,remote:remote.deleted?null:remote.value,remoteDeleted:remote.deleted,remoteVersion:remote.version,remoteFileId:remote.remoteFileId??null,localRevision:row?.localRevision,fields:rebase.fields||[]}),()=>{blocked++;next()});return}
       let j=0;function writeOps(){if(j<rebase.operations.length){request(outbox.put(rebase.operations[j++]),writeOps);return}request(table.put({...row,value:rebase.value,baseValue:remote.value,baseDeleted:false,baseVersion:remote.version,remoteFileId:remote.remoteFileId??null,localRevision:row.localRevision+1}),()=>{merged++;next()})}writeOps()
      })
     }))
@@ -159,5 +211,5 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   })
  }
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,streamSnapshot,transfer,saveTransfer,summary,evictConfirmedAttachments};
+ return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,rewriteUnsentText,resolveTextConflict,streamSnapshot,transfer,saveTransfer,summary,evictConfirmedAttachments};
 }
