@@ -224,3 +224,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 #cloudProgressDetail[hidden],#cloudProgressDetailBar[hidden]{display:none!important}#cloudProgressDetail{overflow-wrap:anywhere;margin-block:var(--sync-ui-row-gap)}#cloudProgressDetailBar{width:100%;accent-color:var(--text)}
 
 #cloudProgressDiagnostic[hidden]{display:none!important}#cloudProgressDiagnostic{overflow-wrap:anywhere;color:var(--text);font-size:.9em}
+
+.cloudProgressActions{display:flex;gap:var(--sync-ui-row-gap);align-items:stretch;margin-block-start:var(--sync-ui-row-gap)}.cloudProgressActions>button{flex:1 1 0;min-width:0;min-height:var(--agent-row-height,44px);white-space:normal;overflow-wrap:anywhere;margin:0;padding-inline:var(--sync-ui-row-gap)}.cloudProgressActions>button[hidden],#cloudProgressSource[hidden]{display:none!important}#wsCloud[data-push-running="true"]{position:relative}#wsCloud[data-push-running="true"]::after{content:"";position:absolute;inset-block-start:var(--sync-ui-row-gap);inset-inline-end:var(--sync-ui-row-gap);inline-size:var(--sync-ui-row-gap);block-size:var(--sync-ui-row-gap);border-radius:50%;background:var(--text)}
