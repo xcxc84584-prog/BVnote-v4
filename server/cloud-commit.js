@@ -14,6 +14,7 @@ export async function executeCommit({batchId,commands,receipts,adapter}){
   if(!ready){result.status="dependency";blocked=true;continue}
   const claimed=await receipts.claim(cmd,batchId,await digest(cmd));
   if(claimed.state==="ack"){result.status="ack";result.version=claimed.version;continue}
+  if(claimed.state==="uncertain"&&adapter.reconcile&&receipts.recover){try{const version=await adapter.reconcile(cmd);if(typeof version==="string"&&version&&await receipts.recover(cmd.operationId,version)){result.status="ack";result.version=version;continue}}catch{}}
   if(claimed.state!=="new"){result.status=claimed.state==="conflict"?"conflict":"uncertain";blocked=true;continue}
   try{const version=await adapter.apply(cmd);if(typeof version!=="string"||!version)throw Error("missing_cloud_version");await receipts.complete(cmd.operationId,version);result.status="ack";result.version=version}
   catch{try{await receipts.uncertain(cmd.operationId)}catch{}result.status="uncertain";blocked=true}

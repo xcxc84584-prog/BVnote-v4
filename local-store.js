@@ -1,4 +1,5 @@
 import {CORE} from "./linkcore.js?v=0079";
+import {rebaseUpdates,sameValue} from "./sync-conflicts.js?v=0079";
 import {compactCommit} from "./commit-compactor.js?v=0079";
 import {storageIdentity} from "./storage-provider.js?v=0079";
 const C=CORE.storageProvider.localCommit,S=C.stores;
@@ -12,6 +13,9 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   opening=new Promise((resolve,reject)=>{const request=factory.open(name,C.schema);let blocked=false;
    request.onupgradeneeded=()=>{const db=request.result;for(const kind of localEntityKinds){if(!db.objectStoreNames.contains(S[kind])){const store=db.createObjectStore(S[kind],{keyPath:["scope","container","id"]});store.createIndex("byContainer",["scope","container"])}}
     if(!db.objectStoreNames.contains(S.outbox)){const store=db.createObjectStore(S.outbox,{keyPath:["scope","operationId"]});store.createIndex("bySequence",["scope","sequence"],{unique:true})}
+    const outbox=request.transaction.objectStore(S.outbox);if(!outbox.indexNames.contains("byEntity"))outbox.createIndex("byEntity",["scope","kind","container","id"]);
+    if(!db.objectStoreNames.contains(S.checkpoints))db.createObjectStore(S.checkpoints,{keyPath:["scope","stream"]});
+    if(!db.objectStoreNames.contains(S.conflicts))db.createObjectStore(S.conflicts,{keyPath:["scope","kind","container","id"]});
     if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"});
     if(!db.objectStoreNames.contains(S.batches))db.createObjectStore(S.batches,{keyPath:"scope"});
     if(!db.objectStoreNames.contains(S.receipts))db.createObjectStore(S.receipts,{keyPath:["scope","operationId"]})};
@@ -31,7 +35,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  // Cursor iteration uses one request; never await network or timers inside a write transaction.
  async function readPending(descriptor,{limit=C.maxOperations}={}){const scope=localScope(descriptor);if(!Number.isInteger(limit)||limit<1||limit>C.maxOperations)throw invalid("invalid_local_limit");return transact([S.outbox],"readonly",({store,request,finish})=>{const rows=[],req=store(S.outbox).index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));request(req,cursor=>{if(!cursor||rows.length>=limit){finish(rows);return}rows.push(cursor.value);cursor.continue()})})}
  async function seed(descriptor,kind,container,entries){const scope=localScope(descriptor);if(!Array.isArray(entries)||entries.length>C.maxOperations)throw invalid("invalid_local_seed");for(const e of entries){key(scope,kind,container,e.id);if(!Object.hasOwn(e,"value"))throw invalid("invalid_local_seed")}
-  return transact([S[kind]],"readwrite",({store,request,finish})=>{const table=store(S[kind]);let i=0,written=0;function next(){if(i===entries.length){finish(written);return}const e=entries[i++];request(table.get([scope,container,e.id]),prior=>{if(prior?.pending){next();return}request(table.put({scope,container,id:e.id,value:e.value,baseVersion:e.baseVersion??null,localRevision:(prior?.localRevision??0)+1,pending:false,deleted:false}),()=>{written++;next()})})}next()})}
+  return transact([S[kind]],"readwrite",({store,request,finish})=>{const table=store(S[kind]);let i=0,written=0;function next(){if(i===entries.length){finish(written);return}const e=entries[i++];request(table.get([scope,container,e.id]),prior=>{if(prior?.pending){next();return}request(table.put({scope,container,id:e.id,value:e.value,baseValue:e.value,baseDeleted:false,baseVersion:e.baseVersion??null,localRevision:(prior?.localRevision??0)+1,pending:false,deleted:false}),()=>{written++;next()})})}next()})}
  async function commit(descriptor,operations){const scope=localScope(descriptor);
   if(!Array.isArray(operations)||!operations.length||operations.length>C.maxOperations)throw invalid("invalid_local_operations");
   const ids=new Set();for(const op of operations){key(scope,op.kind,op.container,op.id);if(!["create","update","delete"].includes(op.action)||!nonempty(op.operationId)||ids.has(op.operationId)||op.action!=="delete"&&!Object.hasOwn(op,"value"))throw invalid("invalid_local_operation");if(op.dependencies!==undefined&&(!Array.isArray(op.dependencies)||op.dependencies.some(x=>!nonempty(x)||x===op.operationId)))throw invalid("invalid_local_dependencies");ids.add(op.operationId)}
@@ -46,7 +50,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
       if(op.expectedRevision!==undefined&&op.expectedRevision!==(prior?.localRevision??0)){abort(invalid("local_revision_conflict"));return}
       if(sequence>=Number.MAX_SAFE_INTEGER){abort(invalid("local_sequence_exhausted"));return}
       const baseVersion=prior?prior.baseVersion:op.baseVersion??null,localRevision=(prior?.localRevision??0)+1;
-      const row={scope,container:op.container,id:op.id,value:op.action==="delete"?null:op.value,baseVersion,localRevision,pending:true,deleted:op.action==="delete"};
+      const row={scope,container:op.container,id:op.id,value:op.action==="delete"?null:op.value,...(prior&&Object.hasOwn(prior,"baseValue")?{baseValue:prior.baseValue,baseDeleted:prior.baseDeleted}:!prior?{baseValue:null,baseDeleted:true}:{}),baseVersion,localRevision,pending:true,deleted:op.action==="delete"};
       const entry={scope,operationId:op.operationId,sequence:++sequence,kind:op.kind,container:op.container,id:op.id,action:op.action,baseVersion,localRevision,payload:row.value,dependencies:[...new Set([...(op.dependencies||[]),...(prior?.lastOperationId?[prior.lastOperationId]:[])])],status:"pending",createdAt:op.createdAt};
       row.lastOperationId=op.operationId;request(table.put(row),()=>request(outbox.add(entry),()=>{results.push({row,operation:entry});next()}))
      })
@@ -57,7 +61,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  async function freezeBatch(descriptor,{batchId,createdAt,limit=C.maxOperations}={}){
   const scope=localScope(descriptor);
   if(!nonempty(batchId)||!nonempty(createdAt)||!Number.isInteger(limit)||limit<1||limit>C.maxOperations)throw invalid("invalid_commit_batch");
-  return transact([S.batches,S.outbox,S.receipts],"readwrite",({store,request,finish,abort})=>{
+  return transact([S.batches,S.outbox,S.receipts,S.conflicts],"readwrite",({store,request,finish,abort})=>{
    const batches=store(S.batches),outbox=store(S.outbox);
    request(batches.get(scope),existing=>{
     if(existing){finish(existing);return}
@@ -70,7 +74,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
       let plan;try{plan=compactCommit(rows,{acknowledged:[...confirmed.keys()]});for(const cmd of plan.commands)cmd.dependencies=[...new Set(cmd.dependencies.map(id=>confirmed.get(id)||id))]}catch(e){abort(e);return}
       const batch={scope,batchId,createdAt,status:"frozen",firstSequence:rows[0].sequence,lastSequence:rows.at(-1).sequence,acknowledged:[],...plan};
       let i=0;function mark(){if(i===rows.length){request(batches.add(batch),()=>finish(batch));return}const row=rows[i++];request(outbox.put({...row,status:"frozen",batchId}),mark)}mark();
-     }resolveDependency();
+     }let ci=0;function checkConflict(){if(ci===rows.length){resolveDependency();return}const r=rows[ci++];request(store(S.conflicts).get([scope,r.kind,r.container,r.id]),conflict=>{if(conflict){abort(invalid("unresolved_sync_conflict"));return}checkConflict()})}checkConflict();
     });
    })
   })
@@ -91,12 +95,37 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
      // A later command must not be confirmed before the previous causal prefix.
      const expected=batch.commands.find(c=>!done.has(c.operationId));if(expected!==cmd){abort(invalid("out_of_order_commit_ack"));return}
      let j=0;function removeSource(){if(j<cmd.sourceOperationIds.length){const id=cmd.sourceOperationIds[j++];request(outbox.get([scope,id]),row=>{if(!row||row.batchId!==batchId||row.status!=="frozen"){abort(invalid("missing_frozen_operation"));return}request(receipts.add({scope,operationId:id,wireOperationId:cmd.operationId,batchId,version:a.version}),()=>request(outbox.delete([scope,id]),removeSource))});return}
-      const table=store(S[cmd.kind]);request(table.get([scope,cmd.container,cmd.id]),row=>{if(!row){abort(invalid("missing_local_entity"));return}const latest=cmd.sourceOperationIds.includes(row.lastOperationId);const updated={...row,baseVersion:a.version,pending:!latest};if(latest)delete updated.lastOperationId;request(table.put(updated),()=>{done.add(a.operationId);next()})})
+      const table=store(S[cmd.kind]);request(table.get([scope,cmd.container,cmd.id]),row=>{if(!row){abort(invalid("missing_local_entity"));return}const latest=cmd.sourceOperationIds.includes(row.lastOperationId);const updated={...row,baseVersion:a.version,baseValue:cmd.payload,baseDeleted:cmd.action==="delete",pending:!latest};if(latest)delete updated.lastOperationId;
+       request(table.put(updated),()=>request(outbox.index("byEntity").getAll([scope,cmd.kind,cmd.container,cmd.id]),later=>{const pending=later.filter(x=>x.status==="pending");let pi=0;function adjust(){if(pi===pending.length){done.add(a.operationId);next();return}const p=pending[pi++];request(outbox.put({...p,baseVersion:a.version}),adjust)}adjust()}))})
      }removeSource()
     }next()
    })
   })
  }
+ async function checkpoint(descriptor,stream){const scope=localScope(descriptor);if(!nonempty(stream))throw invalid("invalid_sync_stream");return transact([S.checkpoints],"readonly",({store,request,finish})=>request(store(S.checkpoints).get([scope,stream]),finish))}
+ async function conflicts(descriptor){const scope=localScope(descriptor);return transact([S.conflicts],"readonly",({store,request,finish})=>{const rows=[],req=store(S.conflicts).openCursor();request(req,c=>{if(!c){finish(rows);return}if(c.value.scope===scope)rows.push(c.value);c.continue()})})}
+ // Remote snapshots are verified by the caller; absence is never inferred from a partial listing.
+ async function applyRemote(descriptor,stream,expectedRevision,changes,{cursor,advance=false}={}){
+  const scope=localScope(descriptor);if(!nonempty(stream)||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!Array.isArray(changes)||changes.length>C.maxOperations||advance&&!nonempty(cursor))throw invalid("invalid_sync_page");
+  const keys=new Set();for(const r of changes){key(scope,r.kind,r.container,r.id);const k=JSON.stringify([r.kind,r.container,r.id]);if(keys.has(k)||typeof r.deleted!=="boolean"||(!r.deleted&&(!nonempty(r.version)||!Object.hasOwn(r,"value")))||(r.deleted&&r.version!==null))throw invalid("invalid_sync_snapshot");keys.add(k)}
+  return transact([S.checkpoints,S.conflicts,S.outbox,...localEntityKinds.map(k=>S[k])],"readwrite",({store,request,finish,abort})=>{
+   const checkpoints=store(S.checkpoints),conflicts=store(S.conflicts),outbox=store(S.outbox);let i=0,merged=0,blocked=0;
+   request(checkpoints.get([scope,stream]),cp=>{if((cp?.revision??0)!==expectedRevision){abort(invalid("stale_sync_checkpoint"));return}next()});
+   function next(){if(i===changes.length){const result={merged,blocked,revision:expectedRevision+(advance?1:0)};if(advance)request(checkpoints.put({scope,stream,cursor,revision:result.revision}),()=>finish(result));else finish(result);return}
+    const remote=changes[i++],table=store(S[remote.kind]),k=[scope,remote.container,remote.id],ck=[scope,remote.kind,remote.container,remote.id];
+    request(table.get(k),row=>request(conflicts.get(ck),priorConflict=>{
+     const clean=()=>{const value=remote.deleted?null:remote.value;request(table.put({scope,container:remote.container,id:remote.id,value,baseValue:value,baseDeleted:remote.deleted,baseVersion:remote.version,localRevision:(row?.localRevision??0)+1,pending:false,deleted:remote.deleted}),()=>request(conflicts.delete(ck),()=>{merged++;next()}))};
+     if(!row?.pending&&!priorConflict){if(row&&row.baseVersion===remote.version&&row.deleted===remote.deleted&&sameValue(row.value,remote.value)){next();return}clean();return}
+     if(!priorConflict&&row.baseVersion===remote.version&&row.baseDeleted===remote.deleted&&sameValue(row.baseValue,remote.deleted?null:remote.value)){next();return}
+     request(outbox.index("byEntity").getAll(ck),ops=>{
+      ops.sort((a,b)=>a.sequence-b.sequence);const rebase=priorConflict?{ok:false,reason:priorConflict.reason}:rebaseUpdates(row,ops,remote);
+      if(!rebase.ok){request(conflicts.put({scope,kind:remote.kind,container:remote.container,id:remote.id,reason:rebase.reason,base:row?.baseValue,local:row?.value,remote:remote.deleted?null:remote.value,remoteDeleted:remote.deleted,remoteVersion:remote.version,localRevision:row?.localRevision,fields:rebase.fields||[]}),()=>{blocked++;next()});return}
+      let j=0;function writeOps(){if(j<rebase.operations.length){request(outbox.put(rebase.operations[j++]),writeOps);return}request(table.put({...row,value:rebase.value,baseValue:remote.value,baseDeleted:false,baseVersion:remote.version,localRevision:row.localRevision+1}),()=>{merged++;next()})}writeOps()
+     })
+    }))
+   }
+  })
+ }
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge};
+ return {open,close,get,list,seed,commit,pending:readPending,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote};
 }
