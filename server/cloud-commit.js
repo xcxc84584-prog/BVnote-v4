@@ -25,6 +25,10 @@ export async function executeCommit({batchId,commands,receipts,adapter}){
     stop("uncertain","receipt_recovery_failed");continue
    }catch(e){stop("uncertain",commitErrorReason(e));continue}
   }
+  // Read-only proof can ACK an interrupted message CREATE but never replay it.
+  if((claimed.state==="applying"||claimed.state==="uncertain")&&cmd.kind==="messages"&&adapter.reconcileMessage&&receipts.recoverMessage){
+   try{const version=await adapter.reconcileMessage(cmd);if(typeof version!=="string"||!version){stop("uncertain","receipt_recovery_mismatch");continue}if(await receipts.recoverMessage(cmd,version)){result.status="ack";result.version=version;continue}stop("uncertain","receipt_recovery_failed");continue}catch(e){stop("uncertain",commitErrorReason(e));continue}
+  }
   if(claimed.state==="uncertain"&&adapter.reconcile&&receipts.recover){try{const version=await adapter.reconcile(cmd);if(typeof version==="string"&&version&&await receipts.recover(cmd.operationId,version)){result.status="ack";result.version=version;continue}stop("uncertain","receipt_recovery_mismatch");continue}catch(e){stop("uncertain",commitErrorReason(e));continue}}
   if(claimed.state!=="new"){stop(claimed.state==="conflict"?"conflict":"uncertain",claimed.state==="conflict"?"receipt_digest_conflict":claimed.state==="applying"?"receipt_applying":"receipt_recovery_failed");continue}
   let version;try{version=await adapter.apply(cmd);if(typeof version!=="string"||!version)throw Error("missing_cloud_version")}
