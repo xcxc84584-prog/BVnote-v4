@@ -1,0 +1,55 @@
+import {CORE} from "./linkcore.js?v=0079";
+import {storageIdentity} from "./storage-provider.js?v=0079";
+const C=CORE.storageProvider.localCommit,S=C.stores;
+export const localEntityKinds=Object.freeze(["repositories","messages","attachments","orders"]);
+const invalid=message=>new DOMException(message,"InvalidStateError");
+const nonempty=v=>typeof v==="string"&&v.length>0;
+export function localScope(descriptor){if(descriptor?.provider!==CORE.storageProvider.providers.cloud)throw invalid("cloud_descriptor_required");return storageIdentity(descriptor)}
+export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
+ let opening=null;
+ function open(){if(!factory)return Promise.reject(invalid("indexeddb_unavailable"));if(opening)return opening;
+  opening=new Promise((resolve,reject)=>{const request=factory.open(name,C.schema);let blocked=false;
+   request.onupgradeneeded=()=>{const db=request.result;for(const kind of localEntityKinds){if(!db.objectStoreNames.contains(S[kind])){const store=db.createObjectStore(S[kind],{keyPath:["scope","container","id"]});store.createIndex("byContainer",["scope","container"])}}
+    if(!db.objectStoreNames.contains(S.outbox)){const store=db.createObjectStore(S.outbox,{keyPath:["scope","operationId"]});store.createIndex("bySequence",["scope","sequence"],{unique:true})}
+    if(!db.objectStoreNames.contains(S.sequences))db.createObjectStore(S.sequences,{keyPath:"scope"})};
+   request.onblocked=()=>{blocked=true;reject(invalid("local_db_blocked"))};request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;if(blocked){db.close();return}db.onversionchange=()=>{db.close();opening=null};resolve(db)}
+  }).catch(e=>{opening=null;throw e});return opening
+ }
+ async function transact(names,mode,work){const db=await open();return new Promise((resolve,reject)=>{let tx,value,failure;try{tx=mode==="readwrite"?db.transaction(names,mode,{durability:"strict"}):db.transaction(names,mode)}catch(e){reject(e);return}
+   const abort=e=>{failure??=e;try{tx.abort()}catch{}};
+   tx.oncomplete=()=>resolve(value);tx.onabort=()=>reject(failure||tx.error||invalid("local_transaction_aborted"));tx.onerror=()=>{};
+   const run=fn=>{try{fn()}catch(e){abort(e)}};
+   const request=(req,next)=>{req.onsuccess=()=>run(()=>next(req.result));req.onerror=()=>{failure??=req.error}};
+   run(()=>work({store:n=>tx.objectStore(n),request,finish:v=>{value=v},abort}));
+  })}
+ function key(scope,kind,container,id){if(!localEntityKinds.includes(kind)||typeof container!=="string"||!nonempty(id))throw invalid("invalid_local_entity");return [scope,container,id]}
+ async function get(descriptor,kind,container,id){const scope=localScope(descriptor),k=key(scope,kind,container,id);return transact([S[kind]],"readonly",({store,request,finish})=>request(store(S[kind]).get(k),finish))}
+ async function list(descriptor,kind,container,{includeDeleted=false}={}){const scope=localScope(descriptor);key(scope,kind,container,"_");return transact([S[kind]],"readonly",({store,request,finish})=>request(store(S[kind]).index("byContainer").getAll([scope,container]),rows=>finish(includeDeleted?rows:rows.filter(r=>!r.deleted))))}
+ // Cursor iteration uses one request; never await network or timers inside a write transaction.
+ async function readPending(descriptor,{limit=C.maxOperations}={}){const scope=localScope(descriptor);if(!Number.isInteger(limit)||limit<1||limit>C.maxOperations)throw invalid("invalid_local_limit");return transact([S.outbox],"readonly",({store,request,finish})=>{const rows=[],req=store(S.outbox).index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));request(req,cursor=>{if(!cursor||rows.length>=limit){finish(rows);return}rows.push(cursor.value);cursor.continue()})})}
+ async function seed(descriptor,kind,container,entries){const scope=localScope(descriptor);if(!Array.isArray(entries)||entries.length>C.maxOperations)throw invalid("invalid_local_seed");for(const e of entries){key(scope,kind,container,e.id);if(!Object.hasOwn(e,"value"))throw invalid("invalid_local_seed")}
+  return transact([S[kind]],"readwrite",({store,request,finish})=>{const table=store(S[kind]);let i=0,written=0;function next(){if(i===entries.length){finish(written);return}const e=entries[i++];request(table.get([scope,container,e.id]),prior=>{if(prior?.pending){next();return}request(table.put({scope,container,id:e.id,value:e.value,baseVersion:e.baseVersion??null,localRevision:(prior?.localRevision??0)+1,pending:false,deleted:false}),()=>{written++;next()})})}next()})}
+ async function commit(descriptor,operations){const scope=localScope(descriptor);
+  if(!Array.isArray(operations)||!operations.length||operations.length>C.maxOperations)throw invalid("invalid_local_operations");
+  const ids=new Set();for(const op of operations){key(scope,op.kind,op.container,op.id);if(!["create","update","delete"].includes(op.action)||!nonempty(op.operationId)||ids.has(op.operationId)||op.action!=="delete"&&!Object.hasOwn(op,"value"))throw invalid("invalid_local_operation");if(op.dependencies!==undefined&&(!Array.isArray(op.dependencies)||op.dependencies.some(x=>!nonempty(x)||x===op.operationId)))throw invalid("invalid_local_dependencies");ids.add(op.operationId)}
+  const names=[...new Set(operations.map(o=>S[o.kind])),S.outbox,S.sequences];
+  return transact(names,"readwrite",({store,request,finish,abort})=>{const outbox=store(S.outbox),sequences=store(S.sequences),results=[];let i=0,sequence=0;
+   request(sequences.get(scope),counter=>{sequence=counter?.sequence??0;next()});
+   function next(){if(i===operations.length){request(sequences.put({scope,sequence}),()=>finish(results));return}
+    const op=operations[i++],table=store(S[op.kind]),k=[scope,op.container,op.id];
+    request(outbox.get([scope,op.operationId]),duplicate=>{if(duplicate){abort(invalid("duplicate_operation_id"));return}
+     request(table.get(k),prior=>{
+      if(op.action==="create"?!!prior:!prior||prior.deleted){abort(invalid("local_entity_conflict"));return}
+      if(op.expectedRevision!==undefined&&op.expectedRevision!==(prior?.localRevision??0)){abort(invalid("local_revision_conflict"));return}
+      if(sequence>=Number.MAX_SAFE_INTEGER){abort(invalid("local_sequence_exhausted"));return}
+      const baseVersion=prior?prior.baseVersion:op.baseVersion??null,localRevision=(prior?.localRevision??0)+1;
+      const row={scope,container:op.container,id:op.id,value:op.action==="delete"?null:op.value,baseVersion,localRevision,pending:true,deleted:op.action==="delete"};
+      const entry={scope,operationId:op.operationId,sequence:++sequence,kind:op.kind,container:op.container,id:op.id,action:op.action,baseVersion,localRevision,payload:row.value,dependencies:[...new Set([...(op.dependencies||[]),...(prior?.lastOperationId?[prior.lastOperationId]:[])])],status:"pending",createdAt:op.createdAt};
+      row.lastOperationId=op.operationId;request(table.put(row),()=>request(outbox.add(entry),()=>{results.push({row,operation:entry});next()}))
+     })
+    })
+   }
+  })}
+ async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
+ return {open,close,get,list,seed,commit,pending:readPending};
+}
