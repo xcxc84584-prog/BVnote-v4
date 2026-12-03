@@ -25,7 +25,8 @@ async function resolveFolder(drive,parent,name,create){
  }
  return checked(folder,name);
 }
-export async function resolveRepositoryFolder(drive,{create=false,expectedId=null}={}){
+export async function resolveRepositoryFolder(drive,{create=false,expectedId=null,boundParent=null}={}){
+ if(boundParent){const parent=checked(boundParent,boundParent.name);const existing=await findFolder(drive,parent.id,C.directory);if(existing&&(!expectedId||existing.id===expectedId))return checked(existing,C.directory);if(!expectedId){if(existing)throw Error(CORE.storageProvider.errors.conflict);return resolveFolder(drive,parent.id,C.directory,create)}}
  const parent=await resolveFolder(drive,"root",C.rootName,create&&!expectedId);
  const folder=await resolveFolder(drive,parent.id,C.directory,create&&!expectedId);
  if(expectedId&&folder.id!==expectedId)throw Error("missing");
