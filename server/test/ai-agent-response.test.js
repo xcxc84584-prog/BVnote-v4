@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {respondAi} from "../ai-agent-response.js";
+import {CORE} from "../../linkcore.js";
+const C=CORE.agentAPI.ai,key="sk-example";
+const req=b=>new Request("https://example.test"+C.responsePath,{method:"POST",body:JSON.stringify(b)});
+const data={profile:C.profile,key,input:[{role:"user",content:"hello"}]};
+test("authenticated handler forwards only fixed model and read-only tool schemas",async()=>{
+ const r=await respondAi(req({...data,model:"other",tools:[{type:"web_search"}]}),async(url,opts)=>{const b=JSON.parse(opts.body);assert.equal(url,C.responsesUrl);assert.equal(b.model,C.model);assert.equal(b.store,false);assert.equal(opts.headers.Authorization,"Bearer "+key);assert.deepEqual(b.tools.map(t=>t.name),["list_entries","search_entries","read_entry","read_attachment"]);return Response.json({status:"completed",output:[{type:"message",content:[{type:"output_text",text:"OK"}]}]})});
+ assert.equal(r.status,200);assert.equal((await r.json()).status,"completed");
+});
+test("invalid input and upstream authentication errors are redacted",async()=>{
+ const r=await respondAi(req(data),async()=>new Response(key,{status:401}));assert.equal(r.status,422);assert.ok(!(await r.text()).includes(key));
+ assert.equal((await respondAi(req({...data,input:[{role:"system",content:"bad"}]}),()=>{throw Error("unexpected")})).status,400);
+});

@@ -19,7 +19,7 @@ export function initRepositories({t,page,record,context,status,repoAttention,age
  const branchScheduler=new PriorityScheduler(Math.min(cfg.explorer.readParallel,performanceController.config.parallel));performanceController.subscribe(c=>branchScheduler.configure(Math.min(cfg.explorer.readParallel,c.parallel)));let directoryY=0;let scope=null,parents=[],navigating=false,explorerEpoch=0,expanded=new Set(),branches=new Map(),explorerOwner="",explorerReturn=null;
  const scopedContext=()=>{const c=context();return {...c,root:scope||c.root}};
  let packCreate=null;
- const workspace=initWorkspace({t,record,onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!parents.length||cfg.allowNestedSubRepositories,onPackCreate:openPackCreate});
+ const workspace=initWorkspace({t,record,aiConfig:agentStorage.aiConfig,onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!parents.length||cfg.allowNestedSubRepositories,onPackCreate:openPackCreate});
  const makeNav=(id,key,path,fn)=>{const b=document.createElement("button");b.id=id;b.type="button";b.className="iconButton";b.hidden=true;b.dataset.label=key;b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';b.onclick=fn;$("settings").before(b);return b};
  const rootButton=makeNav("wsRoot","ws_root",'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/>',returnRoot);
  function navLabels(){for(const b of [rootButton]){b.title=t(b.dataset.label);b.setAttribute("aria-label",b.title)}const b=$("repoBack");b.title=t(document.body.dataset.page==="home"?"ws_parent":"ws_collection");b.setAttribute("aria-label",b.title)}
