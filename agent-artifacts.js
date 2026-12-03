@@ -54,9 +54,9 @@ export async function browserPdf(content,doc=document){
 }
 export async function makeArtifact(args,{pdf=browserPdf,readSource}={}){
  const name=safeFilename(args.name),format=ext(name);let blob;
- if(format==="pdf"){blob=await pdf(args.content)}
- else if(format==="zip"){if(!Array.isArray(args.entries)||args.entries.length>C.zipEntries)throw agentError("archive_limit");let used=0;const entries=[];for(const e of args.entries){if(!e||typeof e!=="object"||Object.keys(e).some(k=>!["name","content","source_id"].includes(k)))throw agentError("invalid_argument");const entryName=safeFilename(e.name);let bytes;if(e.source_id!==undefined){if(e.content!==undefined||typeof e.source_id!=="string"||!readSource)throw agentError("invalid_argument");const b=await readSource(e.source_id,C.artifactBytes-used);bytes=new Uint8Array(await b.arrayBuffer())}else bytes=textBytes(e.content);used+=bytes.length;if(used>C.artifactBytes)throw agentError("artifact_size_limit");entries.push({name:entryName,bytes})}blob=makeZip(entries)}
- else{if(!Object.hasOwn(textMimes,format))throw agentError("unsupported_artifact");blob=new Blob([textBytes(args.content)],{type:textMimes[format]})}
+ if(format==="pdf"){if(args.entries!==undefined)throw agentError("invalid_argument");textBytes(args.content);blob=await pdf(args.content)}
+ else if(format==="zip"){if(args.content!==undefined)throw agentError("invalid_argument");if(!Array.isArray(args.entries)||args.entries.length>C.zipEntries)throw agentError("archive_limit");let used=0;const entries=[];for(const e of args.entries){if(!e||typeof e!=="object"||Object.keys(e).some(k=>!["name","content","source_id"].includes(k)))throw agentError("invalid_argument");const entryName=safeFilename(e.name);let bytes;if(e.source_id!==undefined){if(e.content!==undefined||typeof e.source_id!=="string"||!readSource)throw agentError("invalid_argument");const b=await readSource(e.source_id,C.artifactBytes-used);bytes=new Uint8Array(await b.arrayBuffer())}else bytes=textBytes(e.content);used+=bytes.length;if(used>C.artifactBytes)throw agentError("artifact_size_limit");entries.push({name:entryName,bytes})}blob=makeZip(entries)}
+ else{if(args.entries!==undefined)throw agentError("invalid_argument");if(!Object.hasOwn(textMimes,format))throw agentError("unsupported_artifact");blob=new Blob([textBytes(args.content)],{type:textMimes[format]})}
  if(!(blob instanceof Blob)||blob.size>C.artifactBytes)throw agentError("artifact_size_limit");return {name,blob}
 }
 export function supportedText(name){return Object.hasOwn(textMimes,ext(name||""))}
