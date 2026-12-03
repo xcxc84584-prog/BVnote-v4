@@ -64,7 +64,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   return transact([S.batches,S.outbox,S.receipts,S.conflicts],"readwrite",({store,request,finish,abort})=>{
    const batches=store(S.batches),outbox=store(S.outbox);
    request(batches.get(scope),existing=>{
-    if(existing){finish(existing);return}
+    if(existing){const remaining=existing.commands.filter(c=>!(existing.acknowledged||[]).includes(c.operationId));let i=0;function check(){if(i===remaining.length){finish(existing);return}const c=remaining[i++];request(store(S.conflicts).get([scope,c.kind,c.container,c.id]),conflict=>{if(conflict){abort(invalid("unresolved_sync_conflict"));return}check()})}check();return}
     const rows=[],req=outbox.index("bySequence").openCursor(IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]));
     request(req,cursor=>{
      if(cursor&&rows.length<limit){rows.push(cursor.value);cursor.continue();return}
@@ -118,7 +118,10 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
      if(!row?.pending&&!priorConflict){if(row&&row.baseVersion===remote.version&&row.deleted===remote.deleted&&sameValue(row.value,remote.value)){next();return}clean();return}
      if(!priorConflict&&row.baseVersion===remote.version&&row.baseDeleted===remote.deleted&&sameValue(row.baseValue,remote.deleted?null:remote.value)){next();return}
      request(outbox.index("byEntity").getAll(ck),ops=>{
-      ops.sort((a,b)=>a.sequence-b.sequence);const rebase=priorConflict?{ok:false,reason:priorConflict.reason}:rebaseUpdates(row,ops,remote);
+      ops.sort((a,b)=>a.sequence-b.sequence);
+      // A matching frozen create is not itself an ACK. Leave it for receipt reconciliation.
+      if(!priorConflict&&!remote.deleted&&row.baseDeleted&&ops.length&&ops.every(o=>o.status==="frozen")&&ops[0].action==="create"&&sameValue(row.value,remote.value)){next();return}
+      const rebase=priorConflict?{ok:false,reason:priorConflict.reason}:rebaseUpdates(row,ops,remote);
       if(!rebase.ok){request(conflicts.put({scope,kind:remote.kind,container:remote.container,id:remote.id,reason:rebase.reason,base:row?.baseValue,local:row?.value,remote:remote.deleted?null:remote.value,remoteDeleted:remote.deleted,remoteVersion:remote.version,localRevision:row?.localRevision,fields:rebase.fields||[]}),()=>{blocked++;next()});return}
       let j=0;function writeOps(){if(j<rebase.operations.length){request(outbox.put(rebase.operations[j++]),writeOps);return}request(table.put({...row,value:rebase.value,baseValue:remote.value,baseDeleted:false,baseVersion:remote.version,localRevision:row.localRevision+1}),()=>{merged++;next()})}writeOps()
      })
