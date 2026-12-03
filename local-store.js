@@ -117,21 +117,22 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
    function next(){if(i===changes.length){const result={merged,blocked,revision:expectedRevision+(advance?1:0)};if(advance)request(checkpoints.put({scope,stream,cursor,revision:result.revision}),()=>finish(result));else finish(result);return}
     const remote=changes[i++],table=store(S[remote.kind]),k=[scope,remote.container,remote.id],ck=[scope,remote.kind,remote.container,remote.id];
     request(table.get(k),row=>request(conflicts.get(ck),priorConflict=>{
-     const clean=()=>{const value=remote.deleted?null:remote.value;request(table.put({scope,container:remote.container,id:remote.id,value,baseValue:value,baseDeleted:remote.deleted,baseVersion:remote.version,localRevision:(row?.localRevision??0)+1,pending:false,deleted:remote.deleted}),()=>request(conflicts.delete(ck),()=>{merged++;next()}))};
-     if(!row?.pending&&!priorConflict){if(row&&row.baseVersion===remote.version&&row.deleted===remote.deleted&&sameValue(row.value,remote.value)){next();return}clean();return}
-     if(!priorConflict&&row.baseVersion===remote.version&&row.baseDeleted===remote.deleted&&sameValue(row.baseValue,remote.deleted?null:remote.value)){next();return}
+     const clean=()=>{const value=remote.deleted?null:remote.value;request(table.put({scope,container:remote.container,id:remote.id,value,baseValue:value,baseDeleted:remote.deleted,baseVersion:remote.version,remoteFileId:remote.deleted?null:remote.remoteFileId??null,localRevision:(row?.localRevision??0)+1,pending:false,deleted:remote.deleted}),()=>request(conflicts.delete(ck),()=>{merged++;next()}))};
+     if(!row?.pending&&!priorConflict){if(row&&row.baseVersion===remote.version&&row.deleted===remote.deleted&&(remote.remoteFileId===undefined||row.remoteFileId===remote.remoteFileId)&&sameValue(row.value,remote.value)){next();return}clean();return}
+     if(!priorConflict&&row.baseVersion===remote.version&&row.baseDeleted===remote.deleted&&(remote.remoteFileId===undefined||row.remoteFileId===remote.remoteFileId)&&sameValue(row.baseValue,remote.deleted?null:remote.value)){next();return}
      request(outbox.index("byEntity").getAll(ck),ops=>{
       ops.sort((a,b)=>a.sequence-b.sequence);
       // A matching frozen create is not itself an ACK. Leave it for receipt reconciliation.
       if(!priorConflict&&!remote.deleted&&row.baseDeleted&&ops.length&&ops.every(o=>o.status==="frozen")&&ops[0].action==="create"&&sameValue(row.value,remote.value)){next();return}
       const rebase=priorConflict?{ok:false,reason:priorConflict.reason}:rebaseUpdates(row,ops,remote);
       if(!rebase.ok){request(conflicts.put({scope,kind:remote.kind,container:remote.container,id:remote.id,reason:rebase.reason,base:row?.baseValue,local:row?.value,remote:remote.deleted?null:remote.value,remoteDeleted:remote.deleted,remoteVersion:remote.version,localRevision:row?.localRevision,fields:rebase.fields||[]}),()=>{blocked++;next()});return}
-      let j=0;function writeOps(){if(j<rebase.operations.length){request(outbox.put(rebase.operations[j++]),writeOps);return}request(table.put({...row,value:rebase.value,baseValue:remote.value,baseDeleted:false,baseVersion:remote.version,localRevision:row.localRevision+1}),()=>{merged++;next()})}writeOps()
+      let j=0;function writeOps(){if(j<rebase.operations.length){request(outbox.put(rebase.operations[j++]),writeOps);return}request(table.put({...row,value:rebase.value,baseValue:remote.value,baseDeleted:false,baseVersion:remote.version,remoteFileId:remote.remoteFileId??null,localRevision:row.localRevision+1}),()=>{merged++;next()})}writeOps()
      })
     }))
    }
   })
  }
+ async function streamSnapshot(descriptor,stream,kind,container){const scope=localScope(descriptor);key(scope,kind,container,"_");return transact([S.checkpoints,S[kind]],"readonly",({store,request,finish})=>request(store(S.checkpoints).get([scope,stream]),cp=>{if(!cp?.cursor){finish(null);return}request(store(S[kind]).index("byContainer").getAll([scope,container]),rows=>finish(rows.filter(r=>!r.deleted).map(r=>r.value))) }))}
  async function transfer(descriptor,operationId){const scope=localScope(descriptor);return transact([S.transfers],"readonly",({store,request,finish})=>request(store(S.transfers).get([scope,operationId]),finish))}
  async function saveTransfer(descriptor,batchId,operationId,state){const scope=localScope(descriptor);return transact([S.transfers,S.batches],"readwrite",({store,request,finish,abort})=>request(store(S.batches).get(scope),batch=>{const cmd=batch?.commands.find(c=>c.operationId===operationId&&c.channel==="data");if(!cmd||batch.batchId!==batchId||(batch.acknowledged||[]).includes(operationId)){abort(invalid("stale_attachment_transfer"));return}request(store(S.transfers).put({...state,scope,batchId,operationId}),()=>finish(state))}))}
  async function summary(descriptor){const scope=localScope(descriptor);return transact([S.outbox,S.status,S.conflicts],"readonly",({store,request,finish})=>{
@@ -158,5 +159,5 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
   })
  }
  async function close(){if(opening){const p=opening;opening=null;try{(await p).close()}catch{}}}
- return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,transfer,saveTransfer,summary,evictConfirmedAttachments};
+ return {open,close,get,list,seed,commit,pending:readPending,pendingStreams,freezeBatch,activeBatch,acknowledge,checkpoint,conflicts,applyRemote,streamSnapshot,transfer,saveTransfer,summary,evictConfirmedAttachments};
 }

@@ -50,7 +50,7 @@ class CloudContext{
  async serialized(key,fn){const old=this.pending.get(key)||Promise.resolve();const next=old.catch(()=>{}).then(fn);this.pending.set(key,next);try{return await next}finally{if(this.pending.get(key)===next)this.pending.delete(key)}}
 }
 class CloudHandle{
- constructor(ctx,file,parentId){this.ctx=ctx;this.id=file.id;this.name=file.name;this.parentId=parentId;this.kind=folder(file)?"directory":"file"}
+ constructor(ctx,file,parentId){this.ctx=ctx;this.id=file.id;this.name=file.name;this.parentId=parentId;this.kind=folder(file)?"directory":"file";this.listedVersion=file.version==null?null:String(file.version)}
  get supportsRecursiveTrash(){return this.kind==="directory"}
  async isSameEntry(other){return other instanceof CloudHandle&&this.ctx.identity===other.ctx.identity&&this.id===other.id&&this.kind===other.kind}
  async queryPermission(){try{return await this.ctx.verify()}catch(e){if(e.name==="NotAllowedError"||e.name==="NotFoundError"||e.name==="InvalidStateError")return "denied";throw e}}
@@ -79,13 +79,14 @@ class CloudDirectory extends CloudHandle{
 }
 class CloudFile extends CloudHandle{
  async metadata(){const f=checkedFile((await this.ctx.call("metadata",{id:this.id})).file);if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");return f}
- async getFile(){
-  for(let attempt=0;;attempt++){try{return await this.readSnapshot()}catch(e){if(e.message!=="version_conflict"||attempt>=A.retryDelays.length||!this.ctx.active)throw e;this.ctx.invalidateCaches();await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
+ async getFile(options={}){
+  for(let attempt=0;;attempt++){try{return await this.readSnapshot(options)}catch(e){if(e.message!=="version_conflict"||attempt>=A.retryDelays.length||!this.ctx.active)throw e;this.ctx.invalidateCaches();await new Promise(resolve=>setTimeout(resolve,A.retryDelays[attempt]))}}
  }
- async readSnapshot(){
-  let f=this.ctx.cacheReads?await this.ctx.advisoryMetadata(this.id):await this.metadata();if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");const size=sizeOf(f);checkVersion(f);const parts=[];
-  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content),snapshot=checkedFile(r.file);checkVersion(snapshot);if(snapshot.id!==this.id||folder(snapshot))throw fail("DataError","invalid_metadata");if(bytes.length!==sizeOf(snapshot))throw fail("InvalidModificationError","version_conflict");if(r.integrity){if(r.integrity.algorithm!=="SHA-256"||typeof r.integrity.digest!=="string"||!/^[0-9a-f]{64}$/.test(r.integrity.digest))throw fail("DataError","invalid_integrity");const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");if(digest!==r.integrity.digest)throw fail("DataError","content_integrity_failed")}else{const after=await this.metadata();if(String(after.version)!==String(snapshot.version)||sizeOf(after)!==bytes.length)throw fail("InvalidModificationError","version_conflict")}f=snapshot;parts.push(bytes)}
-  else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(String(r.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");if(r.id!==this.id||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset}}
+ async readSnapshot({expectedSize,onProgress}={}){
+  const publish=(bytes,total)=>{try{onProgress?.({bytes,total})}catch{}};
+  let f=this.ctx.cacheReads?await this.ctx.advisoryMetadata(this.id):await this.metadata();if(f.id!==this.id||folder(f))throw fail("TypeMismatchError");const size=sizeOf(f);checkVersion(f);if(expectedSize!==undefined&&size!==expectedSize)throw fail("InvalidModificationError","attachment_size_mismatch");const parts=[];publish(0,size);
+  if(size<=A.maxFileBytes){const r=await this.ctx.call("read",{id:this.id}),bytes=decode(r.content),snapshot=checkedFile(r.file);checkVersion(snapshot);if(snapshot.id!==this.id||folder(snapshot))throw fail("DataError","invalid_metadata");if(bytes.length!==sizeOf(snapshot))throw fail("InvalidModificationError","version_conflict");if(r.integrity){if(r.integrity.algorithm!=="SHA-256"||typeof r.integrity.digest!=="string"||!/^[0-9a-f]{64}$/.test(r.integrity.digest))throw fail("DataError","invalid_integrity");const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");if(digest!==r.integrity.digest)throw fail("DataError","content_integrity_failed")}else{const after=await this.metadata();if(String(after.version)!==String(snapshot.version)||sizeOf(after)!==bytes.length)throw fail("InvalidModificationError","version_conflict")}if(expectedSize!==undefined&&bytes.length!==expectedSize)throw fail("InvalidModificationError","attachment_size_mismatch");f=snapshot;parts.push(bytes);publish(bytes.length,bytes.length)}
+  else{let offset=0;while(offset<size){const r=await this.ctx.call("download_chunk",{id:this.id,offset,length:A.chunkBytes,version:f.version}),bytes=decode(r.content);if(String(r.version)!==String(f.version))throw fail("InvalidModificationError","version_conflict");if(r.id!==this.id||r.total!==size||r.offset!==offset||r.nextOffset!==offset+bytes.length||!bytes.length||r.nextOffset>size||r.done!==(r.nextOffset===size))throw fail("DataError","invalid_chunk");parts.push(bytes);offset=r.nextOffset;publish(offset,size)}const after=await this.metadata();if(String(after.version)!==String(f.version)||sizeOf(after)!==size)throw fail("InvalidModificationError","version_conflict")}
   return new File(parts,this.name,{type:f.mimeType,lastModified:Date.parse(f.modifiedTime)||0});
  }
  async createWritable({keepExistingData=false}={}){

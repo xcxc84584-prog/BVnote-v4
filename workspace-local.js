@@ -13,6 +13,7 @@ export function createWorkspaceLocal({descriptor,container,store,record=()=>{},v
  async function append(row,blob){validate(row);if(row.kind===W.kinds.text&&typeof row.text==="string"&&blob===undefined)await local.change(descriptor,"messages",container,row.id,"create",row);else if(row.kind===W.kinds.file&&blob instanceof Blob&&row.size===blob.size&&typeof row.name==="string"&&typeof row.mime==="string"){try{await saveLocalAttachment(local,descriptor,container,row,blob)}catch(e){if(e.name!=="QuotaExceededError"||blob.size>A.transferMaxBytes||globalThis.navigator?.onLine===false)throw e;check();const reclaimed=await store.evictConfirmedAttachments(descriptor,container,{targetBytes:Math.max(1,blob.size)});check();try{record("storage","attachment_cache_evict",{ok:true,count:reclaimed.count,bytes:reclaimed.bytes})}catch{}if(!reclaimed.bytes)throw e;await saveLocalAttachment(local,descriptor,container,row,blob)}}else throw fail("invalid_local_message");check();return row}
  async function overlay(remote){check();const localRows=await store.list(descriptor,"messages",container,{includeDeleted:true});check();const merged=new Map(remote.map(r=>[r.id,r]));for(const r of localRows){if(!r.pending)continue;if(r.deleted)merged.delete(r.id);else merged.set(r.id,r.value)}return [...merged.values()]}
  async function blob(id){check();const row=await store.get(descriptor,"attachments",container,id);check();if(!row||row.deleted||!(row.value instanceof Blob))return null;const message=await store.get(descriptor,"messages",container,id);check();return row.pending||message?.pending?row.value:null}
- track(syncStream("messages",container));
- return {append,overlay,blob};
+ const stream=syncStream("messages",container);track(stream);
+ async function snapshot(){check();const rows=await store.streamSnapshot(descriptor,stream,"messages",container);check();return rows}
+ return {append,overlay,blob,snapshot,stream};
 }
