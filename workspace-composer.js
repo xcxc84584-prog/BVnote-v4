@@ -12,7 +12,7 @@ export function resizeComposer(input){
 
  
 // Composer actions are a local overlay: do not rebuild chat rows or touch storage.
-export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,measure=(event,apply)=>apply(),doc=document}){
+export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,onAgent=()=>true,measure=(event,apply)=>apply(),doc=document}){
  const create=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n};
  const wrapper=create("div","wsComposerActions"),menu=create("div","wsComposerActionMenu");
  menu.id="wsComposerActionMenu";menu.hidden=true;menu.setAttribute("role","group");
@@ -31,7 +31,7 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  trigger.onclick=e=>{if(!closeMenu("toggle",true))openMenu(e.detail===0)};
  upload.button.onclick=()=>{if(menu.hidden||!available())return;closeMenu("upload",true);record("ui","workspace_composer_upload_select");onUpload()}; // synchronous native picker activation
  let restoreDialogFocus=true;
- agent.button.onclick=()=>{if(menu.hidden||!available()||dialog.open)return;closeMenu("agent",true);restoreDialogFocus=true;measure("workspace_agent_management_open",()=>{dialog.showModal();record("ui","workspace_agent_management_open")})};
+ agent.button.onclick=()=>{if(menu.hidden||!available()||dialog.open)return;closeMenu("agent",true);if(onAgent()===false)return;restoreDialogFocus=true;measure("workspace_agent_management_open",()=>{dialog.showModal();record("ui","workspace_agent_management_open")})};
  dialog.addEventListener("close",()=>{record("ui","workspace_agent_management_close");if(restoreDialogFocus&&available())trigger.focus({preventScroll:true})});
  doc.addEventListener("pointerdown",e=>{if(!menu.hidden&&!wrapper.contains(e.target))closeMenu("outside")});
  doc.addEventListener("focusin",e=>{if(!menu.hidden&&!wrapper.contains(e.target))closeMenu("focus_out")});
