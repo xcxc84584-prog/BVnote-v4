@@ -15,7 +15,7 @@ export async function handleRepositoryStorage(req,env,sql,owner,options={}){
  const c={sub:owner.sub,scope:C.bindingScope,folder:binding.folder_id,permissions:A.permissions};
  const opts={...options,repositoryOwner:true};
  if(op==="batch")return handleReadBatch(req,env,sql,c,opts);
- if(op===CORE.storageProvider.cloudCommit.route)return handleCloudCommit(req,env,sql,c,opts);
+ if(op===CORE.storageProvider.cloudCommit.route)return CORE.storageProvider.localCommit.enabled?handleCloudCommit(req,env,sql,c,opts):fail("commit_disabled",409);
  return A.transferOperations.includes(op)?handleTransfer(req,env,sql,c,op,opts):handleAgentStorage(req,env,sql,c,opts);
 }
 

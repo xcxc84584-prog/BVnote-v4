@@ -1,5 +1,5 @@
 import {CORE} from "../linkcore.js";
-import {handleAgentStorage} from "./agent-storage.js";
+import {handleAgentStorage,encode64} from "./agent-storage.js";
 import {openCloudFilesystem} from "../cloud-filesystem.js";
 import {readJsonFile,writeStorageFile} from "../storage-json.js";
 const R=CORE.repositories,W=CORE.workspace;
@@ -16,9 +16,9 @@ export function createTextCommitAdapter(req,env,sql,c,opts){
    // Never overwrite an existing message, even if another client used the same ID.
    try{await entries.getFileHandle(name);throw Error("message_exists")}catch(e){if(e.name!=="NotFoundError")throw e}
    await writeStorageFile(dir,W.indexDirty,"1");
-   await writeStorageFile(entries,name,JSON.stringify(cmd.payload));
-   const handle=await entries.getFileHandle(name),file=await handle.getFile();if(await file.text()!==JSON.stringify(cmd.payload))throw Error("message_verification_failed");
-   await writeStorageFile(dir,W.indexDirty,"1");const meta=await handle.metadata();return String(meta.version??"")
+   const content=JSON.stringify(cmd.payload),created=await request("create",{parentId:entries.id,name,content:encode64(new TextEncoder().encode(content))});
+   const verified=await request("read",{id:created.file.id});if(verified.file?.id!==created.file.id||verified.file?.name!==name||verified.content!==encode64(new TextEncoder().encode(content)))throw Error("message_verification_failed");
+   await writeStorageFile(dir,W.indexDirty,"1");return String(verified.file.version??"")
   }finally{fs.dispose()}
  }
  return {supports,apply};

@@ -13,7 +13,7 @@ export function createCloudCommit({descriptor,outbox=createCommitOutbox(),send,r
    const result=await send({batchId:batch.batchId,commands});
    if(result?.ok!==true||result.batchId!==batch.batchId||!Array.isArray(result.results)||result.results.length!==commands.length)throw Error("invalid_commit_response");
    const acks=[];let reason=null;
-   for(let i=0;i<commands.length;i++){const r=result.results[i];if(r?.operationId!==commands[i].operationId)throw Error("invalid_commit_response");if(r.status==="ack"){if(reason)throw Error("noncausal_commit_ack");acks.push(r)}else{reason??=r.status}}
+   for(let i=0;i<commands.length;i++){const r=result.results[i];if(r?.operationId!==commands[i].operationId)throw Error("invalid_commit_response");if(r.status==="ack"){if(reason)throw Error("noncausal_commit_ack");acks.push(r)}else{if(!["retry","unsupported","conflict","uncertain","dependency","deferred"].includes(r.status))throw Error("invalid_commit_response");reason??=r.status}}
    if(acks.length){await outbox.acknowledge(descriptor,batch.batchId,acks);ackCount=acks.length}
    if(reason==="retry")throw Error("commit_retry");
    ok=!reason;return {batchId:batch.batchId,ackCount,blocked:!!reason,reason}
