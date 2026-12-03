@@ -22,10 +22,10 @@ export function createCloudCommit({descriptor,outbox=createCommitOutbox(),send,a
  }
  return {flush};
 }
-export function createCloudCommitTransport({getToken,fetcher=fetch,record=()=>{},signal,operation=C.route}){
- return async body=>{const started=performance.now(),requestId=crypto.randomUUID(),route=CORE.storageProvider.cloud.basePath+"/"+operation;let status=null,ok=false,bytesIn=0,bytesOut=0;
+export function createCloudCommitTransport({getToken,fetcher=fetch,record=()=>{},signal,operation=C.route,getChain=()=>null}){
+ return async body=>{const started=performance.now(),requestId=crypto.randomUUID(),chainId=getChain()?.chainId??requestId,route=CORE.storageProvider.cloud.basePath+"/"+operation;let status=null,ok=false,bytesIn=0,bytesOut=0;
   try{signal?.throwIfAborted();const token=await getToken();signal?.throwIfAborted();if(!token)throw Error("reauthorize");const payload=JSON.stringify(body);bytesIn=bytes(payload);
    const timeout=AbortSignal.timeout(A.timeoutMs),response=await fetcher(CORE.apiOrigin+route,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:payload,cache:"no-store",signal:signal?AbortSignal.any([signal,timeout]):timeout});status=response.status;const raw=await response.text();bytesOut=bytes(raw);const data=JSON.parse(raw);if(!response.ok)throw Object.assign(Error(data.error||"commit_failed"),{status:response.status});ok=data.ok===true;return data
-  }finally{try{record("http",CORE.storageProvider.events.http,{requestId,operation,route,method:"POST",status,ok,...transportMetrics(bytesIn,bytesOut,performance.now()-started)})}catch{}}
+  }finally{try{record("http",CORE.storageProvider.events.http,{chainId,requestId,operation,route,method:"POST",status,ok,...transportMetrics(bytesIn,bytesOut,performance.now()-started)})}catch{}}
  }
 }
