@@ -1,4 +1,5 @@
 import {CORE} from "./linkcore.js?v=0080";
+import {binaryContent} from "./agent-binary.js?v=0080";
 const C=CORE.agentAPI.ai;
 export const agentError=code=>Object.assign(new Error(code),{code});
 export const safeAgentCode=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]{1,64}$/.test(e.code)?e.code:"operation_failed";
@@ -21,12 +22,12 @@ export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},
  if(typeof prompt!=="string"||!prompt.trim()||prompt.length>C.promptChars)throw agentError("invalid_prompt");
  const input=[...history,{role:"user",content:prompt}];let callsTotal=0;
  for(let round=0;round<C.toolRounds;round++){
- checkAbort(signal);if(JSON.stringify(input).length>C.historyChars)throw agentError("context_limit");
+ checkAbort(signal);if(JSON.stringify(input).length>(input.some(x=>x.type==="function_call_output"&&Array.isArray(x.output))?C.binaryHistoryChars:C.historyChars))throw agentError("context_limit");
  const result=await request(input,signal);checkAbort(signal);if(!Array.isArray(result?.output))throw agentError("invalid_response");
  const calls=result.output.filter(x=>x.type==="function_call");
  if(!calls.length){if(result.status!=="completed")throw agentError("incomplete_response");const text=result.output.flatMap(x=>x.type==="message"&&Array.isArray(x.content)?x.content.filter(c=>c.type==="output_text").map(c=>c.text):[]).join("\n");if(!text.trim())throw agentError("empty_response");return text}
  if((callsTotal+=calls.length)>C.toolCallsMax)throw agentError("tool_limit");
  input.push(...result.output);
- for(const call of calls){checkAbort(signal);let value;onTool(call.name);try{value=await channel.call(call.name,JSON.parse(call.arguments))}catch(e){value={error:safeAgentCode(e)}}checkAbort(signal);let output=JSON.stringify(value);if(output.length>C.toolResultChars)output=JSON.stringify({truncated:true,excerpt:output.slice(0,C.toolResultChars-200)});input.push({type:"function_call_output",call_id:call.call_id,output})}
+ for(const call of calls){checkAbort(signal);let value;onTool(call.name);try{value=await channel.call(call.name,JSON.parse(call.arguments))}catch(e){value={error:safeAgentCode(e)}}checkAbort(signal);let output=JSON.stringify(value);const media=call.name==="read_visual"?binaryContent(value):null;if(media){output=[media]}else if(output.length>C.toolResultChars)output=JSON.stringify({truncated:true,excerpt:output.slice(0,C.toolResultChars-200)});input.push({type:"function_call_output",call_id:call.call_id,output})}
  }throw agentError("tool_round_limit");
 }

@@ -1,6 +1,7 @@
 import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=0080";
 import {CORE} from "./linkcore.js?v=0080";
 import {agentError,checkAbort} from "./agent-channel.js?v=0080";
+import {binaryAttachment} from "./agent-binary.js?v=0080";
 const C=CORE.agentAPI.ai;
 const schema=(properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
 export const chatAgentTools=Object.freeze([
@@ -8,6 +9,7 @@ export const chatAgentTools=Object.freeze([
  {name:"search_entries",description:"Search current chat messages and attachment filenames by keyword. Use next offset to continue scanning.",inputSchema:schema({query:{type:"string"},offset:{type:"integer"}},["query"])},
  {name:"read_entry",description:"Read a message by ID, optionally with character offset.",inputSchema:schema({id:{type:"string"},offset:{type:"integer"}},["id"])},
  {name:"read_attachment",description:"Read UTF-8 text attachment in the current chat by ID and character offset. For PDFs and ZIPs use dedicated tools.",inputSchema:schema({id:{type:"string"},offset:{type:"integer"}},["id"])},
+ {name:"read_visual",description:"Read actual image pixels (PNG/JPEG/WebP/GIF) or PDF visual content from a current-chat attachment, up to 512 KiB. Use only when user requests analysis of the attachment.",inputSchema:schema({id:{type:"string"}},["id"])},
  {name:"read_pdf",description:"Extract bounded text from one page of a current-chat PDF. Image-only pages have no extractable text.",inputSchema:schema({id:{type:"string"},page:{type:"integer"},offset:{type:"integer"}},["id","page"])},
  {name:"read_zip",description:"List ZIP members or read a selected UTF-8 text member without extracting to disk.",inputSchema:schema({id:{type:"string"},member:{type:"string"},offset:{type:"integer"}},["id"])}
 ]);
@@ -40,6 +42,7 @@ export function createChatAgentAPI({rows,readAttachment,readPdf,mutate,canWrite=
  else if(name==="list_entries"){result={items:snapshot.slice(offset,offset+C.searchPage).map(meta),next:offset+C.searchPage<snapshot.length?offset+C.searchPage:null}}
  else if(name==="search_entries"){if(typeof args.query!=="string"||!args.query.trim()||args.query.length>C.searchChars)throw agentError("invalid_query");const q=args.query.trim().toLocaleLowerCase(),items=[];let i=offset;for(;i<snapshot.length&&i<offset+C.searchScan&&items.length<C.searchPage;i++){const r=snapshot[i],s=String(r.text??r.name??""),at=s.toLocaleLowerCase().indexOf(q);if(at>=0)items.push({...meta(r),excerpt:s.slice(Math.max(0,at-80),at+q.length+80)})}result={items,next:i<snapshot.length?i:null}}
  else{const r=ids.get(args.id);if(!r)throw agentError("not_found");if(name==="read_entry"){const s=String(r.text||"");result=r.kind==="text"?{id:r.id,kind:r.kind,createdAt:r.createdAt,text:s.slice(offset,offset+C.toolResultChars/2),next:offset+C.toolResultChars/2<s.length?offset+C.toolResultChars/2:null}:meta(r)}
+ else if(name==="read_visual"){const b=await checkedBlob(r,C.binaryToolBytes);bytes=b.size;result=await binaryAttachment(r.name,b);guard()}
  else if(name==="read_pdf"){if(!/\.pdf$/i.test(r.name||"")&&r.mime!=="application/pdf")throw agentError("unsupported_attachment");if(typeof readPdf!=="function")throw agentError("unsupported_attachment");const page=integer(args.page,C.pdfReadPageMax);if(!page)throw agentError("invalid_range");const b=await checkedBlob(r,C.documentReadBytes);bytes=b.size;result=await readPdf(b,page,offset);guard()}
  else if(name==="read_zip"){if(!/\.zip$/i.test(r.name||"")&&r.mime!=="application/zip")throw agentError("unsupported_attachment");if(args.member!==undefined&&(typeof args.member!=="string"||args.member.length>C.fileNameBytes*4))throw agentError("invalid_argument");const b=await checkedBlob(r,C.documentReadBytes);bytes=b.size;result=await inspectZip(b,{member:args.member,offset})}
  else{if(r.kind!=="file"||!isText(r))throw agentError("unsupported_attachment");if(!Number.isFinite(r.size)||r.size>C.readBytes)throw agentError("attachment_too_large");const b=await checkedBlob(r,C.readBytes);bytes=b.size;const text=await b.text(),part=text.slice(offset,offset+C.toolResultChars/2);result={id:r.id,name:r.name,offset,text:part,next:offset+part.length<text.length?offset+part.length:null}}}
