@@ -185,3 +185,29 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 #storageProgressDialog{max-inline-size:var(--storage-choice-max-width);box-sizing:border-box}#storageProgressBar{width:100%;accent-color:var(--text);block-size:var(--storage-choice-label-gap)}#storageProgressCount{text-align:end;font-variant-numeric:tabular-nums;color:var(--text)}
 
 #syncPerformance{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:12px}#syncPerformance h3{margin:0;font-size:1rem}#performanceForm .syncToggle{display:flex;align-items:center;gap:8px}#performanceForm #syncBatch{width:20px;min-height:20px;accent-color:var(--text);padding:0}#syncPerformance .syncStats{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0;font-size:.875rem}#syncPerformance dd{margin:0;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#syncState,#syncSettingsError{font-size:.875rem;overflow-wrap:anywhere}#syncSettingsError:empty{display:none}
+
+/* Cloud controls reuse the shared header menu and palette. All new sizing tokens come from CORE.storageProvider.syncUI.layout. */
+#wsCloud{flex:none}#wsCloud[aria-expanded=true]{background:var(--hover)}
+#wsCloudMenu{width:var(--sync-ui-menu-width);min-width:0;right:var(--sync-ui-menu-inset);max-width:calc(100vw - 32px)}
+#wsCloudNote{padding:0 var(--sync-ui-detail-padding) var(--sync-ui-row-gap);font-size:.8125rem;overflow-wrap:anywhere}
+#performanceDialog{width:min(var(--sync-ui-dialog-width),calc(100vw - 32px))}
+#performanceDialog .dialogHead{margin-bottom:var(--sync-ui-row-gap)}
+#performanceForm,#performanceCustom{gap:var(--sync-ui-row-gap)}
+#performanceForm .performanceSectionTitle,#syncPerformance h3{margin:0;text-align:start;font-size:1rem}
+#performanceForm label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--sync-ui-field-width));align-items:center;gap:var(--sync-ui-row-gap);text-align:start;overflow-wrap:anywhere}
+#performanceForm label select,#performanceForm label input{min-width:0}
+#performanceForm #syncPerformance{justify-items:stretch;max-width:none;gap:var(--sync-ui-row-gap)}
+#performanceForm .syncToggle{display:flex;justify-content:space-between;min-height:44px}
+#performanceForm #syncBatch{flex:none;margin:0}
+#performanceForm #syncInterval{width:min(100%,var(--sync-ui-interval-width));justify-self:end}
+.syncDetails{border:1px solid var(--border);border-radius:12px;min-width:0}
+.syncDetails summary{display:flex;align-items:center;justify-content:space-between;gap:var(--sync-ui-row-gap);min-height:44px;cursor:pointer;padding:0 var(--sync-ui-detail-padding);list-style:none;text-align:start}
+.syncDetails summary::-webkit-details-marker{display:none}
+.syncDetails summary:focus-visible{outline:2px solid var(--text);outline-offset:-2px;border-radius:inherit}
+.syncDetails summary svg{width:var(--sync-ui-icon-size);height:var(--sync-ui-icon-size);flex:none}
+.syncDetails[open] summary svg{transform:rotate(180deg)}
+.syncDetailsBody{display:grid;gap:var(--sync-ui-row-gap);padding:var(--sync-ui-detail-padding);border-top:1px solid var(--border);text-align:start}
+#syncPerformance .syncStats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#syncPerformance .syncStats dt{overflow-wrap:anywhere}
+#syncPerformance .syncDetailsBody button{white-space:normal;overflow-wrap:anywhere}
+#syncSettingsError{text-align:start}
