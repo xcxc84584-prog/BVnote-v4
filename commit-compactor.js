@@ -1,4 +1,4 @@
-import {validateCommitSequence,entityKey} from "./commit-dependencies.js?v=0079";
+import {validateCommitSequence,entityKey} from "./commit-dependencies.js?v=0080";
 const invalid=message=>new DOMException(message,"InvalidStateError");
 // Payloads are full local entity snapshots, not patches. Collapse adjacent operations only;
 // never move an operation across another entity, or hide an intermediate externally used ID.
