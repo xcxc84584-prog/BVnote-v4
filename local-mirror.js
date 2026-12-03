@@ -1,0 +1,93 @@
+import {CORE} from "./linkcore.js?v=0079";
+import {sameValue} from "./sync-conflicts.js?v=0079";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0079";
+import {validEntry,markDirty,compareEntries} from "./workspace-index.js?v=0079";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0079";
+import {createLocalStore} from "./local-store.js?v=0079";
+import {createSyncSession} from "./sync-session.js?v=0079";
+import {syncStream} from "./sync-snapshot.js?v=0079";
+import {SyncCancelled,checkSyncCancel} from "./sync-cancel.js?v=0079";
+import {readRateKBps} from "./foreground-performance.js?v=0079";
+const R=CORE.repositories,W=CORE.workspace,A=CORE.agentAPI,C=CORE.storageProvider,M=C.mirror;
+const validId=id=>typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+const conflict=()=>Object.assign(Error("mirror_conflict"),{mirrorBlocked:true});
+const missing=()=>Object.assign(Error("mirror_missing"),{mirrorBlocked:true});
+function check(ctx){ctx.signal?.throwIfAborted();if(!ctx.valid())throw Error("storage_context_changed");checkSyncCancel(ctx.shouldStop)}
+async function optional(fn){try{return await fn()}catch(e){if(e.name==="NotFoundError")return null;throw e}}
+async function json(dir,name){const f=await optional(()=>dir.getFileHandle(name));return f?readJsonFile(f):null}
+async function empty(dir){for await(const _ of dir.entries())return false;return true}
+async function exclusiveJson(dir,name,value){if(typeof dir.createExclusiveFile!=="function")throw Error("exclusive_create_required");await dir.createExclusiveFile(name,JSON.stringify(value));if(!sameValue(await json(dir,name),value))throw conflict()}
+export function rememberMirrorBinding(local,remote,storage=globalThis.localStorage){
+ if(local?.provider!==C.providers.local||remote?.provider!==C.providers.cloud||local.owner!==remote.owner||!storage)throw conflict();
+ const key=M.mappingKey+"."+JSON.stringify([local.owner,local.rootId]),saved=storage.getItem(key);if(saved!==null&&saved!==remote.rootId)throw conflict();
+ if(saved===null)storage.setItem(key,remote.rootId);return true
+}
+// Only create missing manifests in empty directories. Never reinterpret an unrelated directory.
+export async function mirrorPath({localRoot,remoteRoot,owner,container,create,ctx}){
+ const ids=container.split("/");if(!ids.length||ids.length>A.maxDepth||ids.some(id=>!id.startsWith("repo_")||!validId(id.slice(5))))throw conflict();
+ let local=localRoot,remote=remoteRoot;check(ctx);
+ const lm=await json(local,CORE.storage.manifest);if(lm?.owner!==owner||lm.schema!==CORE.schema)throw conflict();
+ let rm=await json(remote,CORE.storage.manifest);if(!rm){if(!create)throw missing();if(!await empty(remote))throw conflict();check(ctx);await exclusiveJson(remote,CORE.storage.manifest,{owner,schema:CORE.schema});rm=await json(remote,CORE.storage.manifest)}
+ if(rm?.owner!==owner||rm.schema!==CORE.schema)throw conflict();
+ for(const id of ids){check(ctx);local=await (await local.getDirectoryHandle(R.directory)).getDirectoryHandle(id);const source=await json(local,R.manifest);if(source?.id!==id||source.owner!==owner||source.schema!==R.schema)throw conflict();
+  const parent=await optional(()=>remote.getDirectoryHandle(R.directory));if(!parent&&!create)throw missing();const p=parent||await remote.getDirectoryHandle(R.directory,{create:true});
+  const existing=await optional(()=>p.getDirectoryHandle(id));if(!existing&&!create)throw missing();remote=existing||await p.getDirectoryHandle(id,{create:true});
+  const target=await json(remote,R.manifest);if(!target){if(!create)throw missing();if(!await empty(remote))throw conflict();check(ctx);const {avatar,...copy}=source;await exclusiveJson(remote,R.manifest,copy)}else if(target.owner!==owner||target.id!==id||target.schema!==R.schema)throw conflict()
+ }
+ const get=async(base,name,make)=>{const d=await optional(()=>base.getDirectoryHandle(name));return d|| (make?await base.getDirectoryHandle(name,{create:true}):null)};
+ return {local,remote,localEntries:await get(local,W.entries,false),localFiles:await get(local,R.files,false),remoteEntries:await get(remote,W.entries,create),remoteFiles:await get(remote,R.files,create)}
+}
+async function rows(dir,ctx){const result=new Map();if(dir)for await(const [name,h] of dir.entries()){check(ctx);if(h.kind!=="file"||!name.endsWith(".json"))continue;const v=await readJsonFile(h);if(!validEntry(v,name)||!validId(v.id)||typeof v.pinned!=="boolean"||result.has(v.id)||v.kind===W.kinds.file&&(!Number.isSafeInteger(v.size)||v.size>A.transferMaxBytes))throw conflict();result.set(v.id,v)}return result}
+async function file(dir,row,ctx){if(!dir)throw conflict();check(ctx);const h=await dir.getFileHandle(row.id),v=await h.getFile({expectedSize:row.size,chainId:ctx.chainId,onProgress:p=>ctx.onProgress?.({attachment:p})});if(v.size!==row.size)throw conflict();return v}
+export async function equalBlobs(a,b,ctx){if(!(a instanceof Blob)||!(b instanceof Blob)||a.size!==b.size)return false;for(let p=0;p<a.size;p+=A.chunkBytes){check(ctx);const x=new Uint8Array(await a.slice(p,p+A.chunkBytes).arrayBuffer()),y=new Uint8Array(await b.slice(p,p+A.chunkBytes).arrayBuffer());if(x.some((v,i)=>v!==y[i]))return false}return true}
+async function compareBoth(local,remote,dirs,ctx){let count=0;for(const [id,l] of local){check(ctx);const r=remote.get(id);if(!r)continue;if(!sameValue(l,r))throw conflict();if(l.kind===W.kinds.file&&!await equalBlobs(await file(dirs.localFiles,l,ctx),await file(dirs.remoteFiles,r,ctx),ctx))throw conflict();count++}return count}
+export async function stageMirrorPush({store,descriptor,container,dirs,ctx}){
+ const local=await rows(dirs.localEntries,ctx),remote=await rows(dirs.remoteEntries,ctx),reused=await compareBoth(local,remote,dirs,ctx);
+ // Never flush another chat's pending operations through this source mapping.
+ const summary=await store.summary(descriptor);if(summary.pendingCount>C.localCommit.maxOperations)throw conflict();
+ const pending=await store.pending(descriptor);if(pending.length!==summary.pendingCount)throw conflict();
+ for(const p of pending){check(ctx);const row=local.get(p.id);if(p.container!==container||p.action!=="create"||!row||!["messages","attachments"].includes(p.kind))throw conflict();
+  if(p.kind==="messages"&&!sameValue(p.payload,row))throw conflict();
+  if(p.kind==="attachments"&&(row.kind!==W.kinds.file||!await equalBlobs(p.payload,await file(dirs.localFiles,row,ctx),ctx)))throw conflict()
+ }
+ const bridge=createWorkspaceLocal({descriptor,container,store,record:ctx.record,valid:ctx.valid});let staged=0,left=0,budget=C.localCommit.maxOperations-summary.pendingCount;
+ for(const row of [...local.values()].sort(compareEntries)){check(ctx);if(remote.has(row.id))continue;
+  const known=await store.get(descriptor,"messages",container,row.id);if(known?.pending){if(!sameValue(known.value,row))throw conflict();continue}if(known)throw conflict(); // do not resurrect a previously confirmed/deleted ID
+  const cost=row.kind===W.kinds.file?2:1;if(cost>budget){left++;continue}
+  await bridge.append(row,row.kind===W.kinds.file?await file(dirs.localFiles,row,ctx):undefined);budget-=cost;staged++;ctx.onProgress?.({reused,downloaded:0,remaining:summary.pendingCount+C.localCommit.maxOperations-summary.pendingCount-budget})
+ }
+ return {staged,left,reused}
+}
+async function writeLocalNew(dir,name,value,ctx){check(ctx);const h=await optional(()=>dir.getFileHandle(name));if(h)throw conflict();check(ctx);await writeStorageFile(dir,name,value)}
+// Pull adds missing entries only. Attachment bytes are written and verified before publishing their message JSON.
+export async function importMirrorPull({dirs,ctx}){
+ const local=await rows(dirs.localEntries,ctx),remote=await rows(dirs.remoteEntries,ctx);await compareBoth(local,remote,dirs,ctx);
+ let merged=0,bytes=0;const started=performance.now(),newRows=[...remote.values()].filter(r=>!local.has(r.id)).sort(compareEntries);
+ if(!newRows.length)return {merged,bytes};
+ const entries=dirs.localEntries||await dirs.local.getDirectoryHandle(W.entries,{create:true}),files=dirs.localFiles||await dirs.local.getDirectoryHandle(R.files,{create:true});
+ check(ctx);await markDirty(dirs.local);
+ for(const row of newRows){check(ctx);if(await optional(()=>entries.getFileHandle(row.id+".json")))throw conflict();
+  if(row.kind===W.kinds.file){const incoming=await file(dirs.remoteFiles,row,ctx),prior=await optional(()=>files.getFileHandle(row.id));if(prior){if(!await equalBlobs(await prior.getFile(),incoming,ctx))throw conflict()}else{await writeLocalNew(files,row.id,incoming,ctx);if(!await equalBlobs(await (await files.getFileHandle(row.id)).getFile(),incoming,ctx))throw conflict()}bytes+=incoming.size}
+  await writeLocalNew(entries,row.id+".json",JSON.stringify(row),ctx);if(!sameValue(await json(entries,row.id+".json"),row))throw conflict();merged++;ctx.onProgress?.({merged,downloaded:merged})
+ }
+ const durationMs=performance.now()-started;ctx.record?.("storage",M.events.import,{ok:true,count:merged,bytes,durationMs:Math.round(durationMs),KBps:Math.round(readRateKBps(bytes,durationMs)||0)});return {merged,bytes}
+}
+// Lazy connection uses existing OAuth credentials only. The current local workspace remains authoritative.
+export function createLocalMirrorSession({connect,getWorkspace,getToken,record=()=>{},storage,createStore=createLocalStore,createSession=createSyncSession}){
+ let active=null,disposed=false,descriptor=null,state={running:false,blocked:false,reason:null},controller=null;
+ async function run(mode,options={}){
+  if(disposed||active)return {skipped:true,reason:"sync_busy"};const w=getWorkspace();if(!w)return {skipped:true,reason:"sync_busy"};
+  controller=new AbortController();const signal=controller.signal,chainId=options.chainId??crypto.randomUUID(),emit=(kind,event,detail={})=>{if(w.valid()&&!disposed)try{record(kind,event,{...detail,chainId})}catch{}},ctx={signal,chainId,valid:()=>!disposed&&w.valid(),shouldStop:options.shouldStop,onProgress:options.onProgress,record:emit};let v=null,session=null,store=null,dirs=null,staged=null,dirty=false;
+  state={running:true,blocked:false,reason:null};active=Promise.resolve().then(async()=>{try{
+   options.onProgress?.({stage:"prepare",completed:0,total:mode==="pull"?3:4});check(ctx);const started=performance.now();v=await connect(w.descriptor.owner,{signal,chainId});check(ctx);if(!v)throw Error("reauthorize");descriptor=v.descriptor;emit("storage",M.events.connect,{ok:true,durationMs:Math.round(performance.now()-started)});store=createStore();
+   session=createSession({descriptor,store,record:emit,getToken,automatic:()=>false,streams:()=>[syncStream("messages",w.container)],prepare:async ({mode:direction})=>{try{
+    check(ctx);rememberMirrorBinding(w.descriptor,descriptor,storage);v.root.ctx?.invalidateCaches?.();const t=performance.now();dirs=await mirrorPath({localRoot:w.root,remoteRoot:v.root,owner:descriptor.owner,container:w.container,create:direction!=="pull",ctx});
+    if(direction!=="pull"){staged=await stageMirrorPush({store,descriptor,container:w.container,dirs,ctx})}
+    emit("storage",M.events.prepare,{ok:true,count:staged?.staged??0,durationMs:Math.round(performance.now()-t)});return {}
+   }catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}},finish:async ({mode:direction})=>{try{if(direction==="pull"){dirty=true;v.root.ctx?.invalidateCaches?.();return await importMirrorPull({dirs,ctx})}return {partial:!!staged?.left}}catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}}});
+   const result=await session[mode]({...options,shouldStop:()=>signal.aborted||!!options.shouldStop?.()});state={running:false,blocked:!!result.blocked,reason:result.reason??null};return result
+  }catch(e){if(e instanceof SyncCancelled)return {cancelled:true,reason:"sync_cancelled"};if(e.mirrorBlocked||e.message==="reauthorize"||e.message===C.errors.conflict){const reason=e.message===C.errors.conflict?"mirror_conflict":e.message;state={running:false,blocked:true,reason};return {blocked:true,reason}}throw e}
+  finally{if(session)await session.dispose().catch(()=>{});else if(store)await store.close().catch(()=>{});v?.dispose();try{await w.release({refresh:dirty})}catch{}state={...state,running:false};controller=null;active=null}});return active
+ }
+ return {mirror:true,push:opts=>run("push",opts),pull:opts=>run("pull",opts),sync:opts=>run("push",opts),get descriptor(){return descriptor},get status(){return {...state}},async dispose(){disposed=true;controller?.abort();try{await active}catch{}}}
+}

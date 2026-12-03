@@ -16,6 +16,6 @@ export async function executeSyncCycle({mode="sync",streams,engine,commit,store,
   if(pushed.blocked)return {...pushed,ackCount,merged};
  }
  const finished=await step("finish",async()=>{const r=await finish({mode,signal,shouldStop,onProgress});const s=await store.summary(descriptor);remaining=s.pendingCount;return r??{}});if(finished.blocked)return {...finished,ackCount,merged,remaining};
- return {ackCount,merged,remaining,partial:!!finished.partial||mode!=="pull"&&remaining>0,empty:mode!=="pull"&&ackCount===0&&remaining===0};
+ return {ackCount,merged:finished.merged??merged,remaining,partial:!!finished.partial||mode!=="pull"&&remaining>0,empty:mode!=="pull"&&ackCount===0&&remaining===0};
  }catch(e){if(!(e instanceof SyncCancelled))throw e;const s=await store.summary(descriptor);remaining=s.pendingCount;publish();return {cancelled:true,reason:"sync_cancelled",ackCount,merged,remaining}}
 }
