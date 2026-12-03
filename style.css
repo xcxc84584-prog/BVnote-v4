@@ -222,3 +222,5 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 .wsManualHint,.syncManualNote{font-size:.82em;color:var(--text);opacity:.8;margin-block:var(--sync-ui-row-gap);overflow-wrap:anywhere}.wsManualHint[hidden]{display:none}
 
 #cloudProgressDetail[hidden],#cloudProgressDetailBar[hidden]{display:none!important}#cloudProgressDetail{overflow-wrap:anywhere;margin-block:var(--sync-ui-row-gap)}#cloudProgressDetailBar{width:100%;accent-color:var(--text)}
+
+#cloudProgressBackground[hidden],#cloudProgressRestart[hidden],#cloudProgressSource[hidden]{display:none!important}#wsCloud[data-push-running="true"]{position:relative}#wsCloud[data-push-running="true"]::after{content:"";position:absolute;inset-block-start:var(--sync-ui-row-gap);inset-inline-end:var(--sync-ui-row-gap);inline-size:var(--sync-ui-row-gap);block-size:var(--sync-ui-row-gap);border-radius:50%;background:var(--text)}
