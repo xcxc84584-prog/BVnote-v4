@@ -2,6 +2,7 @@ import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifa
 import {CORE} from "./linkcore.js?v=0080";
 import {agentError,checkAbort} from "./agent-channel.js?v=0080";
 import {binaryAttachment} from "./agent-binary.js?v=0080";
+import {officeMime,readOffice} from "./agent-office.js?v=0080";
 const C=CORE.agentAPI.ai;
 const schema=(properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
 export const chatAgentTools=Object.freeze([
@@ -11,13 +12,14 @@ export const chatAgentTools=Object.freeze([
  {name:"read_attachment",description:"Read UTF-8 text attachment in the current chat by ID and character offset. For PDFs and ZIPs use dedicated tools.",inputSchema:schema({id:{type:"string"},offset:{type:"integer"}},["id"])},
  {name:"read_visual",description:"Read actual image pixels (PNG/JPEG/WebP/GIF) or PDF visual content from a current-chat attachment, up to 512 KiB. Use only when user requests analysis of the attachment.",inputSchema:schema({id:{type:"string"}},["id"])},
  {name:"read_pdf",description:"Extract bounded text from one page of a current-chat PDF. Image-only pages have no extractable text.",inputSchema:schema({id:{type:"string"},page:{type:"integer"},offset:{type:"integer"}},["id","page"])},
+ {name:"read_document",description:"List DOCX, XLSX, PPTX text-bearing package parts or read one selected XML member with offset. Read only; no macros or external links.",inputSchema:schema({id:{type:"string"},member:{type:"string"},offset:{type:"integer"}},["id"])},
  {name:"read_zip",description:"List ZIP members or read a selected UTF-8 text member without extracting to disk.",inputSchema:schema({id:{type:"string"},member:{type:"string"},offset:{type:"integer"}},["id"])}
 ]);
 const artifactFields={name:{type:"string"},content:{type:"string"},entries:{type:"array",items:schema({name:{type:"string"},content:{type:"string"},source_id:{type:"string"}},["name"])}};
 export const chatFileTools=Object.freeze([
- {name:"create_attachment",description:"Create and attach a real file to the current chat. For .pdf give plain text content; for .zip give entries of generated text or existing attachment IDs; for .cpp and other text formats give source content. Never execute generated code.",inputSchema:schema(artifactFields,["name"]),annotations:{readOnlyHint:false,destructiveHint:false}},
+ {name:"create_attachment",description:"Create and attach a real file to the current chat. For .pdf or .docx give plain text content; for .xlsx give content as a JSON array of rows (numbers, strings, booleans or null); for .pptx give content as a JSON array of objects with title and body strings; for .zip give entries of generated text or existing attachment IDs; for .cpp and other text formats give source content. Never execute generated code.",inputSchema:schema(artifactFields,["name"]),annotations:{readOnlyHint:false,destructiveHint:false}},
  {name:"rename_attachment",description:"Rename an existing current-chat attachment after user approval.",inputSchema:schema({id:{type:"string"},name:{type:"string"}},["id","name"]),annotations:{readOnlyHint:false,destructiveHint:true}},
- {name:"replace_attachment",description:"Replace an existing attachment with a generated file after user approval. The new attachment is saved first; its ID may change.",inputSchema:schema({id:{type:"string"},...artifactFields},["id","name"]),annotations:{readOnlyHint:false,destructiveHint:true}},
+ {name:"replace_attachment",description:"Replace an existing attachment with a generated file after user approval. The new attachment is saved first; its ID may change. Use the same content format as create_attachment; replacement regenerates the document and does not preserve its original layout.",inputSchema:schema({id:{type:"string"},...artifactFields},["id","name"]),annotations:{readOnlyHint:false,destructiveHint:true}},
  {name:"delete_attachment",description:"Delete a specific current-chat attachment after user approval; never delete a repository.",inputSchema:schema({id:{type:"string"}},["id"]),annotations:{readOnlyHint:false,destructiveHint:true}}
 ]);
 export const toolsForChat=(write=false)=>write?[...chatAgentTools,...chatFileTools]:chatAgentTools;
@@ -44,6 +46,7 @@ export function createChatAgentAPI({rows,readAttachment,readPdf,mutate,canWrite=
  else{const r=ids.get(args.id);if(!r)throw agentError("not_found");if(name==="read_entry"){const s=String(r.text||"");result=r.kind==="text"?{id:r.id,kind:r.kind,createdAt:r.createdAt,text:s.slice(offset,offset+C.toolResultChars/2),next:offset+C.toolResultChars/2<s.length?offset+C.toolResultChars/2:null}:meta(r)}
  else if(name==="read_visual"){const b=await checkedBlob(r,C.binaryToolBytes);bytes=b.size;result=await binaryAttachment(r.name,b);guard()}
  else if(name==="read_pdf"){if(!/\.pdf$/i.test(r.name||"")&&r.mime!=="application/pdf")throw agentError("unsupported_attachment");if(typeof readPdf!=="function")throw agentError("unsupported_attachment");const page=integer(args.page,C.pdfReadPageMax);if(!page)throw agentError("invalid_range");const b=await checkedBlob(r,C.documentReadBytes);bytes=b.size;result=await readPdf(b,page,offset);guard()}
+ else if(name==="read_document"){const format=String(r.name||"").split(".").at(-1).toLowerCase();if(!Object.hasOwn(officeMime,format))throw agentError("unsupported_attachment");const b=await checkedBlob(r,C.documentReadBytes);bytes=b.size;result=await readOffice(b,format,{member:args.member,offset},inspectZip);guard()}
  else if(name==="read_zip"){if(!/\.zip$/i.test(r.name||"")&&r.mime!=="application/zip")throw agentError("unsupported_attachment");if(args.member!==undefined&&(typeof args.member!=="string"||args.member.length>C.fileNameBytes*4))throw agentError("invalid_argument");const b=await checkedBlob(r,C.documentReadBytes);bytes=b.size;result=await inspectZip(b,{member:args.member,offset})}
  else{if(r.kind!=="file"||!isText(r))throw agentError("unsupported_attachment");if(!Number.isFinite(r.size)||r.size>C.readBytes)throw agentError("attachment_too_large");const b=await checkedBlob(r,C.readBytes);bytes=b.size;const text=await b.text(),part=text.slice(offset,offset+C.toolResultChars/2);result={id:r.id,name:r.name,offset,text:part,next:offset+part.length<text.length?offset+part.length:null}}}
  guard();ok=true;return result;

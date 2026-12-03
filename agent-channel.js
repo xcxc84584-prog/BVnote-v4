@@ -13,10 +13,10 @@ export function createMcpChannel(api,tools){
  if(msg.method==="initialize")return ok({protocolVersion:["2024-11-05","2025-03-26","2025-06-18",C.protocol].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:C.protocol,capabilities:{tools:{listChanged:false}},serverInfo:{name:"cluster-note-agent",version:CORE.version}});
  if(msg.method==="ping")return ok({});
  if(msg.method==="tools/list")return ok({tools:tools.map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,...t.annotations}}))});
- if(msg.method==="tools/call"){try{if(!tools.some(t=>t.name===msg.params?.name))throw agentError("invalid_operation");const value=await api.call(msg.params.name,msg.params.arguments);return ok({content:[{type:"text",text:JSON.stringify(value)}]})}catch(e){return ok({isError:true,content:[{type:"text",text:safeAgentCode(e)}]})}}
+ if(msg.method==="tools/call"){try{if(!tools.some(t=>t.name===msg.params?.name))throw agentError("invalid_operation");const value=await api.call(msg.params.name,msg.params.arguments);const media=msg.params.name==="read_visual"?binaryContent(value):null;if(media){const meta={name:value.name,mime:value.mime};return ok({content:[{type:"text",text:JSON.stringify(meta)},media.type==="input_image"?{type:"image",mimeType:value.mime,data:value.data}:{type:"resource",resource:{uri:"urn:cluster-note:attachment",mimeType:value.mime,blob:value.data}}]})}return ok({content:[{type:"text",text:JSON.stringify(value)}]})}catch(e){return ok({isError:true,content:[{type:"text",text:safeAgentCode(e)}]})}}
  return bad(-32601,"Method not found");
  };
- return {dispatch,async call(name,args){const r=await dispatch({jsonrpc:"2.0",id:++sequence,method:"tools/call",params:{name,arguments:args}});if(r.error||r.result?.isError)throw agentError(r.result?.content?.[0]?.text||"tool_failed");return JSON.parse(r.result.content[0].text)}};
+ return {dispatch,async call(name,args){const r=await dispatch({jsonrpc:"2.0",id:++sequence,method:"tools/call",params:{name,arguments:args}});if(r.error||r.result?.isError)throw agentError(r.result?.content?.[0]?.text||"tool_failed");const value=JSON.parse(r.result.content[0].text),media=r.result.content[1];return media?{...value,data:media.type==="image"?media.data:media.resource.blob}:value}};
 }
 export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},history=[]}){
  if(typeof prompt!=="string"||!prompt.trim()||prompt.length>C.promptChars)throw agentError("invalid_prompt");

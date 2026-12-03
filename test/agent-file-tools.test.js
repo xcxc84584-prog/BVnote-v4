@@ -11,9 +11,9 @@ test("read-only tools omit mutation schemas and direct writes are denied",async(
  const api=createChatAgentAPI({rows:[source],mutate:()=>{throw Error("must not write")}});
  await assert.rejects(api.call("create_attachment",{name:"a.cpp",content:"x"}),/file_permission_denied/);
  const list=await createMcpChannel(api,toolsForChat(false)).dispatch({jsonrpc:"2.0",id:1,method:"tools/list"});
- assert.equal(list.result.tools.length,6);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
+ assert.equal(list.result.tools.length,8);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
  const all=await createMcpChannel(api,toolsForChat(true)).dispatch({jsonrpc:"2.0",id:1,method:"tools/list"});
- assert.equal(all.result.tools.length,10);assert.equal(all.result.tools.find(x=>x.name==="delete_attachment").annotations.destructiveHint,true);
+ assert.equal(all.result.tools.length,12);assert.equal(all.result.tools.find(x=>x.name==="delete_attachment").annotations.destructiveHint,true);
  assert.equal(all.result.tools.find(x=>x.name==="create_attachment").annotations.readOnlyHint,false);
 });
 test("authorized files are saved through the scoped adapter and become readable in the same turn",async()=>{

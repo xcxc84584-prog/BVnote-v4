@@ -1,5 +1,6 @@
 import {CORE} from "./linkcore.js?v=0080";
 import {agentError} from "./agent-channel.js?v=0080";
+import {officeMime,officePackage} from "./agent-office.js?v=0080";
 const C=CORE.agentAPI.ai,enc=new TextEncoder();
 const textMimes=Object.freeze({txt:"text/plain",md:"text/markdown",csv:"text/csv",json:"application/json",xml:"application/xml",html:"text/html",css:"text/css",js:"text/javascript",ts:"text/plain",py:"text/x-python",c:"text/x-c",cpp:"text/x-c++",cc:"text/x-c++",cxx:"text/x-c++",h:"text/x-c",hpp:"text/x-c++",java:"text/plain",rs:"text/plain",go:"text/plain",sql:"text/plain",log:"text/plain",yaml:"text/plain",yml:"text/plain",sh:"text/plain",ps1:"text/plain"});
 const ext=name=>name.split(".").at(-1).toLowerCase();
@@ -11,10 +12,10 @@ const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?0
 export function crc32(b){let c=0xffffffff;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0}
 function block(n){const b=new Uint8Array(n);return {b,v:new DataView(b.buffer)}}
 function u16(v,i,x){v.setUint16(i,x,true)}function u32(v,i,x){v.setUint32(i,x,true)}
-export function makeZip(entries){
- if(!Array.isArray(entries)||!entries.length||entries.length>C.zipEntries)throw agentError("archive_limit");
+export function makeZip(entries,{office=false}={}){
+ if(!Array.isArray(entries)||!entries.length||entries.length>(office?C.zipReadEntries:C.zipEntries))throw agentError("archive_limit");
  const chunks=[],central=[],seen=new Set();let offset=0,dirSize=0;
- for(const entry of entries){const name=safeFilename(entry.name),key=name.normalize("NFC").toLowerCase();if(seen.has(key))throw agentError("duplicate_filename");seen.add(key);const n=enc.encode(name),data=entry.bytes instanceof Uint8Array?entry.bytes:textBytes(entry.content),crc=crc32(data);if(offset+data.length+dirSize+n.length*2+98>C.artifactBytes)throw agentError("artifact_size_limit");
+ for(const entry of entries){const name=office?entry.name:safeFilename(entry.name);if(office&&(typeof name!=="string"||!name.split("/").every(x=>x&&x!=="."&&x!==".."&&/^[A-Za-z0-9_.\[\]-]+$/.test(x))))throw agentError("invalid_filename");const key=name.normalize("NFC").toLowerCase();if(seen.has(key))throw agentError("duplicate_filename");seen.add(key);const n=enc.encode(name),data=entry.bytes instanceof Uint8Array?entry.bytes:textBytes(entry.content),crc=crc32(data);if(offset+data.length+dirSize+n.length*2+98>C.artifactBytes)throw agentError("artifact_size_limit");
  const h=block(30);u32(h.v,0,0x04034b50);u16(h.v,4,20);u16(h.v,6,0x800);u16(h.v,12,33);u32(h.v,14,crc);u32(h.v,18,data.length);u32(h.v,22,data.length);u16(h.v,26,n.length);
  const d=block(46);u32(d.v,0,0x02014b50);u16(d.v,4,20);u16(d.v,6,20);u16(d.v,8,0x800);u16(d.v,14,33);u32(d.v,16,crc);u32(d.v,20,data.length);u32(d.v,24,data.length);u16(d.v,28,n.length);u32(d.v,42,offset);
  chunks.push(h.b,n,data);central.push(d.b,n);offset+=h.b.length+n.length+data.length;dirSize+=d.b.length+n.length;
@@ -56,6 +57,7 @@ export async function makeArtifact(args,{pdf=browserPdf,readSource}={}){
  const name=safeFilename(args.name),format=ext(name);let blob;
  if(format==="pdf"){if(args.entries!==undefined)throw agentError("invalid_argument");textBytes(args.content);blob=await pdf(args.content)}
  else if(format==="zip"){if(args.content!==undefined)throw agentError("invalid_argument");if(!Array.isArray(args.entries)||args.entries.length>C.zipEntries)throw agentError("archive_limit");let used=0;const entries=[];for(const e of args.entries){if(!e||typeof e!=="object"||Object.keys(e).some(k=>!["name","content","source_id"].includes(k)))throw agentError("invalid_argument");const entryName=safeFilename(e.name);let bytes;if(e.source_id!==undefined){if(e.content!==undefined||typeof e.source_id!=="string"||!readSource)throw agentError("invalid_argument");const b=await readSource(e.source_id,C.artifactBytes-used);bytes=new Uint8Array(await b.arrayBuffer())}else bytes=textBytes(e.content);used+=bytes.length;if(used>C.artifactBytes)throw agentError("artifact_size_limit");entries.push({name:entryName,bytes})}blob=makeZip(entries)}
+ else if(Object.hasOwn(officeMime,format)){if(args.entries!==undefined)throw agentError("invalid_argument");textBytes(args.content);const pack=makeZip(officePackage(format,args.content),{office:true});blob=new Blob([pack],{type:officeMime[format]})}
  else{if(args.entries!==undefined)throw agentError("invalid_argument");if(!Object.hasOwn(textMimes,format))throw agentError("unsupported_artifact");blob=new Blob([textBytes(args.content)],{type:textMimes[format]})}
  if(!(blob instanceof Blob)||blob.size>C.artifactBytes)throw agentError("artifact_size_limit");return {name,blob}
 }
