@@ -498,3 +498,11 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .remoteAgentDevice>.remoteAgentModes button{border:0;border-radius:calc(var(--agent-dialog-radius)*.75);padding:calc(var(--agent-dialog-gap)*.55);min-block-size:0}
 .remoteAgentDevice>button{width:100%;min-block-size:var(--agent-dialog-button-height);border-radius:var(--agent-dialog-radius)}
 .remoteAgentDevice>button:disabled{color:var(--muted);background:var(--hover);cursor:not-allowed}
+
+/* Remote diagnostics: shared palette and dialog sizing. */
+.remoteAgentPanel .remoteAgentTaskActions{align-items:end;gap:calc(var(--agent-dialog-gap)*.5)}
+.remoteAgentPanel .remoteAgentTaskActions>label{display:grid;flex:1;min-inline-size:0;gap:calc(var(--agent-dialog-gap)*.35);font-size:.8rem}
+.remoteAgentPanel .remoteAgentInput{box-sizing:border-box;inline-size:100%;min-inline-size:0;min-block-size:var(--agent-dialog-button-height);font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:calc(var(--agent-dialog-radius)*.75);padding:calc(var(--agent-dialog-gap)*.5)}
+.remoteAgentPanel .remoteAgentInput:focus-visible{outline:2px solid var(--text);outline-offset:1px}
+.remoteAgentPanel .remoteAgentTaskActions>button{flex:0 0 auto;font-size:.8rem;max-inline-size:100%;overflow-wrap:anywhere}
+.remoteAgentPanel .permissionCode{max-inline-size:100%;max-block-size:12em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
