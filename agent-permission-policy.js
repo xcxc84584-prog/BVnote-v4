@@ -16,12 +16,14 @@ export function normalizePath(p){
 }
 const key=p=>p.toLowerCase();
 export const visibleRules=policy=>policy.rules.filter(r=>r.deleted!==true);
+export const guardCount=policy=>policy.rules.length-visibleRules(policy).length;
+export const ruleExpired=(r,now=Date.now())=>r.expiresAt!==null&&(!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=now);
 // A deleted rule retains only a non-granting path guard; never falls through to ALL.
 const tombstone=path=>({path,mask:C.minMask,mode:C.defaultMode,enabled:false,durationMinutes:null,expiresAt:null,deleted:true});
 export function upsertRule(policy,rule){const path=normalizePath(rule.path),i=policy.rules.findIndex(r=>key(r.path)===key(path));if(i>=0&&!policy.rules[i].deleted)throw fail("duplicate_path");const rules=policy.rules.slice();if(i>=0)rules[i]={...rule,path,deleted:false};else rules.push({...rule,path,deleted:false});return {...policy,rules}}
 export function policyChangeKind(before,after){const old=new Map(before.rules.map(r=>[key(r.path),r]));const changes=new Set();for(const r of after.rules){const p=old.get(key(r.path));if(r.deleted===true&&p?.deleted!==true)changes.add("delete");else if(r.deleted!==true&&(!p||p.deleted===true))changes.add("add");else if(r.deleted!==true&&p.enabled!==r.enabled)changes.add(r.enabled?"resume":"pause");else if(r.deleted!==true&&(p.mask!==r.mask||p.mode!==r.mode||p.durationMinutes!==r.durationMinutes))changes.add("edit")}return changes.size===1&&before.enabled===after.enabled?[...changes][0]:"save"}
 export function validatePolicy(input,previous=emptyPolicy(),now=Date.now()){
- if(!input||typeof input.enabled!=="boolean"||!Array.isArray(input.rules)||input.rules.length>C.maxRules)throw fail("invalid_policy");
+ if(!input||typeof input.enabled!=="boolean"||!Array.isArray(input.rules)||input.rules.length>C.maxRules+C.maxGuards)throw fail("invalid_policy");
  const prior=new Map(previous.rules.map(r=>[key(r.path),r])),seen=new Set(),rules=[];
  for(const r of input.rules){
   if(!r||r.deleted!==undefined&&typeof r.deleted!=="boolean"||typeof r.enabled!=="boolean"||!Number.isInteger(r.mask)||r.mask<C.minMask||r.mask>C.maxMask||!C.modes.includes(r.mode)||!(r.durationMinutes===null||Number.isSafeInteger(r.durationMinutes)&&r.durationMinutes>=CORE.agentAPI.minGrantMinutes&&r.durationMinutes<=CORE.agentAPI.maxGrantMinutes))throw fail("invalid_rule");
@@ -32,15 +34,15 @@ export function validatePolicy(input,previous=emptyPolicy(),now=Date.now()){
  }
  // Revocation tombstones prevent unintended fallback to broader rules.
  for(const old of previous.rules)if(!seen.has(key(old.path)))rules.push(tombstone(old.path));
- if(rules.length>C.maxRules)throw fail("rule_limit");
- return {enabled:input.enabled,rules};
+ const result={enabled:input.enabled,rules};if(visibleRules(result).length>C.maxRules)throw fail("rule_limit");if(guardCount(result)>C.maxGuards)throw fail("guard_limit");
+ return result;
 }
 export function previewPermission(policy,requests,now=Date.now()){
  if(!Array.isArray(requests)||!requests.length||requests.length>C.maxRules)throw fail("invalid_requests");
  const decisions=requests.map(r=>{
   const path=normalizePath(r?.path);if(path===C.allPath||!Number.isInteger(r.mask)||r.mask<=C.minMask||r.mask>C.maxMask)throw fail("invalid_request");
-  const k=key(path),matches=policy.rules.filter(x=>x.path===C.allPath||k===key(x.path)||k.startsWith(key(x.path)+(x.path.endsWith("\\")?"":"\\"))).sort((a,b)=>(b.path===C.allPath?0:b.path.length)-(a.path===C.allPath?0:a.path.length)),rule=matches[0];
-  const reason=!policy.enabled?"policy_paused":!rule?"no_rule":rule.deleted===true?"rule_deleted":!rule.enabled?"rule_paused":rule.expiresAt!==null&&(!Number.isFinite(Date.parse(rule.expiresAt))||Date.parse(rule.expiresAt)<=now)?"rule_expired":(rule.mask&r.mask)!==r.mask?"insufficient_permission":null;
+  const k=key(path);let rule=null,length=-1;for(const candidate of policy.rules){const c=key(candidate.path),all=candidate.path===C.allPath,n=all?0:c.length;if(n>length&&(all||k===c||k.startsWith(c+(candidate.path.endsWith("\\")?"":"\\")))){rule=candidate;length=n}}
+  const reason=!policy.enabled?"policy_paused":!rule?"no_rule":rule.deleted===true?"rule_deleted":!rule.enabled?"rule_paused":ruleExpired(rule,now)?"rule_expired":(rule.mask&r.mask)!==r.mask?"insufficient_permission":null;
   return {path,decision:reason?"deny":rule.mode,reason,rule:rule?.path??null};
  });
  return {decision:decisions.some(x=>x.decision==="deny")?"deny":decisions.some(x=>x.decision==="allow")?"allow":"auto",decisions,executionReady:false,lexicalOnly:true};

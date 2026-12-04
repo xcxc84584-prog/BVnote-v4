@@ -375,3 +375,6 @@ header button.brand:enabled{cursor:pointer}
 #permissionManagerDialog{max-block-size:calc(var(--permission-viewport-height,100dvh) - 2 * var(--agent-dialog-edge));overflow-x:hidden}
 #permissionManagerDialog .agentGlyph{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--text)}
 #permissionManagerDialog .permissionRow>.agentGlyph:last-child{opacity:1;inline-size:1em}
+
+#permissionManagerDialog .permissionRequestState{font-size:.8rem;color:var(--text);overflow-wrap:anywhere}
+#permissionManagerDialog .permissionRequestState[hidden],#permissionManagerDialog [hidden]{display:none!important}
