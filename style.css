@@ -506,3 +506,5 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .remoteAgentPanel .remoteAgentInput:focus-visible{outline:2px solid var(--text);outline-offset:1px}
 .remoteAgentPanel .remoteAgentTaskActions>button{flex:0 0 auto;font-size:.8rem;max-inline-size:100%;overflow-wrap:anywhere}
 .remoteAgentPanel .permissionCode{max-inline-size:100%;max-block-size:12em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.pluginPermissionOptions{grid-template-columns:repeat(2,minmax(0,1fr))}.pluginPermissionOptions label{min-height:var(--plugin-button);box-sizing:border-box;justify-content:flex-start;text-align:start;gap:calc(var(--plugin-gap)*.6)}.pluginPermissionOptions label::before{content:"";inline-size:1em;block-size:1em;flex:none;border:1px solid currentColor;border-radius:3px}.pluginPermissionOptions label:has(input:checked)::before{content:"✓";display:grid;place-items:center}.pluginPermissionOptions label:has(input:disabled){cursor:default}.pluginPermissionOptions label span{min-inline-size:0;overflow-wrap:anywhere}
