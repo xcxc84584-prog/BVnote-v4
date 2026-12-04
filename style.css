@@ -289,3 +289,7 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 .wsAgentAutonomyScale{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:var(--agent-dialog-gap);font-size:.75rem;color:var(--muted)}
 .wsAgentAutonomyScale span:nth-child(2){text-align:center;overflow-wrap:anywhere;visibility:visible}
 .wsAgentAutonomyScale span:nth-child(2)[hidden]{display:block!important;visibility:hidden}
+
+header button.brand{min-height:44px;padding:0;border:0;background:transparent;text-align:start;border-radius:inherit}
+header button.brand:disabled{opacity:1;cursor:default}
+header button.brand:enabled{cursor:pointer}

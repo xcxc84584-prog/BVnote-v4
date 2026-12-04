@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0083";
+import {CORE} from "../linkcore.js?v=0085";
 const F=CORE.feedback,M=F.mail,B=F.backup,C=CORE.adminLogs;
 const el=(tag,value)=>{const e=document.createElement(tag);if(value!==undefined)e.textContent=String(value??"");return e};
 const icons={user:"M20 21v-2a7 7 0 0 0-14 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0",log:"M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8",chain:"M3 12h4l3-7 4 14 3-7h4",all:"M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5",copy:"M8 8h12v13H8zM16 8V3H3v13h5",menu:"M5 12h.01M12 12h.01M19 12h.01",expand:"m6 9 6 6 6-6"};

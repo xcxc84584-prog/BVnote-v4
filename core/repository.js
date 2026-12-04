@@ -44,6 +44,10 @@ export const repositories = Object.freeze({
     storageKey: "cluster-note.repository-expanded"
   }),
   search: Object.freeze({transitionMs:120,ringPx:1,focusMixPercent:55,logDelayMs:350}),
+  navigation: Object.freeze({
+    homeLabel:"repoHome",doneLabel:"manageDone",exitLabel:"manageExit",
+    checkPath:"m5 12 4 4L19 6"
+  }),
   form: Object.freeze({gapPx:8,coverHeightPx:36,coverPaddingPx:6,iconPx:18,togglePx:44,viewportInsetPx:8}),
   directory: "repositories",
   manifest: "repository.json",
