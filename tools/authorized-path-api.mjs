@@ -20,7 +20,7 @@ const version=s=>createHash("sha256").update([s.dev,s.ino,s.size,s.mtimeNs,s.cti
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const stat=p=>lstat(p,{bigint:true});
 const metadata=(p,s)=>({path:p,kind:s.isDirectory()?"directory":"file",size:Number(s.size),version:version(s),modifiedTime:new Date(Number(s.mtimeMs)).toISOString()});
-export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},platform=process.platform}={}){
+export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],platform=process.platform}={}){
  if(typeof loadPolicy!=="function")throw deny("policy_required");
  const tools=Object.entries(specs).map(([name,[mask,properties,required]])=>({name,description:"Local authorized filesystem: "+name,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:mask===8,destructiveHint:["fs_write","fs_delete"].includes(name)}}));
  let queue=Promise.resolve();
@@ -33,6 +33,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  const [mask,props,required]=specs[name];
  if(required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)||props[k].enum&&!props[k].enum.includes(args[k])))throw deny("invalid_arguments");
  const target=normalizePath(args.path);
+ if(protectedPaths.some(p=>{const k=target.toLowerCase(),v=normalizePath(p).toLowerCase();return k===v||k.startsWith(v+"\\")||v.startsWith(k+(k.endsWith("\\")?"":"\\"))&&mask!==8}))throw deny("protected_path");
  if(target==="ALL")throw deny("invalid_path");
  let approvedRule=null;
  async function authorize(){
@@ -69,7 +70,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  else if(name==="fs_list"){
  if(!x.s.isDirectory())throw deny("not_directory");const offset=args.offset??0;if(offset<0||offset>C.ai.scanMax)throw deny("invalid_range");
  const rows=await readdir(x.p,{withFileTypes:true});if(rows.length>C.ai.scanMax)throw deny("scan_limit");
- const visible=[];for(const e of rows){if(!e.isFile()&&!e.isDirectory())continue;try{const child=normalizePath(path.win32.join(target,e.name));if(previewPermission(await loadPolicy(),[{path:child,mask:8}]).decision==="auto")visible.push({name:e.name,kind:e.isDirectory()?"directory":"file"})}catch{}}
+ const visible=[];for(const e of rows){if(!e.isFile()&&!e.isDirectory())continue;try{const child=normalizePath(path.win32.join(target,e.name));if(!protectedPaths.some(p=>child.toLowerCase()===normalizePath(p).toLowerCase())&&previewPermission(await loadPolicy(),[{path:child,mask:8}]).decision==="auto")visible.push({name:e.name,kind:e.isDirectory()?"directory":"file"})}catch{}}
  await recheck(x);const latest=await loadPolicy();const filtered=visible.filter(e=>previewPermission(latest,[{path:path.win32.join(target,e.name),mask:8}]).decision==="auto");filtered.sort((a,b)=>a.name.localeCompare(b.name));result={items:filtered.slice(offset,offset+C.maxList),next:offset+C.maxList<filtered.length?offset+C.maxList:null};
  }else if(name==="fs_read"){
  if(!x.s.isFile())throw deny("not_file");const offset=args.offset??0,length=args.length??C.ai.readBytes;
@@ -85,7 +86,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  const h=await open(x.p,creating?"wx":constants.O_RDWR|(constants.O_NOFOLLOW||0),0o600);
  try{const s=await h.stat({bigint:true});if(!s.isFile()||!creating&&version(s)!==version(x.s)||s.nlink!==1n)throw deny("file_changed");
  await authorize();const current=await resolveTarget();if(!same(s,current.s)||current.ancestors.some(([p,t],i)=>!x.ancestors[i]||!same(t,x.ancestors[i][1])))throw deny("file_changed");
- await h.writeFile(data);await h.truncate(data.length);await h.sync();result=metadata(target,await h.stat({bigint:true}));}finally{await h.close()}
+ if(creating){await h.writeFile(data);await h.sync()}else{if(s.size>BigInt(C.maxFileBytes))throw deny("too_large_for_safe_replace");const original=await h.readFile();if(BigInt(original.length)!==s.size)throw deny("file_changed");try{let n=0;while(n<data.length){const w=await h.write(data,n,data.length-n,n);if(!w.bytesWritten)throw deny("write_failed");n+=w.bytesWritten}await h.truncate(data.length);await h.sync()}catch(e){try{let n=0;while(n<original.length){const w=await h.write(original,n,original.length-n,n);if(!w.bytesWritten)throw deny("rollback_failed");n+=w.bytesWritten}await h.truncate(original.length);await h.sync()}catch{throw deny("rollback_failed")}throw e}}result=metadata(target,await h.stat({bigint:true}));}finally{await h.close()}
  }else if(name==="fs_mkdir"){if(x.s)throw deny("file_conflict");await recheck(x,true);await mkdir(x.p);result=metadata(target,await stat(x.p))}
  else if(name==="fs_delete"){if(args.confirm!==true||version(x.s)!==args.version)throw deny("confirmation_or_version_required");await recheck(x);if(x.s.isDirectory())await rmdir(x.p);else await unlink(x.p);result={deleted:true}}
  ok=true;return result;
