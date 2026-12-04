@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,rm,writeFile,readFile,link} from "node:fs/promises";
+import {mkdtemp,rm,writeFile,readFile,link,realpath} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {createAuthorizedPathAPI} from "../tools/authorized-path-api.mjs";
@@ -12,7 +12,7 @@ test("generic filesystem is Windows only",{skip:windows},async()=>{
  await assert.rejects(api.call("fs_stat",{path:"C:\\test"}),{code:"windows_required"});
 });
 test("Windows CRUD, binary roundtrip, versions, revocation and protected path",{skip:!windows},async()=>{
- const root=await mkdtemp(path.join(tmpdir(),"cluster-crud-"));
+ const root=await realpath(await mkdtemp(path.join(await realpath(tmpdir()),"cluster-crud-")));
  try{
  const file=path.join(root,"test.pdf"),policyPath=path.join(root,"policy.json");
  await writeFile(policyPath,"{}");
