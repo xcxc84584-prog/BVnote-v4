@@ -9,6 +9,7 @@ import {createMcpChannel,runAgentTurn} from "../agent-channel.js";
 import {CORE} from "../linkcore.js";
 import {createLocalAgentAPI,localAgentTools} from "../local-agent-api.js";
 import {createNodePdf,readNodePdf} from "./local-agent-documents.mjs";
+import {createAuthorizedPathAPI} from "./authorized-path-api.mjs";
 const C=CORE.agentAPI.ai;
 const failure=code=>Object.assign(new Error(code),{code});
 const code=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]+$/.test(e.code)?e.code:"operation_failed";
@@ -48,7 +49,24 @@ export async function askLocal(api,prompt,{key=process.env.OPENAI_API_KEY,fetche
  if(!r.ok){await r.body?.cancel();throw failure("openai_http_"+r.status)}return r.json()
  }})
 }
+export async function pathPolicyAPI(policyFile){
+ if(process.platform!=="win32")throw failure("windows_required");
+ if(!path.isAbsolute(policyFile))throw failure("absolute_policy_path_required");
+ const policyPath=await realpath(policyFile),initial=await lstat(policyPath);
+ if(!initial.isFile()||initial.isSymbolicLink())throw failure("invalid_policy_file");
+ const loadPolicy=async()=>{const h=await open(policyPath,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat();if(!s.isFile()||s.size>CORE.agentAPI.permissionPolicy.maxBodyBytes)throw failure("invalid_policy_file");const value=JSON.parse(await h.readFile("utf8"));if(!value||typeof value.enabled!=="boolean"||!Array.isArray(value.rules)||value.rules.length>CORE.agentAPI.permissionPolicy.maxRules+CORE.agentAPI.permissionPolicy.maxGuards)throw failure("invalid_policy_file");for(const rule of value.rules){if(!rule||typeof rule.path!=="string"||!Number.isInteger(rule.mask)||rule.mask<0||rule.mask>15||!["auto","allow"].includes(rule.mode)||typeof rule.enabled!=="boolean"||!(rule.expiresAt===null||typeof rule.expiresAt==="string"&&Number.isFinite(Date.parse(rule.expiresAt))))throw failure("invalid_policy_file")}return value}finally{await h.close()}};
+ await loadPolicy();
+ return createAuthorizedPathAPI({loadPolicy,record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
+}
 async function main(argv){
+ if(argv[0]==="--path-policy"){
+ const [,policyFile,cmd,...args]=argv;if(!policyFile||!["api","mcp","serve"].includes(cmd))throw failure("invalid_command");
+ const api=await pathPolicyAPI(policyFile);
+ if(cmd==="mcp")return stdio(api);
+ if(cmd==="api"){console.log(JSON.stringify(await api.call(args[0],JSON.parse(args[1]||"{}")),null,2));return}
+ const port=args.length?Number(args[0]):0;if(!Number.isInteger(port)||port<0||port>65535)throw failure("invalid_port");
+ const server=serveLocal(api,{port,token:process.env.CLUSTER_NOTE_LOCAL_TOKEN});server.on("listening",()=>console.log("http://127.0.0.1:"+server.address().port+"/v1/call"));return;
+ }
  const [rootFlag,root,ownerFlag,owner,...rest]=argv;let write=false,destructive=false;while(rest[0]?.startsWith("--")){const f=rest.shift();if(f==="--write")write=true;else if(f==="--allow-destructive")destructive=true;else throw failure("invalid_flag")}const [cmd,...args]=rest;if(destructive&&!write)throw failure("file_permission_denied");if(rootFlag!=="--root"||ownerFlag!=="--owner"||!root||!owner||!cmd)throw failure("usage: node tools/local-agent.mjs --root ABSOLUTE_PATH --owner OWNER mcp|api|serve|ask");
  const api=createLocalAgentAPI({adapter:await nodeLocalAdapter(root,{write,destructive}),owner,write,destructive,readPdf:readNodePdf,createPdf:createNodePdf});
  if(cmd==="mcp"){await stdio(api);return}
