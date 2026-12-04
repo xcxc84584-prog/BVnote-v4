@@ -10,6 +10,7 @@ import {CORE} from "../linkcore.js";
 import {createLocalAgentAPI,localAgentTools} from "../local-agent-api.js";
 import {createNodePdf,readNodePdf} from "./local-agent-documents.mjs";
 import {createAuthorizedPathAPI} from "./authorized-path-api.mjs";
+import {normalizePath} from "../agent-permission-policy.js";
 const C=CORE.agentAPI.ai;
 const failure=code=>Object.assign(new Error(code),{code});
 const code=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]+$/.test(e.code)?e.code:"operation_failed";
@@ -52,11 +53,11 @@ export async function askLocal(api,prompt,{key=process.env.OPENAI_API_KEY,fetche
 export async function pathPolicyAPI(policyFile){
  if(process.platform!=="win32")throw failure("windows_required");
  if(!path.isAbsolute(policyFile))throw failure("absolute_policy_path_required");
- const policyPath=await realpath(policyFile),initial=await lstat(policyPath);
- if(!initial.isFile()||initial.isSymbolicLink())throw failure("invalid_policy_file");
- const loadPolicy=async()=>{const h=await open(policyPath,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat();if(!s.isFile()||s.size>CORE.agentAPI.permissionPolicy.maxBodyBytes)throw failure("invalid_policy_file");const value=JSON.parse(await h.readFile("utf8"));if(!value||typeof value.enabled!=="boolean"||!Array.isArray(value.rules)||value.rules.length>CORE.agentAPI.permissionPolicy.maxRules+CORE.agentAPI.permissionPolicy.maxGuards)throw failure("invalid_policy_file");for(const rule of value.rules){if(!rule||typeof rule.path!=="string"||!Number.isInteger(rule.mask)||rule.mask<0||rule.mask>15||!["auto","allow"].includes(rule.mode)||typeof rule.enabled!=="boolean"||!(rule.expiresAt===null||typeof rule.expiresAt==="string"&&Number.isFinite(Date.parse(rule.expiresAt))))throw failure("invalid_policy_file")}return value}finally{await h.close()}};
+ const policyPath=normalizePath(policyFile);if((await realpath(policyPath)).toLowerCase()!==policyPath.toLowerCase())throw failure("invalid_policy_file");const initial=await lstat(policyPath);
+ if(!initial.isFile()||initial.isSymbolicLink()||initial.nlink!==1)throw failure("invalid_policy_file");
+ const loadPolicy=async()=>{const before=await lstat(policyPath);if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||(await realpath(policyPath)).toLowerCase()!==policyPath.toLowerCase())throw failure("invalid_policy_file");const h=await open(policyPath,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat();if(!s.isFile()||s.nlink!==1||s.dev!==before.dev||s.ino!==before.ino||s.size>CORE.agentAPI.permissionPolicy.maxBodyBytes)throw failure("invalid_policy_file");const value=JSON.parse(await h.readFile("utf8"));if(!value||typeof value.enabled!=="boolean"||!Array.isArray(value.rules)||value.rules.length>CORE.agentAPI.permissionPolicy.maxRules+CORE.agentAPI.permissionPolicy.maxGuards)throw failure("invalid_policy_file");const seen=new Set();for(const rule of value.rules){if(!rule||typeof rule.path!=="string"||!Number.isInteger(rule.mask)||rule.mask<0||rule.mask>15||!["auto","allow"].includes(rule.mode)||typeof rule.enabled!=="boolean"||!(rule.expiresAt===null||typeof rule.expiresAt==="string"&&Number.isFinite(Date.parse(rule.expiresAt))))throw failure("invalid_policy_file");const normalized=normalizePath(rule.path),k=normalized.toLowerCase();if(normalized!==rule.path||seen.has(k)||rule.deleted!==undefined&&typeof rule.deleted!=="boolean")throw failure("invalid_policy_file");seen.add(k)}const after=await h.stat();if(s.size!==after.size||s.mtimeMs!==after.mtimeMs||s.ctimeMs!==after.ctimeMs)throw failure("invalid_policy_file");return value}finally{await h.close()}};
  await loadPolicy();
- return createAuthorizedPathAPI({loadPolicy,record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
+ return createAuthorizedPathAPI({loadPolicy,protectedPaths:[policyPath],record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
 }
 async function main(argv){
  if(argv[0]==="--path-policy"){
