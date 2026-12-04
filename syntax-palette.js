@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0090";
+import {CORE} from "./linkcore.js?v=0091";
 const C=CORE.syntax;
 const lum=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
 export const contrastRatio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
