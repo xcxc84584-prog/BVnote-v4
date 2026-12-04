@@ -33,7 +33,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,r
  server.requestTimeout=C.timeoutMs;server.headersTimeout=C.timeoutMs;server.keepAliveTimeout=1000;server.maxRequestsPerSocket=8;
  return server;
 }
-function main(){
+async function main(){
  if(process.platform!=="win32")throw Error("windows_required");
  const dir=dirname(fileURLToPath(import.meta.url)),cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),C=cfg.config,T=cfg.text;
  const lock=join(dir,"running.lock"),stop=join(dir,"stop.request");
@@ -45,11 +45,21 @@ function main(){
   const p=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","$PSVersionTable.PSVersion.ToString()"],{encoding:"utf8",timeout:C.timeoutMs,windowsHide:true});
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
   const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
-  const server=createPairServer({config:C,token,deviceId,psVersion,record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
-  let timer;const shutdown=()=>{clearInterval(timer);server.closeAllConnections();server.close(()=>{clean();process.exit(0)})};
+  const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
+  let control=null,api=null;
+  if(C.managedModules===true){
+   const {createPathControl}=await import("./tools/path-control.mjs");
+   const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
+   const {CORE}=await import("./linkcore.js");
+   let bound=null;
+   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;return result}return bound.sync(b)},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null}};
+   api=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
+  }
+  const server=createPairServer({config:C,token,deviceId,psVersion,control,record});
+  let timer;const shutdown=()=>{clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
   server.once("error",()=>{clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
   server.listen({host:C.host,port:C.port,exclusive:true},()=>{console.log(T.ready+"\nPORT: "+C.port+"\nTOKEN: "+token+"\n"+T.returnPage+"\n"+T.keepOpen);timer=setInterval(()=>{if(existsSync(stop))shutdown()},500);});
   process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);process.once("exit",clean);
  }catch(e){clean();throw e}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){try{main()}catch(e){console.error("Local Agent: "+(e.code==="EEXIST"?"already_running_or_stale_lock":"setup_failed"));process.exitCode=1}}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){main().catch(e=>{console.error("Local Agent: "+(e.code==="EEXIST"?"already_running_or_stale_lock":"setup_failed"));process.exitCode=1})}
