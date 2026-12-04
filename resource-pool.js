@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0085";
-import {RetentionCache} from "./retention-cache.js?v=0085";
+import {CORE} from "./linkcore.js?v=0086";
+import {RetentionCache} from "./retention-cache.js?v=0086";
 const P=CORE.performance;
 export class ResourcePool {
  constructor({cacheKB=P.cacheKB,preloadKB=P.preloadKB,seconds=P.retentionSeconds,timeWeight=P.timeWeight,clock=()=>performance.now(),dispose=()=>{}}={}){this.preload=new RetentionCache({capacityKB:preloadKB,seconds,timeWeight,clock,dispose});this.cache=new RetentionCache({capacityKB:cacheKB,seconds,timeWeight,clock,dispose});this.protected=new Set();this.reserved=0;this.generation=0;this.inflight=new Map()}

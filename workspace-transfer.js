@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0085";
-import {markDirty,validEntry,compareEntries,readIndex,commitDelta} from "./workspace-index.js?v=0085";
+import {CORE} from "./linkcore.js?v=0086";
+import {markDirty,validEntry,compareEntries,readIndex,commitDelta} from "./workspace-index.js?v=0086";
 const C=CORE.workspace;
 async function read(dir,name){return (await dir.getFileHandle(name)).getFile()}
 async function optional(dir,name){try{return await read(dir,name)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
