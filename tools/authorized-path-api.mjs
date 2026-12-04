@@ -1,4 +1,4 @@
-import {lstat,realpath,open,readdir,unlink,mkdir,rmdir,rename} from "node:fs/promises";
+import {lstat,realpath,open,readdir,unlink,mkdir,rmdir} from "node:fs/promises";
 import {constants} from "node:fs";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
@@ -34,11 +34,11 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)||props[k].enum&&!props[k].enum.includes(args[k])))throw deny("invalid_arguments");
  const target=normalizePath(args.path);
  if(target==="ALL")throw deny("invalid_path");
- let approved=false;
+ let approvedRule=null;
  async function authorize(){
- const p=await loadPolicy();const decision=previewPermission(p,[{path:target,mask}]).decision;
+ const p=await loadPolicy();const result=previewPermission(p,[{path:target,mask}]);const decision=result.decision;const rule=JSON.stringify(p.rules.find(r=>r.path===result.decisions[0].rule));
  if(decision==="deny")throw deny("file_permission_denied");
- if(decision==="allow"&&!approved){approved=await approve({trace,operation:name,path:target,mask});if(!approved)throw deny("approval_required");const again=previewPermission(await loadPolicy(),[{path:target,mask}]).decision;if(again==="deny")throw deny("file_permission_denied")}
+ if(decision==="allow"&&approvedRule!==rule){if(!await approve({trace,operation:name,path:target,mask}))throw deny("approval_required");approvedRule=rule;const latest=await loadPolicy(),again=previewPermission(latest,[{path:target,mask}]);if(again.decision==="deny"||JSON.stringify(latest.rules.find(r=>r.path===again.decisions[0].rule))!==rule)throw deny("policy_changed")}
  }
  await authorize();
  const root=path.win32.parse(target).root;
@@ -51,7 +51,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  for(let i=-1;i<parts.length;i++){
  if(i>=0)p=path.win32.join(p,parts[i]);
  let s;try{s=await stat(p)}catch(e){if(missing&&i===parts.length-1&&e.code==="ENOENT")return {p,s:null,ancestors};throw e}
- if(s.isSymbolicLink()||(!s.isFile()&&!s.isDirectory()))throw deny("unsafe_path");
+ if(s.isSymbolicLink()||s.isFile()&&s.nlink!==1n||(!s.isFile()&&!s.isDirectory()))throw deny("unsafe_path");
  const real=await realpath(p);
  if(path.win32.normalize(real).toLowerCase()!==path.win32.normalize(p).toLowerCase())throw deny("path_alias_denied");
  if(i<parts.length-1&&!s.isDirectory())throw deny("not_directory");
@@ -65,16 +65,16 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  }
  const creating=name==="fs_create"||name==="fs_mkdir",x=await resolveTarget(creating);
  let result;
- if(name==="fs_stat")result=metadata(target,x.s);
+ if(name==="fs_stat"){await recheck(x);result=metadata(target,x.s)}
  else if(name==="fs_list"){
  if(!x.s.isDirectory())throw deny("not_directory");const offset=args.offset??0;if(offset<0||offset>C.ai.scanMax)throw deny("invalid_range");
  const rows=await readdir(x.p,{withFileTypes:true});if(rows.length>C.ai.scanMax)throw deny("scan_limit");
  const visible=[];for(const e of rows){if(!e.isFile()&&!e.isDirectory())continue;try{const child=normalizePath(path.win32.join(target,e.name));if(previewPermission(await loadPolicy(),[{path:child,mask:8}]).decision==="auto")visible.push({name:e.name,kind:e.isDirectory()?"directory":"file"})}catch{}}
- visible.sort((a,b)=>a.name.localeCompare(b.name));await recheck(x);result={items:visible.slice(offset,offset+C.maxList),next:offset+C.maxList<visible.length?offset+C.maxList:null};
+ await recheck(x);const latest=await loadPolicy();const filtered=visible.filter(e=>previewPermission(latest,[{path:path.win32.join(target,e.name),mask:8}]).decision==="auto");filtered.sort((a,b)=>a.name.localeCompare(b.name));result={items:filtered.slice(offset,offset+C.maxList),next:offset+C.maxList<filtered.length?offset+C.maxList:null};
  }else if(name==="fs_read"){
  if(!x.s.isFile())throw deny("not_file");const offset=args.offset??0,length=args.length??C.ai.readBytes;
  if(offset<0||length<1||length>C.ai.readBytes)throw deny("invalid_range");
- const h=await open(x.p,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat({bigint:true});if(!s.isFile()||version(s)!==version(x.s))throw deny("file_changed");const data=Buffer.alloc(Math.min(length,Math.max(0,Number(s.size)-offset)));let n=0;while(n<data.length){const r=await h.read(data,n,data.length-n,offset+n);if(!r.bytesRead)break;n+=r.bytesRead}await recheck(x);bytes=n;const encoding=args.encoding??"base64";result={...metadata(target,s),offset,next:offset+n<Number(s.size)?offset+n:null,encoding,content:data.subarray(0,n).toString(encoding)}}finally{await h.close()}
+ const h=await open(x.p,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat({bigint:true});if(!s.isFile()||version(s)!==version(x.s))throw deny("file_changed");const data=Buffer.alloc(Math.min(length,Math.max(0,Number(s.size)-offset)));let n=0;while(n<data.length){const r=await h.read(data,n,data.length-n,offset+n);if(!r.bytesRead)break;n+=r.bytesRead}await recheck(x);bytes=n;const encoding=args.encoding??"base64";result={...metadata(target,s),offset,next:n>0&&offset+n<Number(s.size)?offset+n:null,encoding,content:data.subarray(0,n).toString(encoding)}}finally{await h.close()}
  }else if(name==="fs_create"||name==="fs_write"){
  if(creating?x.s!==null:!x.s.isFile()||version(x.s)!==args.version)throw deny("file_conflict");
  const encoding=args.encoding??"utf8";if(encoding==="base64"&&!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(args.content))throw deny("invalid_content");
