@@ -1,6 +1,6 @@
 import {issueRemoteDevice,revokeRemoteDevice} from "./remote-device-grants.js";
-import {validRemoteId,remoteGrantExpiry} from "../remote-agent-protocol.js";
-export const REMOTE_DEVICE_PATH="/user/remote-device";
+import {REMOTE_AGENT,validRemoteId,remoteGrantExpiry} from "../remote-agent-protocol.js";
+export const REMOTE_DEVICE_PATH=REMOTE_AGENT.paths.device;
 const json=(value,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 export async function remoteDeviceControl(req,sql,claims,invalidate=async()=>{}){
  const trace=crypto.randomUUID(),start=Date.now();let status=500,operation="unknown";

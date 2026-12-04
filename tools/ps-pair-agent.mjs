@@ -41,7 +41,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  }
  return {tools,call,revoke,active,close(){clearInterval(timer);revoke()}};
 }
-export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,executionReady=()=>false,record=()=>{}}){
+export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,executionReady=()=>false,record=()=>{},remoteControl=null}){
  const C=config,expected=Buffer.from("Bearer "+token),operationExpected=operationToken?Buffer.from("Bearer "+operationToken):null,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
  if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.blockedPorts?.includes(C.port)||C.host!=="127.0.0.1")throw Error("invalid_config");
  const server=createServer({maxHeaderSize:C.maxBodyBytes},async(req,res)=>{
@@ -52,7 +52,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
   const reply=(s,obj)=>{status=s;const text=obj===undefined?"":JSON.stringify(obj);bytesOut=Buffer.byteLength(text);res.writeHead(s,{"Content-Type":"application/json","Cache-Control":"no-store","Content-Length":bytesOut,"X-Content-Type-Options":"nosniff"});res.end(text)};
   try{
    if(!allowed&&!operation)return reply(403,{error:"forbidden"});
-   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action)))return reply(404,{error:"not_found"});
+   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
    if(req.method==="OPTIONS")return reply(204);
    if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
    const limit=operation?api.maxBodyBytes:action?control.maxBodyBytes:C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
@@ -60,7 +60,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
    const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>limit){reply(413,{error:"too_large"});return}chunks.push(chunk)}
    let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
    if(operation){try{if(req.url==="/mcp"){const result=await api.dispatch(value);return result===null?reply(202):reply(200,result)}const tool=api.tools.find(t=>t.name===value.operation);if(!tool||req.url==="/v1/read"&&tool.annotations?.readOnlyHint!==true)return reply(403,{error:"forbidden"});return reply(200,await api.call(value.operation,value.arguments))}catch(e){return reply(400,{error:typeof e.code==="string"&&/^[a-zA-Z0-9_]+$/.test(e.code)?e.code:"operation_failed"})}}
-   if(action){try{if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
+   if(action){try{if(action==="remote-connect"||action==="remote-disconnect"){if(!remoteControl)return reply(404,{error:"not_found"});return reply(200,await remoteControl(action,value))}if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
@@ -84,7 +84,7 @@ async function main(){
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
   const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
-  let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null;
+  let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null,remoteControl=null;
   if(C.managedModules===true){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
@@ -100,15 +100,21 @@ async function main(){
    const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
    api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
+   const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
+   const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");
+   const connectRemote=(owner,credential)=>{
+    const endpoint=new URL(CORE.apiOrigin);endpoint.protocol="wss:";endpoint.pathname=REMOTE_AGENT.paths.connect;
+    const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:(name,args)=>psTasks.call(name,args),record});
+    remote?.close();remote=next;return {ok:true};
+   };
+   remoteControl=async(action,b)=>{if(action==="remote-disconnect"){remote?.close();remote=null;return {ok:true}}if(b?.confirm!==true||b.deviceId!==deviceId)throw Error("confirmation_required");return connectRemote(b.owner,b.credential)};
    if(process.argv.includes("--enable-remote-agent")){
     if(!process.env.CLUSTER_REMOTE_OWNER||!process.env.CLUSTER_REMOTE_CREDENTIAL)throw Error("remote_config_required");
-    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
-    const endpoint=new URL(CORE.agentAPI.pluginMCP.url);endpoint.protocol="wss:";endpoint.pathname="/remote-agent/connect";
-    remote=createRemoteClient({endpoint:endpoint.href,owner:process.env.CLUSTER_REMOTE_OWNER,deviceId,credential:process.env.CLUSTER_REMOTE_CREDENTIAL,call:(name,args)=>psTasks.call(name,args),record});
+    connectRemote(process.env.CLUSTER_REMOTE_OWNER,process.env.CLUSTER_REMOTE_CREDENTIAL);
     delete process.env.CLUSTER_REMOTE_CREDENTIAL;
    }
   }
-  const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,executionReady,record});
+  const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,executionReady,record,remoteControl});
   let timer;const shutdown=()=>{remote?.close();clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
   server.once("error",()=>{remote?.close();clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
   server.listen({host:C.host,port:C.port,exclusive:true},()=>{console.log(T.ready+"\nPORT: "+C.port+"\nTOKEN: "+token+"\n"+T.returnPage+"\n"+T.keepOpen);timer=setInterval(()=>{if(existsSync(stop))shutdown()},500);});

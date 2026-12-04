@@ -1,7 +1,7 @@
 import {neon} from "@neondatabase/serverless";
 import {REMOTE_AGENT as C,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
 import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
-export const REMOTE_PATHS=Object.freeze({connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status"});
+export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
 const protocol="cluster-remote-v1";
 const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(error,status)=>json({error},status);
@@ -39,7 +39,7 @@ export class RemoteAgentChannel{
  }
  disconnect(c,reason="device_offline"){
   if(this.connection!==c)return;
-  this.connection=null;try{c.ws.close(1008,reason)}catch{}
+  this.connection=null;try{c.ws.close(["grant_revoked","invalid_message","connection_replaced"].includes(reason)?1008:1012,reason)}catch{}
   for(const [id,p] of this.pending){clearTimeout(p.timer);p.resolve(fail(reason,503));this.pending.delete(id)}
  }
  async fetch(req){
@@ -55,7 +55,7 @@ export class RemoteAgentChannel{
   }
   const c=this.connection;
   if(path==="/invalidate"){if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");return json({ok:true})}
-  if(c&&(!await this.valid(c)||Date.now()-this.lastSeen>C.heartbeatMs*3))this.disconnect(c,"grant_revoked_or_stale");
+  if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");else if(c&&Date.now()-this.lastSeen>C.heartbeatMs*3)this.disconnect(c,"device_stale");
   if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null});
   if(path!=="/task")return fail("not_found",404);
   if(!c||this.connection!==c)return fail("device_offline",503);
