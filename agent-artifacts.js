@@ -9,16 +9,29 @@ export function safeFilename(name){
 }
 function textBytes(value){if(typeof value!=="string"||value.length>C.artifactChars)throw agentError("artifact_text_limit");const b=enc.encode(value);if(b.length>C.artifactBytes)throw agentError("artifact_size_limit");return b}
 const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i>>>0});
-export function crc32(b){let c=0xffffffff;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0}
+function updateCrc(c,bytes){for(const x of bytes)c=crcTable[(c^x)&255]^(c>>>8);return c}
+export function crc32(bytes){return (updateCrc(0xffffffff,bytes)^0xffffffff)>>>0}
+export async function zipBlobEntry(name,blob,valid){
+ const reader=blob.stream().getReader();let crc=0xffffffff;
+ try{
+  while(valid()){
+   const {done,value}=await reader.read();
+   if(done)return {name,blob,crc:(crc^0xffffffff)>>>0};
+   crc=updateCrc(crc,value);
+  }
+  throw Error("archive_cancelled");
+ }finally{await reader.cancel();reader.releaseLock()}
+}
 function block(n){const b=new Uint8Array(n);return {b,v:new DataView(b.buffer)}}
 function u16(v,i,x){v.setUint16(i,x,true)}function u32(v,i,x){v.setUint32(i,x,true)}
-export function makeZip(entries,{office=false}={}){
- if(!Array.isArray(entries)||!entries.length||entries.length>(office?C.zipReadEntries:C.zipEntries))throw agentError("archive_limit");
+export const classicZipLimits=Object.freeze({maxEntries:0xfffe,maxBytes:0xfffffffe});
+export function makeZip(entries,{office=false,maxEntries=office?C.zipReadEntries:C.zipEntries,maxBytes=C.artifactBytes}={}){
+ if(!Array.isArray(entries)||!entries.length||entries.length>maxEntries)throw agentError("archive_limit");
  const chunks=[],central=[],seen=new Set();let offset=0,dirSize=0;
- for(const entry of entries){const name=office?entry.name:safeFilename(entry.name);if(office&&(typeof name!=="string"||!name.split("/").every(x=>x&&x!=="."&&x!==".."&&/^[A-Za-z0-9_.\[\]-]+$/.test(x))))throw agentError("invalid_filename");const key=name.normalize("NFC").toLowerCase();if(seen.has(key))throw agentError("duplicate_filename");seen.add(key);const n=enc.encode(name),data=entry.bytes instanceof Uint8Array?entry.bytes:textBytes(entry.content),crc=crc32(data);if(offset+data.length+dirSize+n.length*2+98>C.artifactBytes)throw agentError("artifact_size_limit");
- const h=block(30);u32(h.v,0,0x04034b50);u16(h.v,4,20);u16(h.v,6,0x800);u16(h.v,12,33);u32(h.v,14,crc);u32(h.v,18,data.length);u32(h.v,22,data.length);u16(h.v,26,n.length);
- const d=block(46);u32(d.v,0,0x02014b50);u16(d.v,4,20);u16(d.v,6,20);u16(d.v,8,0x800);u16(d.v,14,33);u32(d.v,16,crc);u32(d.v,20,data.length);u32(d.v,24,data.length);u16(d.v,28,n.length);u32(d.v,42,offset);
- chunks.push(h.b,n,data);central.push(d.b,n);offset+=h.b.length+n.length+data.length;dirSize+=d.b.length+n.length;
+ for(const entry of entries){const name=office?entry.name:safeFilename(entry.name);if(office&&(typeof name!=="string"||!name.split("/").every(x=>x&&x!=="."&&x!==".."&&/^[A-Za-z0-9_.\[\]-]+$/.test(x))))throw agentError("invalid_filename");const key=name.normalize("NFC").toLowerCase();if(seen.has(key))throw agentError("duplicate_filename");seen.add(key);const n=enc.encode(name),data=entry.blob??(entry.bytes instanceof Uint8Array?entry.bytes:textBytes(entry.content)),size=entry.blob?data.size:data.length,crc=entry.blob?entry.crc:crc32(data);if(offset+size+dirSize+n.length*2+98>maxBytes)throw agentError("artifact_size_limit");
+ const h=block(30);u32(h.v,0,0x04034b50);u16(h.v,4,20);u16(h.v,6,0x800);u16(h.v,12,33);u32(h.v,14,crc);u32(h.v,18,size);u32(h.v,22,size);u16(h.v,26,n.length);
+ const d=block(46);u32(d.v,0,0x02014b50);u16(d.v,4,20);u16(d.v,6,20);u16(d.v,8,0x800);u16(d.v,14,33);u32(d.v,16,crc);u32(d.v,20,size);u32(d.v,24,size);u16(d.v,28,n.length);u32(d.v,42,offset);
+ chunks.push(h.b,n,data);central.push(d.b,n);offset+=h.b.length+n.length+size;dirSize+=d.b.length+n.length;
  }
  const end=block(22);u32(end.v,0,0x06054b50);u16(end.v,8,entries.length);u16(end.v,10,entries.length);u32(end.v,12,dirSize);u32(end.v,16,offset);
  return new Blob([...chunks,...central,end.b],{type:"application/zip"});

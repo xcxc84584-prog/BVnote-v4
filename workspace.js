@@ -71,6 +71,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  document.addEventListener("aiagentchange",e=>{if(!agentReady()){const rejected=!!agentTurn&&e.detail?.reason==="key_rejected";agentEnabled=false;agentFiles=false;cancelAgent("credential");if(rejected)agentStatusKey=aiFailureLabel("key_rejected")}paintAgent()});
  const composerActions=initComposerActions({trigger:attach,dialog:document.getElementById("wsAgentManagementDialog"),t,record,config:C.composerActions,
   available:()=>!!repo&&!busy&&!host.inert&&mode==="chat"&&!batchMode&&!attach.disabled&&!composer.hidden&&document.body.dataset.page==="workspace",
+  onDownload:()=>void downloadChat(),canDownload:()=>!agentTurn,
   onUpload:()=>{if(agentTurn)return;pickerGeneration=generation;pick.click()},
   onAgent:()=>{
    if(agentReady()){paintAgent();return true}
@@ -149,7 +150,58 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  pick.onchange=()=>{const selected=Array.from(pick.files||[]);pick.value="";const token=pickerGeneration;pickerGeneration=null;if(!selected.length||token!==generation||!repo||document.body.dataset.page!=="workspace")return;run("upload",async()=>{let ok=0,failed=0;for(const [i,f] of selected.entries()){notice.textContent=tr("uploadProgress")+" "+(i+1)+"/"+selected.length;const r={...make(K.file),name:f.name,mime:f.type,size:f.size};try{if(localWorkspace)await localWorkspace.append(r,f);else{await put(files,r.id,f);await save(r)}rows.push(r);ok++}catch{failed++;if(!localWorkspace)try{await files.removeEntry(r.id)}catch{}record("storage","workspace_upload_item",{ok:false})}}if(failed)record("storage","workspace_upload_partial",{ok:false});return tr("uploadDone")+" "+ok+"/"+selected.length+(failed?" · "+tr("uploadFailed")+" "+failed:"")})};
  async function blob(r){return readWorkspaceAttachment({row:r,bridge:localWorkspace,files,record})}
  async function refreshCloud(stream,chainId,scanned){if(!localWorkspace||localWorkspace.stream!==stream||!repo)return false;if(busy){pendingCloudRefresh={stream,chainId,scanned:scanned||pendingCloudRefresh?.scanned,generation};return false}const bridge=localWorkspace,token=generation,started=performance.now(),position=capturePosition();setBusy(true);let ok=false;try{const next=await bridge.snapshot();if(token!==generation||bridge!==localWorkspace||!next)return false;next.sort(compareEntries);const changed=!sameValue([...rows].sort(compareEntries),next);if(scanned){cloudImageEpoch++;pendingImages.clear();imageCache.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear()}if(changed||scanned){rows=next;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";render();restorePosition(position)}ok=true;return true}catch{return false}finally{if(token===generation){record("storage","tsac_workspace_refresh",{chainId,ok,durationMs:Math.round(performance.now()-started)});if(chainId&&ok)observeFrame(record,{chainId,start:started,event:"tsac_workspace_refresh"},()=>generation===token);setBusy(false)}}}
- async function download(r){const token=generation,started=performance.now();try{const f=await blob(r);if(token!==generation)return;const u=URL.createObjectURL(f),a=el("a");a.href=u;a.download=r.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);log("download",true,started)}catch{if(token===generation){notice.textContent=t("failed");log("download",false,started)}}}
+ function saveDownload(file,name){
+  const url=URL.createObjectURL(file),link=el("a");
+  link.href=url;link.download=name;
+  try{link.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ }
+ async function downloadChat(){
+  const token=generation,valid=()=>token===generation;
+  const chain=beginInteraction(record,"workspace_chat_zip");
+  let outcome="error";
+  setBusy(true);
+  notice.textContent=t("ws_downloadChatPreparing");
+  try{
+   if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0082");
+   if(!valid())return;
+   const exportRows=rows.slice().sort(compareEntries);
+   const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
+   if(attachmentCount>=classicZipLimits.maxEntries)throw Error("archive_limit");
+   const entries=[],messages=[];
+   observeFrame(record,chain,valid);
+   let bytes=0;
+   for(const row of exportRows){
+    if(row.kind!==K.file){messages.push(row);continue}
+    const prefix=String(entries.length+1)+"-";
+    let member;
+    try{member=safeFilename(prefix+row.name)}catch{member=prefix+"attachment"}
+    const file=await blob(row);
+    if(!valid())return;
+    bytes+=file.size;
+    if(bytes>classicZipLimits.maxBytes)throw Error("artifact_size_limit");
+    entries.push(await zipBlobEntry(member,file,valid));
+    if(!valid())return;
+    messages.push({...row,archiveName:member});
+    notice.textContent=t("ws_downloadChatPreparing")+" "+entries.length+"/"+attachmentCount;
+   }
+   const transcript=new Blob([JSON.stringify({chat:repo.name,messages},null,2)],{type:"application/json"});
+   if(bytes+transcript.size>classicZipLimits.maxBytes)throw Error("artifact_size_limit");
+   const transcriptEntry=await zipBlobEntry("chat.json",transcript,valid);
+   if(!valid())return;
+   const archive=makeZip([transcriptEntry,...entries],classicZipLimits);
+   const title=repo.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_").trim().slice(0,80);
+   saveDownload(archive,(title||"chat")+"-chat.zip");
+   notice.textContent=t("ws_downloadChatReady");
+   outcome="complete";
+  }catch(error){
+   if(valid())notice.textContent=t(["archive_limit","artifact_size_limit"].includes(error.code||error.message)?"ws_downloadChatLimit":"ws_downloadChatFailed");
+  }finally{
+   if(valid())setBusy(false);
+   finishInteraction(record,chain,valid()?outcome:"cancelled");
+  }
+ }
+ async function download(r){const token=generation,started=performance.now();try{const f=await blob(r);if(token!==generation)return;saveDownload(f,r.name);log("download",true,started)}catch{if(token===generation){notice.textContent=t("failed");log("download",false,started)}}}
  const decodeQueue=new ImageDecodeQueue({limit:()=>CORE.performance.foreground.decodeParallel[effectiveRenderLevel(performanceController.config.level)-1],observe:(k,v)=>perf.observe(k,v)});function decodeScheduled(img,url,priority,valid){return decodeQueue.submit(()=>decodeImage(img,url),priority,valid).then(()=>{if(valid()){const kb=decodedImageKB(img);if(kb!==null)perf.observe('decodedImageKB',kb)}})}
  async function loadImage(r,img,arr){const token=generation;try{const f=await cachedImage(r);if(token!==generation||!img.isConnected)return;const u=URL.createObjectURL(f.type===r.mime?f:new Blob([f],{type:r.mime}));arr.push(u);try{await decodeScheduled(img,u,()=>imagePriority(r.id),()=>token===generation&&img.isConnected)}catch{if(img.isConnected){img.removeAttribute("src");img.alt=tr("previewError")}URL.revokeObjectURL(u);const i=arr.indexOf(u);if(i>=0)arr.splice(i,1)}}catch{if(token===generation)img.alt=tr("previewError")}}
  function previewText(r){if(busy)return;const token=generation;void textViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
