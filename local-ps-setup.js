@@ -4,7 +4,7 @@ const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromChar
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
 export const validPort=n=>Number.isInteger(n)&&n>=C.minPort&&n<=C.maxPort;
 export const validToken=s=>typeof s==="string"&&s.length===C.tokenBytes*2&&/^[a-f0-9]+$/.test(s);
-export const windowsCandidate=nav=>/windows/i.test(nav?.userAgentData?.platform||nav?.platform||nav?.userAgent||"")&&!/android|iphone|ipad/i.test(nav?.userAgent||"");
+export const windowsCandidate=nav=>! /android|iphone|ipad|ipod/i.test(nav?.userAgent||"")&&(/^win/i.test(nav?.userAgentData?.platform||nav?.platform||"")||/\bWindows(?: NT)?\b/i.test(nav?.userAgent||""));
 export async function buildSetup({format,locale,text,template,runtime,crypto=globalThis.crypto}){
  if(!C.formats.includes(format)||!CORE.languages.includes(locale)||typeof template!=="string"||typeof runtime!=="string")throw Error("invalid_setup");
  const bytes=enc.encode(runtime);if(bytes.length+enc.encode(template).length>C.maxDownloadBytes)throw Error("setup_too_large");
