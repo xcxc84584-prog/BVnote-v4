@@ -1,9 +1,9 @@
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0082";
-import {rootStorageIdentity} from "./storage-provider.js?v=0082";
-import {CORE} from "./linkcore.js?v=0082";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0082";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0082";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0082";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0083";
+import {rootStorageIdentity} from "./storage-provider.js?v=0083";
+import {CORE} from "./linkcore.js?v=0083";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0083";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0083";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0083";
 const cfg=CORE.repositories;
 const scopes=new WeakMap();
 const safeReason=e=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(e?.message||"")?e.message:e?.name==="SyntaxError"?"invalid_json":errorCode(e);
