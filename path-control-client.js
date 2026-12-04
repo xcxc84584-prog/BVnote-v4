@@ -1,0 +1,34 @@
+import {CORE} from "./linkcore.js?v=0090";
+import {createPathApprovalDialog} from "./path-approval-ui.js?v=0090";
+const A=CORE.agentAPI,C=A.permissionPolicy;
+export function createPathControlClient({context,loginCredential,recoverLogin,record=()=>{},glyph,fetcher=fetch}){
+ let session=null,timer=null,epoch=0,running=false,dirty=false,approval=null;
+ const active=s=>session===s&&context().user?.sub===s.owner&&context().scope?.id===s.scope&&document.visibilityState==="visible";
+ const dialog=createPathApprovalDialog({record,glyph,active:()=>!!session&&active(session)&&!!approval});
+ async function post(s,action,body={}){
+ const start=performance.now();let status=null,bytesIn=0,bytesOut=0,ok=false;
+ try{const payload=JSON.stringify(body);bytesIn=new TextEncoder().encode(payload).length;
+ const res=await fetcher("http://127.0.0.1:"+s.port+"/v1/control/"+action,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",targetAddressSpace:"loopback",headers:{Authorization:"Bearer "+s.token,"Content-Type":"application/json"},body:payload,signal:AbortSignal.timeout(C.timeoutMs)});status=res.status;const raw=await res.text();bytesOut=new TextEncoder().encode(raw).length;if(!res.ok)throw Error("control_http");ok=true;return JSON.parse(raw);
+ }finally{const durationMs=Math.round(performance.now()-start);record("http","path_control_http",{operation:action,status,ok,durationMs,bytesIn,bytesOut,KBps:durationMs>0?(bytesIn+bytesOut)*1000/1024/durationMs:undefined})}
+ }
+ async function disconnect(){const s=session;session=null;epoch++;clearTimeout(timer);timer=null;approval=null;dialog.cancel();dirty=false;if(s)try{await post(s,"disconnect")}catch{}}
+ async function refresh(s){
+ let c=await loginCredential(s.owner);if(!c?.token)c=await recoverLogin(s.owner);if(!active(s)||!c?.token)throw Error("unauthorized");
+ const res=await fetcher(CORE.apiOrigin+C.path,{method:"POST",cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},body:JSON.stringify({scope:s.scope,action:"list"}),signal:AbortSignal.timeout(C.timeoutMs)});
+ if(!res.ok||!active(s))throw Error("policy_unavailable");const b=await res.json();if(!active(s))throw Error("context_changed");
+ if(!Number.isSafeInteger(b.revision)||!b.policy)throw Error("invalid_policy");
+ if(s.revision!==b.revision){approval=null;dialog.cancel()}
+ const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;
+ }
+ async function poll(){
+ const s=session;if(!s||running)return;if(!active(s)){await disconnect();return}running=true;const id=epoch;
+ try{await refresh(s);if(!active(s)||id!==epoch)return;const b=await post(s,"list");if(!active(s)||id!==epoch)return;
+ if(approval&&!b.requests?.some(x=>x.id===approval.id)){approval=null;dialog.cancel()}
+ if(!approval&&Array.isArray(b.requests)&&b.requests.length){const request=b.requests[0];approval=request;void dialog.ask(request).then(async approved=>{if(session!==s||approval!==request)return;approval=null;if(!active(s))return;try{await post(s,"decide",{id:request.id,approved})}catch{await disconnect()}})}
+ }catch{if(session===s)await disconnect()}finally{running=false;if(session){clearTimeout(timer);timer=setTimeout(poll,dirty?0:Math.floor(C.timeoutMs/3));dirty=false}}
+ }
+ async function connect({port,token}){const c=context();if(!c.user?.sub||!c.scope?.id||!Number.isInteger(port)||port<CORE.agentAPI.localPS.minPort||port>CORE.agentAPI.localPS.maxPort||!/^[a-f0-9]{64}$/.test(token))throw Error("invalid_control_connection");await disconnect();session={owner:c.user.sub,scope:c.scope.id,port,token,revision:-1};await poll();return !!session}
+ function changed(){if(!session)return;dirty=true;approval=null;dialog.cancel();clearTimeout(timer);if(!running)void poll()}
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")void disconnect()});window.addEventListener("pagehide",()=>{void disconnect()});
+ return {connect,disconnect,changed,connected:()=>!!session&&active(session)};
+}
