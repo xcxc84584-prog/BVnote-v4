@@ -19,6 +19,7 @@ const taskWords={
  hi:["निदान कमांड","चलाएँ","कार्य स्थिति","आउटपुट पढ़ें","कार्य रद्द करें","चुना गया निदान कमांड चलाएँ?","केवल स्थानीय रूप से अधिकृत निश्चित निदान कमांड समर्थित हैं।","सक्षम","अक्षम","दिनांक/समय","संस्करण","वर्तमान निर्देशिका"]
 };
 const layoutWords={"zh-TW":["遠端連線授權","授權有效期","裝置詳情","已配對裝置","重新連線","狀態未知","自訂時間","正在等待裝置上線"],en:["Remote authorization","Authorization expiry","Device details","Paired device","Reconnect","Unknown status","Custom time","Waiting for device"],fr:["Autorisation distante","Expiration","Détails","Appareil associé","Reconnecter","État inconnu","Durée personnalisée","En attente de l’appareil"],ja:["リモート認証","有効期限","端末詳細","ペアリング済み端末","再接続","状態不明","期間を指定","端末を待機中"],es:["Autorización remota","Caducidad","Detalles","Dispositivo vinculado","Reconectar","Estado desconocido","Tiempo personalizado","Esperando dispositivo"],hi:["दूरस्थ अनुमति","समाप्ति","डिवाइस विवरण","जुड़ा डिवाइस","फिर जोड़ें","अज्ञात स्थिति","कस्टम समय","डिवाइस की प्रतीक्षा"]};
+const authHints={"zh-TW":"請在電腦停止 Local Agent，再以 --enable-ps-diagnostics 參數啟動，重新連線後才可執行固定診斷。",en:"Stop the Local Agent, restart with --enable-ps-diagnostics, then reconnect to authorize fixed diagnostics.",fr:"Arrêtez l’agent local, redémarrez avec --enable-ps-diagnostics, puis reconnectez-vous.",ja:"Local Agent を停止し、--enable-ps-diagnostics で再起動して再接続してください。",es:"Detén el agente local, reinicia con --enable-ps-diagnostics y vuelve a conectar.",hi:"स्थानीय एजेंट रोकें, --enable-ps-diagnostics के साथ पुनः शुरू करें और फिर जोड़ें।"};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 export function createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm,active,paired}){
  const P=CORE.agentAPI.localPS,E=P.events;let rows=[],notice="",busy=false,epoch=0,container=null,duration=String(C.defaultGrantMinutes),permanent=false,taskState=new Map(),commandState=new Map(),expanded=new Set();
@@ -69,20 +70,20 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
    const response=await cloud(C.paths.task,{deviceId:row.device_id,operation,arguments:args,...(requireConfirm?{confirm:true}:{})},owner,chain);
    if(!valid())return;
    const v=response.value||{};
-   if(operation==="ps_status"){notice=v.executionReady===true?"enabled":"disabled";return}
+   if(operation==="ps_status"){notice=v.executionReady===true?"enabled":"disabled";taskState.set(row.device_id,{...taskState.get(row.device_id),executionReady:v.executionReady===true});return}
    const prev=taskState.get(row.device_id)||{};
    let output=prev.output||"";
    if(operation==="ps_execute")output="";
    if(operation==="ps_task_output"&&typeof v.contentBase64==="string"){const bytes=Uint8Array.from(atob(v.contentBase64),c=>c.charCodeAt(0));output=new TextDecoder().decode(bytes)}
-   taskState.set(row.device_id,{id:v.id||prev.id,state:v.state||prev.state,output});
+   taskState.set(row.device_id,{...prev,id:v.id||prev.id,state:v.state||prev.state,exitCode:v.exitCode??prev.exitCode,error:v.error??prev.error,output});
   });
  }
  function renderTasks(item,row){
   const commands=Object.keys(CORE.agentAPI.powershellExecution.commands);
   const label=el("label",undefined,"permissionField"),select=el("select",undefined,"remoteAgentInput");select.disabled=busy;for(const [i,k] of commands.entries()){const opt=el("option",tw(9+i));opt.value=k;select.append(opt)}select.value=commandState.get(row.device_id)||commands[0];select.onchange=()=>commandState.set(row.device_id,select.value);label.append(el("span",tw(0)),select);
   const actions=el("div",undefined,"remoteAgentRow remoteAgentTaskActions");actions.append(label,control(tw(1),()=>task(row,"ps_execute",{command:select.value},true)));item.append(el("small",tw(6)),actions);
-  const current=taskState.get(row.device_id);if(!current?.id)return;
-  const actions2=el("div",undefined,"remoteAgentRow remoteAgentTaskActions");actions2.append(control(tw(2),()=>task(row,"ps_task_status",{id:current.id})),control(tw(3),()=>task(row,"ps_task_output",{id:current.id,offset:0})),control(tw(4),()=>task(row,"ps_cancel",{id:current.id})));item.append(el("small",tw(2)+": "+String(current.state||"")),actions2);
+  const current=taskState.get(row.device_id);if(current?.executionReady===false||notice==="error:execution_not_authorized")item.append(el("small",authHints[document.documentElement.lang]||authHints.en));if(!current?.id)return;
+  const actions2=el("div",undefined,"remoteAgentRow remoteAgentTaskActions");actions2.append(control(tw(2),()=>task(row,"ps_task_status",{id:current.id})),control(tw(3),()=>task(row,"ps_task_output",{id:current.id,offset:0})),control(tw(4),()=>task(row,"ps_cancel",{id:current.id})));item.append(el("small",tw(2)+": "+String(current.state||"")+(current.exitCode==null?"":" · Exit "+current.exitCode)+(current.error?" · "+current.error:"")),actions2);
   if(current.output)item.append(el("pre",current.output,"permissionCode"));
  }
  function paint(){
