@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0092";
+import {CORE} from "./linkcore.js?v=0093";
 const C=CORE.agentAPI.localPS,enc=new TextEncoder();
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)};
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");

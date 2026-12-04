@@ -38,7 +38,7 @@ export async function pluginOAuth(req,env,sql,{user,sign}){
  if(b.approve!==true){next.searchParams.set("error","access_denied");return out(json({redirect:next.href}))}
  const minutes=durationMinutes(b.durationMinutes);if(minutes===undefined)return out(fail("invalid_duration"));
  const [binding]=await sql`SELECT b.folder_id FROM cn_drive_bindings b JOIN cn_drive_credentials d ON d.owner=b.owner WHERE b.owner=${user.sub} AND b.scope='root'`;if(!binding)return out(fail("storage_not_configured",409));
- const permissions=b.permissions??["read"];if(!Array.isArray(permissions)||!permissions.includes("read")||permissions.some(p=>!CORE.agentAPI.permissions.includes(p))||new Set(permissions).size!==permissions.length)return out(fail("invalid_permissions"));
+ const permissions=b.permissions??["read"];if(!Array.isArray(permissions)||!permissions.includes("read")||permissions.some(p=>!CORE.agentAPI.permissions.includes(p)&&p!==P.executePermission)||new Set(permissions).size!==permissions.length)return out(fail("invalid_permissions"));
  const code=random();await sql`INSERT INTO cn_plugin_oauth_codes(code_hash,client_id,redirect_uri,challenge,owner,folder_id,expires_at,duration_minutes,permissions) VALUES(${await digest(code)},${b.client_id},${b.redirect_uri},${b.code_challenge},${user.sub},${binding.folder_id},now()+(${O.codeSeconds}*interval '1 second'),${minutes},${JSON.stringify(permissions)}::jsonb)`;next.searchParams.set("code",code);return out(json({redirect:next.href}));
  }
  if(path===O.token&&method==="POST"){

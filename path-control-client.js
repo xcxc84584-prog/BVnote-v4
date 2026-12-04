@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0092";
-import {createPathApprovalDialog} from "./path-approval-ui.js?v=0092";
+import {CORE} from "./linkcore.js?v=0093";
+import {createPathApprovalDialog} from "./path-approval-ui.js?v=0093";
 const A=CORE.agentAPI,C=A.permissionPolicy;
 export function createPathControlClient({context,loginCredential,recoverLogin,record=()=>{},glyph,fetcher=fetch}){
  let session=null,timer=null,epoch=0,running=false,dirty=false,approval=null;

@@ -1,11 +1,18 @@
 import {CORE} from "../linkcore.js";
 import {bounded,handleAgentStorage} from "./agent-storage.js";
 import {handleTransfer} from "./agent-transfer.js";
+import {REMOTE_PATHS,routeRemote} from "./remote-agent-channel.js";
+import {REMOTE_DEVICE_PATH,remoteDeviceControl} from "./remote-device-control.js";
 const P=CORE.agentAPI.pluginMCP,A=CORE.agentAPI;
 const str={type:"string"},bool={type:"boolean"};
 const schemas={status:{},list:{parentId:str,pageSize:{type:"integer"},pageToken:str},metadata:{id:str},read:{id:str},create:{parentId:str,name:str,content:str},write:{id:str,content:str},mkdir:{parentId:str,name:str},trash:{id:str,confirm:bool},download_chunk:{id:str,offset:{type:"integer"},length:{type:"integer"},version:str},upload_start:{parentId:str,name:str,total:{type:"integer"}},upload_status:{session:str},upload_chunk:{session:str,offset:{type:"integer"},content:str}};
-const required={metadata:["id"],read:["id"],create:["name","content"],write:["id","content"],mkdir:["name"],trash:["id","confirm"],download_chunk:["id","offset","version"],upload_start:["name","total"],upload_status:["session"],upload_chunk:["session","offset","content"]};
-export const permittedTools=claims=>Object.keys(schemas).filter(name=>claims?.permissions?.includes(A.operations[name])).map(name=>({name,description:"Authorized storage: "+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:A.operations[name]==="read",destructiveHint:["write","trash"].includes(name)}}));
+const required={metadata:["id"],read:["id"],create:["name","content"],write:["id","content"],mkdir:["name"],trash:["id","confirm"],download_chunk:["id","offset"],upload_start:["name","total"],upload_status:["session"],upload_chunk:["session","offset","content"]};
+const remoteSchemas={remote_devices:{},remote_status:{deviceId:str},ps_status:{deviceId:str},ps_execute:{deviceId:str,command:{type:"string",enum:Object.keys(A.powershellExecution.commands)},confirm:bool},ps_task_status:{deviceId:str,id:str},ps_task_output:{deviceId:str,id:str,offset:{type:"integer"}},ps_cancel:{deviceId:str,id:str},ps_history:{deviceId:str}};
+Object.assign(schemas,remoteSchemas);
+for(const [name,props] of Object.entries(remoteSchemas))required[name]=Object.keys(props).filter(k=>k!=="offset");
+const remote=name=>Object.hasOwn(remoteSchemas,name);
+const allowed=(claims,name)=>remote(name)?claims?.role==="plugin_mcp"&&claims.permissions?.includes(P.executePermission):claims?.permissions?.includes(A.operations[name]);
+export const permittedTools=claims=>Object.keys(schemas).filter(name=>allowed(claims,name)).map(name=>({name,description:(remote(name)?"Authorized fixed PowerShell diagnostics: ":"Authorized storage: ")+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:remote(name)?!["ps_execute","ps_cancel"].includes(name):A.operations[name]==="read",destructiveHint:["write","trash"].includes(name)}}));
 export async function pluginMcp(req,env,sql,claims){
  const trace=crypto.randomUUID(),start=Date.now();let status=500;
  const reply=(data,s=200)=>{status=s;return Response.json(data,{status:s,headers:{"Cache-Control":"no-store"}})};
@@ -19,8 +26,17 @@ export async function pluginMcp(req,env,sql,claims){
  const api=new URL(req.url).pathname===P.apiPath;
  const invoke=async(name,args)=>{
  if(!Object.hasOwn(schemas,name)||!args||typeof args!=="object"||Array.isArray(args))return {error:"invalid_operation"};
- if(!claims.permissions?.includes(A.operations[name]))return {status:403,data:{error:"forbidden"}};
+ if(!allowed(claims,name))return {status:403,data:{error:"forbidden"}};
  if(Object.keys(args).some(k=>!Object.hasOwn(schemas[name],k)||(schemas[name][k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schemas[name][k].type))||(required[name]??[]).some(k=>!Object.hasOwn(args,k))||(name==="trash"&&args.confirm!==true))return {error:"invalid_arguments"};
+ if(remote(name)){
+  if(name==="ps_execute"&&(args.confirm!==true||!Object.hasOwn(A.powershellExecution.commands,args.command)))return {status:400,data:{error:"invalid_diagnostic_or_confirmation"}};
+  const {deviceId,confirm,...parameters}=args;
+  const path=name==="remote_devices"?REMOTE_DEVICE_PATH:name==="remote_status"?REMOTE_PATHS.status:REMOTE_PATHS.task;
+  const payload=name==="remote_devices"?{action:"list"}:name==="remote_status"?{deviceId}:{deviceId,operation:name,arguments:parameters,confirm};
+  const request=new Request(new URL(path,req.url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const response=name==="remote_devices"?await remoteDeviceControl(request,sql,claims):await routeRemote(request,env,sql,claims);
+  return {status:response.status,data:await response.json()};
+ }
  const request=new Request(new URL(A.basePath+"/"+name,req.url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(args)});
  const r=A.transferOperations.includes(name)?await handleTransfer(request,env,sql,claims,name):await handleAgentStorage(request,env,sql,claims);return {status:r.status,data:await r.json()};
  };
