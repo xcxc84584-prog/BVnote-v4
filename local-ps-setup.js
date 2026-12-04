@@ -29,5 +29,6 @@ export async function verifyLocalPS({port,token,fetcher=fetch,crypto=globalThis.
  const raw=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));const key=await crypto.subtle.importKey("raw",raw(token),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
  if(!await crypto.subtle.verify("HMAC",key,raw(d.proof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port]))))throw Error("invalid_token");
  if(d.version!==CORE.version)throw Error("version_mismatch");
- return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,executionReady:false};
+ let controlReady=false;if(d.controlReady!==undefined){if(typeof d.controlReady!=="boolean"||!/^[a-f0-9]{64}$/.test(d.capabilityProof||"")||!await crypto.subtle.verify("HMAC",key,raw(d.capabilityProof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port,d.controlReady]))))throw Error("invalid_token");controlReady=d.controlReady}
+ return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,controlReady,executionReady:false};
 }
