@@ -1,13 +1,14 @@
-import {CORE} from "./linkcore.js?v=0085";
-import {rebaseUpdates,sameValue} from "./sync-conflicts.js?v=0085";
-import {compactCommit} from "./commit-compactor.js?v=0085";
-import {storageIdentity} from "./storage-provider.js?v=0085";
+import {CORE} from "./linkcore.js?v=0086";
+import {rebaseUpdates,sameValue} from "./sync-conflicts.js?v=0086";
+import {compactCommit} from "./commit-compactor.js?v=0086";
+import {storageIdentity} from "./storage-provider.js?v=0086";
+import {isMessageRole} from "./message-role.js?v=0086";
 const C=CORE.storageProvider.localCommit,S=C.stores;
 export const localEntityKinds=Object.freeze(["repositories","messages","attachments","orders"]);
 const invalid=message=>new DOMException(message,"InvalidStateError");
 const nonempty=v=>typeof v==="string"&&v.length>0;
 const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const textRow=(v,id)=>!!v&&v.id===id&&v.schema===CORE.workspace.schema&&v.kind===CORE.workspace.kinds.text&&typeof v.text==="string"&&typeof v.pinned==="boolean"&&typeof v.createdAt==="string"&&Number.isFinite(Date.parse(v.createdAt))&&Object.keys(v).every(k=>["id","schema","kind","text","pinned","createdAt"].includes(k))&&new TextEncoder().encode(JSON.stringify(v)).length<=CORE.agentAPI.maxFileBytes;
+const textRow=(v,id)=>!!v&&v.id===id&&v.schema===CORE.workspace.schema&&v.kind===CORE.workspace.kinds.text&&typeof v.text==="string"&&typeof v.pinned==="boolean"&&typeof v.createdAt==="string"&&Number.isFinite(Date.parse(v.createdAt))&&Object.keys(v).every(k=>["id","schema","kind","text","pinned","createdAt","role"].includes(k))&&(v.role===undefined||isMessageRole(v.role))&&new TextEncoder().encode(JSON.stringify(v)).length<=CORE.agentAPI.maxFileBytes;
 const repoPath=v=>typeof v==="string"&&v.split("/").length<=CORE.agentAPI.maxDepth&&v.split("/").every(x=>x.startsWith("repo_")&&uuid(x.slice(5)));
 export function localScope(descriptor){if(descriptor?.provider!==CORE.storageProvider.providers.cloud)throw invalid("cloud_descriptor_required");return storageIdentity(descriptor)}
 export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
@@ -111,7 +112,7 @@ export function createLocalStore({factory=globalThis.indexedDB,name=C.db}={}){
  // Mutate only an isolated, never-frozen text CREATE. All checks and writes share the outbox transaction.
  async function rewriteUnsentText(descriptor,container,id,{action,expected,value,destination}={}){
   const scope=localScope(descriptor),kind="messages",k=key(scope,kind,container,id),ck=[scope,kind,container,id];
-  if(!repoPath(container)||!uuid(id)||!["update","delete","move"].includes(action)||!textRow(expected,id)||action==="update"&&(!textRow(value,id)||value.createdAt!==expected.createdAt)||action==="move"&&(!repoPath(destination)||destination===container))throw invalid("invalid_local_rewrite");
+  if(!repoPath(container)||!uuid(id)||!["update","delete","move"].includes(action)||!textRow(expected,id)||action==="update"&&(!textRow(value,id)||value.createdAt!==expected.createdAt||value.role!==expected.role)||action==="move"&&(!repoPath(destination)||destination===container))throw invalid("invalid_local_rewrite");
   return transact([S.messages,S.repositories,S.outbox,S.conflicts,S.batches],"readwrite",({store,request,finish,abort})=>{
    const table=store(S.messages),outbox=store(S.outbox),conflicts=store(S.conflicts);
    const reject=()=>abort(invalid("local_rewrite_blocked"));

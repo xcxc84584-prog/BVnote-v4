@@ -1,5 +1,13 @@
 // Internal configuration domain; import CORE from linkcore.js in application code.
 export const workspace = Object.freeze({
+  messages: Object.freeze({
+    roles:Object.freeze({user:"user",agent:"agent",system:"system"}),
+    alignment:Object.freeze({user:"right",agent:"left",system:"center"}),
+    labels:Object.freeze({agent:"ws_roleAgent",system:"ws_roleSystem"}),
+    agentIcon:"M12 3v3M9 3h6M5 7h14v12H5zM2 11v4M22 11v4M9 15h6M9 11h.01M15 11h.01",
+    widthPercent:78,widthPx:720,imageWidthPercent:68,imageWidthPx:480,
+    iconPx:28,gapPx:8,labelGapPx:4,labelHeightPx:20
+  }),
   composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
   openingStages: Object.freeze([0,15,30,60,85,100]),
   openingBarWidthPx: 280,

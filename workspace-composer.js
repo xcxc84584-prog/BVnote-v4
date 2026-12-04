@@ -1,3 +1,4 @@
+import {CORE} from "./linkcore.js?v=0086";
 // Measure actual wrapped text rather than counting characters.
 export function resizeComposer(input){
  if(!input.clientWidth)return;
@@ -21,7 +22,7 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  const svg=(path)=>{const s=doc.createElementNS("http://www.w3.org/2000/svg","svg"),p=doc.createElementNS("http://www.w3.org/2000/svg","path");for(const [k,v] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.7","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"}))s.setAttribute(k,v);p.setAttribute("d",path);s.append(p);return s};
  const makeAction=(path,key)=>{const b=create("button","wsComposerActionRow"),label=create("span");b.type="button";b.append(svg(path),label,svg("m10 6 6 6-6 6"));return {button:b,label,key}};
  const upload=makeAction("m20 11-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8","ws_uploadAttachment");
- const agent=makeAction("M12 3v3M9 3h6M5 7h14v12H5zM2 11v4M22 11v4M9 15h6M9 11h.01M15 11h.01","ws_agentManagement");
+ const agent=makeAction(CORE.workspace.messages.agentIcon,"ws_agentManagement");
  const download=onDownload?makeAction("M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4","ws_downloadChat"):null;
  const actions=(download?[download,agent,upload]:[upload,agent]);
  menu.append(...actions.map(action=>action.button));

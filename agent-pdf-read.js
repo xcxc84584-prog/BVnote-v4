@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0085";
-import {agentError,checkAbort} from "./agent-channel.js?v=0085";
-import {engine} from "./pdf-viewer.js?v=0085";
+import {CORE} from "./linkcore.js?v=0086";
+import {agentError,checkAbort} from "./agent-channel.js?v=0086";
+import {engine} from "./pdf-viewer.js?v=0086";
 const C=CORE.agentAPI.ai;
 // Reuse the existing pinned PDF.js loader; load only on explicit tool call.
 export async function readAgentPdf(blob,page,offset,signal,load=engine){

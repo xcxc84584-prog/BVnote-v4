@@ -6,3 +6,20 @@ test("unsent text edit preserves operation identity, stale edit rejects, delete 
 test("move is atomic and requires verified destination; frozen create cannot be rewritten",async()=>{const {store,bridge}=setup(),r=row();await bridge.append(r);await assert.rejects(bridge.move(r,dest));await store.seed(d,"repositories",container,[{id:child,value:{id:child,owner:d.owner,schema:CORE.repositories.schema},baseVersion:"1"}]);await assert.rejects(bridge.move(r,dest));await store.applyRemote(d,syncStream("repositories",container),0,[{kind:"repositories",container,id:child,value:{id:child,owner:d.owner,schema:CORE.repositories.schema},version:"1",remoteFileId:"verified-manifest",deleted:false}],{cursor:"dest",advance:true});await bridge.move(r,dest);assert.equal(await store.get(d,"messages",container,r.id),undefined);assert.deepEqual((await store.get(d,"messages",dest,r.id)).value,r);assert.equal((await store.pending(d))[0].container,dest);await createCommitOutbox({store}).prepare(d);const other=createWorkspaceLocal({descriptor:d,container:dest,store});await assert.rejects(other.remove(r));assert.equal((await store.pending(d))[0].status,"frozen");await store.close()});
 test("dependent operation prevents unsent deletion",async()=>{const {store,bridge}=setup(),r=row(),other=row();await bridge.append(r);const first=(await store.pending(d))[0];await createLocalCommit({store}).change(d,"messages",container,other.id,"create",other,{dependencies:[first.operationId]});await assert.rejects(bridge.remove(r));assert.equal((await store.pending(d)).length,2);await store.close()});
 test("conflict resolution accepts verified remote or preserves local as independent create; stale and frozen reject",async()=>{for(const choice of ["remote","copy"]){const {store,bridge}=setup(),r=row();await bridge.append(r);const remote={...r,text:"remote"};await store.applyRemote(d,stream,0,[{kind:"messages",container,id:r.id,value:remote,version:"2",remoteFileId:"f",deleted:false}]);const c=(await store.conflicts(d))[0];assert.ok(c);const options={choice,copyId:crypto.randomUUID(),operationId:crypto.randomUUID(),createdAt:new Date().toISOString()};await assert.rejects(store.resolveTextConflict(d,{...c,remoteVersion:"wrong"},options));await store.resolveTextConflict(d,c,options);assert.deepEqual((await store.get(d,"messages",container,r.id)).value,remote);assert.equal((await store.conflicts(d)).length,0);assert.equal((await store.pending(d)).length,choice==="copy"?1:0);if(choice==="copy")assert.equal((await store.get(d,"messages",container,options.copyId)).value.text,r.text);await store.close()}const {store,bridge}=setup(),r=row();await bridge.append(r);await createCommitOutbox({store}).prepare(d);await store.applyRemote(d,stream,0,[{kind:"messages",container,id:r.id,value:{...r,text:"different"},version:"3",deleted:false}]);await assert.rejects(store.resolveTextConflict(d,(await store.conflicts(d))[0],{choice:"remote"}));assert.equal((await store.pending(d)).length,1);await store.close()});
+
+test("Agent role survives local edits, attachment upload, and sync overlay",async()=>{
+ const {store,bridge}=setup(),r={...row(),role:"agent",text:"[Agent] literal"};
+ await bridge.append(r);
+ const edited={...r,text:"Retained"};
+ await bridge.update(r,edited);
+ await assert.rejects(bridge.update(edited,{...edited,role:"user"}));
+ const file={...row(),kind:"file",role:"agent",name:"archive.zip",mime:"application/zip",size:3};
+ delete file.text;
+ await bridge.append(file,new Blob(["zip"]));
+ const overlay=await bridge.overlay([]);
+ assert.deepEqual(overlay.find(x=>x.id===r.id),edited);
+ assert.deepEqual(overlay.find(x=>x.id===file.id),file);
+ const pending=await store.pending(d);
+ assert.deepEqual(pending.filter(x=>x.kind==="messages").map(x=>x.payload.role),["agent","agent"]);
+ await store.close();
+});
