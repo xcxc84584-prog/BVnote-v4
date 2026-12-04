@@ -40,7 +40,7 @@ export class RemoteAgentChannel{
  disconnect(c,reason="device_offline"){
   if(this.connection!==c)return;
   this.connection=null;try{c.ws.close(["grant_revoked","invalid_message","connection_replaced"].includes(reason)?1008:1012,reason)}catch{}
-  for(const [id,p] of this.pending){clearTimeout(p.timer);p.resolve(fail(reason,503));this.pending.delete(id)}
+  for(const [id,p] of this.pending){clearTimeout(p.timer);p.resolve(json({id,ok:false,error:reason,outcome:"unknown"},503));this.pending.delete(id)}
  }
  async fetch(req){
   const path=new URL(req.url).pathname;
@@ -56,15 +56,17 @@ export class RemoteAgentChannel{
   const c=this.connection;
   if(path==="/invalidate"){if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");return json({ok:true})}
   if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");else if(c&&Date.now()-this.lastSeen>C.heartbeatMs*3)this.disconnect(c,"device_stale");
-  if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null});
+  if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null,pending:this.pending.size,capacity:C.maxPending});
   if(path!=="/task")return fail("not_found",404);
   if(!c||this.connection!==c)return fail("device_offline",503);
   if(this.pending.size>=C.maxPending)return fail("task_busy",429);
   let task;try{task=parseRemoteMessage(await req.text());if(task.type!=="task")throw Error()}catch{return fail("invalid_task",400)}
-  if(this.connection!==c||this.pending.size>=C.maxPending)return fail("task_busy",429);
+  if(this.connection!==c)return fail("device_offline",503);
+  if(this.pending.size>=C.maxPending||this.pending.has(task.id))return fail("task_busy",429);
   return new Promise(resolve=>{
-   const start=Date.now();const timer=setTimeout(()=>{this.pending.delete(task.id);resolve(fail("task_timeout",504));console.info("remote_agent_task",{trace:task.id,status:504,durationMs:Date.now()-start})},C.taskTimeoutMs);
+   const start=Date.now();const timer=setTimeout(()=>{this.pending.delete(task.id);resolve(json({id:task.id,ok:false,error:"task_timeout",outcome:"unknown"},504));console.info("remote_agent_task",{trace:task.id,status:504,durationMs:Date.now()-start})},C.taskTimeoutMs);
    this.pending.set(task.id,{resolve,timer,start});
+   console.info("remote_agent_dispatch",{trace:task.id,operation:task.operation,pending:this.pending.size});
    try{c.ws.send(JSON.stringify(task))}catch{this.disconnect(c)}
   });
  }
