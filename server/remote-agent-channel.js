@@ -31,11 +31,11 @@ export async function routeRemote(req,env,sql,claims){
  if(u.pathname!==REMOTE_PATHS.task)return fail("unknown_operation",404);
  if(b.operation==="ps_execute_full")return fail("invalid_operation",400);
  let operation=b.operation,full=false;
- const raw=operation==="ps_execute"&&!Object.hasOwn(CORE.agentAPI.powershellExecution.commands,b.arguments?.command);
+ const rawCommand=operation==="ps_execute"&&!Object.hasOwn(CORE.agentAPI.powershellExecution.commands,b.arguments?.command);
  if(operation==="ps_execute"&&(b.confirm!==true||typeof b.arguments?.command!=="string"||!b.arguments.command.trim()))return fail("confirmation_required",409);
  if(operation==="ps_execute"||operation==="ps_status"){
-  try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;full=hasFullPowerShellGrant(row?.policy)}catch{if(raw)return fail("permission_service_unavailable",503)}
-  if(raw&&!full)return fail("full_permission_required",403);
+  try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;full=hasFullPowerShellGrant(row?.policy)}catch{if(rawCommand)return fail("permission_service_unavailable",503)}
+  if(rawCommand&&!full)return fail("full_permission_required",403);
   if(operation==="ps_execute"&&full)operation="ps_execute_full";
  }
  let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:b.arguments??{}}))}catch{return fail("invalid_operation",400)}
