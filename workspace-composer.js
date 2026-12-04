@@ -17,14 +17,14 @@ export function readEnterMode(owner,storage){if(!owner)return {mode:E.defaultMod
 export function saveEnterMode(owner,mode,storage){if(!owner)return false;try{(storage??globalThis.localStorage).setItem(E.storagePrefix+owner,mode);return true}catch{return false}}
 export function shouldSendOnEnter(mode,event,composing=false){return mode===E.send&&event.key==="Enter"&&!event.shiftKey&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!composing&&!event.isComposing&&event.keyCode!==229}
 export function bindComposerEnter(input,{getMode,submit}){
- let composing=false,shift=false;
+ let composing=false,handled=false,bypass=false;
  input.addEventListener("compositionstart",()=>{composing=true});
  input.addEventListener("compositionend",()=>{composing=false});
- input.addEventListener("keydown",e=>{if(e.key!=="Enter")return;shift=!!e.shiftKey;if(!shouldSendOnEnter(getMode(),e,composing))return;e.preventDefault();if(!e.repeat)submit()});
- input.addEventListener("keyup",e=>{if(e.key==="Enter")shift=false});
- input.addEventListener("blur",()=>{shift=false;composing=false});
+ input.addEventListener("keydown",e=>{if(e.key!=="Enter")return;handled=false;bypass=!shouldSendOnEnter(getMode(),e,composing);if(bypass)return;handled=true;e.preventDefault();if(!e.repeat)submit()});
+ input.addEventListener("keyup",e=>{if(e.key==="Enter"){handled=false;bypass=false}});
+ input.addEventListener("blur",()=>{handled=false;bypass=false;composing=false});
  // Mobile keyboards may emit a cancelable beforeinput without a keydown.
- input.addEventListener("beforeinput",e=>{if(getMode()!==E.send||shift||composing||e.isComposing||!e.cancelable||!["insertLineBreak","insertParagraph"].includes(e.inputType))return;e.preventDefault();submit()});
+ input.addEventListener("beforeinput",e=>{if(getMode()!==E.send||bypass||composing||e.isComposing||!e.cancelable||!["insertLineBreak","insertParagraph"].includes(e.inputType))return;e.preventDefault();if(!handled)submit()});
 }
 // Composer actions are a bottom panel: do not rebuild chat rows or touch message storage.
 export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,onDownload=null,canDownload=()=>true,onAgent=()=>true,measure=(event,apply)=>apply(),input=null,doc=document}){
