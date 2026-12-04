@@ -13,8 +13,8 @@ export const localAgentTools=Object.freeze([
  {name:"search_entries",description:"Search text messages and attachment names in one repository; use next offset for more matches.",inputSchema:{type:"object",properties:{path:{type:"string"},query:{type:"string"},offset:{type:"integer"}},required:["path","query"],additionalProperties:false}},
  {name:"read_entry",description:"Read a message or attachment metadata by UUID. Read only.",inputSchema:{type:"object",properties:{path:{type:"string"},id:{type:"string"}},required:["path","id"],additionalProperties:false}},
  {name:"read_attachment",description:"Read a bounded attachment range by entry UUID. UTF-8 or base64. Read only.",inputSchema:{type:"object",properties:{path:{type:"string"},id:{type:"string"},offset:{type:"integer"},length:{type:"integer"},encoding:{enum:["utf8","base64"],type:"string"}},required:["path","id"],additionalProperties:false}}
-].map(x=>Object.freeze(x)));
-const extraRead=chatAgentTools.filter(t=>["read_visual","read_pdf","read_document","read_zip"].includes(t.name));
+].map(x=>Object.freeze({...x,annotations:Object.freeze({readOnlyHint:true,destructiveHint:false})})));
+const extraRead=chatAgentTools.filter(t=>["read_visual","read_pdf","read_document","read_zip"].includes(t.name)).map(t=>Object.freeze({...t,annotations:Object.freeze({readOnlyHint:true,destructiveHint:false})}));
 const scoped=t=>({...t,inputSchema:{...t.inputSchema,properties:{path:{type:"string"},...t.inputSchema.properties},required:["path",...t.inputSchema.required]}});
 export const localToolsFor=(write=false,destructive=false)=>[...localAgentTools,...extraRead.map(scoped),...(write?chatFileTools.filter(t=>destructive||t.name==="create_attachment").map(scoped):[])];
 const utf8=new TextDecoder();
