@@ -1,3 +1,4 @@
+import {REMOTE_DEVICE_PATH,remoteDeviceControl} from "./remote-device-control.js";
 import {callback as driveCallback,handleDrive} from "./drive-oauth.js";
 import {pluginOAuth,oauthPaths,challenge} from "./plugin-oauth.js";
 import {pluginMcp} from "./plugin-mcp.js";
@@ -45,6 +46,7 @@ async function handle(req,env){
  if(path==="/health"&&method==="GET"){const sql=neon(env.DATABASE_URL);const [r]=await sql`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('cn_users','cn_logs','cn_receipts','cn_requests','cn_settings','cn_admin_attempts','cn_feedback','cn_feedback_latest','cn_perf_logs','cn_perf_latest','cn_feedback_receipts','cn_feedback_backup_receipts','cn_feedback_attachments','cn_admin_audit','cn_drive_credentials','cn_drive_bindings','cn_drive_oauth_states','cn_agent_grants','cn_agent_approvals','cn_agent_permission_policies')`;const [s]=await sql`SELECT retention_days,log_poll_seconds,read_attachment_hours FROM cn_settings WHERE id=true`;if(r.tables!==20||!validAdminSettings(s))return fail("schema_not_ready",503);const tsacManual=(CORE.storageProvider.manualTransfer.enabled||CORE.storageProvider.localCommit.enabled)&&await receiptSchemaReady(sql);if(CORE.storageProvider.localCommit.enabled&&!tsacManual)return fail("schema_not_ready",503);return json({ok:true,schema:true,...releaseInfo(env),tsac:CORE.storageProvider.localCommit.enabled,tsacManual})}
  const sql=neon(env.DATABASE_URL);
  if(oauthPaths.includes(path))return pluginOAuth(req,env,sql,{user:await claims(req,env,"user"),sign:(payload,seconds)=>token(env,payload,seconds)});
+ if(path===REMOTE_DEVICE_PATH){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return remoteDeviceControl(req,sql,c)}
  if(path===CORE.agentAPI.permissionPolicy.path){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return permissionControl(req,sql,c)}
  if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return respondAi(req)}
  if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return verifyAiKey(req)}
