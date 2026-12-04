@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0090";
+import {CORE} from "./linkcore.js?v=0091";
 const C=CORE.workspace;
 export const compareEntries=(a,b)=>String(a.createdAt??"").localeCompare(String(b.createdAt??""))||String(a.id??"").localeCompare(String(b.id??""));
 export const validEntry=(r,name)=>r&&r.schema===C.schema&&typeof r.id==="string"&&/^[a-f0-9-]{36}$/.test(r.id)&&r.id+".json"===name&&Object.values(C.kinds).includes(r.kind)&&typeof r.createdAt==="string"&&Number.isFinite(Date.parse(r.createdAt))&&(r.kind===C.kinds.text?typeof r.text==="string":typeof r.name==="string"&&typeof r.mime==="string"&&Number.isFinite(r.size)&&r.size>=0);
