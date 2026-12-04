@@ -8,7 +8,14 @@ export const workspace = Object.freeze({
     widthPercent:78,widthPx:720,imageWidthPercent:68,imageWidthPx:480,
     iconPx:28,gapPx:8,labelGapPx:4,labelHeightPx:20
   }),
-  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
+  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"panelColumns":4,"panelPaddingPx":6,"panelGapPx":4,"panelTouchPx":44,"panelLabelPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
+  enterMode: Object.freeze({
+    send:"send",newline:"newline",defaultMode:"send",storagePrefix:"cluster-note.workspace-enter-mode.",
+    hints:Object.freeze({send:"send",newline:"enter"}),
+    labels:Object.freeze({send:"ws_enterSend",newline:"ws_enterNewline"}),
+    icons:Object.freeze({send:"M3 5h18v14H3zM7 12h10m-4-4 4 4-4 4",newline:"M20 5v8a3 3 0 0 1-3 3H4m5-5-5 5 5 5"}),
+    events:Object.freeze({change:"workspace_enter_mode_change",restore:"workspace_enter_mode_restore",save:"workspace_enter_mode_save",submit:"workspace_composer_submit"})
+  }),
   openingStages: Object.freeze([0,15,30,60,85,100]),
   openingBarWidthPx: 280,
   openingBarHeightPx: 5,
