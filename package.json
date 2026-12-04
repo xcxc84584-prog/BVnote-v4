@@ -2,9 +2,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "release:sync": "node scripts/release.mjs",
+    "release:check": "node scripts/release.mjs --check",
+    "release:lint": "node scripts/release-lint.mjs"
   },
-  "version": "0.0.91",
+  "version": "0.0.92",
   "devDependencies": {
     "fake-indexeddb": "6.0.0"
   },

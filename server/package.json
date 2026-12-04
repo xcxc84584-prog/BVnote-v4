@@ -1,1 +1,15 @@
-{"private":true,"type":"module","scripts":{"deploy":"wrangler deploy"},"dependencies":{"@neondatabase/serverless":"^1.0.2"},"devDependencies":{"wrangler":"^4.0.0"}}
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "npm run release:check && wrangler deploy",
+    "release:check": "node ../scripts/release.mjs --check",
+    "deploy:dry-run": "npm run release:check && wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
