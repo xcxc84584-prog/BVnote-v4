@@ -1,0 +1,48 @@
+import {CORE} from "../linkcore.js";
+import {bounded} from "./agent-storage.js";
+const P=CORE.agentAPI.pluginMCP,O=P.oauth,issuer=new URL(P.url).origin;
+const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{"Cache-Control":"no-store",...headers}});
+const fail=(error,status=400)=>json({error},status);
+const random=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+const digest=async v=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+const safe=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
+const verifier=v=>typeof v==="string"&&/^[A-Za-z0-9._~-]{43,128}$/.test(v);
+export const callbackOK=v=>typeof v==="string"&&(v===O.callback||/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/.test(v));
+export const oauthPaths=[O.resourceMetadata,"/.well-known/oauth-protected-resource",O.issuerMetadata,O.authorize,O.register,O.token,O.consent,O.status];
+export const challenge=()=>json({error:"unauthorized"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+issuer+O.resourceMetadata+'", scope="'+O.scope+'"'});
+export const resourceMetadata=()=>({resource:P.url,authorization_servers:[issuer],scopes_supported:[O.scope],bearer_methods_supported:["header"]});
+export const issuerMetadata=()=>({issuer,authorization_endpoint:issuer+O.authorize,token_endpoint:issuer+O.token,registration_endpoint:issuer+O.register,response_types_supported:["code"],grant_types_supported:["authorization_code"],token_endpoint_auth_methods_supported:["none"],code_challenge_methods_supported:["S256"],scopes_supported:[O.scope],authorization_response_iss_parameter_supported:true});
+async function input(req,form=false){const raw=new TextDecoder().decode(await bounded(req.body,16384));if(form){const p=new URLSearchParams(raw);if([...p.keys()].some(k=>p.getAll(k).length!==1))throw Error("duplicate");return Object.fromEntries(p)}return JSON.parse(raw)}
+async function validate(sql,b){if(!safe(b.client_id)||!callbackOK(b.redirect_uri)||b.response_type!=="code"||b.code_challenge_method!=="S256"||!safe(b.code_challenge)||(b.scope&&b.scope!==O.scope)||b.resource&&b.resource!==P.url||typeof b.state!=="string"||b.state.length<1||b.state.length>2048)return false;const [c]=await sql`SELECT id FROM cn_plugin_oauth_clients WHERE id=${b.client_id} AND redirect_uri=${b.redirect_uri}`;return !!c}
+export async function pluginOAuth(req,env,sql,{user,sign}){
+ const u=new URL(req.url),path=u.pathname,method=req.method,trace=crypto.randomUUID(),start=Date.now();let status=500;
+ const out=r=>{status=r.status;return r};
+ try{
+ if(method==="GET"&&[O.resourceMetadata,"/.well-known/oauth-protected-resource"].includes(path))return out(json(resourceMetadata()));
+ if(method==="GET"&&path===O.issuerMetadata)return out(json(issuerMetadata()));
+ if(path===O.register&&method==="POST"){
+ const b=await input(req);if(!Array.isArray(b?.redirect_uris)||b.redirect_uris.length!==1||!callbackOK(b.redirect_uris[0])||b.token_endpoint_auth_method&&b.token_endpoint_auth_method!=="none"||b.grant_types&&(!Array.isArray(b.grant_types)||!b.grant_types.includes("authorization_code")||b.grant_types.some(x=>!["authorization_code","refresh_token"].includes(x)))||b.response_types&&(!Array.isArray(b.response_types)||b.response_types.some(x=>x!=="code")))return out(fail("invalid_client_metadata"));
+ const id=random();await sql`INSERT INTO cn_plugin_oauth_clients(id,redirect_uri) VALUES(${id},${b.redirect_uris[0]})`;return out(json({client_id:id,redirect_uris:b.redirect_uris,token_endpoint_auth_method:"none",grant_types:["authorization_code"],response_types:["code"],scope:O.scope},201));
+ }
+ if(path===O.authorize&&method==="GET"){
+ if([...u.searchParams.keys()].some(k=>u.searchParams.getAll(k).length!==1))return out(fail("invalid_request"));
+ const b=Object.fromEntries(u.searchParams);if(!await validate(sql,b))return out(fail("invalid_request"));
+ const next=new URL(O.consentPage,CORE.auth.appUrl);for(const k of ["client_id","redirect_uri","response_type","code_challenge","code_challenge_method","scope","state","resource"])if(b[k])next.searchParams.set(k,b[k]);
+ return out(new Response(null,{status:303,headers:{Location:next.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}}));
+ }
+ if(path===O.consent&&method==="POST"){
+ if(!user)return out(fail("unauthorized",401));const b=await input(req);if(!await validate(sql,b))return out(fail("invalid_request"));
+ const next=new URL(b.redirect_uri);next.searchParams.set("state",b.state);next.searchParams.set("iss",issuer);
+ if(b.approve!==true){next.searchParams.set("error","access_denied");return out(json({redirect:next.href}))}
+ const [binding]=await sql`SELECT b.folder_id FROM cn_drive_bindings b JOIN cn_drive_credentials d ON d.owner=b.owner WHERE b.owner=${user.sub} AND b.scope='root'`;if(!binding)return out(fail("storage_not_configured",409));
+ const code=random();await sql`INSERT INTO cn_plugin_oauth_codes(code_hash,client_id,redirect_uri,challenge,owner,folder_id,expires_at) VALUES(${await digest(code)},${b.client_id},${b.redirect_uri},${b.code_challenge},${user.sub},${binding.folder_id},now()+(${O.codeSeconds}*interval '1 second'))`;next.searchParams.set("code",code);return out(json({redirect:next.href}));
+ }
+ if(path===O.token&&method==="POST"){
+ const b=await input(req,true);if(b.grant_type!=="authorization_code")return out(fail("unsupported_grant_type"));if(!safe(b.code)||!safe(b.client_id)||!callbackOK(b.redirect_uri)||!verifier(b.code_verifier)||b.resource&&b.resource!==P.url)return out(fail("invalid_grant"));
+ const id=crypto.randomUUID();const [row]=await sql`WITH consumed AS (DELETE FROM cn_plugin_oauth_codes WHERE code_hash=${await digest(b.code)} AND client_id=${b.client_id} AND redirect_uri=${b.redirect_uri} AND challenge=${await digest(b.code_verifier)} AND expires_at>now() RETURNING owner,folder_id), granted AS (INSERT INTO cn_agent_grants(id,owner,scope,folder_id,permissions,allowall,expires_at) SELECT ${id}::uuid,c.owner,'root',c.folder_id,'["read"]'::jsonb,false,now()+(${O.grantSeconds}*interval '1 second') FROM consumed c JOIN cn_drive_bindings b ON b.owner=c.owner AND b.scope='root' AND b.folder_id=c.folder_id JOIN cn_drive_credentials d ON d.owner=c.owner WHERE (SELECT count(*) FROM cn_agent_grants g WHERE g.owner=c.owner AND g.scope='root' AND (g.expires_at IS NULL OR g.expires_at>now()))<${CORE.agentAPI.maxActiveGrants} RETURNING owner,folder_id) SELECT * FROM granted`;
+ if(!row)return out(fail("invalid_grant"));const token=await sign({role:"plugin_mcp",aud:P.url,jti:id,sub:row.owner,scope:"root",folder:row.folder_id,permissions:["read"],allowall:false},O.tokenSeconds);return out(json({access_token:token,token_type:"Bearer",expires_in:O.tokenSeconds,scope:O.scope}));
+ }
+ if(path===O.status&&method==="GET"){if(!user)return out(fail("unauthorized",401));const [r]=await sql`SELECT EXISTS(SELECT 1 FROM cn_drive_bindings b JOIN cn_drive_credentials d ON d.owner=b.owner WHERE b.owner=${user.sub} AND b.scope='root') AS ready`;return out(json({storageReady:!!r?.ready,oauthReady:true}))}
+ return out(fail("method_not_allowed",405));
+ }catch(e){return out(fail(e?.code==="42P01"?"schema_not_ready":"oauth_request_failed",e?.code==="42P01"?503:400))}finally{console.info("plugin_oauth_http",{trace,path,status,durationMs:Date.now()-start})}
+}
