@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0084";
-import {TextRowWindow} from "./text-row-window.js?v=0084";
-import {TextIndex} from "./text-index.js?v=0084";
-import {createDocumentColorSwitch} from "./document-color.js?v=0084";
-import {perf} from "./performance-monitor.js?v=0084";
+import {CORE} from "./linkcore.js?v=0085";
+import {TextRowWindow} from "./text-row-window.js?v=0085";
+import {TextIndex} from "./text-index.js?v=0085";
+import {createDocumentColorSwitch} from "./document-color.js?v=0085";
+import {perf} from "./performance-monitor.js?v=0085";
 const C=CORE.textViewer;
 const words={"zh-TW":["目錄","搜尋","行號","前往","建立索引中…","共 {n} 行","上一筆","下一筆"],en:["Outline","Search","Line","Go","Indexing…","{n} lines","Previous","Next"],fr:["Sommaire","Rechercher","Ligne","Aller","Indexation…","{n} lignes","Précédent","Suivant"],ja:["目次","検索","行番号","移動","索引作成中…","全 {n} 行","前へ","次へ"],es:["Índice","Buscar","Línea","Ir","Indexando…","{n} líneas","Anterior","Siguiente"],hi:["विषय-सूची","खोज","पंक्ति","जाएँ","सूची बन रही है…","{n} पंक्तियाँ","पिछला","अगला"]};
 const el=(tag,cls="",value="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;return n};
