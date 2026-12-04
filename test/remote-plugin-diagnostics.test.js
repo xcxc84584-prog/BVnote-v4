@@ -22,3 +22,5 @@ test("initial download schema does not require a version",()=>{
  const tool=permittedTools(claims).find(t=>t.name==="download_chunk");
  assert.deepEqual(tool.inputSchema.required,["id","offset"]);
 });
+
+test("MCP status identifies the deployed version and actual authorized remote catalog",async()=>{const c={...claims,folder:"root",permissions:["read","write","trash","execute"]};const sql=async()=>[{folder_id:"root",folder_name:"ClusterNote"}];const res=await pluginMcp(request("status",{}),{REMOTE_AGENT:{}},sql,c);assert.equal(res.status,200);const data=await res.json();assert.equal(data.version,CORE.version);assert.equal(data.mcp.toolCount,20);assert.equal(data.mcp.executionAuthorized,true);assert.equal(data.mcp.remoteConfigured,true);assert.ok(data.mcp.tools.includes("ps_execute"));});

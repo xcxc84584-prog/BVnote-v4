@@ -1,5 +1,6 @@
 import {CORE} from "./linkcore.js?v=0094";
 const C=CORE.agentAPI.localPS,enc=new TextEncoder();
+const psConsent={"zh-TW":"是否啟用限時 PowerShell 固定診斷？","en":"Enable time-limited fixed PowerShell diagnostics?","fr":"Activer les diagnostics PowerShell fixes à durée limitée ?","ja":"期限付きの固定 PowerShell 診断を有効にしますか？","es":"¿Activar diagnósticos PowerShell fijos por tiempo limitado?","hi":"समय-सीमित निश्चित PowerShell निदान सक्षम करें?"};
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)};
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
 export const blockedPort=n=>C.blockedPorts.includes(n);
@@ -11,7 +12,7 @@ export async function buildSetup({format,locale,text,template,runtime,modules=nu
  if(!C.formats.includes(format)||!CORE.languages.includes(locale)||typeof template!=="string"||typeof runtime!=="string")throw Error("invalid_setup");
  const bytes=enc.encode(runtime);if(bytes.length+enc.encode(template).length>C.maxDownloadBytes)throw Error("setup_too_large");
  const entries=[];if(modules!==null){for(const path of managedModulePaths){if(typeof modules[path]!=="string")throw Error("missing_module");const data=enc.encode(modules[path]);entries.push({path,data:b64(data),sha256:hex(new Uint8Array(await crypto.subtle.digest("SHA-256",data)))})}entries.push({path:"package.json",data:b64(enc.encode('{"type":"module"}')),sha256:hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode('{"type":"module"}'))))})}const bundle=b64(enc.encode(JSON.stringify(entries)));if(bundle.length+bytes.length+enc.encode(template).length>C.maxDownloadBytes*4)throw Error("setup_too_large");
- const config={...C,version:CORE.version,managedModules:modules!==null};const cfg=b64(enc.encode(JSON.stringify({config,text,locale}))),digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+ const config={...C,version:CORE.version,managedModules:modules!==null};const cfg=b64(enc.encode(JSON.stringify({config,text:{...text,psConsent:psConsent[locale]},locale}))),digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
  let ps=template.replace("__CONFIG_B64__",cfg).replace("__RUNTIME_B64__",b64(bytes)).replace("__RUNTIME_SHA__",digest).replace("__MODULES_B64__",bundle);
  if(ps.includes("__CONFIG_B64__")||ps.includes("__RUNTIME_B64__")||ps.includes("__RUNTIME_SHA__"))throw Error("setup_template_invalid");
  if(format==="ps1")return "\uFEFF"+ps.replace(/\r?\n/g,"\r\n");
