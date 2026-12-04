@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0087";
-import {permissionText} from "./permission-language.js?v=0087";
-import {emptyPolicy,permissionCode,validatePolicy} from "./agent-permission-policy.js?v=0087";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0087";
-import {perf} from "./performance-monitor.js?v=0087";
+import {CORE} from "./linkcore.js?v=0088";
+import {permissionText} from "./permission-language.js?v=0088";
+import {emptyPolicy,permissionCode,validatePolicy} from "./agent-permission-policy.js?v=0088";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0088";
+import {perf} from "./performance-monitor.js?v=0088";
 const C=CORE.agentAPI.permissionPolicy;
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 export function initPermissionManager({t,record,context,loginCredential,recoverLogin,invalidateLogin,openLegacy,openAI}){

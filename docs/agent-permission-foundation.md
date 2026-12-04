@@ -1,6 +1,6 @@
 # Unified authorization, phase 1
 Existing Google Drive and API Key flows remain available. Plugin MCP and device pairing are explicitly not yet available. PowerShell policies are persisted drafts for the selected directory scope (or root), not verified device/room grants. No execution is enabled.
-Apply server/migrations/20261204-permission-policy.sql before deploying the Worker and frontend. Release tags remain 0.0.87 until integration.
+Apply server/migrations/20261204-permission-policy.sql before deploying the Worker and frontend. Release 0.0.88 invalidates the previous frontend module cache tags.
 Owner-only POST /user/agent/permission-policy: scope, action, optional arguments. Actions: status, list, save (revision, policy), preview (requests), audit. Uses signed user bearer token, CAS and audit. Removed paths retain deny tombstones. Windows path matching is lexical only.
 CLI (trusted operator, CLUSTER_NOTE_USER_TOKEN securely set in environment):
     node cli/agent-permissions.mjs root status

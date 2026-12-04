@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";import {CORE} from "../linkcore.js";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("unified permission menu uses versioned UI, legacy grant view remains a service subentry",()=>{const src=read("agent-storage-ui.js"),html=read("index.html"),tag=CORE.version.replaceAll(".","");assert.ok(src.includes('from "./permission-manager-ui.js?v='+tag+'"'));assert.match(src,/else if\(item.id==="grants"\)permissions\.open\(\)/);assert.match(src,/openLegacy:\(\)=>openStorage\("grants"\)/);assert.ok(html.includes('app.js?v='+tag));assert.match(read("permission-manager-ui.js"),/permissionManagerDialog/);});
