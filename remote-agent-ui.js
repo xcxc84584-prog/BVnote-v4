@@ -84,11 +84,28 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   if(current.output)item.append(el("pre",current.output,"permissionCode"));
  }
  function paint(){
-  if(!container)return;container.replaceChildren(el("strong",tr(0)),control(tr(1),()=>run(refresh)));
-  const p=paired();if(p){const label=el("label",undefined,"permissionField"),input=el("input");input.type="number";input.min=1;input.max=C.maxGrantMinutes;input.value=duration;input.disabled=busy||permanent;input.oninput=()=>{duration=input.value};label.append(el("span",tr(4)),input);const check=el("label"),box=el("input");box.type="checkbox";box.checked=permanent;box.disabled=busy;box.onchange=()=>{permanent=box.checked;paint()};check.append(box,document.createTextNode(tr(5)));container.append(label,check,control(tr(2),connect))}
+  if(!container)return;
+  container.replaceChildren();
+  const head=el("div",undefined,"remoteAgentRow"),refreshButton=control("↻",()=>run(refresh));
+  refreshButton.title=tr(1);refreshButton.setAttribute("aria-label",tr(1));
+  head.append(el("strong",tr(0)),el("small",rows.filter(r=>r.online&&!r.revoked_at&&!r.expired).length+" / "+rows.length),refreshButton);container.append(head);
   if(!rows.length)container.append(el("small",tr(14)));
-  for(const row of rows){const item=el("div",undefined,"permissionGroup");item.append(el("small",row.device_id),el("strong",tr(row.revoked_at?9:row.expired?15:row.online?7:8)));if(!row.revoked_at){item.append(control(tr(3),()=>revoke(row.device_id)));if(row.online){item.append(control(tr(11),()=>task(row,"ps_status")));renderTasks(item,row)}}container.append(item)}
-  if(notice||busy){const text=el("small",busy?tr(13):notice==="error"?tr(10):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");text.setAttribute("role","status");container.append(text)}
+  for(const row of rows){
+   const item=el("div",undefined,"remoteAgentDevice"),line=el("div",undefined,"remoteAgentRow"),details=el("details"),summary=el("summary",tr(11));
+   const id=String(row.device_id),short=el("small",id.length>18?id.slice(0,8)+"…"+id.slice(-5):id);short.title=id;
+   const state=el("strong",tr(row.revoked_at?9:row.expired?15:row.online?7:8),"remoteAgentState");state.dataset.online=String(row.online&&!row.revoked_at&&!row.expired);
+   line.append(short,state);item.append(line);details.append(summary,el("small",id));
+   if(!row.revoked_at){const actions=el("div",undefined,"remoteAgentRow");actions.append(control(tr(3),()=>revoke(row.device_id)));item.append(actions);if(row.online&&!row.expired){details.append(control(tr(11),()=>task(row,"ps_status")));renderTasks(details,row)}}
+   item.append(details);container.append(item);
+  }
+  const p=paired();if(p){
+   const grant=el("div",undefined,"remoteAgentDevice"),modes=el("div",undefined,"remoteAgentModes");
+   const timed=control(tr(4),()=>{permanent=false;paint()}),forever=control(tr(5),()=>{permanent=true;paint()});
+   timed.setAttribute("aria-pressed",String(!permanent));forever.setAttribute("aria-pressed",String(permanent));modes.append(timed,forever);grant.append(modes);
+   if(!permanent){const label=el("label",undefined,"remoteAgentRow"),input=el("input");input.type="number";input.min=1;input.max=C.maxGrantMinutes;input.value=duration;input.disabled=busy;input.oninput=()=>{duration=input.value};label.append(el("span",tr(4)),input);grant.append(label)}
+   grant.append(control(tr(2),connect));container.append(grant);
+  }
+  if(notice||busy){const status=el("small",busy?tr(13):notice==="error"?tr(10):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
  }
- return {render(){container=el("section",undefined,"permissionGroup");paint();return container},clear(){epoch++;rows=[];taskState.clear();commandState.clear();busy=false;notice="";container=null}};
+ return {render(){container=el("section",undefined,"permissionGroup remoteAgentPanel");paint();return container},clear(){epoch++;rows=[];taskState.clear();commandState.clear();busy=false;notice="";container=null}};
 }
