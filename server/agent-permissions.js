@@ -1,5 +1,5 @@
 import {CORE} from "../linkcore.js";
-import {emptyPolicy,validScope,validatePolicy,previewPermission,visibleRules,guardCount,policyChangeKind} from "../agent-permission-policy.js";
+import {emptyPolicy,validScope,validatePolicy,previewPermission,visibleRules,guardCount,policyChangeKind,resetPolicy} from "../agent-permission-policy.js";
 const C=CORE.agentAPI.permissionPolicy;
 export async function permissionControl(req,sql,claims){
  const trace=crypto.randomUUID(),start=Date.now();let action="invalid",scope=null,status=500,bytesIn=0,bytesOut=0;
@@ -20,7 +20,7 @@ export async function permissionControl(req,sql,claims){
  if(action==="list")return reply({revision,policy,executionReady:false});
  if(action==="preview")return reply(previewPermission(policy,b.requests));
  if(!Number.isSafeInteger(b.revision)||b.revision!==revision)return reply({error:"revision_conflict"},409);
- const updated=validatePolicy(b.policy,policy),next=revision+1,event="permission_saved:"+scope+":"+trace+":"+policyChangeKind(policy,updated);
+ const updated=action==="reset"?resetPolicy(b.confirm):validatePolicy(b.policy,policy),next=revision+1,event="permission_saved:"+scope+":"+trace+":"+(action==="reset"?"reset":policyChangeKind(policy,updated));
  const rows=await sql`WITH changed AS (
  INSERT INTO cn_agent_permission_policies(owner,scope,revision,policy) VALUES(${claims.sub},${scope},${next},${JSON.stringify(updated)}::jsonb)
  ON CONFLICT(owner,scope) DO UPDATE SET revision=excluded.revision,policy=excluded.policy,updated_at=clock_timestamp()
@@ -31,7 +31,7 @@ export async function permissionControl(req,sql,claims){
  SELECT revision,policy FROM changed`;
  if(!rows.length)return reply({error:"revision_conflict"},409);
  return reply({revision:Number(rows[0].revision),policy:rows[0].policy,executionReady:false});
- }catch(e){if(["invalid_policy","invalid_rule","invalid_path","duplicate_path","rule_limit","guard_limit","invalid_requests","invalid_request"].includes(e?.code))return reply({error:e.code},400);return reply({error:"permission_service_unavailable"},503)}
+ }catch(e){if(["invalid_policy","invalid_rule","invalid_path","duplicate_path","rule_limit","guard_limit","confirmation_required","invalid_requests","invalid_request"].includes(e?.code))return reply({error:e.code},400);return reply({error:"permission_service_unavailable"},503)}
  finally{
  const durationMs=Date.now()-start,ok=status<400;
  console.info("permission_http",{trace,action,status,ok,durationMs,bytesIn,bytesOut,KBps:durationMs>0?Math.round((bytesIn+bytesOut)/1024*1000/durationMs):null});

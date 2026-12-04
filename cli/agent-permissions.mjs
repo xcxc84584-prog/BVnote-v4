@@ -17,8 +17,9 @@ export function permissionMcp(client){const api={tools:permissionMcpTools,async 
 async function main(){
  const [scope,action,file]=process.argv.slice(2),client=createPermissionClient({scope,token:process.env.CLUSTER_NOTE_USER_TOKEN});
  if(action==="mcp"){const channel=permissionMcp(client);for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity,terminal:false})){let msg;try{msg=JSON.parse(line)}catch{process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:null,error:{code:-32700,message:"Parse error"}})+"\n");continue}const r=await channel.dispatch(msg);if(r)process.stdout.write(JSON.stringify(r)+"\n")}return}
- if(!C.actions.includes(action))throw Error("usage_scope_status_list_save_preview_audit_mcp");
- const extra=["save","preview"].includes(action)?JSON.parse(await readFile(file,"utf8")):{};
+ if(!C.actions.includes(action))throw Error("usage_scope_status_list_save_preview_audit_reset_mcp");
+ const extra=["save","preview","reset"].includes(action)?JSON.parse(await readFile(file,"utf8")):{};
+ if(action==="reset"&&(extra?.confirm!==true||!Number.isSafeInteger(extra.revision)))throw Error("reset_confirmation_required");
  console.log(JSON.stringify(await client(action,extra),null,2));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error("permission_command_failed");process.exitCode=1});

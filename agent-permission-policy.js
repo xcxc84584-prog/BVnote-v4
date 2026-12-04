@@ -3,6 +3,9 @@ const C=CORE.agentAPI.permissionPolicy;
 export const validScope=s=>typeof s==="string"&&(s==="root"||/^repo_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
 const fail=code=>Object.assign(Error(code),{code});
 export const emptyPolicy=()=>({enabled:false,rules:[]});
+export const isInitialPolicy=policy=>policy.enabled===false&&policy.rules.length===0;
+// Only the explicit confirmed reset bypasses retention of deny guards.
+export function resetPolicy(confirmed){if(confirmed!==true)throw fail("confirmation_required");return emptyPolicy()}
 export const permissionCode=r=>C.bits.map((b,i)=>r.mask&b?C.rights[i]:"-").join("")+"@"+r.path+"_"+r.mode;
 // Lexical Windows path validation only; not a filesystem security boundary.
 export function normalizePath(p){
