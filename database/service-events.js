@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0091";
+import {CORE} from "../linkcore.js?v=0092";
 const P=CORE.performance,A=P.admin;
 export const displayMetrics=Object.freeze(P.metrics.flatMap(k=>k==="cacheHits"?[A.derivedMetric]:k==="cacheMisses"?[]:[k]));
 export function hitRate(metrics={}){const h=Number(metrics.cacheHits?.sum??0),m=Number(metrics.cacheMisses?.sum??0);return Number.isFinite(h)&&Number.isFinite(m)&&h>=0&&m>=0&&h+m>0?100*h/(h+m):null}
