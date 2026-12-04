@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/release.mjs --check
+      - name: Stale Local Agent PID identity regression
+        shell: powershell
+        run: ./test-support/stale-agent-pid.ps1
       - name: Windows authorized path CRUD regression
         run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs
       - name: Generate actual CMD and PS1 downloads

@@ -46,6 +46,17 @@ try {
     $pattern = '(?i)(?:^|\s)"?' + [Regex]::Escape($agentPath) + '"?(?:\s|$)'
     @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop | Where-Object { $_.ExecutablePath -eq $nodePath -and $_.CommandLine -match $pattern })
   }
+  function Assert-StaleAgentCandidate($candidate,[string]$nodePath) {
+    if (-not $candidate) { return }
+    # Windows may reuse the old PID for a protected system process.
+    # A known non-node executable name excludes our managed node.exe.
+    if ($candidate.Name -and $candidate.Name -ne 'node.exe') { return }
+    if (-not $candidate.ExecutablePath) { throw 'agent_identity_unverifiable' }
+    if ($candidate.ExecutablePath -ne $nodePath) { return }
+    # The managed executable is still present: do not remove its lock.
+    if (-not $candidate.CommandLine) { throw 'agent_identity_unverifiable' }
+    throw 'agent_identity_mismatch'
+  }
   function Stop-InstalledAgent {
     $running = Join-Path $root 'running.lock'
     $stopFile = Join-Path $root 'stop.request'
@@ -73,8 +84,7 @@ try {
       $stalePid = 0
       if ([int]::TryParse(([IO.File]::ReadAllText($running)).Trim(),[ref]$stalePid) -and $stalePid -gt 0) {
         $candidate = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $stalePid) -ErrorAction Stop
-        if ($candidate -and (-not $candidate.ExecutablePath -or -not $candidate.CommandLine)) { throw 'agent_identity_unverifiable' }
-        if ($candidate -and $candidate.ExecutablePath -eq (Join-Path $root 'node.exe')) { throw 'agent_identity_mismatch' }
+        Assert-StaleAgentCandidate $candidate (Join-Path $root 'node.exe')
       }
     }
     foreach ($path in @($running,$stopFile)) { Assert-RegularPath $path; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
