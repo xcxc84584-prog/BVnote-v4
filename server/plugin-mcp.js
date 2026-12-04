@@ -12,7 +12,7 @@ Object.assign(schemas,remoteSchemas);
 for(const [name,props] of Object.entries(remoteSchemas))required[name]=Object.keys(props).filter(k=>k!=="offset");
 const remote=name=>Object.hasOwn(remoteSchemas,name);
 const allowed=(claims,name)=>remote(name)?claims?.role==="plugin_mcp"&&claims.permissions?.includes(P.executePermission):claims?.permissions?.includes(A.operations[name]);
-export const permittedTools=claims=>Object.keys(schemas).filter(name=>allowed(claims,name)).map(name=>({name,description:(remote(name)?"Authorized fixed PowerShell diagnostics: ":"Authorized storage: ")+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:remote(name)?!["ps_execute","ps_cancel"].includes(name):A.operations[name]==="read",destructiveHint:["write","trash"].includes(name)}}));
+export const permittedTools=claims=>Object.keys(schemas).filter(name=>allowed(claims,name)).map(name=>({name,description:(remote(name)?"Authorized fixed PowerShell diagnostics: ":"Authorized storage: ")+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:remote(name)?!["ps_execute","ps_cancel"].includes(name):A.operations[name]==="read",destructiveHint:["write","trash","ps_cancel"].includes(name),openWorldHint:true}}));
 export async function pluginMcp(req,env,sql,claims){
  const trace=crypto.randomUUID(),start=Date.now();let status=500;
  const reply=(data,s=200)=>{status=s;return Response.json(data,{status:s,headers:{"Cache-Control":"no-store"}})};
@@ -20,7 +20,7 @@ export async function pluginMcp(req,env,sql,claims){
  const error=(id,code,message)=>reply({jsonrpc:"2.0",id,error:{code,message}});
  try{
  if(!claims)return reply({error:"unauthorized"},401);
- if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
+ if(req.method!=="POST"){status=405;return new Response(null,{status:405,headers:{"Allow":"POST","Cache-Control":"no-store"}})}
  let b;try{b=JSON.parse(new TextDecoder().decode(await bounded(req.body,Math.ceil(A.chunkBytes/3)*4+A.maxBodyBytes)))}catch(e){return reply({error:e.status===413?"too_large":"invalid_json"},e.status===413?413:400)}
  if(!b||typeof b!=="object"||Array.isArray(b))return reply({error:"invalid_request"},400);
  const api=new URL(req.url).pathname===P.apiPath;
@@ -43,11 +43,11 @@ export async function pluginMcp(req,env,sql,claims){
  if(api){const result=await invoke(b.name,b.arguments??{});return reply(result.data??result,result.status??400)}
  const id=b.id??null;
  if(b.jsonrpc!=="2.0"||typeof b.method!=="string")return error(id,-32600,"Invalid Request");
- if(b.method==="notifications/initialized"&&!Object.hasOwn(b,"id")){status=202;return new Response(null,{status:202})}
+ if(!Object.hasOwn(b,"id")){status=202;return new Response(null,{status:202,headers:{"Cache-Control":"no-store"}})}
  if(b.method==="initialize")return rpc(id,{protocolVersion:P.supportedProtocols.includes(b.params?.protocolVersion)?b.params.protocolVersion:P.protocol,capabilities:{tools:{}},serverInfo:{name:CORE.name,version:CORE.version}});
  if(b.method==="ping")return rpc(id,{});
- if(b.method==="tools/list")return rpc(id,{tools:permittedTools(claims)});
- if(b.method==="tools/call"){const result=await invoke(b.params?.name,b.params?.arguments??{});const data=result.data??result;const isError=!result.status||result.status>=400;const structuredContent=!isError&&typeof data.content==="string"?{...data,contentBase64:data.content}:data;return rpc(id,{content:[{type:"text",text:JSON.stringify(structuredContent)}],structuredContent,isError})}
+ if(b.method==="tools/list"){const tools=permittedTools(claims);console.info(P.events.http,{trace,operation:"tools/list",toolCount:tools.length,tools:tools.map(t=>t.name),executionAuthorized:allowed(claims,"ps_execute")});return rpc(id,{tools})}
+ if(b.method==="tools/call"){const result=await invoke(b.params?.name,b.params?.arguments??{});const data=result.data??result;const isError=!result.status||result.status>=400;const structuredContent=!isError&&typeof data?.content==="string"?{...data,contentBase64:data.content}:data;return rpc(id,{content:[{type:"text",text:JSON.stringify(structuredContent)}],structuredContent,isError})}
  return error(id,-32601,"Method not found");
  }finally{console.info(P.events.http,{trace,status,durationMs:Date.now()-start})}
 }
