@@ -4,7 +4,8 @@
   "scripts": {
     "test": "node --test",
     "release:sync": "node scripts/release.mjs",
-    "release:check": "node scripts/release.mjs --check"
+    "release:check": "node scripts/release.mjs --check",
+    "release:lint": "node scripts/release-lint.mjs"
   },
   "version": "0.0.92",
   "devDependencies": {
