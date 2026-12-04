@@ -11,7 +11,7 @@ const C=CORE.agentAPI.ai;
 export function initAiAgentConfig({t,record,context,loginCredential,recoverLogin,invalidateLogin=()=>{},trigger}){
  const $=id=>document.getElementById(id),dialog=$("aiAgentConfigDialog"),form=$("aiAgentConfigForm"),choose=$("aiAgentChoose"),setup=$("aiAgentSetup"),key=$("aiAgentKey"),verify=$("aiAgentVerify"),testRead=$("aiAgentReadTest"),status=$("aiAgentStatus"),readStatus=$("aiAgentReadStatus"),probe=$("aiAgentProbe"),diagnostic=$("aiAgentDiagnostic");
  const successDialog=$("aiAgentSuccessDialog"),successOK=$("aiAgentSuccessOK");
- const plugin=initPluginMcp({record,choose,onBack:()=>{selected=false;paint()}});
+ const plugin=initPluginMcp({record,choose,context,loginCredential,recoverLogin,onBack:()=>{selected=false;paint()}});
  const vault=createAgentKeyVault();let restoreEpoch=0,returnToManagement=null,configurationSaved=false;
  let owner=null,selected=false,verified=false,sessionKey="",epoch=0,controller=null,checking=false,reading=false,statusKey="",readKey="",detail=null,release=null;
  key.maxLength=C.keyMax;const L=CORE.agentMenu.layout;for(const [k,v] of Object.entries({"--ai-agent-width":C.dialogWidth,"--agent-dialog-edge":L.dialogEdge,"--agent-dialog-padding":L.dialogPadding,"--agent-dialog-gap":L.dialogGap,"--agent-dialog-radius":L.dialogRadius,"--agent-dialog-button":L.dialogButtonHeight})){dialog.style.setProperty(k,v+"px");successDialog.style.setProperty(k,v+"px")}
