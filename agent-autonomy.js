@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0086";
+import {CORE} from "./linkcore.js?v=0087";
 const A=CORE.agentAPI.autonomy;
 export function autonomyPolicy(level){return A.levels.find(p=>p.level===level)||A.levels[A.defaultLevel-1]}
 export function readAutonomy(owner,storage){if(!owner)return A.defaultLevel;try{return autonomyPolicy(Number((storage??globalThis.localStorage).getItem(A.storagePrefix+owner))).level}catch{return A.defaultLevel}}
