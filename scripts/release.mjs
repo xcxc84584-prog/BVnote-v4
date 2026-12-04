@@ -1,0 +1,43 @@
+import {readFileSync,writeFileSync,readdirSync,renameSync} from "node:fs";
+import {join,relative,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+const root=fileURLToPath(new URL("../",import.meta.url));
+const args=process.argv.slice(2);
+if(args.some(x=>x!=="--check"))throw Error("Usage: node scripts/release.mjs [--check]");
+const check=args.includes("--check");
+const {version}=JSON.parse(readFileSync(join(root,"release.json"),"utf8"));
+if(typeof version!=="string"||!/^0\\.0\\.(?:[1-9][0-9]?)$/.test(version))throw Error("Invalid release version; expected 0.0.1 through 0.0.99");
+const tag=version.replaceAll(".","").padStart(4,"0");
+const skip=new Set(["node_modules","test","tests","docs","scripts","dist","coverage"]);
+const changes=[];
+function plan(path,transform){
+ const before=readFileSync(path,"utf8"),after=transform(before);
+ if(before!==after)changes.push({path,before,after});
+}
+function walk(dir){
+ for(const e of readdirSync(dir,{withFileTypes:true})){
+  if(e.name.startsWith(".")||skip.has(e.name))continue;
+  const path=join(dir,e.name);
+  if(e.isDirectory())walk(path);
+  else if(e.isFile()&&/\\.(?:js|mjs|html|css)$/.test(e.name)){
+   const rel=relative(root,path).replaceAll("\\\\","/");
+   plan(path,s=>{
+    let out=s.replace(/\\?v=\\d{4}(?!\\d)/g,"?v="+tag);
+    if(rel==="linkcore.js"){
+     if(!/\\bversion:"\\d+\\.\\d+\\.\\d+"/.test(out))throw Error("CORE version marker missing");
+     out=out.replace(/\\bversion:"\\d+\\.\\d+\\.\\d+"/,'version:"'+version+'"');
+    }
+    if(rel==="index.html"){
+     if(!/id="version">v\\d+\\.\\d+\\.\\d+<\\/footer>/.test(out))throw Error("Footer version marker missing");
+     out=out.replace(/id="version">v\\d+\\.\\d+\\.\\d+<\\/footer>/,'id="version">v'+version+'</footer>');
+    }
+    return out;
+   });
+  }
+ }
+}
+walk(root);
+plan(join(root,"package.json"),s=>{const p=JSON.parse(s);if(p.version===version)return s;p.version=version;return JSON.stringify(p,null,2)+"\\n";});
+if(check&&changes.length){for(const c of changes)console.error("Release drift: "+relative(root,c.path));process.exitCode=1;}
+else if(!check){for(const c of changes){const tmp=c.path+".release-tmp";writeFileSync(tmp,c.after,{flag:"wx"});renameSync(tmp,c.path);}}
+console.log("Release "+version+" ("+tag+"): "+changes.length+" "+(check?"out of sync":"generated")+" files");
