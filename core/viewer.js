@@ -127,10 +127,11 @@ export const palette=Object.freeze({
   ["hazeBlue","#DCE7EE","#F0F5F9","#354F65","#7896AD"],
   ["matcha","#DFE6D7","#F0F4EA","#3F5137","#91A781"],
   ["lavender","#E8E1F0","#F6F1FA","#59466E","#AA94C3"],
-  ["warmBeige","#E8DFD2","#FAF4EA","#594838","#B69B7E"],
+  ["warmBeige","#F9F8E8","#FAF4EA","#594838","#B69B7E"],
   ["coral","#F1DADB","#FFF0EF","#784A50","#CF9296"],
   ["midnight","#0A000E","#201425","#F0E6F5","#9877AA"]
  ].map(row=>Object.freeze(row))),
+ previousBackgrounds:Object.freeze({warmBeige:"#E8DFD2"}),
  layout:Object.freeze({widthPx:360,gapPx:10,radiusPx:10,previewRatio:1.25,buttonPx:36}),
  rgbStep:.02,
  persistDelayMs:200

@@ -7,6 +7,7 @@ test("presets preserve specified colors, readable text and distinct control bord
  const ratio=(a,b)=>{const x=luminance(channels(a)),y=luminance(channels(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
  assert.deepEqual(CORE.palette.presets.map(row=>row[0]),["black","white","mistGray","hazeBlue","matcha","lavender","warmBeige","coral","midnight"]);
  assert.deepEqual(rgb(CORE.palette.presets.at(-1)[1]),[10,0,14]);
+ assert.deepEqual(rgb(CORE.palette.presets.find(([id])=>id==="warmBeige")[1]),[249,248,232]);
  for(const [id,bg,surface,text] of CORE.palette.presets){
   const colors=derive(rgb(bg),id);
   assert.deepEqual(channels(colors.bg),rgb(bg));
@@ -33,6 +34,11 @@ test("palette restore reads legacy RGB arrays and restores preset metadata",asyn
   assert.notEqual(variables["--surface"],"rgb(32,20,37)");
   saved=JSON.stringify({rgb,preset:"midnight"});
   applyPalette();assert.equal(variables["--surface"],"rgb(32,20,37)");
+  saved=JSON.stringify({rgb:[232,223,210],preset:"warmBeige"});
+  assert.deepEqual(readPalette(),[249,248,232]);
+  applyPalette();assert.equal(variables["--bg"],"rgb(249,248,232)");
+  saved=JSON.stringify([232,223,210]);
+  assert.deepEqual(readPalette(),[232,223,210]);
   saved=JSON.stringify({rgb:[11,0,14],preset:"midnight"});
   applyPalette();assert.equal(variables["--bg"],"rgb(11,0,14)");
   assert.notEqual(variables["--surface"],"rgb(32,20,37)");
