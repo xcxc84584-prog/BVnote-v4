@@ -1,12 +1,14 @@
-import {lstat,realpath,open,readdir,unlink,mkdir,rmdir} from "node:fs/promises";
+import {lstat,realpath,open,readdir,unlink,mkdir,rmdir,rename,link} from "node:fs/promises";
 import {constants} from "node:fs";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission} from "../agent-permission-policy.js";
+import {createPathUploads} from "./path-upload.mjs";
 const C=CORE.agentAPI;
 const deny=code=>Object.assign(Error(code),{code});
 const str={type:"string"},int={type:"integer"},bool={type:"boolean"};
+const uploadSpecs={fs_upload_start:{path:str,total:int,sha256:str,version:str},fs_upload_status:{session:str},fs_upload_chunk:{session:str,offset:int,content:str,sha256:str},fs_upload_finish:{session:str},fs_upload_abort:{session:str}};
 const specs={
  fs_list:[8,{path:str,offset:int},["path"]],
  fs_stat:[8,{path:str},["path"]],
@@ -23,8 +25,37 @@ const metadata=(p,s)=>({path:p,kind:s.isDirectory()?"directory":"file",size:Numb
 export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],platform=process.platform}={}){
  if(typeof loadPolicy!=="function")throw deny("policy_required");
  const tools=Object.entries(specs).map(([name,[mask,properties,required]])=>({name,description:"Local authorized filesystem: "+name,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:mask===8,destructiveHint:["fs_write","fs_delete"].includes(name)}}));
+ const uploadTools=Object.entries(uploadSpecs).map(([name,properties])=>({name,description:"Staged local file upload: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="version"),additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:name==="fs_upload_finish"}}));
+ async function snapshot(p,v,previous){
+ const target=normalizePath(p);if(target==="ALL"||target===path.win32.parse(target).root)throw deny("invalid_path");
+ if(protectedPaths.some(p=>{const k=target.toLowerCase(),v=normalizePath(p).toLowerCase();return k===v||k.startsWith(v+"\\")||v.startsWith(k+"\\")}))throw deny("protected_path");
+ const policy=await loadPolicy(),d=previewPermission(policy,[{path:target,mask:4}]);
+ if(d.decision==="deny")throw deny("file_permission_denied");
+ const signature=JSON.stringify(policy.rules.find(r=>r.path===d.decisions[0].rule));
+ if(previous&&previous.signature!==signature)throw deny("policy_changed");
+ if(!previous&&d.decision==="allow"&&!await approve({trace:randomUUID(),operation:"fs_upload_start",path:target,mask:4}))throw deny("approval_required");
+ const current=await loadPolicy(),again=previewPermission(current,[{path:target,mask:4}]);
+ if(again.decision==="deny"||JSON.stringify(current.rules.find(r=>r.path===again.decisions[0].rule))!==signature)throw deny("policy_changed");
+ const parent=path.win32.dirname(target),root=path.win32.parse(parent).root;
+ let dir=root;const ancestors=[];for(const part of ["",...parent.slice(root.length).split("\\").filter(Boolean)]){if(part)dir=path.win32.join(dir,part);const st=await stat(dir);if(!st.isDirectory()||st.isSymbolicLink()||(await realpath(dir)).toLowerCase()!==dir.toLowerCase())throw deny("unsafe_path");ancestors.push([dir,String(st.dev),String(st.ino)])}
+ let st=null;try{st=await stat(target)}catch(e){if(e.code!=="ENOENT")throw e}
+ if(st&&(!st.isFile()||st.isSymbolicLink()||st.nlink!==1n||(await realpath(target)).toLowerCase()!==target.toLowerCase()))throw deny("unsafe_path");
+ if(st?v!==version(st):v!==undefined)throw deny("file_conflict");
+ if(previous&&JSON.stringify(previous.ancestors)!==JSON.stringify(ancestors))throw deny("file_changed");
+ return {path:target,version:v,signature,ancestors};
+ }
+ const uploads=createPathUploads({record,authorize:snapshot,commit:async(target,source,total,sha256)=>{
+ const tmp=path.win32.join(path.win32.dirname(target.path),".cluster-"+randomUUID()+".tmp");
+ const checkTemp=async()=>{await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
+ await checkTemp();const h=await open(tmp,"wx",0o600);let published=false;
+ try{const data=Buffer.alloc(C.ai.readBytes),hash=createHash("sha256");let offset=0;while(offset<total){await checkTemp();const n=(await source.read(data,0,Math.min(data.length,total-offset),offset)).bytesRead;if(!n)throw deny("incomplete_upload");hash.update(data.subarray(0,n));let w=0;while(w<n){const k=(await h.write(data,w,n-w,offset+w)).bytesWritten;if(!k)throw deny("write_failed");w+=k}offset+=n}if(hash.digest("hex")!==sha256)throw deny("checksum_mismatch");await h.sync();const identity=await h.stat({bigint:true});await h.close();
+ await checkTemp();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
+ if(target.version===undefined){await link(tmp,target.path);await unlink(tmp)}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
+ }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
+ }});
  let queue=Promise.resolve();
  async function call(name,args={}){
+ if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return uploads.call(name.slice("fs_upload_".length),args)}
  const run=async()=>{
  const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
  try{
@@ -94,5 +125,5 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  };
  const p=queue.then(run);queue=p.catch(()=>{});return p;
  }
- return {tools,call};
+ return {tools:[...tools,...uploadTools],call,close:()=>uploads.close()};
 }
