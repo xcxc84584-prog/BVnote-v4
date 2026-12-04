@@ -38,7 +38,7 @@ export async function pluginMcp(req,env,sql,claims){
   return {status:response.status,data:await response.json()};
  }
  const request=new Request(new URL(A.basePath+"/"+name,req.url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(args)});
- const r=A.transferOperations.includes(name)?await handleTransfer(request,env,sql,claims,name):await handleAgentStorage(request,env,sql,claims);return {status:r.status,data:await r.json()};
+ const r=A.transferOperations.includes(name)?await handleTransfer(request,env,sql,claims,name):await handleAgentStorage(request,env,sql,claims);const data=await r.json();if(name==="status"&&r.ok){const tools=permittedTools(claims).map(t=>t.name);return {status:r.status,data:{...data,version:CORE.version,mcp:{tools,toolCount:tools.length,executionAuthorized:allowed(claims,"ps_execute"),remoteConfigured:!!env.REMOTE_AGENT}}}}return {status:r.status,data};
  };
  if(api){const result=await invoke(b.name,b.arguments??{});return reply(result.data??result,result.status??400)}
  const id=b.id??null;
