@@ -2,7 +2,8 @@ import {CORE} from "./linkcore.js?v=0089";
 const C=CORE.agentAPI.localPS,enc=new TextEncoder();
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)};
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
-export const validPort=n=>Number.isInteger(n)&&n>=C.minPort&&n<=C.maxPort;
+export const blockedPort=n=>C.blockedPorts.includes(n);
+export const validPort=n=>Number.isInteger(n)&&n>=C.minPort&&n<=C.maxPort&&!blockedPort(n);
 export const validToken=s=>typeof s==="string"&&s.length===C.tokenBytes*2&&/^[a-f0-9]+$/.test(s);
 export const windowsCandidate=nav=>! /android|iphone|ipad|ipod/i.test(nav?.userAgent||"")&&(/^win/i.test(nav?.userAgentData?.platform||nav?.platform||"")||/\bWindows(?: NT)?\b/i.test(nav?.userAgent||""));
 export async function buildSetup({format,locale,text,template,runtime,crypto=globalThis.crypto}){

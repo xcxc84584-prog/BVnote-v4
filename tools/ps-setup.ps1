@@ -1,13 +1,184 @@
 # Cluster Note local pairing installer. Review before execution.
 # The download generator supplies versioned config, localized text and embedded runtime.
 $ErrorActionPreference = 'Stop'
+$setupLock = $null
 try {
   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
   $cfg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__CONFIG_B64__')) | ConvertFrom-Json
   $C = $cfg.config; $T = $cfg.text
   if ($env:OS -ne 'Windows_NT' -or $PSVersionTable.PSVersion.Major -lt 5) { throw 'Windows PowerShell 5+ required' }
   $root = Join-Path $env:LOCALAPPDATA $C.installDir
-  if (Test-Path -LiteralPath $root) { Write-Host $T.existing; return }
+  $parent = Split-Path -Parent $root
+  [IO.Directory]::CreateDirectory($parent) | Out-Null
+  if ((Get-Item -LiteralPath $parent).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'unsafe_install_path' }
+  $lockPath = Join-Path $parent 'local-agent-setup.lock'
+  if ((Test-Path -LiteralPath $lockPath) -and ((Get-Item -LiteralPath $lockPath).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe_install_path' }
+  $setupLock = [IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $existing = Test-Path -LiteralPath $root
+  $knownFiles = @('node.exe','agent.mjs','config.json','Cluster-Agent-Start.cmd','Cluster-Agent-Stop.cmd','Cluster-Agent-Uninstall.cmd')
+  $deviceId = [Guid]::NewGuid().ToString()
+  function Assert-RegularPath([string]$path) {
+    if (Test-Path -LiteralPath $path) {
+      $item = Get-Item -LiteralPath $path -Force
+      if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe_install_path' }
+    }
+  }
+  function Get-InstalledAgentProcess {
+    $nodePath = Join-Path $root 'node.exe'
+    $agentPath = Join-Path $root 'agent.mjs'
+    $pattern = '(?i)(?:^|\s)"?' + [Regex]::Escape($agentPath) + '"?(?:\s|$)'
+    @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop | Where-Object { $_.ExecutablePath -eq $nodePath -and $_.CommandLine -match $pattern })
+  }
+  function Stop-InstalledAgent {
+    $running = Join-Path $root 'running.lock'
+    $stopFile = Join-Path $root 'stop.request'
+    Assert-RegularPath $running
+    Assert-RegularPath $stopFile
+    $agents = @(Get-InstalledAgentProcess)
+    if ($agents.Count -gt 1) { throw 'multiple_agent_processes' }
+    if ($agents.Count -eq 1) {
+      $lockedPid = 0
+      if (-not (Test-Path -LiteralPath $running) -or -not [int]::TryParse(([IO.File]::ReadAllText($running)).Trim(),[ref]$lockedPid) -or $lockedPid -ne $agents[0].ProcessId) { throw 'agent_identity_mismatch' }
+      Write-Host $T.stoppingPrevious
+      [IO.File]::WriteAllText($stopFile,'')
+      $watch = [Diagnostics.Stopwatch]::StartNew()
+      do {
+        Start-Sleep -Milliseconds $C.stopPollMs
+        $agents = @(Get-InstalledAgentProcess)
+      } while ($agents.Count -gt 0 -and $watch.ElapsedMilliseconds -lt $C.stopTimeoutMs)
+      if ($agents.Count -gt 0) { throw 'agent_stop_timeout' }
+    }
+    # A stale lock is removed only after the exact installed agent is absent.
+    # Never kill by PID, name or port; PID reuse is harmless.
+    if (@(Get-InstalledAgentProcess).Count -gt 0) { throw 'agent_still_running' }
+    foreach ($path in @($running,$stopFile)) { Assert-RegularPath $path; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
+    Write-Host $T.previousStopped
+  }
+  if ($existing) {
+    $rootItem = Get-Item -LiteralPath $root -Force
+    if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe_install_path' }
+    foreach ($name in $knownFiles) { Assert-RegularPath (Join-Path $root $name) }
+    $oldConfigPath = Join-Path $root 'config.json'
+    if (-not (Test-Path -LiteralPath $oldConfigPath) -or -not (Test-Path -LiteralPath (Join-Path $root 'agent.mjs')) -or -not (Test-Path -LiteralPath (Join-Path $root 'node.exe'))) { throw 'unrecognized_installation' }
+    $oldConfig = Get-Content -LiteralPath $oldConfigPath -Raw | ConvertFrom-Json
+    if ($oldConfig.config.host -ne $C.host -or $oldConfig.config.origin -ne $C.origin -or $oldConfig.config.installDir -ne $C.installDir -or $oldConfig.config.protocol -ne $C.protocol) { throw 'unrecognized_installation' }
+    $previousId = [Guid]::Empty
+    if ([Guid]::TryParse([string]$oldConfig.deviceId,[ref]$previousId)) { $deviceId=$previousId.ToString() }
+    Write-Host $T.reconfigureFound
+    if ((Read-Host ($T.reconfigureConsent + ' [Y/N]')) -notmatch '^[Yy]
+  Write-Host $T.checkPorts
+  $ip = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+  @($ip.GetActiveTcpListeners() | ForEach-Object { [pscustomobject]@{Protocol='TCP'; Address=$_.Address; Port=$_.Port} }) + @($ip.GetActiveUdpListeners() | ForEach-Object { [pscustomobject]@{Protocol='UDP'; Address=$_.Address; Port=$_.Port} }) | Sort-Object Port,Protocol | Format-Table -AutoSize | Out-Host
+  function Test-FreePort([int]$port) {
+    if (@($ip.GetActiveTcpListeners() | Where-Object Port -eq $port).Count -or @($ip.GetActiveUdpListeners() | Where-Object Port -eq $port).Count) { return $false }
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port)
+    try { $listener.Server.ExclusiveAddressUse=$true; $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
+  }
+  $port = 0
+  do {
+    $raw = Read-Host ($T.choosePort + ' (' + $T.portRecommendation + ': ' + $C.recommendedPort + ')')
+    if ([string]::IsNullOrWhiteSpace($raw)) { $raw=[string]$C.recommendedPort }
+    $valid = [int]::TryParse($raw,[ref]$port) -and $port -ge $C.minPort -and $port -le $C.maxPort
+    if ($valid -and $C.blockedPorts -contains $port) { Write-Host $T.blockedPort; $valid=$false; continue }
+    if ($valid) { $valid=Test-FreePort $port }
+    if (-not $valid) { Write-Host $T.portUnavailable }
+  } until ($valid)
+  Write-Host ($T.installPlan + ' ' + $root + ' | Node.js ' + $C.nodeVersion)
+  if ((Read-Host ($T.consent + ' [Y/N]')) -notmatch '^[Yy]$') { Write-Host $T.cancelled; return }
+  $arch = $env:PROCESSOR_ARCHITEW6432; if (-not $arch) { $arch=$env:PROCESSOR_ARCHITECTURE }
+  $arch = switch ($arch.ToUpperInvariant()) { 'AMD64' {'x64'} 'ARM64' {'arm64'} 'X86' {'x86'} default {throw 'unsupported_architecture'} }
+  $stage = Join-Path $parent ('.setup-' + [Guid]::NewGuid().ToString('N'))
+  [IO.Directory]::CreateDirectory($stage) | Out-Null
+  $preserveStage = $false
+  try {
+    $node = Join-Path $stage 'node.exe'
+    $expected = $C.nodeHashes.PSObject.Properties[$arch].Value
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference='SilentlyContinue'
+    $oldNode = Join-Path $root 'node.exe'
+    if ($existing -and (Get-FileHash -LiteralPath $oldNode -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expected) {
+      Write-Host $T.reuseRuntime
+      [IO.File]::Copy($oldNode,$node,$false)
+    } else {
+      Invoke-WebRequest -UseBasicParsing -Uri ($C.nodeOrigin + '/v' + $C.nodeVersion + '/win-' + $arch + '/node.exe') -OutFile $node -MaximumRedirection 0
+    }
+    if ((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'runtime_integrity_failed' }
+    if ((& $node --version) -ne ('v' + $C.nodeVersion)) { throw 'runtime_version_failed' }
+    $runtime = [Convert]::FromBase64String('__RUNTIME_B64__')
+    $sha = [Security.Cryptography.SHA256]::Create(); try { $hash = ([BitConverter]::ToString($sha.ComputeHash($runtime))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+    if ($hash -ne '__RUNTIME_SHA__') { throw 'agent_integrity_failed' }
+    [IO.File]::WriteAllBytes((Join-Path $stage 'agent.mjs'),$runtime)
+    $C | Add-Member -NotePropertyName port -NotePropertyValue $port
+    $cfg | Add-Member -NotePropertyName deviceId -NotePropertyValue $deviceId
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText((Join-Path $stage 'config.json'),($cfg | ConvertTo-Json -Depth 12 -Compress),$utf8)
+    $start = @'
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+"%~dp0node.exe" "%~dp0agent.mjs"
+pause
+'@
+    $stop = @'
+@echo off
+cd /d "%~dp0"
+if exist "%~dp0running.lock" (type nul > "%~dp0stop.request")
+'@
+    $uninstall = @'
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+if exist "%~dp0running.lock" (
+ echo __STOP_FIRST__
+ pause
+ exit /b 1
+)
+choice /C YN /M "__REMOVE_CONFIRM__"
+if not errorlevel 1 exit /b 1
+if errorlevel 2 exit /b 0
+del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0Cluster-Agent-Start.cmd" "%~dp0Cluster-Agent-Stop.cmd" "%~dp0stop.request" 2>nul
+cd /d "%TEMP%"
+del /q "%~f0" & rmdir "%~dp0" 2>nul
+'@
+    $uninstall=$uninstall.Replace('__STOP_FIRST__',[string]$T.stopFirst).Replace('__REMOVE_CONFIRM__',[string]$T.removeConfirm)
+    foreach ($item in @(@{name='Cluster-Agent-Start.cmd';body=$start},@{name='Cluster-Agent-Stop.cmd';body=$stop},@{name='Cluster-Agent-Uninstall.cmd';body=$uninstall})) { [IO.File]::WriteAllText((Join-Path $stage $item.name),($item.body -replace '(?<!\r)\n',"`r`n"),$utf8) }
+    if (-not (Test-FreePort $port)) { throw 'port_in_use' }
+    if ($existing) {
+      if (@(Get-InstalledAgentProcess).Count -gt 0 -or (Test-Path -LiteralPath (Join-Path $root 'running.lock'))) { throw 'agent_still_running' }
+      # Replace only owned files; preserve unrelated files and avoid renaming the
+      # directory while an old CMD window is paused in that working directory.
+      $backup = Join-Path $stage 'backup'
+      [IO.Directory]::CreateDirectory($backup) | Out-Null
+      $moved = @(); $installedFiles = @()
+      try {
+        foreach ($name in $knownFiles) {
+          $target = Join-Path $root $name
+          Assert-RegularPath $target
+          if (Test-Path -LiteralPath $target) { [IO.File]::Move($target,(Join-Path $backup $name)); $moved += $name }
+          [IO.File]::Move((Join-Path $stage $name),$target); $installedFiles += $name
+        }
+      } catch {
+        try {
+          foreach ($name in $installedFiles) { Remove-Item -LiteralPath (Join-Path $root $name) -Force }
+          foreach ($name in $moved) { [IO.File]::Move((Join-Path $backup $name),(Join-Path $root $name)) }
+        } catch { $preserveStage = $true; Write-Host ('Recovery backup: ' + $backup); throw }
+        throw
+      }
+    } else {
+      if (Test-Path -LiteralPath $root) { throw 'install_exists' }
+      [IO.Directory]::Move($stage,$root)
+    }
+    if ($existing) { Write-Host $T.updated } else { Write-Host $T.installed }
+    $setupLock.Dispose(); $setupLock=$null
+    & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
+  } finally {
+    if (-not $preserveStage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+  }
+} catch { if ($T) { Write-Host $T.setupFailed } else { Write-Host 'Local Agent setup failed.' }; Write-Host $_.Exception.Message; exit 1 } finally { if ($setupLock) { $setupLock.Dispose() } }
+) { Write-Host $T.cancelled; return }
+    try { Stop-InstalledAgent } catch { Write-Host $T.stopFailed; throw }
+  }
   Write-Host $T.checkPorts
   $ip = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
   @($ip.GetActiveTcpListeners() | ForEach-Object { [pscustomobject]@{Protocol='TCP'; Address=$_.Address; Port=$_.Port} }) + @($ip.GetActiveUdpListeners() | ForEach-Object { [pscustomobject]@{Protocol='UDP'; Address=$_.Address; Port=$_.Port} }) | Sort-Object Port,Protocol | Format-Table -AutoSize | Out-Host

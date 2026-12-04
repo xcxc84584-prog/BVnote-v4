@@ -7,7 +7,7 @@ import {dirname,join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 export function createPairServer({config,token,deviceId,psVersion,record=()=>{}}){
  const C=config,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
- if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.host!=="127.0.0.1")throw Error("invalid_config");
+ if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.blockedPorts?.includes(C.port)||C.host!=="127.0.0.1")throw Error("invalid_config");
  const server=createServer({maxHeaderSize:C.maxBodyBytes},async(req,res)=>{
   const started=performance.now();let status=500,bytesIn=0,bytesOut=0;const trace=randomUUID();
   const allowed=req.headers.origin===C.origin&&req.headers.host===C.host+":"+server.address()?.port;
