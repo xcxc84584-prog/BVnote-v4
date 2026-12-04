@@ -20,3 +20,29 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm install --prefix server
       - run: npm test
+
+  windows-setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate actual CMD and PS1 downloads
+        shell: pwsh
+        run: node test-support/generate-ps-setup.mjs
+      - name: Parse generated PowerShell and embedded CMD payload in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('setup-ci.ps1','setup-ci.cmd')
+          foreach ($file in $files) {
+            if ($file.EndsWith('.cmd')) {
+              $line = Get-Content -LiteralPath $file | Where-Object { $_.StartsWith('::PAYLOAD ') } | Select-Object -First 1
+              if (-not $line) { throw 'missing CMD payload' }
+              $script = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(10)))
+            } else { $script = Get-Content -LiteralPath $file -Raw }
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseInput($script,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | Format-List | Out-Host; throw 'PowerShell syntax check failed' }
+          }
