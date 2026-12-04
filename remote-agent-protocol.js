@@ -9,6 +9,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validRemoteId=v=>typeof v==="string"&&uuid.test(v);
 export const validRemoteCredential=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 export function remoteGrantExpiry(minutes,now=Date.now()){
+ if(minutes===null)return null;
  if(!Number.isSafeInteger(minutes)||minutes<1||minutes>REMOTE_AGENT.maxGrantMinutes)throw Error("invalid_duration");
  return now+minutes*60000;
 }
