@@ -2,6 +2,23 @@
 # The download generator supplies versioned config, localized text and embedded runtime.
 $ErrorActionPreference = 'Stop'
 $setupLock = $null
+# Windows PowerShell 5.1 assumes the system ANSI code page for BOM-less Get-Content.
+# The existing Node-compatible configuration is deliberately UTF-8 without BOM.
+function Read-LocalAgentConfig([string]$path) {
+  try {
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $offset = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191) { $offset=3 }
+    $utf8 = [Text.UTF8Encoding]::new($false,$true)
+    $json = $utf8.GetString($bytes,$offset,$bytes.Length-$offset)
+    $value = ConvertFrom-Json -InputObject $json -ErrorAction Stop
+    if ($null -eq $value -or $null -eq $value.config -or $null -eq $value.deviceId) { throw 'invalid_config_shape' }
+    return $value
+  } catch {
+    # Do not echo the raw JSON or try guessing a damaged configuration.
+    throw 'existing_config_invalid'
+  }
+}
 try {
   [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
   $cfg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__CONFIG_B64__')) | ConvertFrom-Json
@@ -69,7 +86,7 @@ try {
     foreach ($name in $knownFiles) { Assert-RegularPath (Join-Path $root $name) }
     $oldConfigPath = Join-Path $root 'config.json'
     if (-not (Test-Path -LiteralPath $oldConfigPath) -or -not (Test-Path -LiteralPath (Join-Path $root 'agent.mjs')) -or -not (Test-Path -LiteralPath (Join-Path $root 'node.exe'))) { throw 'unrecognized_installation' }
-    $oldConfig = Get-Content -LiteralPath $oldConfigPath -Raw | ConvertFrom-Json
+    try { $oldConfig = Read-LocalAgentConfig $oldConfigPath } catch { Write-Host $T.configInvalid; throw }
     if ($oldConfig.config.host -ne $C.host -or $oldConfig.config.origin -ne $C.origin -or $oldConfig.config.installDir -ne $C.installDir -or $oldConfig.config.protocol -ne $C.protocol) { throw 'unrecognized_installation' }
     $previousId = [Guid]::Empty
     if ([Guid]::TryParse([string]$oldConfig.deviceId,[ref]$previousId)) { $deviceId=$previousId.ToString() }
@@ -121,7 +138,7 @@ try {
     [IO.File]::WriteAllBytes((Join-Path $stage 'agent.mjs'),$runtime)
     $C | Add-Member -NotePropertyName port -NotePropertyValue $port
     $cfg | Add-Member -NotePropertyName deviceId -NotePropertyValue $deviceId
-    $utf8 = New-Object Text.UTF8Encoding($false)
+    $utf8 = [Text.UTF8Encoding]::new($false,$true)
     [IO.File]::WriteAllText((Join-Path $stage 'config.json'),($cfg | ConvertTo-Json -Depth 12 -Compress),$utf8)
     $start = @'
 @echo off

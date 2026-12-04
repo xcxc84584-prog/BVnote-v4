@@ -46,3 +46,28 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseInput($script,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count) { $errors | Format-List | Out-Host; throw 'PowerShell syntax check failed' }
           }
+
+      - name: Read legacy BOM-less multilingual JSON in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens=$null; $errors=$null
+          $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location) 'setup-ci.ps1'),[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { throw 'invalid_generated_script' }
+          $reader=$ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Read-LocalAgentConfig' },$true)
+          if (-not $reader) { throw 'missing_config_reader' }
+          . ([scriptblock]::Create($reader.Extent.Text))
+          $strict=[Text.UTF8Encoding]::new($false,$true)
+          $expected=ConvertFrom-Json -InputObject ($strict.GetString([IO.File]::ReadAllBytes((Join-Path (Get-Location) 'setup-ci-expected.json'))))
+          foreach ($locale in $expected.PSObject.Properties.Name) {
+            foreach ($suffix in @('nobom','bom')) {
+              $actual=Read-LocalAgentConfig (Join-Path (Get-Location) ('setup-ci-legacy-'+$locale+'-'+$suffix+'.json'))
+              if ($actual.locale -ne $locale -or $actual.config.port -ne 6000 -or $actual.deviceId -ne '00000000-0000-4000-8000-000000000001') { throw 'legacy_identity_changed' }
+              if ($actual.text.title -cne $expected.$locale.title -or $actual.text.unsupported -cne $expected.$locale.unsupported) { throw 'localized_config_corrupted' }
+            }
+          }
+          foreach ($file in @('setup-ci-invalid-json.json','setup-ci-invalid-utf8.json')) {
+            $rejected=$false
+            try { Read-LocalAgentConfig (Join-Path (Get-Location) $file) | Out-Null } catch { if ($_.Exception.Message -ne 'existing_config_invalid') { throw }; $rejected=$true }
+            if (-not $rejected) { throw 'damaged_config_accepted' }
+          }
