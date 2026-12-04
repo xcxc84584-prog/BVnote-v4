@@ -45,7 +45,8 @@ function restorePalette(){
   if(validRGB(saved))return {rgb:saved,source:"custom",ok:true};
   if(saved&&presets.has(saved.preset)){
    const rgb=fromHex(presets.get(saved.preset).bg);
-   if(validRGB(saved.rgb)&&equalRGB(rgb,saved.rgb))return {rgb,preset:saved.preset,source:"preset",ok:true};
+   const previous=cfg.previousBackgrounds[saved.preset];
+   if(validRGB(saved.rgb)&&(equalRGB(rgb,saved.rgb)||(previous&&equalRGB(fromHex(previous),saved.rgb))))return {rgb,preset:saved.preset,source:"preset",ok:true};
   }
   if(validRGB(saved?.rgb))return {rgb:saved.rgb,source:"custom",ok:true};
  }catch{}
