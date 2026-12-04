@@ -49,8 +49,17 @@ try {
       if ($agents.Count -gt 0) { throw 'agent_stop_timeout' }
     }
     # A stale lock is removed only after the exact installed agent is absent.
-    # Never kill by PID, name or port; PID reuse is harmless.
+    # Never kill by PID, name or port; PID reuse is harmless. If the original
+    # PID still exists but cannot be inspected, fail closed rather than guess.
     if (@(Get-InstalledAgentProcess).Count -gt 0) { throw 'agent_still_running' }
+    if (Test-Path -LiteralPath $running) {
+      $stalePid = 0
+      if ([int]::TryParse(([IO.File]::ReadAllText($running)).Trim(),[ref]$stalePid) -and $stalePid -gt 0) {
+        $candidate = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $stalePid) -ErrorAction Stop
+        if ($candidate -and (-not $candidate.ExecutablePath -or -not $candidate.CommandLine)) { throw 'agent_identity_unverifiable' }
+        if ($candidate -and $candidate.ExecutablePath -eq (Join-Path $root 'node.exe')) { throw 'agent_identity_mismatch' }
+      }
+    }
     foreach ($path in @($running,$stopFile)) { Assert-RegularPath $path; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
     Write-Host $T.previousStopped
   }
@@ -169,6 +178,7 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
       [IO.Directory]::Move($stage,$root)
     }
     if ($existing) { Write-Host $T.updated } else { Write-Host $T.installed }
+    if ($existing -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
     $setupLock.Dispose(); $setupLock=$null
     & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
