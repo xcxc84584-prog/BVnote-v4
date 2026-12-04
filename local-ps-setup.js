@@ -15,6 +15,8 @@ export async function buildSetup({format,locale,text,template,runtime,crypto=glo
  // Self-contained CMD: no second download, global policy changes, or remote script execution.
  return '@echo off\r\nsetlocal\r\nchcp 65001 >nul\r\nset "CLUSTER_SETUP_FILE=%~f0"\r\npowershell.exe -NoLogo -NoProfile -Command "$line=(Get-Content -LiteralPath $env:CLUSTER_SETUP_FILE | Where-Object { $_.StartsWith('+"'::PAYLOAD '"+') } | Select-Object -First 1); if(-not $line){exit 1}; $code=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(10))); & ([ScriptBlock]::Create($code))"\r\nset "RESULT=%ERRORLEVEL%"\r\npause\r\nexit /b %RESULT%\r\n::PAYLOAD '+b64(enc.encode(ps))+'\r\n';
 }
+export async function loopbackPermission(permissions=globalThis.navigator?.permissions){for(const name of C.permissionNames){try{const state=(await permissions?.query({name}))?.state;if(["granted","denied","prompt"].includes(state))return state}catch{}}return "unknown"}
+export function pairOutcome(error,aborted=false,permission="unknown"){if(aborted)return "timeout";if(C.pairOutcomes.includes(error?.message))return error.message;if(permission==="denied")return "permission_denied";return "network_error"}
 export async function verifyLocalPS({port,token,fetcher=fetch,crypto=globalThis.crypto,signal,onResponse=()=>{}}){
  if(!validPort(port)||!validToken(token))throw Error("invalid_pair");
  const nonce=hex(crypto.getRandomValues(new Uint8Array(C.nonceBytes))),body=JSON.stringify({nonce});
@@ -22,8 +24,9 @@ export async function verifyLocalPS({port,token,fetcher=fetch,crypto=globalThis.
  let size=0;const chunks=[],reader=res.body?.getReader();if(!reader)throw Error("invalid_response");try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>C.maxBodyBytes){await reader.cancel();throw Error("invalid_response")}chunks.push(value)}}finally{reader.releaseLock()}
  onResponse({status:res.status,bytesIn:enc.encode(body).length,bytesOut:size});
  if(!res.ok)throw Error("http_error");const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}let d;try{d=JSON.parse(new TextDecoder().decode(bytes))}catch{throw Error("invalid_response")}
- if(d.protocol!==C.protocol||d.version!==CORE.version||d.nonce!==nonce||d.port!==port||d.executionReady!==false||! /^[0-9a-f-]{36}$/i.test(d.deviceId||"")||! /^\d+(?:\.\d+){1,3}$/.test(d.psVersion||"")||! /^[a-f0-9]{64}$/.test(d.proof||""))throw Error("invalid_response");
+ if(d.protocol!==C.protocol||d.nonce!==nonce||d.port!==port||d.executionReady!==false||! /^[0-9a-f-]{36}$/i.test(d.deviceId||"")||! /^\d+(?:\.\d+){1,3}$/.test(d.psVersion||"")||! /^[a-f0-9]{64}$/.test(d.proof||""))throw Error("invalid_response");
  const raw=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));const key=await crypto.subtle.importKey("raw",raw(token),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
  if(!await crypto.subtle.verify("HMAC",key,raw(d.proof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port]))))throw Error("invalid_token");
+ if(d.version!==CORE.version)throw Error("version_mismatch");
  return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,executionReady:false};
 }
