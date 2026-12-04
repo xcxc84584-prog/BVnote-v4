@@ -13,7 +13,7 @@ try {
   @($ip.GetActiveTcpListeners() | ForEach-Object { [pscustomobject]@{Protocol='TCP'; Address=$_.Address; Port=$_.Port} }) + @($ip.GetActiveUdpListeners() | ForEach-Object { [pscustomobject]@{Protocol='UDP'; Address=$_.Address; Port=$_.Port} }) | Sort-Object Port,Protocol | Format-Table -AutoSize | Out-Host
   function Test-FreePort([int]$port) {
     if (@($ip.GetActiveTcpListeners() | Where-Object Port -eq $port).Count -or @($ip.GetActiveUdpListeners() | Where-Object Port -eq $port).Count) { return $false }
-    $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,$port)
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port)
     try { $listener.Server.ExclusiveAddressUse=$true; $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
   }
   $port = 0
@@ -56,17 +56,21 @@ if exist "%~dp0running.lock" (type nul > "%~dp0stop.request")
 '@
     $uninstall = @'
 @echo off
+chcp 65001 >nul
 cd /d "%~dp0"
 if exist "%~dp0running.lock" (
- echo Stop Local Agent first. If a crash left a lock, verify the process is stopped before removing the lock.
+ echo __STOP_FIRST__
  pause
  exit /b 1
 )
-choice /C YN /M "Remove Cluster Note Local Agent files"
+choice /C YN /M "__REMOVE_CONFIRM__"
+if not errorlevel 1 exit /b 1
 if errorlevel 2 exit /b 0
 del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0Cluster-Agent-Start.cmd" "%~dp0Cluster-Agent-Stop.cmd" "%~dp0stop.request" 2>nul
-del /q "%~f0"
+cd /d "%TEMP%"
+del /q "%~f0" & rmdir "%~dp0" 2>nul
 '@
+    $uninstall=$uninstall.Replace('__STOP_FIRST__',[string]$T.stopFirst).Replace('__REMOVE_CONFIRM__',[string]$T.removeConfirm)
     foreach ($item in @(@{name='Cluster-Agent-Start.cmd';body=$start},@{name='Cluster-Agent-Stop.cmd';body=$stop},@{name='Cluster-Agent-Uninstall.cmd';body=$uninstall})) { [IO.File]::WriteAllText((Join-Path $stage $item.name),($item.body -replace '(?<!\r)\n',"`r`n"),$utf8) }
     if (-not (Test-FreePort $port)) { throw 'port_in_use' }
     if (Test-Path -LiteralPath $root) { throw 'install_exists' }
@@ -76,4 +80,4 @@ del /q "%~f0"
   } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
   }
-} catch { Write-Host 'Local Agent setup failed. Check terminal details.'; Write-Host $_.Exception.Message; exit 1 }
+} catch { if ($T) { Write-Host $T.setupFailed } else { Write-Host 'Local Agent setup failed.' }; Write-Host $_.Exception.Message; exit 1 }
