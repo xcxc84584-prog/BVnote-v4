@@ -1,0 +1,33 @@
+import {REMOTE_AGENT as C,parseRemoteMessage,validRemoteId,validRemoteCredential} from "../remote-agent-protocol.js";
+export function createRemoteClient({endpoint,owner,deviceId,credential,call,record=()=>{},WebSocketImpl=globalThis.WebSocket}){
+ const url=new URL(endpoint);
+ if(url.protocol!=="wss:"||url.username||url.password||url.search||url.hash||typeof owner!=="string"||!owner||owner.length>160||!validRemoteId(deviceId)||!validRemoteCredential(credential))throw Error("invalid_remote_config");
+ url.searchParams.set("owner",owner);url.searchParams.set("device",deviceId);
+ let socket=null,retry=null,heartbeat=null,closed=false,delay=C.reconnectMinMs,lastSeen=0,active=0;
+ const emit=(event,extra={})=>record({event,...extra});
+ function connect(){
+  if(closed)return;
+  let ws;try{ws=new WebSocketImpl(url,["cluster-remote-v1","credential."+credential])}catch{schedule();return}
+  socket=ws;
+  ws.addEventListener("open",()=>{if(socket!==ws||closed)return;delay=C.reconnectMinMs;lastSeen=Date.now();emit("remote_agent_connected");const ping=()=>{if(socket!==ws||ws.readyState!==1)return;if(Date.now()-lastSeen>C.heartbeatMs*3){ws.close();return}try{ws.send(JSON.stringify({version:C.version,type:"ping"}))}catch{ws.close()}};ping();heartbeat=setInterval(ping,C.heartbeatMs)});
+  ws.addEventListener("message",async event=>{
+   if(socket!==ws||closed)return;
+   let m;try{m=parseRemoteMessage(event.data)}catch{ws.close();return}
+   lastSeen=Date.now();if(m.type==="pong")return;
+   if(m.type!=="task"){ws.close();return}
+   const start=Date.now();let ok=false,value;
+   if(active>=C.maxPending)value={error:"task_busy"};
+   else{active++;try{value=await call(m.operation,m.arguments);ok=true}catch(e){value={error:typeof e?.code==="string"&&/^[a-z0-9_]+$/.test(e.code)?e.code:"operation_failed"}}finally{active--}}
+   if(socket!==ws||closed||ws.readyState!==1)return;
+   let result;try{result=JSON.stringify({version:C.version,type:"result",id:m.id,ok,value})}catch{ok=false}
+   if(!result||new TextEncoder().encode(result).length>C.maxMessageBytes){ok=false;result=JSON.stringify({version:C.version,type:"result",id:m.id,ok:false,value:{error:"result_too_large"}})}
+   try{ws.send(result)}catch{ws.close();return}
+   emit("remote_agent_task",{trace:m.id,ok,durationMs:Date.now()-start,bytes:new TextEncoder().encode(result).length});
+  });
+  ws.addEventListener("error",()=>{try{ws.close()}catch{}});
+  ws.addEventListener("close",event=>{if(socket!==ws)return;socket=null;clearInterval(heartbeat);emit("remote_agent_disconnected");if(event.code===1008){closed=true;return}schedule()});
+ }
+ function schedule(){if(closed||retry)return;retry=setTimeout(()=>{retry=null;connect()},Math.min(C.reconnectMaxMs,delay+Math.floor(Math.random()*delay/4)));delay=Math.min(delay*2,C.reconnectMaxMs)}
+ connect();
+ return {close(){closed=true;clearTimeout(retry);clearInterval(heartbeat);try{socket?.close()}catch{}},online:()=>socket?.readyState===1};
+}
