@@ -323,3 +323,51 @@ header button.brand:enabled{cursor:pointer}
 .permissionDialog{box-sizing:border-box;inline-size:min(var(--agent-dialog-max),calc(100vw - 2 * var(--agent-dialog-edge)));max-block-size:calc(100dvh - 2 * var(--agent-dialog-edge));overflow:auto;overscroll-behavior:contain;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--agent-dialog-radius);padding:var(--agent-dialog-padding)}
 .permissionDialog .dialogHead{display:flex;align-items:center;gap:var(--agent-dialog-gap);border-bottom:1px solid var(--border);padding-bottom:var(--agent-dialog-gap)}.permissionDialog .dialogHead h2{flex:1;min-width:0;overflow-wrap:anywhere}
 .permissionBody{display:grid;gap:var(--agent-dialog-gap);padding-top:var(--agent-dialog-gap)}.permissionGroup{display:grid;border-radius:var(--agent-dialog-radius);background:var(--hover);overflow:hidden}.permissionRow{display:flex;align-items:center;text-align:start;gap:var(--agent-dialog-gap);inline-size:100%;min-block-size:var(--agent-dialog-row-height);padding:var(--agent-dialog-gap);border:0;border-radius:0;background:transparent;color:var(--text)}.permissionRow+.permissionRow{border-top:1px solid var(--border)}.permissionRowLabel{display:grid;flex:1;min-width:0;gap:.25em;overflow-wrap:anywhere}.permissionGlyph{flex:none;min-inline-size:1.5em;text-align:center;font-weight:600}.permissionChevron{flex:none;opacity:.65}.permissionBody small{opacity:.75}.permissionBar{display:flex;align-items:center;gap:var(--agent-dialog-gap);justify-content:space-between}.permissionBar input{min-width:0;flex:1}.permissionField{display:grid;gap:.35em}.permissionField input[type=checkbox]{justify-self:start}.permissionBits{display:flex;gap:.2em}.permissionBits span{display:grid;place-items:center;inline-size:1.4em;block-size:1.4em;border:1px solid var(--border);border-radius:.2em;opacity:.35}.permissionBits span[data-on=true]{background:var(--text);color:var(--bg);opacity:1}.permissionEditBits,.permissionSegments{display:grid;gap:.25em;grid-template-columns:repeat(4,minmax(0,1fr))}.permissionSegments{grid-template-columns:repeat(2,minmax(0,1fr))}.permissionEditBits button{display:grid;place-items:center;min-width:0;padding:.4em}.permissionEditBits button[aria-pressed=true],.permissionSegments button[aria-pressed=true],.permissionPrimary{background:var(--text);color:var(--bg)}.permissionCode{overflow-wrap:anywhere;background:var(--hover);padding:var(--agent-dialog-gap);border-radius:var(--agent-dialog-radius)}.permissionEmpty{padding:var(--agent-dialog-padding)}.permissionIcon{min-width:var(--agent-dialog-button-height);min-height:var(--agent-dialog-button-height)}.permissionError,.permissionDanger{text-decoration:underline}.permissionToggle{min-height:var(--agent-dialog-row-height)}
+
+/* Permission manager: scoped compact controls; palette foregrounds remain readable on selected surfaces. */
+#permissionManagerDialog .dialogHead{margin-bottom:0;padding-bottom:var(--agent-dialog-gap);gap:calc(var(--agent-dialog-gap)*.6)}
+#permissionManagerDialog .dialogHead h2{font-size:1rem;font-weight:600}
+#permissionManagerDialog .permissionIcon{display:grid;place-items:center;inline-size:var(--agent-dialog-button-height);block-size:var(--agent-dialog-button-height);min-width:0;min-height:0;padding:0;border:0;background:transparent;border-radius:var(--agent-dialog-radius);font-size:1.2rem;flex:none}
+#permissionManagerDialog .permissionIcon:hover,#permissionManagerDialog .permissionIcon:focus-visible{background:var(--hover)}
+#permissionManagerDialog .permissionBody{gap:calc(var(--agent-dialog-gap)*.75)}
+#permissionManagerDialog .permissionBody small{color:var(--muted);opacity:1}
+#permissionManagerDialog .permissionBody button:not(.permissionRow):not(.permissionIcon){min-block-size:var(--agent-dialog-button-height);padding:.35em .7em;font-size:.85rem;border-radius:calc(var(--agent-dialog-radius)*.75)}
+#permissionManagerDialog .permissionSectionLabel{font-size:.85rem;color:var(--text)}
+#permissionManagerDialog .permissionPathRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:calc(var(--agent-dialog-gap)*.6);align-items:stretch}
+#permissionManagerDialog .permissionPathBox{display:flex;align-items:center;gap:calc(var(--agent-dialog-gap)*.6);padding-inline:calc(var(--agent-dialog-gap)*.8);min-inline-size:0;min-block-size:var(--agent-dialog-button-height);border:1px solid var(--border);background:var(--bg);border-radius:calc(var(--agent-dialog-radius)*.75)}
+#permissionManagerDialog .permissionPathBox:focus-within{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+#permissionManagerDialog .permissionPathBox svg{inline-size:1em;block-size:1em;flex:none;fill:none;stroke:var(--muted);stroke-width:1.7;stroke-linejoin:round}
+#permissionManagerDialog .permissionPathInput{appearance:none;flex:1;inline-size:100%;min-inline-size:0;border:0;outline:none;box-shadow:none;background:transparent;color:var(--text);caret-color:var(--text);font:inherit;font-size:1rem;padding:.3em 0}
+#permissionManagerDialog .permissionPathInput:focus-visible{outline:none}
+#permissionManagerDialog .permissionPathInput::placeholder{color:var(--muted);opacity:1}
+#permissionManagerDialog .permissionPathInput::selection{background:var(--text);color:var(--bg)}
+#permissionManagerDialog .permissionAll{font-weight:600;align-self:stretch}
+#permissionManagerDialog .permissionEditBits{gap:calc(var(--agent-dialog-gap)*.4)}
+#permissionManagerDialog .permissionEditBits button{gap:.1em;line-height:1.15;min-inline-size:0;padding:.35em .15em;overflow-wrap:anywhere}
+#permissionManagerDialog .permissionEditBits button strong{font-size:.9rem}
+#permissionManagerDialog .permissionEditBits button small{font-size:.7rem;color:inherit;opacity:1}
+#permissionManagerDialog :is(.permissionEditBits button,.permissionSegments button,.permissionAll)[aria-pressed=true],#permissionManagerDialog .permissionPrimary{background:var(--text);color:var(--bg);border-color:var(--text)}
+#permissionManagerDialog .permissionEditBits button[aria-pressed=true] small{color:var(--bg);opacity:1}
+#permissionManagerDialog .permissionSegments{gap:calc(var(--agent-dialog-gap)*.4)}
+#permissionManagerDialog .permissionSettings{display:grid;min-inline-size:0;border-block:1px solid var(--border)}
+#permissionManagerDialog .permissionSettingRow{display:flex;align-items:center;justify-content:space-between;gap:var(--agent-dialog-gap);min-block-size:var(--agent-dialog-row-height);padding-block:calc(var(--agent-dialog-gap)*.35);font-size:.85rem;overflow-wrap:anywhere}
+#permissionManagerDialog .permissionSettingRow+.permissionSettingRow{border-top:1px solid var(--border)}
+#permissionManagerDialog .permissionDurationControl{display:flex;align-items:center;gap:.4em;min-inline-size:0}
+#permissionManagerDialog .permissionDuration{appearance:textfield;inline-size:5em;min-inline-size:0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:calc(var(--agent-dialog-radius)*.6);font:inherit;text-align:center;padding:.3em;font-variant-numeric:tabular-nums}
+#permissionManagerDialog .permissionDuration::-webkit-inner-spin-button,#permissionManagerDialog .permissionDuration::-webkit-outer-spin-button{appearance:none;margin:0}
+#permissionManagerDialog .permissionDuration:disabled{opacity:.6}
+#permissionManagerDialog .permissionSwitch{appearance:none;flex:none;position:relative;display:block;inline-size:calc(var(--agent-dialog-button-height)*1.1);block-size:calc(var(--agent-dialog-button-height)*.62);margin:0;border:1px solid var(--border);border-radius:999px;background:var(--hover);cursor:pointer}
+#permissionManagerDialog .permissionSwitch::before{content:"";position:absolute;inset-block:2px;inset-inline-start:2px;aspect-ratio:1;border-radius:50%;background:var(--text)}
+#permissionManagerDialog .permissionSwitch:checked{background:var(--text);border-color:var(--text)}
+#permissionManagerDialog .permissionSwitch:checked::before{inset-inline-start:auto;inset-inline-end:2px;background:var(--bg)}
+#permissionManagerDialog .permissionSwitch:disabled{opacity:.6;cursor:default}
+#permissionManagerDialog .permissionCode{font-size:.78rem;padding:calc(var(--agent-dialog-gap)*.7);color:var(--text)}
+#permissionManagerDialog .permissionPrimary:disabled{background:var(--hover);color:var(--muted);border-color:var(--border);opacity:1;cursor:not-allowed}
+#permissionManagerDialog .permissionBits span[data-on=false]{opacity:1;color:var(--muted);background:var(--surface)}
+#permissionManagerDialog .permissionBits span[data-on=true]{color:var(--bg);opacity:1}
+
+#permissionManagerDialog .permissionActionRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--agent-dialog-gap)*.6)}
+#permissionManagerDialog .permissionActionRow button{min-inline-size:0;overflow-wrap:anywhere;text-decoration:none}
+#permissionManagerDialog .permissionActionRow .permissionDanger{border-style:dashed;font-weight:600}
+#permissionManagerDialog .permissionPrimary{inline-size:100%}
+#permissionManagerDialog .permissionGlyph svg{display:block;inline-size:1.45em;block-size:1.45em}

@@ -1,5 +1,5 @@
 import {CORE} from "../linkcore.js";
-import {emptyPolicy,validScope,validatePolicy,previewPermission} from "../agent-permission-policy.js";
+import {emptyPolicy,validScope,validatePolicy,previewPermission,visibleRules,policyChangeKind} from "../agent-permission-policy.js";
 const C=CORE.agentAPI.permissionPolicy;
 export async function permissionControl(req,sql,claims){
  const trace=crypto.randomUUID(),start=Date.now();let action="invalid",scope=null,status=500,bytesIn=0,bytesOut=0;
@@ -16,11 +16,11 @@ export async function permissionControl(req,sql,claims){
  if(action==="audit"){const rows=await sql`SELECT ts,event,status,ok,duration_ms FROM cn_logs WHERE owner=${claims.sub} AND left(event,length(${"permission_saved:"+scope+":"}))=${"permission_saved:"+scope+":"} ORDER BY ts DESC LIMIT ${C.auditLimit}`;return reply({rows})}
  const [row]=await sql`SELECT revision,policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${scope}`;
  const revision=Number(row?.revision??0),policy=row?.policy??emptyPolicy();
- if(action==="status")return reply({revision,enabled:policy.enabled,ruleCount:policy.rules.length,executionReady:false,devicePaired:false});
+ if(action==="status")return reply({revision,enabled:policy.enabled,ruleCount:visibleRules(policy).length,executionReady:false,devicePaired:false});
  if(action==="list")return reply({revision,policy,executionReady:false});
  if(action==="preview")return reply(previewPermission(policy,b.requests));
  if(!Number.isSafeInteger(b.revision)||b.revision!==revision)return reply({error:"revision_conflict"},409);
- const updated=validatePolicy(b.policy,policy),next=revision+1,event="permission_saved:"+scope+":"+trace;
+ const updated=validatePolicy(b.policy,policy),next=revision+1,event="permission_saved:"+scope+":"+trace+":"+policyChangeKind(policy,updated);
  const rows=await sql`WITH changed AS (
  INSERT INTO cn_agent_permission_policies(owner,scope,revision,policy) VALUES(${claims.sub},${scope},${next},${JSON.stringify(updated)}::jsonb)
  ON CONFLICT(owner,scope) DO UPDATE SET revision=excluded.revision,policy=excluded.policy,updated_at=clock_timestamp()

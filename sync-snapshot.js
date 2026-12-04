@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0087";
-import {openCloudFilesystem} from "./cloud-filesystem.js?v=0087";
-import {readVerifiedManifest} from "./sync-manifest.js?v=0087";
-import {validEntry} from "./workspace-index.js?v=0087";
-import {readOrderState} from "./repository-order.js?v=0087";
+import {CORE} from "./linkcore.js?v=0088";
+import {openCloudFilesystem} from "./cloud-filesystem.js?v=0088";
+import {readVerifiedManifest} from "./sync-manifest.js?v=0088";
+import {validEntry} from "./workspace-index.js?v=0088";
+import {readOrderState} from "./repository-order.js?v=0088";
 const R=CORE.repositories,W=CORE.workspace,L=CORE.storageProvider.localCommit.maxOperations;
 const repoId=id=>typeof id==="string"&&/^repo_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
 const streamKey=(kind,container)=>JSON.stringify([kind,container]);
