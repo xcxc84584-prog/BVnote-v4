@@ -84,7 +84,7 @@ async function main(){
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
   const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
-  let control=null,api=null,operationToken=null,executionReady=()=>false;
+  let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null;
   if(C.managedModules===true){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
@@ -100,10 +100,17 @@ async function main(){
    const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
    api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
+   if(process.argv.includes("--enable-remote-agent")){
+    if(!process.env.CLUSTER_REMOTE_OWNER||!process.env.CLUSTER_REMOTE_CREDENTIAL)throw Error("remote_config_required");
+    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
+    const endpoint=new URL(CORE.agentAPI.pluginMCP.url);endpoint.protocol="wss:";endpoint.pathname="/remote-agent/connect";
+    remote=createRemoteClient({endpoint:endpoint.href,owner:process.env.CLUSTER_REMOTE_OWNER,deviceId,credential:process.env.CLUSTER_REMOTE_CREDENTIAL,call:(name,args)=>psTasks.call(name,args),record});
+    delete process.env.CLUSTER_REMOTE_CREDENTIAL;
+   }
   }
   const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,executionReady,record});
-  let timer;const shutdown=()=>{clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
-  server.once("error",()=>{clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
+  let timer;const shutdown=()=>{remote?.close();clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
+  server.once("error",()=>{remote?.close();clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
   server.listen({host:C.host,port:C.port,exclusive:true},()=>{console.log(T.ready+"\nPORT: "+C.port+"\nTOKEN: "+token+"\n"+T.returnPage+"\n"+T.keepOpen);timer=setInterval(()=>{if(existsSync(stop))shutdown()},500);});
   process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);process.once("exit",clean);
  }catch(e){clean();throw e}

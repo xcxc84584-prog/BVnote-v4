@@ -2,7 +2,7 @@ import {issueRemoteDevice,revokeRemoteDevice} from "./remote-device-grants.js";
 import {validRemoteId,remoteGrantExpiry} from "../remote-agent-protocol.js";
 export const REMOTE_DEVICE_PATH="/user/remote-device";
 const json=(value,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
-export async function remoteDeviceControl(req,sql,claims){
+export async function remoteDeviceControl(req,sql,claims,invalidate=async()=>{}){
  const trace=crypto.randomUUID(),start=Date.now();let status=500,operation="unknown";
  const reply=(v,s=200)=>{status=s;return json({...v,trace},s)};
  try{
@@ -22,11 +22,11 @@ export async function remoteDeviceControl(req,sql,claims){
    operation="issue";
    if(b.confirm!==true)return reply({error:"confirmation_required"},409);
    try{remoteGrantExpiry(b.durationMinutes)}catch{return reply({error:"invalid_duration"},400)}
-   return reply(await issueRemoteDevice(sql,claims.sub,b.deviceId,b.durationMinutes));
+   const result=await issueRemoteDevice(sql,claims.sub,b.deviceId,b.durationMinutes);try{await invalidate(b.deviceId)}catch{}return reply(result);
   }
   if(b.action==="revoke"){
    operation="revoke";
-   return reply({ok:true,revoked:await revokeRemoteDevice(sql,claims.sub,b.deviceId)});
+   const revoked=await revokeRemoteDevice(sql,claims.sub,b.deviceId);try{await invalidate(b.deviceId)}catch{}return reply({ok:true,revoked});
   }
   return reply({error:"unknown_operation"},400);
  }catch{return reply({error:"remote_device_control_failed"},503)}
