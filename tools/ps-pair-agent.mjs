@@ -1,0 +1,53 @@
+// Standalone Windows local pairing service. No command or file operation endpoint.
+import {createServer} from "node:http";
+import {createHmac,randomBytes,randomUUID} from "node:crypto";
+import {readFileSync,writeFileSync,unlinkSync,existsSync} from "node:fs";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {dirname,join,resolve} from "node:path";
+import {spawnSync} from "node:child_process";
+export function createPairServer({config,token,deviceId,psVersion,record=()=>{}}){
+ const C=config,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
+ if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.host!=="127.0.0.1")throw Error("invalid_config");
+ const server=createServer({maxHeaderSize:C.maxBodyBytes},async(req,res)=>{
+  const started=performance.now();let status=500,bytesIn=0,bytesOut=0;const trace=randomUUID();
+  const allowed=req.headers.origin===C.origin&&req.headers.host===C.host+":"+server.address()?.port;
+  if(allowed){res.setHeader("Access-Control-Allow-Origin",C.origin);res.setHeader("Vary","Origin");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");if(req.headers["access-control-request-private-network"]==="true")res.setHeader("Access-Control-Allow-Private-Network","true")}
+  const reply=(s,obj)=>{status=s;const text=obj===undefined?"":JSON.stringify(obj);bytesOut=Buffer.byteLength(text);res.writeHead(s,{"Content-Type":"application/json","Cache-Control":"no-store","Content-Length":bytesOut,"X-Content-Type-Options":"nosniff"});res.end(text)};
+  try{
+   if(!allowed)return reply(403,{error:"forbidden"});
+   if(req.url!==C.path)return reply(404,{error:"not_found"});
+   if(req.method==="OPTIONS")return reply(204);
+   if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
+   if(Number(req.headers["content-length"])>C.maxBodyBytes)return reply(413,{error:"too_large"});
+   const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>C.maxBodyBytes){reply(413,{error:"too_large"});return}chunks.push(chunk)}
+   let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
+   if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
+   const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
+   const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
+   return reply(200,{...meta,proof,executionReady:false,trace});
+  }catch{if(!res.headersSent)reply(500,{error:"pair_failed"})}
+  finally{const ms=Math.round(performance.now()-started);record({kind:status<400?"http":"error",event:"local_ps_http",trace,status,ok:status<400,durationMs:ms,bytesIn,bytesOut,KBps:ms>0?Math.round((bytesIn+bytesOut)/1024*1000/ms):null})}
+ });
+ server.requestTimeout=C.timeoutMs;server.headersTimeout=C.timeoutMs;server.keepAliveTimeout=1000;server.maxRequestsPerSocket=8;
+ return server;
+}
+function main(){
+ if(process.platform!=="win32")throw Error("windows_required");
+ const dir=dirname(fileURLToPath(import.meta.url)),cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),C=cfg.config,T=cfg.text;
+ const lock=join(dir,"running.lock"),stop=join(dir,"stop.request");
+ const clean=()=>{try{unlinkSync(lock)}catch{}try{unlinkSync(stop)}catch{}};
+ writeFileSync(lock,String(process.pid),{flag:"wx"});
+ try{
+  try{unlinkSync(stop)}catch{}
+  const ps=join(process.env.SystemRoot||"C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
+  const p=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","$PSVersionTable.PSVersion.ToString()"],{encoding:"utf8",timeout:C.timeoutMs,windowsHide:true});
+  const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
+  const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
+  const server=createPairServer({config:C,token,deviceId,psVersion,record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
+  let timer;const shutdown=()=>{clearInterval(timer);server.closeAllConnections();server.close(()=>{clean();process.exit(0)})};
+  server.once("error",()=>{clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
+  server.listen({host:C.host,port:C.port,exclusive:true},()=>{console.log(T.ready+"\nPORT: "+C.port+"\nTOKEN: "+token+"\n"+T.returnPage+"\n"+T.keepOpen);timer=setInterval(()=>{if(existsSync(stop))shutdown()},500);});
+  process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);process.once("exit",clean);
+ }catch(e){clean();throw e}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){try{main()}catch(e){console.error("Local Agent: "+(e.code==="EEXIST"?"already_running_or_stale_lock":"setup_failed"));process.exitCode=1}}

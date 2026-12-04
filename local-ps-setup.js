@@ -1,0 +1,29 @@
+import {CORE} from "./linkcore.js?v=0088";
+const C=CORE.agentAPI.localPS,enc=new TextEncoder();
+const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)};
+const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,"0")).join("");
+export const validPort=n=>Number.isInteger(n)&&n>=C.minPort&&n<=C.maxPort;
+export const validToken=s=>typeof s==="string"&&s.length===C.tokenBytes*2&&/^[a-f0-9]+$/.test(s);
+export const windowsCandidate=nav=>/windows/i.test(nav?.userAgentData?.platform||nav?.platform||nav?.userAgent||"")&&!/android|iphone|ipad/i.test(nav?.userAgent||"");
+export async function buildSetup({format,locale,text,template,runtime,crypto=globalThis.crypto}){
+ if(!C.formats.includes(format)||!CORE.languages.includes(locale)||typeof template!=="string"||typeof runtime!=="string")throw Error("invalid_setup");
+ const bytes=enc.encode(runtime);if(bytes.length+enc.encode(template).length>C.maxDownloadBytes)throw Error("setup_too_large");
+ const config={...C,version:CORE.version};const cfg=b64(enc.encode(JSON.stringify({config,text,locale}))),digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+ let ps=template.replace("__CONFIG_B64__",cfg).replace("__RUNTIME_B64__",b64(bytes)).replace("__RUNTIME_SHA__",digest);
+ if(ps.includes("__CONFIG_B64__")||ps.includes("__RUNTIME_B64__")||ps.includes("__RUNTIME_SHA__"))throw Error("setup_template_invalid");
+ if(format==="ps1")return "\uFEFF"+ps.replace(/\r?\n/g,"\r\n");
+ // Self-contained CMD: no second download, global policy changes, or remote script execution.
+ return '@echo off\r\nsetlocal\r\nchcp 65001 >nul\r\nset "CLUSTER_SETUP_FILE=%~f0"\r\npowershell.exe -NoLogo -NoProfile -Command "$line=(Get-Content -LiteralPath $env:CLUSTER_SETUP_FILE | Where-Object { $_.StartsWith('+"'::PAYLOAD '"+') } | Select-Object -First 1); if(-not $line){exit 1}; $code=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(10))); & ([ScriptBlock]::Create($code))"\r\nset "RESULT=%ERRORLEVEL%"\r\npause\r\nexit /b %RESULT%\r\n::PAYLOAD '+b64(enc.encode(ps))+'\r\n';
+}
+export async function verifyLocalPS({port,token,fetcher=fetch,crypto=globalThis.crypto,signal,onResponse=()=>{}}){
+ if(!validPort(port)||!validToken(token))throw Error("invalid_pair");
+ const nonce=hex(crypto.getRandomValues(new Uint8Array(C.nonceBytes))),body=JSON.stringify({nonce});
+ const res=await fetcher("http://"+C.host+":"+port+C.path,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",targetAddressSpace:"loopback",headers:{"Content-Type":"application/json"},body,signal});
+ let size=0;const chunks=[],reader=res.body?.getReader();if(!reader)throw Error("invalid_response");try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>C.maxBodyBytes){await reader.cancel();throw Error("invalid_response")}chunks.push(value)}}finally{reader.releaseLock()}
+ onResponse({status:res.status,bytesIn:enc.encode(body).length,bytesOut:size});
+ if(!res.ok)throw Error("http_error");const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}let d;try{d=JSON.parse(new TextDecoder().decode(bytes))}catch{throw Error("invalid_response")}
+ if(d.protocol!==C.protocol||d.version!==CORE.version||d.nonce!==nonce||d.port!==port||d.executionReady!==false||! /^[0-9a-f-]{36}$/i.test(d.deviceId||"")||! /^\d+(?:\.\d+){1,3}$/.test(d.psVersion||"")||! /^[a-f0-9]{64}$/.test(d.proof||""))throw Error("invalid_response");
+ const raw=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));const key=await crypto.subtle.importKey("raw",raw(token),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+ if(!await crypto.subtle.verify("HMAC",key,raw(d.proof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port]))))throw Error("invalid_token");
+ return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,executionReady:false};
+}
