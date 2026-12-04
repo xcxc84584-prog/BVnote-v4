@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0083";
-import {PriorityScheduler} from "./priority-scheduler.js?v=0083";
+import {CORE} from "./linkcore.js?v=0084";
+import {PriorityScheduler} from "./priority-scheduler.js?v=0084";
 const C=CORE.storageProvider.io,Q=CORE.performance.priority;
 const abortError=()=>new DOMException("Cancelled","AbortError");
 // Shared requests are scoped to one owner-bound transport. Subscribers cancel independently.

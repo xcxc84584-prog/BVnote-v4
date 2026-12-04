@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0083";
+import {CORE} from "./linkcore.js?v=0084";
 const C=CORE.agentAPI.ai;
 const version=v=>typeof v==="string"&&/^\d+\.\d+\.\d+$/.test(v)?v:null;
 const workerId=v=>typeof v==="string"&&/^[a-f0-9-]{36}$/i.test(v)?v:null;
