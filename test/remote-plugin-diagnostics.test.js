@@ -14,7 +14,7 @@ test("remote diagnostics require explicit plugin execution permission",async()=>
  assert.equal(permittedTools(allowed).filter(t=>t.name.startsWith("ps_")).length,6);
  assert.equal((await pluginMcp(request("ps_execute",{}),{},null,claims)).status,403);
  const deviceId="00000000-0000-4000-8000-000000000001";
- for(const args of [{deviceId,command:"version",confirm:false},{deviceId,command:"unknown",confirm:true}]){
+ for(const args of [{deviceId,command:"version",confirm:false},{deviceId,command:"",confirm:true}]){
  assert.equal((await pluginMcp(request("ps_execute",args),{},null,allowed)).status,400);
  }
 });
@@ -24,3 +24,14 @@ test("initial download schema does not require a version",()=>{
 });
 
 test("MCP status identifies the deployed version and actual authorized remote catalog",async()=>{const c={...claims,folder:"root",permissions:["read","write","trash","execute"]};const sql=async()=>[{folder_id:"root",folder_name:"ClusterNote"}];const res=await pluginMcp(request("status",{}),{REMOTE_AGENT:{}},sql,c);assert.equal(res.status,200);const data=await res.json();assert.equal(data.version,CORE.version);assert.equal(data.mcp.toolCount,20);assert.equal(data.mcp.executionAuthorized,true);assert.equal(data.mcp.remoteConfigured,true);assert.ok(data.mcp.tools.includes("ps_execute"));});
+
+test("raw command schema and full policy dispatch are enforced at the remote route",async()=>{
+ const c={...claims,permissions:["read","execute"]},deviceId="00000000-0000-4000-8000-000000000001",args={deviceId,command:"Get-Date | Select-Object -ExpandProperty Year",confirm:true};
+ assert.equal(permittedTools(c).find(t=>t.name==="ps_execute").inputSchema.properties.command.enum,undefined);
+ let dispatched;const env={REMOTE_AGENT:{idFromName:x=>x,get:()=>({fetch:async(_url,init)=>{dispatched=JSON.parse(init.body);return Response.json({ok:true,value:{id:"test"}})}})}};
+ const sql=async()=>[{policy:{enabled:true,rules:[{path:"ALL",mask:15,mode:"auto",enabled:true,expiresAt:null}]}}];
+ const denied=await pluginMcp(request("ps_execute",args),env,async()=>[],c);
+ assert.equal(denied.status,403);assert.equal(dispatched,undefined);
+ const res=await pluginMcp(request("ps_execute",args),env,sql,c);
+ assert.equal(res.status,200);assert.equal(dispatched.operation,"ps_execute_full");assert.equal(dispatched.arguments.command,args.command);
+});

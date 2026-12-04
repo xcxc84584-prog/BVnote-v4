@@ -21,6 +21,12 @@ const key=p=>p.toLowerCase();
 export const visibleRules=policy=>policy.rules.filter(r=>r.deleted!==true);
 export const guardCount=policy=>policy.rules.length-visibleRules(policy).length;
 export const ruleExpired=(r,now=Date.now())=>r.expiresAt!==null&&(!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=now);
+// Raw PowerShell cannot enforce individual filesystem rules. Only an active,
+ // explicitly automatic, full-device grant with no narrower restrictions qualifies.
+export function hasFullPowerShellGrant(policy,now=Date.now()){
+ const full=r=>r?.enabled===true&&r.deleted!==true&&r.mask===C.maxMask&&r.mode==="auto"&&!ruleExpired(r,now);
+ return policy?.enabled===true&&Array.isArray(policy.rules)&&policy.rules.some(r=>r.path===C.allPath&&full(r))&&policy.rules.every(full);
+}
 // A deleted rule retains only a non-granting path guard; never falls through to ALL.
 const tombstone=path=>({path,mask:C.minMask,mode:C.defaultMode,enabled:false,durationMinutes:null,expiresAt:null,deleted:true});
 export function upsertRule(policy,rule){const path=normalizePath(rule.path),i=policy.rules.findIndex(r=>key(r.path)===key(path));if(i>=0&&!policy.rules[i].deleted)throw fail("duplicate_path");const rules=policy.rules.slice();if(i>=0)rules[i]={...rule,path,deleted:false};else rules.push({...rule,path,deleted:false});return {...policy,rules}}
