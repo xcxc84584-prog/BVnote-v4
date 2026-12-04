@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/release.mjs --check
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm install --prefix server
       - run: npm test
@@ -28,6 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/release.mjs --check
       - name: Windows authorized path CRUD regression
         run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs
       - name: Generate actual CMD and PS1 downloads
