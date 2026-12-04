@@ -49,6 +49,29 @@ jobs:
             if ($errors.Count) { $errors | Format-List | Out-Host; throw 'PowerShell syntax check failed' }
           }
 
+      - name: Validate actual embedded managed manifest in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in @('setup-ci.ps1','setup-ci.cmd')) {
+            if ($file.EndsWith('.cmd')) {
+              $line = Get-Content -LiteralPath $file | Where-Object { $_.StartsWith('::PAYLOAD ') } | Select-Object -First 1
+              $script = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(10)))
+            } else { $script = Get-Content -LiteralPath $file -Raw }
+            $lines = @($script -split '\r?\n' | Where-Object { $_ -match '^\s*\$(moduleJson|decodedModules|moduleEntries|moduleNames)\s*=' })
+            if ($lines.Count -ne 4) { throw 'manifest_parser_missing' }
+            . ([scriptblock]::Create(($lines -join "`n")))
+            if ($moduleEntries.Count -ne $moduleNames.Count -or $moduleNames.Count -ne 18) { throw "manifest_count_mismatch: $($moduleEntries.Count)" }
+            $seen = @{}
+            foreach ($entry in $moduleEntries) {
+              if ($moduleNames -cnotcontains $entry.path -or $seen.ContainsKey($entry.path)) { throw 'invalid_module_path' }
+              $seen[$entry.path] = $true
+              $sha = [Security.Cryptography.SHA256]::Create()
+              try { $digest = ([BitConverter]::ToString($sha.ComputeHash([Convert]::FromBase64String($entry.data)))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+              if ($digest -cne $entry.sha256) { throw 'module_integrity_failed' }
+            }
+          }
+
       - name: Read legacy BOM-less multilingual JSON in Windows PowerShell 5.1
         shell: powershell
         run: |
