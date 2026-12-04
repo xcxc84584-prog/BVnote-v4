@@ -482,3 +482,19 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .remoteAgentModes button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
 .remoteAgentDevice input[type=number]{inline-size:6em;max-inline-size:100%;min-inline-size:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--agent-dialog-radius);padding:calc(var(--agent-dialog-gap)*.5)}
 .remoteAgentPanel button:focus-visible,.remoteAgentPanel summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+
+/* Remote device identity and compact action layout */
+.remoteAgentPanel .remoteAgentIdentity{display:grid;gap:.15em;min-inline-size:0;flex:1}
+.remoteAgentIdentity strong{font-size:.85rem;font-weight:600;overflow-wrap:anywhere}
+.remoteAgentIdentity small{color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
+.remoteAgentState{display:inline-flex;align-items:center;gap:.4em;white-space:nowrap}
+.remoteAgentState::before{content:"";inline-size:.55em;block-size:.55em;border-radius:50%;background:currentColor}
+.remoteAgentState[data-online=false]::before{opacity:.55}
+.remoteAgentExpiry{border-top:1px solid var(--border);padding-block-start:var(--agent-dialog-gap)}
+.remoteAgentPanel .remoteAgentActions{justify-content:flex-end}
+.remoteAgentPanel .remoteAgentActions button{border:0;background:transparent;color:var(--text);text-decoration:underline;text-underline-offset:.2em;font-size:.75rem;min-block-size:0}
+.remoteAgentDevice>strong{font-size:.85rem}
+.remoteAgentDevice>.remoteAgentModes{background:var(--hover);padding:calc(var(--agent-dialog-gap)*.35);border-radius:var(--agent-dialog-radius)}
+.remoteAgentDevice>.remoteAgentModes button{border:0;border-radius:calc(var(--agent-dialog-radius)*.75);padding:calc(var(--agent-dialog-gap)*.55);min-block-size:0}
+.remoteAgentDevice>button{width:100%;min-block-size:var(--agent-dialog-button-height);border-radius:var(--agent-dialog-radius)}
+.remoteAgentDevice>button:disabled{color:var(--muted);background:var(--hover);cursor:not-allowed}
