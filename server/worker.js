@@ -6,6 +6,7 @@ import {handleTransfer} from "./agent-transfer.js";
 import {handleRepositoryStorage} from "./repository-storage.js";
 import {receiptSchemaReady} from "./tsac-capabilities.js";
 import {agentControl,checkAgentGrant,cleanupAgentGrants} from "./agent-grants.js";
+import {permissionControl} from "./agent-permissions.js";
 import {validateReport} from "./performance-report.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
@@ -41,6 +42,7 @@ async function handle(req,env){
  if(path==="/version"&&method==="GET")return json(releaseInfo(env));
  if(path==="/health"&&method==="GET"){const sql=neon(env.DATABASE_URL);const [r]=await sql`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('cn_users','cn_logs','cn_receipts','cn_requests','cn_settings','cn_admin_attempts','cn_feedback','cn_feedback_latest','cn_perf_logs','cn_perf_latest','cn_feedback_receipts','cn_feedback_backup_receipts','cn_feedback_attachments','cn_admin_audit','cn_drive_credentials','cn_drive_bindings','cn_drive_oauth_states','cn_agent_grants','cn_agent_approvals')`;const [s]=await sql`SELECT retention_days,log_poll_seconds,read_attachment_hours FROM cn_settings WHERE id=true`;if(r.tables!==19||!validAdminSettings(s))return fail("schema_not_ready",503);const tsacManual=(CORE.storageProvider.manualTransfer.enabled||CORE.storageProvider.localCommit.enabled)&&await receiptSchemaReady(sql);if(CORE.storageProvider.localCommit.enabled&&!tsacManual)return fail("schema_not_ready",503);return json({ok:true,schema:true,...releaseInfo(env),tsac:CORE.storageProvider.localCommit.enabled,tsacManual})}
  const sql=neon(env.DATABASE_URL);
+ if(path===CORE.agentAPI.permissionPolicy.path){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return permissionControl(req,sql,c)}
  if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return respondAi(req)}
  if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return verifyAiKey(req)}
  if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);

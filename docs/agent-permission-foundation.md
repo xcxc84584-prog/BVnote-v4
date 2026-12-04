@@ -1,0 +1,14 @@
+# Unified authorization, phase 1
+Existing Google Drive and API Key flows remain available. Plugin MCP and device pairing are explicitly not yet available. PowerShell policies are persisted drafts for the selected directory scope (or root), not verified device/room grants. No execution is enabled.
+Apply server/migrations/20261204-permission-policy.sql before deploying the Worker and frontend. Release tags remain 0.0.87 until integration.
+Owner-only POST /user/agent/permission-policy: scope, action, optional arguments. Actions: status, list, save (revision, policy), preview (requests), audit. Uses signed user bearer token, CAS and audit. Removed paths retain deny tombstones. Windows path matching is lexical only.
+CLI (trusted operator, CLUSTER_NOTE_USER_TOKEN securely set in environment):
+    node cli/agent-permissions.mjs root status
+    node cli/agent-permissions.mjs root list
+    node cli/agent-permissions.mjs root save policy.json
+    node cli/agent-permissions.mjs root preview request.json
+    node cli/agent-permissions.mjs root audit
+    node cli/agent-permissions.mjs root mcp
+Save example: {"revision":0,"policy":{"enabled":false,"rules":[{"path":"D:\\Workspace","mask":12,"mode":"allow","durationMinutes":60,"enabled":true}]}}
+Preview example: {"requests":[{"path":"D:\\Workspace\\a.txt","mask":8}]}
+Local stdio MCP exposes permission_status and permission_preview only. No remote MCP/OAuth, real device pairing or arbitrary shell execution yet. Never provide owner tokens to external services. Browser logs reuse journal and frame/HTTP performance collectors. Worker logs trace/status/duration/bytes and safe event names; policy saves write existing owner audit logs. CLI logs go to stderr. 
