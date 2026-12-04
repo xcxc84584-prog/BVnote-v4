@@ -1,4 +1,4 @@
-import {readRateKBps} from "./foreground-performance.js?v=0083";
+import {readRateKBps} from "./foreground-performance.js?v=0084";
 // Only called by an attachment viewer or image read; sync metadata never fetches file bytes.
 export async function readWorkspaceAttachment({row,bridge,files,record=()=>{},onProgress}){
  if(!bridge)return (await files.getFileHandle(row.id)).getFile();
