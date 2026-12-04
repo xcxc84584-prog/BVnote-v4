@@ -1,12 +1,12 @@
-import {CORE} from "./linkcore.js?v=0088";
-import {lockPermissionControls} from "./permission-dom-state.js?v=0088";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0088";
-import {emptyPolicy,permissionCode,validatePolicy,visibleRules,upsertRule,ruleExpired,isInitialPolicy,guardCount} from "./agent-permission-policy.js?v=0088";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0088";
-import {perf} from "./performance-monitor.js?v=0088";
+import {CORE} from "./linkcore.js?v=0089";
+import {lockPermissionControls} from "./permission-dom-state.js?v=0089";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0089";
+import {emptyPolicy,permissionCode,validatePolicy,visibleRules,upsertRule,ruleExpired,isInitialPolicy,guardCount} from "./agent-permission-policy.js?v=0089";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0089";
+import {perf} from "./performance-monitor.js?v=0089";
 const C=CORE.agentAPI.permissionPolicy,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
-export function initPermissionManager({t,record,context,loginCredential,recoverLogin,invalidateLogin,openLegacy,openAI,driveVerified=()=>false,serviceGlyph}){
+export function initPermissionManager({t,record,context,loginCredential,recoverLogin,invalidateLogin,openLegacy,openAI,driveVerified=()=>false,serviceGlyph,openLocalPS=()=>{},localPSPaired=()=>false}){
  const dialog=el("dialog",undefined,"permissionDialog responsiveConfigDialog");dialog.id="permissionManagerDialog";dialog.setAttribute("aria-labelledby","permissionManagerTitle");document.body.append(dialog);
  let page="home",owner=null,scope=null,policy=emptyPolicy(),revision=0,draft=null,index=-1,loaded=false,busy=false,error="",audit=[],epoch=0,controller=null,pendingChain=null,layoutFrame=0,unlockControls=null,localePending=false,notice="",safetyExpanded=false;
  const tr=k=>t("permission."+k);
@@ -30,10 +30,10 @@ export function initPermissionManager({t,record,context,loginCredential,recoverL
  if(page!=="home"){const b=iconButton("","back",()=>go(page==="edit"||page==="reset"?"ps":"home"),"permissionIcon",busy);b.setAttribute("aria-label",tr("back"));head.append(b)}const x=iconButton("","close",close,"permissionIcon permissionClose");x.setAttribute("aria-label",t("close"));head.append(title,x);
  const body=el("div",undefined,"permissionBody"),group=()=>el("div",undefined,"permissionGroup");
  if(page==="home"){
- const g=group();g.append(item("drive",C.services.drive,driveVerified()?t("agentRememberedVerification"):t("agentMenuStorage"),()=>{close();openLegacy()}),item("key",CORE.agentAPI.ai.label,t("agentMenuAI"),()=>{close();openAI()}),item("plug",C.services.plugin,tr("allAgents"),()=>go("plugin")),item("terminal",C.services.powershell,tr("draft"),()=>go("ps")));const a=group();a.append(item("monitor",tr("device"),tr("offline"),()=>go("device")),item("history",tr("audit"),"",()=>go("audit")));body.append(el("small",tr("services")),g,el("small",tr("security")),a);
+ const g=group();g.append(item("drive",C.services.drive,driveVerified()?t("agentRememberedVerification"):t("agentMenuStorage"),()=>{close();openLegacy()}),item("key",CORE.agentAPI.ai.label,t("agentMenuAI"),()=>{close();openAI()}),item("plug",C.services.plugin,tr("allAgents"),()=>go("plugin")),item("terminal",C.services.powershell,tr("draft"),()=>go("ps")));const a=group();a.append(item("monitor",tr("device"),localPSPaired()?t("localPS.connected"):tr("offline"),()=>{close();openLocalPS()}),item("history",tr("audit"),"",()=>go("audit")));body.append(el("small",tr("services")),g,el("small",tr("security")),a);
  }else if(page==="plugin"){const g=group();g.append(item("plug",tr("allAgents"),tr("planned"),()=>{},true));g.firstElementChild.disabled=true;body.append(g,el("p",tr("pluginScopeHint")),el("small",tr("planned")));}else if(page==="device"){body.append(el("p",tr("offline")),el("small",tr("policyOnly")),button(C.services.powershell,()=>go("ps")))}
  else if(page==="ps"){
- body.append(el("small",tr("scope")+": "+(scope?.name||t("agentRoot"))),el("small",tr("policyOnly")));
+ body.append(button(t("localPS.title"),()=>{close();openLocalPS()},"",busy),el("small",tr("scope")+": "+(scope?.name||t("agentRoot"))),el("small",tr("policyOnly")));
  if(loaded){const toggle=el("input",undefined,"permissionSwitch");toggle.type="checkbox";toggle.setAttribute("role","switch");toggle.checked=policy.enabled;toggle.disabled=busy;toggle.onchange=async()=>{toggle.checked=policy.enabled;if(await confirm("confirmSave"))void save({...policy,enabled:!policy.enabled})};body.append(field(policy.enabled?tr("enabled"):isInitialPolicy(policy)?tr("initialDisabled"):tr("paused"),toggle,"permissionToggle permissionSettingRow"));
  const visible=visibleRules(policy),bar=el("div",undefined,"permissionBar");bar.append(el("strong",tr("paths")+" · "+visible.length),button("＋ "+tr("new"),()=>{index=-1;draft={path:"",mask:C.defaultMask,mode:C.defaultMode,durationMinutes:C.defaultMinutes,enabled:true};go("edit")},"",busy||visible.length>=C.maxRules));body.append(bar);
  const rows=group();for(const [i,r] of policy.rules.entries()){if(r.deleted===true)continue;const b=button("",()=>{index=i;draft={...r};go("edit")},"permissionRow",busy),label=el("span",undefined,"permissionRowLabel");label.append(el("strong",r.path),bits(r),el("small",(r.enabled?(ruleExpired(r)?tr("expired"):tr(r.mode)):tr("paused"))+" · "+(r.durationMinutes===null?tr("forever"):r.durationMinutes+" "+tr("minutes"))));b.append(serviceGlyph("folder"),label,serviceGlyph("next"));rows.append(b)}if(!visible.length){const empty=el("div",undefined,"permissionResetEmpty");empty.append(serviceGlyph("folderOpen"),el("small",tr("empty")));rows.append(empty)}body.append(rows,el("small",tr("noAccess")))}
