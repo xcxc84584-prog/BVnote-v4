@@ -1,7 +1,7 @@
 // Remote Agent protocol: versioned, bounded, diagnostics-only.
 export const REMOTE_AGENT=Object.freeze({
  version:1, paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:65536, heartbeatMs:20000, reconnectMinMs:1000,
- reconnectMaxMs:30000, taskTimeoutMs:30000, maxPending:16,
+ reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:16,
  credentialBytes:32, maxGrantMinutes:1440,
  operations:Object.freeze(["ps_status","ps_execute","ps_task_status","ps_task_output","ps_cancel","ps_history"])
 });

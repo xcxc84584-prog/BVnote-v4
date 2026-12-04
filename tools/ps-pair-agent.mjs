@@ -55,7 +55,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
    const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
    if(req.method==="OPTIONS")return reply(204);
    if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
-   const limit=operation?api.maxBodyBytes:action?control.maxBodyBytes:C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
+   const limit=operation?api.maxBodyBytes:action?(control?.maxBodyBytes??C.maxBodyBytes):C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
    if(Number(req.headers["content-length"])>limit)return reply(413,{error:"too_large"});
    const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>limit){reply(413,{error:"too_large"});return}chunks.push(chunk)}
    let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
@@ -64,7 +64,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
-   const controlReady=!!control;const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:executionReady(),trace});
+   const controlReady=!!control,ready=executionReady()===true;const executionProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady,ready])).digest("hex");const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:ready,executionProof,trace});
   }catch{if(!res.headersSent)reply(500,{error:"pair_failed"})}
   finally{const ms=Math.round(performance.now()-started);record({kind:status<400?"http":"error",event:"local_ps_http",trace,status,ok:status<400,durationMs:ms,bytesIn,bytesOut,KBps:ms>0?Math.round((bytesIn+bytesOut)/1024*1000/ms):null})}
  });
@@ -104,7 +104,15 @@ async function main(){
    const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");
    const connectRemote=(owner,credential)=>{
     const endpoint=new URL(CORE.apiOrigin);endpoint.protocol="wss:";endpoint.pathname=REMOTE_AGENT.paths.connect;
-    const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:(name,args)=>psTasks.call(name,args),record});
+    const owned=new Set(),running=new Set();let generation=0;
+    const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id}).catch(()=>{});running.clear()};
+    const scopedCall=async(name,args)=>{
+     if(name==="ps_execute"){const current=generation,value=await psTasks.call(name,args);owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
+     if(name==="ps_history"){const value=await psTasks.call(name,args);return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
+     if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});
+     const value=await psTasks.call(name,args);if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
+    };
+    const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:scopedCall,record,onDisconnect:cancelRemote});
     remote?.close();remote=next;return {ok:true};
    };
    remoteControl=async(action,b)=>{if(action==="remote-disconnect"){remote?.close();remote=null;return {ok:true}}if(b?.confirm!==true||b.deviceId!==deviceId)throw Error("confirmation_required");return connectRemote(b.owner,b.credential)};

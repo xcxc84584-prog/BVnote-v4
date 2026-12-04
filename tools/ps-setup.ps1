@@ -172,7 +172,7 @@ try {
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-"%~dp0node.exe" "%~dp0agent.mjs"
+"%~dp0node.exe" "%~dp0agent.mjs" %*
 pause
 '@
     $stop = @'

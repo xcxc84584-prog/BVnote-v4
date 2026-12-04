@@ -27,10 +27,11 @@ export async function verifyLocalPS({port,token,fetcher=fetch,crypto=globalThis.
  let size=0;const chunks=[],reader=res.body?.getReader();if(!reader)throw Error("invalid_response");try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>C.maxBodyBytes){await reader.cancel();throw Error("invalid_response")}chunks.push(value)}}finally{reader.releaseLock()}
  onResponse({status:res.status,bytesIn:enc.encode(body).length,bytesOut:size});
  if(!res.ok)throw Error("http_error");const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}let d;try{d=JSON.parse(new TextDecoder().decode(bytes))}catch{throw Error("invalid_response")}
- if(d.protocol!==C.protocol||d.nonce!==nonce||d.port!==port||d.executionReady!==false||! /^[0-9a-f-]{36}$/i.test(d.deviceId||"")||! /^\d+(?:\.\d+){1,3}$/.test(d.psVersion||"")||! /^[a-f0-9]{64}$/.test(d.proof||""))throw Error("invalid_response");
+ if(d.protocol!==C.protocol||d.nonce!==nonce||d.port!==port||typeof d.executionReady!=="boolean"||! /^[0-9a-f-]{36}$/i.test(d.deviceId||"")||! /^\d+(?:\.\d+){1,3}$/.test(d.psVersion||"")||! /^[a-f0-9]{64}$/.test(d.proof||""))throw Error("invalid_response");
  const raw=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));const key=await crypto.subtle.importKey("raw",raw(token),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
  if(!await crypto.subtle.verify("HMAC",key,raw(d.proof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port]))))throw Error("invalid_token");
  if(d.version!==CORE.version)throw Error("version_mismatch");
  let controlReady=false;if(d.controlReady!==undefined){if(typeof d.controlReady!=="boolean"||!/^[a-f0-9]{64}$/.test(d.capabilityProof||"")||!await crypto.subtle.verify("HMAC",key,raw(d.capabilityProof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port,d.controlReady]))))throw Error("invalid_token");controlReady=d.controlReady}
- return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,controlReady,executionReady:false};
+ if(d.executionReady||d.executionProof!==undefined){if(!/^[a-f0-9]{64}$/.test(d.executionProof||"")||!await crypto.subtle.verify("HMAC",key,raw(d.executionProof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port,controlReady,d.executionReady]))))throw Error("invalid_token")}
+ return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,controlReady,executionReady:d.executionReady};
 }
