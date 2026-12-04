@@ -1,30 +1,32 @@
 // Standalone Windows local pairing service. No command or file operation endpoint.
 import {createServer} from "node:http";
-import {createHmac,randomBytes,randomUUID} from "node:crypto";
+import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {readFileSync,writeFileSync,unlinkSync,existsSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
-export function createPairServer({config,token,deviceId,psVersion,record=()=>{}}){
- const C=config,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
+export function createPairServer({config,token,deviceId,psVersion,control=null,record=()=>{}}){
+ const C=config,expected=Buffer.from("Bearer "+token),hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
  if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.blockedPorts?.includes(C.port)||C.host!=="127.0.0.1")throw Error("invalid_config");
  const server=createServer({maxHeaderSize:C.maxBodyBytes},async(req,res)=>{
   const started=performance.now();let status=500,bytesIn=0,bytesOut=0;const trace=randomUUID();
   const allowed=req.headers.origin===C.origin&&req.headers.host===C.host+":"+server.address()?.port;
-  if(allowed){res.setHeader("Access-Control-Allow-Origin",C.origin);res.setHeader("Vary","Origin");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");if(req.headers["access-control-request-private-network"]==="true")res.setHeader("Access-Control-Allow-Private-Network","true")}
+  if(allowed){res.setHeader("Access-Control-Allow-Origin",C.origin);res.setHeader("Vary","Origin");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, Authorization");if(req.headers["access-control-request-private-network"]==="true")res.setHeader("Access-Control-Allow-Private-Network","true")}
   const reply=(s,obj)=>{status=s;const text=obj===undefined?"":JSON.stringify(obj);bytesOut=Buffer.byteLength(text);res.writeHead(s,{"Content-Type":"application/json","Cache-Control":"no-store","Content-Length":bytesOut,"X-Content-Type-Options":"nosniff"});res.end(text)};
   try{
    if(!allowed)return reply(403,{error:"forbidden"});
-   if(req.url!==C.path)return reply(404,{error:"not_found"});
+   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action)))return reply(404,{error:"not_found"});
    if(req.method==="OPTIONS")return reply(204);
    if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
-   if(Number(req.headers["content-length"])>C.maxBodyBytes)return reply(413,{error:"too_large"});
-   const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>C.maxBodyBytes){reply(413,{error:"too_large"});return}chunks.push(chunk)}
+   const limit=action?control.maxBodyBytes:C.maxBodyBytes;if(action){const a=Buffer.from(req.headers.authorization||"");if(a.length!==expected.length||!timingSafeEqual(a,expected))return reply(403,{error:"forbidden"})}
+   if(Number(req.headers["content-length"])>limit)return reply(413,{error:"too_large"});
+   const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>limit){reply(413,{error:"too_large"});return}chunks.push(chunk)}
    let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
+   if(action){try{if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
-   return reply(200,{...meta,proof,executionReady:false,trace});
+   const controlReady=!!control;const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:false,trace});
   }catch{if(!res.headersSent)reply(500,{error:"pair_failed"})}
   finally{const ms=Math.round(performance.now()-started);record({kind:status<400?"http":"error",event:"local_ps_http",trace,status,ok:status<400,durationMs:ms,bytesIn,bytesOut,KBps:ms>0?Math.round((bytesIn+bytesOut)/1024*1000/ms):null})}
  });
