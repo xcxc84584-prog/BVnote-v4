@@ -28,6 +28,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Windows authorized path CRUD regression
+        run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs
       - name: Generate actual CMD and PS1 downloads
         shell: pwsh
         run: node test-support/generate-ps-setup.mjs
