@@ -230,7 +230,47 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
       }
     } else {
       if (Test-Path -LiteralPath $root) { throw 'install_exists' }
-      [IO.Directory]::Move($stage,$root)
+      # Windows may temporarily hold the staging directory open after executing
+      # node.exe or scanning downloaded files. Do not rename the entire directory.
+      # Publish only the verified allowlisted files, without overwriting anything.
+      [IO.Directory]::CreateDirectory($root) | Out-Null
+      $installedFiles = @()
+      $createdDirs = @()
+      try {
+        $rootItem = Get-Item -LiteralPath $root -Force
+        if (-not $rootItem.PSIsContainer -or ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe_install_path' }
+        foreach ($name in $knownFiles) {
+          $source = Join-Path $stage $name
+          $target = Join-Path $root $name
+          $targetParent = Split-Path -Parent $target
+          if (-not (Test-Path -LiteralPath $targetParent)) {
+            [IO.Directory]::CreateDirectory($targetParent) | Out-Null
+            $createdDirs += $targetParent
+          }
+          $parentItem = Get-Item -LiteralPath $targetParent -Force
+          if (-not $parentItem.PSIsContainer -or ($parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe_install_path' }
+          Assert-RegularPath $source
+          if (Test-Path -LiteralPath $target) { throw 'install_file_exists' }
+          $copied = $false
+          for ($attempt = 0; $attempt -lt 5; $attempt++) {
+            try { [IO.File]::Copy($source,$target,$false); $copied = $true; break }
+            catch {
+              if ((Test-Path -LiteralPath $target) -or $attempt -eq 4) { throw }
+              Start-Sleep -Milliseconds (200 * ($attempt + 1))
+            }
+          }
+          if (-not $copied) { throw 'install_copy_failed' }
+          $installedFiles += $target
+          if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) { throw 'installed_integrity_failed' }
+        }
+      } catch {
+        try {
+          foreach ($target in $installedFiles) { Assert-RegularPath $target; Remove-Item -LiteralPath $target -Force }
+          foreach ($dir in $createdDirs) { if (Test-Path -LiteralPath $dir) { [IO.Directory]::Delete($dir,$false) } }
+          [IO.Directory]::Delete($root,$false)
+        } catch { $preserveStage = $true; Write-Host ('Recovery staging: ' + $stage); throw }
+        throw
+      }
     }
     if ($existing) { Write-Host $T.updated } else { Write-Host $T.installed }
     if ($existing -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -238,6 +278,6 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
     & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
   } finally {
-    if (-not $preserveStage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    if (-not $preserveStage -and (Test-Path -LiteralPath $stage)) { try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } catch { Write-Warning ('Temporary setup cleanup deferred: ' + $stage) } }
   }
 } catch { if ($T) { Write-Host $T.setupFailed } else { Write-Host 'Local Agent setup failed.' }; Write-Host $_.Exception.Message; exit 1 } finally { if ($setupLock) { $setupLock.Dispose() } }
