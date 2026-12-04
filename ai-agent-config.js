@@ -1,3 +1,4 @@
+import {initPluginMcp} from "./plugin-mcp-ui.js?v=0089";
 import {agentError,runAgentTurn,createMcpChannel} from "./agent-channel.js?v=0089";
 import {toolsForChat} from "./chat-agent-tools.js?v=0089";
 import {aiDiagnostic,diagnosticText,withAgentLogin,isVerifiedAiResponse,releaseMatch,releaseDiagnostic} from "./agent-diagnostics.js?v=0089";
@@ -10,6 +11,7 @@ const C=CORE.agentAPI.ai;
 export function initAiAgentConfig({t,record,context,loginCredential,recoverLogin,invalidateLogin=()=>{},trigger}){
  const $=id=>document.getElementById(id),dialog=$("aiAgentConfigDialog"),form=$("aiAgentConfigForm"),choose=$("aiAgentChoose"),setup=$("aiAgentSetup"),key=$("aiAgentKey"),verify=$("aiAgentVerify"),testRead=$("aiAgentReadTest"),status=$("aiAgentStatus"),readStatus=$("aiAgentReadStatus"),probe=$("aiAgentProbe"),diagnostic=$("aiAgentDiagnostic");
  const successDialog=$("aiAgentSuccessDialog"),successOK=$("aiAgentSuccessOK");
+ const plugin=initPluginMcp({record,choose,onBack:()=>{selected=false;paint()}});
  const vault=createAgentKeyVault();let restoreEpoch=0,returnToManagement=null,configurationSaved=false;
  let owner=null,selected=false,verified=false,sessionKey="",epoch=0,controller=null,checking=false,reading=false,statusKey="",readKey="",detail=null,release=null;
  key.maxLength=C.keyMax;const L=CORE.agentMenu.layout;for(const [k,v] of Object.entries({"--ai-agent-width":C.dialogWidth,"--agent-dialog-edge":L.dialogEdge,"--agent-dialog-padding":L.dialogPadding,"--agent-dialog-gap":L.dialogGap,"--agent-dialog-radius":L.dialogRadius,"--agent-dialog-button":L.dialogButtonHeight})){dialog.style.setProperty(k,v+"px");successDialog.style.setProperty(k,v+"px")}
@@ -20,11 +22,11 @@ export function initAiAgentConfig({t,record,context,loginCredential,recoverLogin
   if(returnToManagement&&configurationSaved&&ready(owner))dialog.close();
   else verify.focus({preventScroll:true});
  });
- function paint(){choose.hidden=selected;setup.hidden=!selected;key.disabled=verify.disabled=probe.disabled=checking;key.placeholder=verified?t("aiKeyConfigured"):"";diagnostic.hidden=!detail;diagnostic.textContent=diagnosticText(detail);$("aiAgentRelease").textContent="FE "+CORE.version+(release?.backend?" · BE "+release.backend:"")+(release?.workerVersion?" · "+release.workerVersion:"");testRead.disabled=reading;$("aiAgentDisconnect").hidden=!verified;status.textContent=statusKey?t(statusKey):"";readStatus.textContent=readKey?t(readKey):"";$("aiAgentProfile").textContent=C.label;$("aiAgentModel").textContent=t("aiModel")+": "+C.model;$("aiAgentCli").textContent=C.cli+" --root <path> --owner <owner> mcp"}
+ function paint(){choose.hidden=selected||plugin.visible();setup.hidden=!selected||plugin.visible();key.disabled=verify.disabled=probe.disabled=checking;key.placeholder=verified?t("aiKeyConfigured"):"";diagnostic.hidden=!detail;diagnostic.textContent=diagnosticText(detail);$("aiAgentRelease").textContent="FE "+CORE.version+(release?.backend?" · BE "+release.backend:"")+(release?.workerVersion?" · "+release.workerVersion:"");testRead.disabled=reading;$("aiAgentDisconnect").hidden=!verified;status.textContent=statusKey?t(statusKey):"";readStatus.textContent=readKey?t(readKey):"";$("aiAgentProfile").textContent="ChatGPT API Key";$("aiAgentModel").textContent=t("aiModel")+": "+C.model;$("aiAgentCli").textContent=C.cli+" --root <path> --owner <owner> mcp"}
  function active(id){return id===epoch&&dialog.open&&owner===context().user?.sub}
- function reset(){configurationSaved=false;if(successDialog.open)successDialog.close();detail=null;release=null;probe.checked=false;epoch++;controller?.abort();controller=null;key.value="";checking=reading=false;readKey=""}
+ function reset(){plugin.close();configurationSaved=false;if(successDialog.open)successDialog.close();detail=null;release=null;probe.checked=false;epoch++;controller?.abort();controller=null;key.value="";checking=reading=false;readKey=""}
  async function restore(sub){if(!sub||context().user?.sub!==sub)return;const ticket=++restoreEpoch;owner=sub;selected=false;verified=false;sessionKey="";const saved=await vault.load(sub);if(ticket!==restoreEpoch||context().user?.sub!==sub||owner!==sub||checking)return;if(saved){sessionKey=saved;selected=verified=true;statusKey="aiVerified";paint();document.dispatchEvent(new Event("aiagentchange"))}}
- function open(onComplete=null){const current=context().user?.sub;if(!current||dialog.open)return;returnToManagement=onComplete;if(owner!==current){owner=current;selected=verified=false;sessionKey="";detail=null}statusKey=detail?detail.label:verified?"aiVerified":"";paint();dialog.showModal();record("ui","ai_agent_config_open")}
+ function open(onComplete=null){plugin.close();selected=false;const current=context().user?.sub;if(!current||dialog.open)return;returnToManagement=onComplete;if(owner!==current){owner=current;selected=verified=false;sessionKey="";detail=null}statusKey=detail?detail.label:verified?"aiVerified":"";paint();dialog.showModal();record("ui","ai_agent_config_open")}
  function clear(){returnToManagement=null;restoreEpoch++;void vault.remove(owner||context().user?.sub);reset();owner=null;selected=verified=false;sessionKey="";statusKey="";if(dialog.open)dialog.close();paint()}
  $("aiAgentProfile").onclick=()=>{selected=true;record("ui","ai_agent_profile_select",{profile:C.profile});paint();key.focus()};
  $("aiAgentBack").onclick=()=>{reset();selected=false;statusKey=verified?"aiVerified":"";paint()};
