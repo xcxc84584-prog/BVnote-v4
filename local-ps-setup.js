@@ -6,11 +6,13 @@ export const blockedPort=n=>C.blockedPorts.includes(n);
 export const validPort=n=>Number.isInteger(n)&&n>=C.minPort&&n<=C.maxPort&&!blockedPort(n);
 export const validToken=s=>typeof s==="string"&&s.length===C.tokenBytes*2&&/^[a-f0-9]+$/.test(s);
 export const windowsCandidate=nav=>! /android|iphone|ipad|ipod/i.test(nav?.userAgent||"")&&(/^win/i.test(nav?.userAgentData?.platform||nav?.platform||"")||/\bWindows(?: NT)?\b/i.test(nav?.userAgent||""));
-export async function buildSetup({format,locale,text,template,runtime,crypto=globalThis.crypto}){
+export const managedModulePaths=Object.freeze(["linkcore.js","core/performance.js","core/auth.js","core/agent.js","core/repository.js","core/viewer.js","core/workspace.js","core/admin.js","core/journal.js","agent-permission-policy.js","agent-channel.js","agent-autonomy.js","agent-binary.js","tools/path-approval.mjs","tools/path-control.mjs","tools/path-upload.mjs","tools/authorized-path-api.mjs"]);
+export async function buildSetup({format,locale,text,template,runtime,modules=null,crypto=globalThis.crypto}){
  if(!C.formats.includes(format)||!CORE.languages.includes(locale)||typeof template!=="string"||typeof runtime!=="string")throw Error("invalid_setup");
  const bytes=enc.encode(runtime);if(bytes.length+enc.encode(template).length>C.maxDownloadBytes)throw Error("setup_too_large");
- const config={...C,version:CORE.version};const cfg=b64(enc.encode(JSON.stringify({config,text,locale}))),digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
- let ps=template.replace("__CONFIG_B64__",cfg).replace("__RUNTIME_B64__",b64(bytes)).replace("__RUNTIME_SHA__",digest);
+ const entries=[];if(modules!==null){for(const path of managedModulePaths){if(typeof modules[path]!=="string")throw Error("missing_module");const data=enc.encode(modules[path]);entries.push({path,data:b64(data),sha256:hex(new Uint8Array(await crypto.subtle.digest("SHA-256",data)))})}entries.push({path:"package.json",data:b64(enc.encode('{"type":"module"}')),sha256:hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode('{"type":"module"}'))))})}const bundle=b64(enc.encode(JSON.stringify(entries)));if(bundle.length+bytes.length+enc.encode(template).length>C.maxDownloadBytes*4)throw Error("setup_too_large");
+ const config={...C,version:CORE.version,managedModules:modules!==null};const cfg=b64(enc.encode(JSON.stringify({config,text,locale}))),digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+ let ps=template.replace("__CONFIG_B64__",cfg).replace("__RUNTIME_B64__",b64(bytes)).replace("__RUNTIME_SHA__",digest).replace("__MODULES_B64__",bundle);
  if(ps.includes("__CONFIG_B64__")||ps.includes("__RUNTIME_B64__")||ps.includes("__RUNTIME_SHA__"))throw Error("setup_template_invalid");
  if(format==="ps1")return "\uFEFF"+ps.replace(/\r?\n/g,"\r\n");
  // Self-contained CMD: no second download, global policy changes, or remote script execution.
@@ -29,5 +31,6 @@ export async function verifyLocalPS({port,token,fetcher=fetch,crypto=globalThis.
  const raw=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));const key=await crypto.subtle.importKey("raw",raw(token),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
  if(!await crypto.subtle.verify("HMAC",key,raw(d.proof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port]))))throw Error("invalid_token");
  if(d.version!==CORE.version)throw Error("version_mismatch");
- return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,executionReady:false};
+ let controlReady=false;if(d.controlReady!==undefined){if(typeof d.controlReady!=="boolean"||!/^[a-f0-9]{64}$/.test(d.capabilityProof||"")||!await crypto.subtle.verify("HMAC",key,raw(d.capabilityProof),enc.encode(JSON.stringify([d.protocol,d.nonce,d.deviceId,d.version,d.psVersion,d.port,d.controlReady]))))throw Error("invalid_token");controlReady=d.controlReady}
+ return {deviceId:d.deviceId,version:d.version,psVersion:d.psVersion,port,trace:d.trace,controlReady,executionReady:false};
 }

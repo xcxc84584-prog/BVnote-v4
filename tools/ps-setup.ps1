@@ -136,6 +136,30 @@ try {
     $sha = [Security.Cryptography.SHA256]::Create(); try { $hash = ([BitConverter]::ToString($sha.ComputeHash($runtime))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
     if ($hash -ne '__RUNTIME_SHA__') { throw 'agent_integrity_failed' }
     [IO.File]::WriteAllBytes((Join-Path $stage 'agent.mjs'),$runtime)
+    $moduleEntries = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__MODULES_B64__')) | ConvertFrom-Json)
+    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','package.json')
+    if ($C.managedModules) {
+      if ($moduleEntries.Count -ne $moduleNames.Count) { throw 'invalid_module_manifest' }
+      $seen = @{}
+      foreach ($entry in $moduleEntries) {
+        $name = [string]$entry.path
+        if ($moduleNames -cnotcontains $name -or $seen.ContainsKey($name)) { throw 'invalid_module_path' }
+        $seen[$name] = $true
+        $data = [Convert]::FromBase64String([string]$entry.data)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = ([BitConverter]::ToString($sha.ComputeHash($data))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+        if ($hash -cne [string]$entry.sha256) { throw 'module_integrity_failed' }
+        $target = Join-Path $stage $name
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+        [IO.File]::WriteAllBytes($target,$data)
+        if ($existing) {
+          $parentPath = Split-Path -Parent (Join-Path $root $name)
+          if ((Test-Path -LiteralPath $parentPath) -and ((Get-Item -LiteralPath $parentPath).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'unsafe_install_path' }
+          Assert-RegularPath (Join-Path $root $name)
+        }
+      }
+      $knownFiles += $moduleNames
+    } elseif ($moduleEntries.Count -ne 0) { throw 'unexpected_modules' }
     $C | Add-Member -NotePropertyName port -NotePropertyValue $port
     $cfg | Add-Member -NotePropertyName deviceId -NotePropertyValue $deviceId
     $utf8 = [Text.UTF8Encoding]::new($false,$true)
@@ -168,6 +192,12 @@ del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0Cluster-Agent-S
 cd /d "%TEMP%"
 del /q "%~f0" & rmdir "%~dp0" 2>nul
 '@
+    if ($C.managedModules) {
+      $moduleCleanup = @($moduleNames | ForEach-Object { 'del /q "%~dp0' + ($_ -replace '/', '\') + '" 2>nul' })
+      $moduleCleanup += 'rmdir "%~dp0core" 2>nul'
+      $moduleCleanup += 'rmdir "%~dp0tools" 2>nul'
+      $uninstall = $uninstall.Replace('cd /d "%TEMP%"', (($moduleCleanup -join "`r`n") + "`r`n" + 'cd /d "%TEMP%"'))
+    }
     $uninstall=$uninstall.Replace('__STOP_FIRST__',[string]$T.stopFirst).Replace('__REMOVE_CONFIRM__',[string]$T.removeConfirm)
     foreach ($item in @(@{name='Cluster-Agent-Start.cmd';body=$start},@{name='Cluster-Agent-Stop.cmd';body=$stop},@{name='Cluster-Agent-Uninstall.cmd';body=$uninstall})) { [IO.File]::WriteAllText((Join-Path $stage $item.name),($item.body -replace '(?<!\r)\n',"`r`n"),$utf8) }
     if (-not (Test-FreePort $port)) { throw 'port_in_use' }
@@ -182,6 +212,8 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
         foreach ($name in $knownFiles) {
           $target = Join-Path $root $name
           Assert-RegularPath $target
+          [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+          [IO.Directory]::CreateDirectory((Split-Path -Parent (Join-Path $backup $name))) | Out-Null
           if (Test-Path -LiteralPath $target) { [IO.File]::Move($target,(Join-Path $backup $name)); $moved += $name }
           [IO.File]::Move((Join-Path $stage $name),$target); $installedFiles += $name
         }

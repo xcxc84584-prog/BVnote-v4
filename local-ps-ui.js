@@ -1,17 +1,17 @@
 import {CORE} from "./linkcore.js?v=0090";
 import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0090";
 import {localPSWords} from "./local-ps-language.js?v=0090";
-import {buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0090";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0090";
 import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0090";
 import {perf} from "./performance-monitor.js?v=0090";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-export function initLocalPS({t,record,context,glyph,openPermissions}){
+export function initLocalPS({t,record,context,glyph,openPermissions,pathControl}){
  const dialog=el("dialog",undefined,"responsiveConfigDialog localPSDialog");dialog.id="localPSDialog";dialog.setAttribute("aria-labelledby","localPSTitle");document.body.append(dialog);
  let page=0,format=C.formats[0],generated=false,port="",token="",paired=null,owner=null,epoch=0,busy=false,notice="",abort=null,raf=0,chain=null,detail="",tested=false;
  const tr=k=>t("localPS."+k),active=id=>dialog.open&&epoch===id&&context().user?.sub===owner;
  const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&page===3&&!!paired&&context().user?.sub===owner});
- function forgetPair(event){if(busy)return;track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
+ function forgetPair(event){if(busy)return;void pathControl?.disconnect();track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
  async function confirmForget(){const id=epoch;if(await confirmation.ask(tr("forgetConfirm"))&&active(id)&&!busy&&page===3&&paired)forgetPair(E.forget)}
  const button=(key,fn,cls="",disabled=false,icon=null)=>{const b=el("button",tr(key),cls);b.type="button";b.disabled=disabled;b.onclick=fn;if(icon)b.prepend(glyph(icon));return b};
  function track(event,ok=true){const c=beginInteraction(record,event);record("ui",event,{chainId:c.chainId,ok});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c)}
@@ -19,7 +19,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions}){
  function queueLayout(){if(dialog.open&&!raf)raf=requestAnimationFrame(()=>{raf=0;layout()})}
  window.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("resize",queueLayout,{passive:true});
  function close(){confirmation.cancel();if(chain){record("error",E.error,{chainId:chain.chainId,outcome:"abort",ok:false});finishInteraction(record,chain,"abort");chain=null}epoch++;abort?.abort();abort=null;busy=false;notice="";if(!paired)token="";if(dialog.open)dialog.close()}
- function clear(){close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
+ function clear(){void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
  function go(n){if(busy)return;page=n;notice="";detail="";track(E.step);render()}
  function render(){
  if(!dialog.open)return;const started=performance.now(),c=beginInteraction(record,E.render),head=el("div",undefined,"dialogHead"),title=el("h2",tr("title"));title.id="localPSTitle";
@@ -44,18 +44,19 @@ export function initLocalPS({t,record,context,glyph,openPermissions}){
  const actions=el("div",undefined,"localPSActions");actions.setAttribute("role","group");actions.setAttribute("aria-label",tr("title"));
  function tile(key,icon,fn){const b=button(key,fn,"localPSAction",busy);b.replaceChildren(glyph(icon),el("span",tr(key)));return b}
  actions.append(tile("permissions","shield",()=>{track(E.permissions);close();openPermissions()}),tile("reconfigure","settings",()=>forgetPair(E.reconfigure)),tile("forget","unlink",()=>void confirmForget()));
- body.append(status,box,actions)
+ body.append(status,box,actions);
+
  }
  if((busy&&page!==3)||notice){const n=el("small",tr(busy?"checking":notice),"permissionRequestState");n.setAttribute("role","status");body.append(n);if(!busy&&detail)body.append(el("code",detail,"permissionCode"))}
  dialog.replaceChildren(head,body);const ms=performance.now()-started;perf.observe(M.render,ms);record("ui",E.render,{chainId:c.chainId,durationMs:Math.round(ms),ok:true});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c);layout();
  }
  async function download(){if(busy||!windowsCandidate(navigator))return;const id=epoch,c=beginInteraction(record,E.download),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),C.timeoutMs);abort=ctrl;chain=c;busy=true;notice="";render();let ok=false,status=null,bytesIn=0,bytesOut=0;
- try{const tag=CORE.version.replaceAll(".",""),load=async path=>{const response=await fetch(new URL(path+"?v="+tag,document.baseURI),{cache:"no-store",credentials:"same-origin",redirect:"error",signal:ctrl.signal});status=response.status;if(!response.ok)throw Error("download_failed");const value=await response.text();bytesOut+=new TextEncoder().encode(value).length;if(bytesOut>C.maxDownloadBytes)throw Error("download_failed");return value};const [template,runtime]=await Promise.all([load(C.template),load(C.runtime)]);const locale=CORE.languages.includes(document.documentElement.lang)?document.documentElement.lang:CORE.fallback;const data=await buildSetup({format,locale,text:localPSWords(locale),template,runtime});if(!active(id))return;const url=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"})),a=el("a");a.href=url;a.download=C.fileBase+"."+format;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),CORE.adminLogs.revokeMs);generated=true;ok=true;track(E.download)}
+ try{const tag=CORE.version.replaceAll(".",""),load=async path=>{const response=await fetch(new URL(path+"?v="+tag,document.baseURI),{cache:"no-store",credentials:"same-origin",redirect:"error",signal:ctrl.signal});status=response.status;if(!response.ok)throw Error("download_failed");const value=await response.text();bytesOut+=new TextEncoder().encode(value).length;if(bytesOut>C.maxDownloadBytes)throw Error("download_failed");return value};const [template,runtime,...sources]=await Promise.all([load(C.template),load(C.runtime),...managedModulePaths.map(load)]);const modules=Object.fromEntries(managedModulePaths.map((p,i)=>[p,sources[i]]));const locale=CORE.languages.includes(document.documentElement.lang)?document.documentElement.lang:CORE.fallback;const data=await buildSetup({format,locale,text:localPSWords(locale),template,runtime,modules});if(!active(id))return;const url=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"})),a=el("a");a.href=url;a.download=C.fileBase+"."+format;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),CORE.adminLogs.revokeMs);generated=true;ok=true;track(E.download)}
  catch{if(active(id)){notice="downloadFailed";record("error",E.error,{chainId:c.chainId,outcome:ctrl.signal.aborted?"timeout":"network_error",ok:false})}}
  finally{clearTimeout(timer);if(active(id)){const ms=performance.now()-c.start,rate=readRateKBps(bytesOut,ms);record("http",E.http,{chainId:c.chainId,operation:"download",status,ok,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(M.http,ms);if(rate!==null)perf.observe(M.rate,rate);busy=false;abort=null;chain=null;render();finishInteraction(record,c,ok?"complete":"error")}}
  }
  async function pair(){if(busy||!validPort(Number(port))||!validToken(token))return;const retest=page===3&&!!paired,id=epoch,c=beginInteraction(record,E.pair),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),C.pairTimeoutMs);busy=true;abort=ctrl;chain=c;notice="";detail="";render();let ok=false,status=null,bytesIn=0,bytesOut=0,outcome="network_error";
- try{const v=await verifyLocalPS({port:Number(port),token,signal:ctrl.signal,onResponse:x=>({status,bytesIn,bytesOut}=x)});if(!active(id))return;paired={...v,ms:Math.round(performance.now()-c.start)};if(typeof v.trace==="string")record("http",E.trace,{chainId:c.chainId,trace:v.trace,status,ok:true});page=3;tested=retest;ok=true;record("ui",E.pair,{chainId:c.chainId,ok:true})}
+ try{const v=await verifyLocalPS({port:Number(port),token,signal:ctrl.signal,onResponse:x=>({status,bytesIn,bytesOut}=x)});if(!active(id))return;if(v.controlReady&&pathControl){const connected=await pathControl.connect({port:Number(port),token});if(!connected)throw Error("http_error");if(!active(id)){await pathControl.disconnect();return}}paired={...v,ms:Math.round(performance.now()-c.start)};if(typeof v.trace==="string")record("http",E.trace,{chainId:c.chainId,trace:v.trace,status,ok:true});page=3;tested=retest;ok=true;record("ui",E.pair,{chainId:c.chainId,ok:true})}
  catch(e){if(active(id)){const permission=await loopbackPermission();if(!active(id))return;outcome=pairOutcome(e,ctrl.signal.aborted,permission);paired=null;tested=false;page=2;notice="pair_"+outcome;detail=[outcome,status===null?"HTTP —":"HTTP "+status,"FE "+CORE.version].join(" · ");record("error",E.error,{chainId:c.chainId,outcome,status,ok:false})}}
  finally{clearTimeout(timer);if(active(id)){const ms=performance.now()-c.start,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:c.chainId,operation:"pair",status,ok,outcome:ok?undefined:outcome,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(M.http,ms);if(rate!==null)perf.observe(M.rate,rate);busy=false;abort=null;chain=null;render();finishInteraction(record,c,ok?"complete":"error")}}
  }
