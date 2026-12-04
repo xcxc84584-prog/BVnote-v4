@@ -10,7 +10,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  const P=policy,tasks=new Map();let expires=enabled?clock()+P.grantMs:0;
  const fail=code=>Object.assign(Error(code),{code});
  const active=()=>clock()<expires;
- const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,bytes:t.bytes,truncated:t.truncated});
+ const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,error:t.error??null,bytes:t.bytes,truncated:t.truncated});
  const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);record({event:P.event,trace:t.id,operation:t.command,ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});};
  const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;t.state="stopping";t.reason=state;t.child.kill();};
  const revoke=()=>{expires=0;for(const t of tasks.values())stop(t,"revoked")};
@@ -19,7 +19,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  async function call(name,args={}){
  const spec=tools.find(t=>t.name===name)?.inputSchema;
  if(!spec||!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(spec.properties,k))||spec.required.some(k=>!Object.hasOwn(args,k)))throw fail("invalid_arguments");
- if(name==="ps_status")return {ok:true,executionReady:active(),expiresAt:expires||null,commands:Object.keys(P.commands)};
+ if(name==="ps_status")return {ok:true,executionReady:active(),expiresAt:expires||null,commands:Object.keys(P.commands),authorizationRequired:!active()};
  if(!active())throw fail("execution_not_authorized");
  if(name==="ps_history")return {tasks:[...tasks.values()].map(view)};
  if(name==="ps_execute"){
@@ -30,7 +30,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  const child=launch(ps,["-NoProfile","-NonInteractive","-Command",P.commands[args.command]],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]});t.child=child;tasks.set(t.id,t);
  const append=(stream,chunk)=>{const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;stop(t,"output_limit")}};
  child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
- child.once("error",()=>finish(t,"failed"));child.once("close",code=>finish(t,t.reason||(code===0?"completed":"failed"),code));
+ child.once("error",e=>{t.error=typeof e?.code==="string"&&/^[A-Z0-9_]+$/.test(e.code)?e.code:"spawn_failed";finish(t,"failed")});child.once("close",code=>finish(t,t.reason||(code===0?"completed":"failed"),code));
  t.timer=setTimeout(()=>stop(t,"timeout"),P.timeoutMs);return view(t);
  }
  const t=tasks.get(args.id);if(!t)throw fail("task_not_found");
