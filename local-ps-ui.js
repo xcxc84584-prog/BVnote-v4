@@ -6,12 +6,12 @@ import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./fo
 import {perf} from "./performance-monitor.js?v=0090";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-export function initLocalPS({t,record,context,glyph,openPermissions}){
+export function initLocalPS({t,record,context,glyph,openPermissions,pathControl}){
  const dialog=el("dialog",undefined,"responsiveConfigDialog localPSDialog");dialog.id="localPSDialog";dialog.setAttribute("aria-labelledby","localPSTitle");document.body.append(dialog);
  let page=0,format=C.formats[0],generated=false,port="",token="",paired=null,owner=null,epoch=0,busy=false,notice="",abort=null,raf=0,chain=null,detail="",tested=false;
  const tr=k=>t("localPS."+k),active=id=>dialog.open&&epoch===id&&context().user?.sub===owner;
  const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&page===3&&!!paired&&context().user?.sub===owner});
- function forgetPair(event){if(busy)return;track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
+ function forgetPair(event){if(busy)return;void pathControl?.disconnect();track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
  async function confirmForget(){const id=epoch;if(await confirmation.ask(tr("forgetConfirm"))&&active(id)&&!busy&&page===3&&paired)forgetPair(E.forget)}
  const button=(key,fn,cls="",disabled=false,icon=null)=>{const b=el("button",tr(key),cls);b.type="button";b.disabled=disabled;b.onclick=fn;if(icon)b.prepend(glyph(icon));return b};
  function track(event,ok=true){const c=beginInteraction(record,event);record("ui",event,{chainId:c.chainId,ok});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c)}
@@ -19,7 +19,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions}){
  function queueLayout(){if(dialog.open&&!raf)raf=requestAnimationFrame(()=>{raf=0;layout()})}
  window.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("resize",queueLayout,{passive:true});
  function close(){confirmation.cancel();if(chain){record("error",E.error,{chainId:chain.chainId,outcome:"abort",ok:false});finishInteraction(record,chain,"abort");chain=null}epoch++;abort?.abort();abort=null;busy=false;notice="";if(!paired)token="";if(dialog.open)dialog.close()}
- function clear(){close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
+ function clear(){void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
  function go(n){if(busy)return;page=n;notice="";detail="";track(E.step);render()}
  function render(){
  if(!dialog.open)return;const started=performance.now(),c=beginInteraction(record,E.render),head=el("div",undefined,"dialogHead"),title=el("h2",tr("title"));title.id="localPSTitle";
@@ -44,7 +44,10 @@ export function initLocalPS({t,record,context,glyph,openPermissions}){
  const actions=el("div",undefined,"localPSActions");actions.setAttribute("role","group");actions.setAttribute("aria-label",tr("title"));
  function tile(key,icon,fn){const b=button(key,fn,"localPSAction",busy);b.replaceChildren(glyph(icon),el("span",tr(key)));return b}
  actions.append(tile("permissions","shield",()=>{track(E.permissions);close();openPermissions()}),tile("reconfigure","settings",()=>forgetPair(E.reconfigure)),tile("forget","unlink",()=>void confirmForget()));
- body.append(status,box,actions)
+ body.append(status,box,actions);
+ const labels=({"zh-TW":["文件操作控制","控制連接埠","控制憑證","連線","中斷連線","連線失敗"],en:["File operation control","Control port","Control token","Connect","Disconnect","Connection failed"],fr:["Contrôle des fichiers","Port de contrôle","Jeton de contrôle","Connecter","Déconnecter","Échec de connexion"],ja:["ファイル操作制御","制御ポート","制御トークン","接続","切断","接続失敗"],es:["Control de archivos","Puerto de control","Token de control","Conectar","Desconectar","Error de conexión"],hi:["फ़ाइल नियंत्रण","नियंत्रण पोर्ट","नियंत्रण टोकन","कनेक्ट","डिस्कनेक्ट","कनेक्शन विफल"]})[document.documentElement.lang]||["File operation control","Control port","Control token","Connect","Disconnect","Connection failed"];
+ if(pathControl){const section=el("details",undefined,"permissionGroup"),label=el("summary",labels[0]),p=el("input"),k=el("input"),b=el("button"),note=el("small");p.type="number";p.min=C.minPort;p.max=C.maxPort;p.placeholder=labels[1];p.setAttribute("aria-label",labels[1]);k.type="password";k.placeholder=labels[2];k.setAttribute("aria-label",labels[2]);k.autocomplete="off";k.spellcheck=false;k.maxLength=C.tokenBytes*2;b.type="button";b.textContent=pathControl.connected()?labels[4]:labels[3];b.onclick=async()=>{b.disabled=true;try{if(pathControl.connected()){await pathControl.disconnect();b.textContent=labels[3]}else{const success=await pathControl.connect({port:Number(p.value),token:k.value.trim()});if(!success)throw Error("connect_failed");b.textContent=labels[4]}note.textContent=""}catch{note.textContent=labels[5]}finally{k.value="";b.disabled=false}};section.append(label,p,k,b,note);body.append(section)}
+
  }
  if((busy&&page!==3)||notice){const n=el("small",tr(busy?"checking":notice),"permissionRequestState");n.setAttribute("role","status");body.append(n);if(!busy&&detail)body.append(el("code",detail,"permissionCode"))}
  dialog.replaceChildren(head,body);const ms=performance.now()-started;perf.observe(M.render,ms);record("ui",E.render,{chainId:c.chainId,durationMs:Math.round(ms),ok:true});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c);layout();
