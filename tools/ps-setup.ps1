@@ -137,7 +137,7 @@ try {
     if ($hash -ne '__RUNTIME_SHA__') { throw 'agent_integrity_failed' }
     [IO.File]::WriteAllBytes((Join-Path $stage 'agent.mjs'),$runtime)
     $moduleEntries = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__MODULES_B64__')) | ConvertFrom-Json)
-    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','package.json')
+    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','package.json')
     if ($C.managedModules) {
       if ($moduleEntries.Count -ne $moduleNames.Count) { throw 'invalid_module_manifest' }
       $seen = @{}
