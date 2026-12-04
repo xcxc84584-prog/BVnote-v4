@@ -464,3 +464,21 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .pluginGrantList p{margin:6px 0}
 #aiAgentConfigDialog.pluginMcpActive .dialogHead h2{display:flex;align-items:center;gap:var(--agent-dialog-gap)}
 #aiAgentConfigDialog .dialogHead h2 svg{width:var(--plugin-icon,19px);height:var(--plugin-icon,19px);flex:none}
+
+/* Remote Agent: compact, theme-aware device and authorization sections */
+.localPSDialog .remoteAgentPanel{display:grid;justify-items:stretch;align-items:start;text-align:start;min-inline-size:0;gap:var(--agent-dialog-gap)}
+.remoteAgentPanel .remoteAgentRow{display:flex;align-items:center;justify-content:space-between;gap:var(--agent-dialog-gap);min-inline-size:0;flex-wrap:wrap}
+.remoteAgentPanel .remoteAgentRow>small{overflow-wrap:anywhere;min-inline-size:0}
+.remoteAgentPanel .remoteAgentRow>strong:first-child{margin-inline-end:auto}
+.remoteAgentPanel .remoteAgentRow>button{inline-size:auto;min-inline-size:0;padding:calc(var(--agent-dialog-gap)*.5) var(--agent-dialog-gap);min-block-size:var(--agent-dialog-button-height)}
+.remoteAgentDevice{display:grid;gap:calc(var(--agent-dialog-gap)*.65);min-inline-size:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--agent-dialog-radius);padding:var(--agent-dialog-gap)}
+.remoteAgentDevice details{min-inline-size:0;overflow-wrap:anywhere}
+.remoteAgentDevice details[open]{display:grid;gap:var(--agent-dialog-gap)}
+.remoteAgentDevice summary{cursor:pointer;color:var(--muted);font-size:.8rem}
+.remoteAgentState{font-size:.8rem;color:var(--muted)}
+.remoteAgentState[data-online=true]{color:var(--text)}
+.remoteAgentModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--agent-dialog-gap)*.5)}
+.remoteAgentModes button{min-inline-size:0;white-space:normal;overflow-wrap:anywhere;font-size:.85rem}
+.remoteAgentModes button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.remoteAgentDevice input[type=number]{inline-size:6em;max-inline-size:100%;min-inline-size:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--agent-dialog-radius);padding:calc(var(--agent-dialog-gap)*.5)}
+.remoteAgentPanel button:focus-visible,.remoteAgentPanel summary:focus-visible{outline:2px solid var(--text);outline-offset:2px}
