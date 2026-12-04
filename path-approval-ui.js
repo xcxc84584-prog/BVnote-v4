@@ -8,7 +8,7 @@ fr:["Autorisation Agent","Lire","Modifier","Exécuter","Supprimer","Chemin cible
 ja:["Agent 権限確認","読み取り","変更","実行","削除","対象パス","詳細","残り時間","拒否","今回のみ許可","今回の操作のみ許可","ファイル作成","フォルダ作成","一覧","ファイル情報"],
 es:["Autorización Agent","Leer","Modificar","Ejecutar","Eliminar","Ruta de destino","Detalles","Tiempo restante","Denegar","Permitir una vez","Solo esta operación","Crear archivo","Crear carpeta","Listar carpeta","Información"],
 hi:["Agent अनुमति","पढ़ें","बदलें","चलाएँ","हटाएँ","लक्ष्य पथ","विवरण","शेष समय","अस्वीकार","एक बार अनुमति","केवल इस क्रिया की अनुमति","फ़ाइल बनाएँ","फ़ोल्डर बनाएँ","सूची","फ़ाइल जानकारी"]};
-const opIndex={fs_read:1,fs_write:2,fs_delete:4,fs_create:11,fs_mkdir:12,fs_list:13,fs_stat:14};
+const opIndex={fs_read:1,fs_write:2,fs_delete:4,fs_create:11,fs_mkdir:12,fs_list:13,fs_stat:14,fs_upload_start:2};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 export function createPathApprovalDialog({record=()=>{},active=()=>true,glyph}={}){
  let current=null;
@@ -26,7 +26,7 @@ export function createPathApprovalDialog({record=()=>{},active=()=>true,glyph}={
  let timer;const tick=()=>{const seconds=Math.max(0,Math.ceil((request.expiresAt-Date.now())/1000));clock.textContent=w[7]+" · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");if(!seconds||!active())d.close("deny")};
  const finish=()=>{clearInterval(timer);const ok=d.returnValue==="allow"&&active()&&Date.now()<request.expiresAt;current=null;d.remove();record("ui","path_approval_decision",{chainId:chain.chainId,trace:request.trace,ok,durationMs:Math.round(performance.now()-start)});finishInteraction(record,chain,ok?"complete":"abort");resolve(ok)};
  d.addEventListener("cancel",e=>{e.preventDefault();d.close("deny")});d.addEventListener("close",finish,{once:true});
- try{d.showModal();tick();timer=setInterval(tick,1000);perf.observe(CORE.agentAPI.localPS.metrics.render,performance.now()-start);observeFrame(record,chain,()=>d.open)}catch{finish()}
+ try{d.showModal();timer=setInterval(tick,1000);tick();perf.observe(CORE.agentAPI.localPS.metrics.render,performance.now()-start);observeFrame(record,chain,()=>d.open)}catch{finish()}
  });
  }
  return {ask,cancel};
