@@ -293,3 +293,16 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 header button.brand{min-height:44px;padding:0;border:0;background:transparent;text-align:start;border-radius:inherit}
 header button.brand:disabled{opacity:1;cursor:default}
 header button.brand:enabled{cursor:pointer}
+#paletteDialog:not(.paletteCustomMode){width:min(var(--palette-width),calc(100vw - 32px))}
+#paletteGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--palette-gap)}
+.palettePreset{display:grid;align-content:start;justify-items:stretch;gap:var(--palette-gap);min-width:0;padding:0;border:0;background:transparent;text-align:center;font-size:13px;overflow-wrap:anywhere}
+.palettePreview{position:relative;display:grid;grid-template-rows:1fr 2fr;gap:12%;padding:10%;aspect-ratio:var(--palette-ratio);border:1px solid var(--preview-accent);border-radius:var(--palette-radius);background:var(--preview-bg);color:var(--preview-text)}
+.palettePreset[aria-pressed="true"] .palettePreview{outline:2px solid var(--preview-text);outline-offset:-2px}
+.palettePreviewHead{position:relative;background:linear-gradient(var(--preview-text),var(--preview-text)) 26% center/42% 24% no-repeat}
+.palettePreviewHead::before{content:"";position:absolute;inset:30% auto auto 0;height:40%;aspect-ratio:1;background:var(--preview-accent);border-radius:50%}
+.palettePreviewCard{position:relative;border-radius:var(--palette-radius);background:linear-gradient(var(--preview-text),var(--preview-text)) 19% 28%/54% 11% no-repeat,linear-gradient(var(--preview-accent),var(--preview-accent)) 16% 55%/37% 8% no-repeat,var(--preview-surface)}
+.palettePreviewCard::after{content:"";position:absolute;right:12%;bottom:13%;width:26%;height:22%;border-radius:var(--palette-radius);background:var(--preview-accent)}
+.paletteCheck{visibility:hidden;position:absolute;inset:5% 7% auto auto;font-size:12px;font-weight:700}
+.palettePreset[aria-pressed="true"] .paletteCheck{visibility:visible}
+.paletteAction{display:flex;align-items:center;justify-content:center;gap:var(--palette-gap);margin-top:var(--palette-gap);width:100%;min-height:var(--palette-button);padding:4px var(--palette-gap)}
+.paletteAction svg{width:18px;height:18px;flex:none}
