@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0094";
+import {CORE} from "./linkcore.js?v=0095";
 const C=CORE.storageProvider;
 const nonempty=v=>typeof v==="string"&&v.trim().length>0;
 export function storageDescriptor({provider,owner,rootId}={}){
