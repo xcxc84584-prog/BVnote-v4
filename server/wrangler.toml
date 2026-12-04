@@ -11,13 +11,9 @@ GOOGLE_CLIENT_ID = "578636361277-8rula6n3onslc02tjvkd1rghge6b0jli.apps.googleuse
 crons = ["*/15 * * * *"]
 
 # Trigger initial Workers Builds deployment after Git integration (2026-12-03).
-# CFAD: redeploy merged AI Agent endpoints from PR #125 (2026-12-03).
 
-# CWAD: republish main with unified authorization PR #145 (2026-12-04).
 
-# CWAD: release 0.0.91 cache invalidation for authorization UI (2026-12-04).
 
-# CWAD: release 0.0.91 Windows local PS configuration (2026-12-04).
 
 [version_metadata]
 binding = "CF_VERSION_METADATA"
@@ -29,3 +25,6 @@ class_name = "RemoteAgentChannel"
 [[migrations]]
 tag = "remote-agent-v1"
 new_sqlite_classes = ["RemoteAgentChannel"]
+
+[build]
+command = "node ../scripts/release.mjs --check"
