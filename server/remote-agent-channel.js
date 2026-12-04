@@ -1,4 +1,6 @@
 import {neon} from "@neondatabase/serverless";
+import {CORE} from "../linkcore.js";
+import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
 import {REMOTE_AGENT as C,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
 import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
 export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
@@ -27,9 +29,19 @@ export async function routeRemote(req,env,sql,claims){
  const target=stub(env,claims.sub,b.deviceId);
  if(u.pathname===REMOTE_PATHS.status)return target.fetch("https://internal/status");
  if(u.pathname!==REMOTE_PATHS.task)return fail("unknown_operation",404);
- if(b.operation==="ps_execute"&&b.confirm!==true)return fail("confirmation_required",409);
- let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation:b.operation,arguments:b.arguments??{}}))}catch{return fail("invalid_operation",400)}
- return target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
+ if(b.operation==="ps_execute_full")return fail("invalid_operation",400);
+ let operation=b.operation,full=false;
+ const rawCommand=operation==="ps_execute"&&!Object.hasOwn(CORE.agentAPI.powershellExecution.commands,b.arguments?.command);
+ if(operation==="ps_execute"&&(b.confirm!==true||typeof b.arguments?.command!=="string"||!b.arguments.command.trim()))return fail("confirmation_required",409);
+ if(operation==="ps_execute"||operation==="ps_status"){
+  try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;full=hasFullPowerShellGrant(row?.policy)}catch{if(rawCommand)return fail("permission_service_unavailable",503)}
+  if(rawCommand&&!full)return fail("full_permission_required",403);
+  if(operation==="ps_execute"&&full)operation="ps_execute_full";
+ }
+ let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:b.arguments??{}}))}catch{return fail("invalid_operation",400)}
+ const response=await target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
+ if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported;value.value={...value.value,fullCommandAuthorized:ready,executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)}};return json(value,response.status)}
+ return response;
 }
 export class RemoteAgentChannel{
  constructor(state,env){this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}

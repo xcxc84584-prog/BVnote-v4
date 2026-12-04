@@ -4,9 +4,9 @@ import {EventEmitter} from "node:events";
 import {PassThrough} from "node:stream";
 import {createPsTasks} from "../tools/ps-pair-agent.mjs";
 const policy={timeoutMs:100,maxOutputBytes:8,maxTasks:2,maxConcurrent:1,grantMs:1000,commands:{date:"Get-Date -Format o"},event:"test_ps"};
-function fixture(enabled=true){
+function fixture(enabled=true,fullAccess=()=>false){
  let now=100,child,invocation;
- const api=createPsTasks({policy,ps:"powershell.exe",enabled,clock:()=>now,launch:(...args)=>{
+ const api=createPsTasks({policy,ps:"powershell.exe",enabled,fullAccess,clock:()=>now,launch:(...args)=>{
  invocation=args;child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>{queueMicrotask(()=>child.emit("close",null));return true};return child;
  }});
  return {api,child:()=>child,invocation:()=>invocation,advance:n=>{now+=n}};
@@ -35,5 +35,26 @@ test("output cap stops the task",async()=>{
  await new Promise(resolve=>setImmediate(resolve));
  const value=await f.api.call("ps_task_output",{id:t.id});
  assert.equal(value.bytes,8);assert.equal(value.truncated,true);assert.equal(value.state,"output_limit");
+ }finally{f.api.close()}
+});
+
+test("full grant accepts a raw script without diagnostic consent; ungranted raw input is rejected",async()=>{
+ let full=true;const f=fixture(false,()=>full);try{
+ const command="Get-Date | Select-Object -ExpandProperty Year";
+ assert.equal((await f.api.call("ps_status")).fullCommandAuthorized,true);
+ const t=await f.api.call("ps_execute",{command});
+ assert.equal(f.invocation()[1].at(-1),command);
+ await f.api.call("ps_cancel",{id:t.id});
+ await new Promise(resolve=>setImmediate(resolve));
+ full=false;await assert.rejects(f.api.call("ps_execute",{command}),/execution_not_authorized/);
+ }finally{f.api.close()}
+});
+test("verified remote full grant is independent of the local diagnostics timer",async()=>{
+ const f=fixture(false);try{
+ const command="Write-Output 'hello'";
+ await assert.rejects(f.api.call("ps_execute",{command},{remote:true}),/execution_not_authorized/);
+ const t=await f.api.call("ps_execute",{command},{remote:true,remoteGrant:true});
+ assert.equal(f.invocation()[1].at(-1),command);
+ assert.equal((await f.api.call("ps_task_status",{id:t.id},{remote:true,owned:true})).id,t.id);
  }finally{f.api.close()}
 });

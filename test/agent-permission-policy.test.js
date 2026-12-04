@@ -16,3 +16,12 @@ test("explicit deleted input cannot confer rights and survives subsequent saves"
 
 test("active and hidden guard capacities are independent, with fail-closed guard limit",()=>{const C=CORE.agentAPI.permissionPolicy,guards=Array.from({length:C.maxGuards},(_,i)=>({...rule("D:\\G"+i),deleted:true})),active=Array.from({length:C.maxRules},(_,i)=>rule("D:\\A"+i));const p=build([...guards,...active]);assert.equal(visibleRules(p).length,C.maxRules);assert.equal(p.rules.length,C.maxRules+C.maxGuards);assert.throws(()=>build([...p.rules,rule("D:\\Extra")],p));assert.throws(()=>build(p.rules.filter(r=>r.path!=="D:\\A0"),p),{code:"guard_limit"});const q=build(p.rules.filter(r=>r.path!=="D:\\G0"),p);assert.equal(q.rules.length,p.rules.length);const restored=validatePolicy(upsertRule(build(guards),rule("D:\\G0",8)),build(guards));assert.equal(visibleRules(restored).length,1);assert.equal(previewPermission(p,[{path:"D:\\G1\\x",mask:8}]).decision,"deny")});
 test("legacy explicit deny and paused rules are not guessed to be deleted",()=>{const p=build([rule("ALL"),rule("D:\\Old",0,"allow",false),rule("D:\\Paused",8,"allow",false)]);assert.equal(visibleRules(p).length,3);assert.equal(previewPermission(p,[{path:"D:\\Old\\a",mask:8}]).decision,"deny");assert.equal(previewPermission(p,[{path:"D:\\Paused\\a",mask:8}]).decision,"deny")});
+
+test("full PowerShell grant must be active, automatic, complete and unrestricted",async()=>{
+ const {hasFullPowerShellGrant}=await import("../agent-permission-policy.js");
+ const rule={path:"ALL",mask:15,mode:"auto",enabled:true,expiresAt:null};
+ assert.equal(hasFullPowerShellGrant({enabled:true,rules:[rule]}),true);
+ for(const r of [{...rule,mask:14},{...rule,mode:"allow"},{...rule,enabled:false},{...rule,deleted:true},{...rule,expiresAt:"2000-01-01T00:00:00Z"}])assert.equal(hasFullPowerShellGrant({enabled:true,rules:[r]}),false);
+ assert.equal(hasFullPowerShellGrant({enabled:false,rules:[rule]}),false);
+ assert.equal(hasFullPowerShellGrant({enabled:true,rules:[rule,{...rule,path:"C:\\\\Private",mask:8}]}),false);
+});

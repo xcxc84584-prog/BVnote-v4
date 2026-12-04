@@ -5,29 +5,32 @@ import {readFileSync,writeFileSync,unlinkSync,existsSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve} from "node:path";
 import {spawnSync,spawn} from "node:child_process";
-// Fixed diagnostic commands only; no caller-provided scripts or arguments.
-export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false}){
+// Diagnostic aliases remain restricted; raw scripts require the explicit full grant.
+export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false,fullAccess=()=>false}){
  const P=policy,tasks=new Map();let expires=enabled?clock()+P.grantMs:0;
  const fail=code=>Object.assign(Error(code),{code});
- const active=()=>clock()<expires;
+ const diagnosticActive=()=>clock()<expires;
+ const localFull=()=>fullAccess()===true;
+ const active=()=>diagnosticActive()||localFull();
  const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,error:t.error??null,bytes:t.bytes,truncated:t.truncated});
- const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);record({event:P.event,trace:t.id,operation:t.command,ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});};
+ const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});};
  const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;t.state="stopping";t.reason=state;t.child.kill();};
  const revoke=()=>{expires=0;for(const t of tasks.values())stop(t,"revoked")};
- const timer=setInterval(()=>{if(expires&& !active())revoke()},250);timer.unref?.();
- const tools=Object.entries({ps_status:{},ps_execute:{command:{type:"string",enum:Object.keys(P.commands)}},ps_task_status:{id:{type:"string"}},ps_task_output:{id:{type:"string"},offset:{type:"integer"}},ps_cancel:{id:{type:"string"}},ps_history:{}}).map(([name,properties])=>({name,description:"PowerShell diagnostic: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="offset"),additionalProperties:false},annotations:{readOnlyHint:!["ps_execute","ps_cancel"].includes(name),destructiveHint:false}}));
- async function call(name,args={}){
+ const timer=setInterval(()=>{if(expires&&!diagnosticActive()){expires=0;for(const t of tasks.values())if(t.authorization==="diagnostic")stop(t,"revoked")}for(const t of tasks.values())if(t.authorization==="local-full"&&!localFull())stop(t,"revoked")},250);timer.unref?.();
+ const tools=Object.entries({ps_status:{},ps_execute:{command:{type:"string"}},ps_task_status:{id:{type:"string"}},ps_task_output:{id:{type:"string"},offset:{type:"integer"}},ps_cancel:{id:{type:"string"}},ps_history:{}}).map(([name,properties])=>({name,description:"PowerShell (raw commands require full grant): "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="offset"),additionalProperties:false},annotations:{readOnlyHint:!["ps_execute","ps_cancel"].includes(name),destructiveHint:name==="ps_execute"||name==="ps_cancel"}}));
+ async function call(name,args={},access={}){
+ const full=access.remoteGrant===true||(!access.remote&&localFull()),ready=diagnosticActive()||full;
  const spec=tools.find(t=>t.name===name)?.inputSchema;
  if(!spec||!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(spec.properties,k))||spec.required.some(k=>!Object.hasOwn(args,k)))throw fail("invalid_arguments");
- if(name==="ps_status")return {ok:true,executionReady:active(),expiresAt:expires||null,commands:Object.keys(P.commands),authorizationRequired:!active()};
- if(!active())throw fail("execution_not_authorized");
+ if(name==="ps_status")return {ok:true,executionReady:ready,expiresAt:expires||null,commands:Object.keys(P.commands),fullCommandAuthorized:full,authorizationRequired:!ready};
+ if(!ready&&!(access.remote&&access.owned&&name!=="ps_execute"))throw fail("execution_not_authorized");
  if(name==="ps_history")return {tasks:[...tasks.values()].map(view)};
  if(name==="ps_execute"){
- if(typeof args.command!=="string"||!Object.hasOwn(P.commands,args.command))throw fail("command_not_allowed");
+ if(typeof args.command!=="string"||!args.command.trim()||(!full&&!Object.hasOwn(P.commands,args.command)))throw fail("command_not_allowed");
  if([...tasks.values()].filter(t=>t.ended===undefined).length>=P.maxConcurrent)throw fail("task_busy");
  while(tasks.size>=P.maxTasks){const first=[...tasks.values()].find(t=>t.ended!==undefined);if(!first)throw fail("task_busy");tasks.delete(first.id)}
- const t={id:randomUUID(),command:args.command,state:"running",started:clock(),bytes:0,truncated:false,output:[]};
- const child=launch(ps,["-NoProfile","-NonInteractive","-Command",P.commands[args.command]],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]});t.child=child;tasks.set(t.id,t);
+ const t={id:randomUUID(),command:args.command,authorization:access.remoteGrant?"remote-full":full?"local-full":"diagnostic",state:"running",started:clock(),bytes:0,truncated:false,output:[]};
+ const child=launch(ps,["-NoProfile","-NonInteractive","-Command",Object.hasOwn(P.commands,args.command)?P.commands[args.command]:args.command],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]});t.child=child;tasks.set(t.id,t);
  const append=(stream,chunk)=>{const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;stop(t,"output_limit")}};
  child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
  child.once("error",e=>{t.error=typeof e?.code==="string"&&/^[A-Z0-9_]+$/.test(e.code)?e.code:"spawn_failed";finish(t,"failed")});child.once("close",code=>finish(t,t.reason||(code===0?"completed":"failed"),code));
@@ -89,12 +92,13 @@ async function main(){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
    const {CORE}=await import("./linkcore.js");
+   const {hasFullPowerShellGrant}=await import("./agent-permission-policy.js");
    let bound=null;
    control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;return result}return bound.sync(b)},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    const {createMcpChannel}=await import("./agent-channel.js");
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
-   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics")});
+   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...diagnostics,...psTasks.tools];
    const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
@@ -105,12 +109,12 @@ async function main(){
    const connectRemote=(owner,credential)=>{
     const endpoint=new URL(CORE.apiOrigin);endpoint.protocol="wss:";endpoint.pathname=REMOTE_AGENT.paths.connect;
     const owned=new Set(),running=new Set();let generation=0;
-    const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id}).catch(()=>{});running.clear()};
+    const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
-     if(name==="ps_execute"){const current=generation,value=await psTasks.call(name,args);owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
-     if(name==="ps_history"){const value=await psTasks.call(name,args);return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
+     if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,value=await psTasks.call("ps_execute",args,{remote:true,remoteGrant:name==="ps_execute_full"});owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
+     if(name==="ps_history"){const value=await psTasks.call(name,args,{remote:true,owned:true});return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
      if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});
-     const value=await psTasks.call(name,args);if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
+     const value=await psTasks.call(name,args,{remote:true,owned:name!=="ps_status"});if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
     };
     const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:scopedCall,record,onDisconnect:cancelRemote});
     remote?.close();remote=next;return {ok:true};

@@ -7,12 +7,12 @@ const P=CORE.agentAPI.pluginMCP,A=CORE.agentAPI;
 const str={type:"string"},bool={type:"boolean"};
 const schemas={status:{},list:{parentId:str,pageSize:{type:"integer"},pageToken:str},metadata:{id:str},read:{id:str},create:{parentId:str,name:str,content:str},write:{id:str,content:str},mkdir:{parentId:str,name:str},trash:{id:str,confirm:bool},download_chunk:{id:str,offset:{type:"integer"},length:{type:"integer"},version:str},upload_start:{parentId:str,name:str,total:{type:"integer"}},upload_status:{session:str},upload_chunk:{session:str,offset:{type:"integer"},content:str}};
 const required={metadata:["id"],read:["id"],create:["name","content"],write:["id","content"],mkdir:["name"],trash:["id","confirm"],download_chunk:["id","offset"],upload_start:["name","total"],upload_status:["session"],upload_chunk:["session","offset","content"]};
-const remoteSchemas={remote_devices:{},remote_status:{deviceId:str},ps_status:{deviceId:str},ps_execute:{deviceId:str,command:{type:"string",enum:Object.keys(A.powershellExecution.commands)},confirm:bool},ps_task_status:{deviceId:str,id:str},ps_task_output:{deviceId:str,id:str,offset:{type:"integer"}},ps_cancel:{deviceId:str,id:str},ps_history:{deviceId:str}};
+const remoteSchemas={remote_devices:{},remote_status:{deviceId:str},ps_status:{deviceId:str},ps_execute:{deviceId:str,command:{type:"string"},confirm:bool},ps_task_status:{deviceId:str,id:str},ps_task_output:{deviceId:str,id:str,offset:{type:"integer"}},ps_cancel:{deviceId:str,id:str},ps_history:{deviceId:str}};
 Object.assign(schemas,remoteSchemas);
 for(const [name,props] of Object.entries(remoteSchemas))required[name]=Object.keys(props).filter(k=>k!=="offset");
 const remote=name=>Object.hasOwn(remoteSchemas,name);
 const allowed=(claims,name)=>remote(name)?claims?.role==="plugin_mcp"&&claims.permissions?.includes(P.executePermission):claims?.permissions?.includes(A.operations[name]);
-export const permittedTools=claims=>Object.keys(schemas).filter(name=>allowed(claims,name)).map(name=>({name,description:(remote(name)?"Authorized fixed PowerShell diagnostics: ":"Authorized storage: ")+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:remote(name)?!["ps_execute","ps_cancel"].includes(name):A.operations[name]==="read",destructiveHint:["write","trash","ps_cancel"].includes(name),openWorldHint:true}}));
+export const permittedTools=claims=>Object.keys(schemas).filter(name=>allowed(claims,name)).map(name=>({name,description:(remote(name)?"Authorized PowerShell (raw commands require active 1111_ALL_auto): ":"Authorized storage: ")+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:remote(name)?!["ps_execute","ps_cancel"].includes(name):A.operations[name]==="read",destructiveHint:["write","trash","ps_execute","ps_cancel"].includes(name),openWorldHint:true}}));
 export async function pluginMcp(req,env,sql,claims){
  const trace=crypto.randomUUID(),start=Date.now();let status=500;
  const reply=(data,s=200)=>{status=s;return Response.json(data,{status:s,headers:{"Cache-Control":"no-store"}})};
@@ -29,7 +29,7 @@ export async function pluginMcp(req,env,sql,claims){
  if(!allowed(claims,name))return {status:403,data:{error:"forbidden"}};
  if(Object.keys(args).some(k=>!Object.hasOwn(schemas[name],k)||(schemas[name][k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schemas[name][k].type))||(required[name]??[]).some(k=>!Object.hasOwn(args,k))||(name==="trash"&&args.confirm!==true))return {error:"invalid_arguments"};
  if(remote(name)){
-  if(name==="ps_execute"&&(args.confirm!==true||!Object.hasOwn(A.powershellExecution.commands,args.command)))return {status:400,data:{error:"invalid_diagnostic_or_confirmation"}};
+  if(name==="ps_execute"&&(args.confirm!==true||!args.command.trim()))return {status:400,data:{error:"invalid_command_or_confirmation"}};
   const {deviceId,confirm,...parameters}=args;
   const path=name==="remote_devices"?REMOTE_DEVICE_PATH:name==="remote_status"?REMOTE_PATHS.status:REMOTE_PATHS.task;
   const payload=name==="remote_devices"?{action:"list"}:name==="remote_status"?{deviceId}:{deviceId,operation:name,arguments:parameters,confirm};
