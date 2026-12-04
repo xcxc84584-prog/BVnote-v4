@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [release.json, scripts/release.mjs]
+    paths: [release.json, scripts/release.mjs, .github/workflows/release-sync.yml]
 permissions:
   contents: write
 concurrency:
@@ -20,6 +20,10 @@ jobs:
           node-version: '22'
       - run: node scripts/release.mjs
       - run: node scripts/release.mjs --check
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm install --prefix server
+      - run: npm test
+      - run: npm --prefix server run deploy:dry-run
       - name: Commit generated release files
         run: |
           git config user.name "github-actions[bot]"
