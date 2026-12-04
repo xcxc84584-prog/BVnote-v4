@@ -41,19 +41,19 @@ test("disabled state, route cleanup and language updates do not select files",()
  f.setAvailable(true);f.trigger.click();f.setAvailable(false);f.upload.click();assert.equal(f.uploads(),0);
  f.result.dismiss("route");assert.equal(f.menu.hidden,true);
  f.setAvailable(true);f.trigger.click();f.agent.click();f.result.dismiss("route");assert.equal(f.dialog.open,false);
- f.locale("b");assert.equal(f.trigger.attrs["aria-label"],"b:ws_composerActions");assert.equal(f.upload.children[1].textContent,"b:ws_uploadAttachment");assert.equal(f.agent.children[1].textContent,"b:ws_agentManagement");
+ f.locale("b");assert.equal(f.trigger.attrs["aria-label"],"b:ws_composerActions");assert.equal(f.upload.children[1].textContent,"b:ws_panelAttachment");assert.equal(f.agent.children[1].textContent,"b:ws_panelAgent");
 });
 
-test("download comes first, Agent stays second, and attachment upload comes last",()=>{
+test("attachment comes first, then download, Agent and Enter mode",()=>{
  const doc=Object.assign(new EventTarget(),{createElement:()=>new Node(),createElementNS:()=>new Node()});
  const trigger=new Node(),dialog=new Node(),calls=[];
  let canDownload=true;
  const result=initComposerActions({trigger,dialog,doc,t:key=>key,record:()=>{},config:CORE.workspace.composerActions,available:()=>true,
   canDownload:()=>canDownload,onDownload:()=>calls.push("download"),onUpload:()=>calls.push("upload")});
- const menu=result.element.children[1], [download,agent,upload]=menu.children;
- assert.deepEqual(menu.children.map(button=>button.children[1].textContent),["ws_downloadChat","ws_agentManagement","ws_uploadAttachment"]);
- trigger.click(0);assert.equal(download.focused,true);download.click();
+ const menu=result.element.children[1], [upload,download,agent,mode]=menu.children;
+ assert.deepEqual(menu.children.map(button=>button.children[1].textContent),["ws_panelAttachment","ws_panelDownload","ws_panelAgent","ws_enterSend"]);
+ trigger.click(0);assert.equal(upload.focused,true);download.click();
  trigger.click();upload.click();
  assert.deepEqual(calls,["download","upload"]);
- canDownload=false;trigger.click(0);assert.equal(agent.focused,true);
+ canDownload=false;trigger.click(0);assert.equal(download.disabled,true);assert.equal(upload.focused,true);mode.click();assert.equal(mode.children[1].textContent,"ws_enterNewline");assert.equal(menu.hidden,false);mode.click();assert.equal(mode.children[1].textContent,"ws_enterSend");
 });

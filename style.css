@@ -54,7 +54,7 @@ body[data-page="workspace"] header{flex-direction:row;justify-content:space-betw
 /* Keep short chats at full viewport height; preserve document-based virtual scrolling. */
 body[data-page="workspace"] main{flex:1 0 auto}
 body[data-page="workspace"] #workspace{flex:1 0 auto}
-#workspace .wsComposer{margin-top:auto;flex-shrink:0;z-index:2;flex-wrap:nowrap}
+#workspace .wsComposer{margin-top:auto;flex-shrink:0;z-index:2;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end}
 
 /* Keep search above virtual rows and composer without changing document scrolling. */
 #workspace .wsSearch{flex-shrink:0;z-index:2}
@@ -229,20 +229,18 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 
 .cloudProgressActions{display:flex;gap:var(--sync-ui-row-gap);align-items:stretch;margin-block-start:var(--sync-ui-row-gap)}.cloudProgressActions>button{flex:1 1 0;min-width:0;min-height:var(--agent-row-height,44px);white-space:normal;overflow-wrap:anywhere;margin:0;padding-inline:var(--sync-ui-row-gap)}.cloudProgressActions>button[hidden],#cloudProgressSource[hidden]{display:none!important}#wsCloud[data-push-running="true"]{position:relative}#wsCloud[data-push-running="true"]::after{content:"";position:absolute;inset-block-start:var(--sync-ui-row-gap);inset-inline-end:var(--sync-ui-row-gap);inline-size:var(--sync-ui-row-gap);block-size:var(--sync-ui-row-gap);border-radius:50%;background:var(--text)}
 
-/* Composer actions share the existing palette and stay outside the chat row layout. */
+/* Composer actions share the existing palette in a compact bottom panel. */
 .wsComposerActions{position:relative;flex:none;align-self:center}
 .wsComposerActionTrigger{display:grid;place-items:center;width:44px}
 .wsComposerPlus{display:block;font-size:1.45rem;font-weight:400;line-height:1;transform-origin:center;transition:transform var(--ws-action-ms) ease-out}
 .wsComposerActionTrigger[aria-expanded=true]{background:var(--hover)}
 .wsComposerActionTrigger[aria-expanded=true] .wsComposerPlus{transform:rotate(var(--ws-action-rotate))}
-.wsComposerActionMenu{position:absolute;bottom:calc(100% + var(--ws-action-gap));inset-inline-start:0;z-index:3;display:grid;min-inline-size:min(var(--ws-action-width),calc(100vw - 32px));max-inline-size:calc(100vw - 32px);padding:var(--ws-action-inset);border:1px solid var(--border);border-radius:var(--ws-action-radius);background:var(--surface);box-shadow:0 8px 24px #0002;box-sizing:border-box}
+.wsComposerActionMenu{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--ws-panel-columns),minmax(0,1fr));margin-inline:calc(-1 * clamp(12px,4vw,40px));margin-bottom:calc(-1 * max(10px,env(safe-area-inset-bottom)));padding:var(--ws-panel-padding) clamp(12px,4vw,40px) max(var(--ws-panel-padding),env(safe-area-inset-bottom));background:var(--hover);box-sizing:border-box}
 .wsComposerActionMenu[hidden]{display:none!important}
-.wsComposer .wsComposerActionRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--ws-action-gap);width:100%;min-height:var(--ws-action-row);text-align:start;white-space:normal;overflow-wrap:anywhere;border:0;background:transparent;color:var(--text);border-radius:calc(var(--ws-action-radius) - var(--ws-action-inset))}
-.wsComposerActionRow+.wsComposerActionRow{border-top:1px solid var(--border)}
-.wsComposerActionRow:hover,.wsComposerActionRow:focus-visible{background:var(--hover)}
+.wsComposer .wsComposerActionRow{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--ws-panel-gap);min-width:0;width:100%;min-height:var(--ws-panel-touch);padding:0 2px;text-align:center;white-space:normal;overflow-wrap:anywhere;font-size:var(--ws-panel-label);line-height:1.2;border:0;background:transparent;color:var(--text);border-radius:var(--ws-action-radius)}
+.wsComposerActionRow:hover,.wsComposerActionRow:focus-visible{background:var(--surface)}
 #workspace .wsComposerActionRow svg{width:var(--ws-action-icon);height:var(--ws-action-icon);flex:none}
-.wsComposerActionRow svg:last-child{opacity:.65}
-@media(prefers-reduced-motion:no-preference){.wsComposerActionMenu:not([hidden]){animation:wsComposerActionIn var(--ws-action-ms) ease-out}@keyframes wsComposerActionIn{from{opacity:0;transform:translateY(var(--ws-action-inset))}to{opacity:1;transform:translateY(0)}}}
+@media(prefers-reduced-motion:no-preference){.wsComposerActionMenu:not([hidden]){animation:wsComposerActionIn var(--ws-action-ms) ease-out}@keyframes wsComposerActionIn{from{opacity:0;transform:translateY(var(--ws-panel-padding))}to{opacity:1;transform:translateY(0)}}}
 @media(prefers-reduced-motion:reduce){.wsComposerPlus{transition:none}}
 #wsAgentManagementDialog{width:min(var(--ws-agent-management-width),calc(100vw - 32px));box-sizing:border-box}
 #wsAgentManagementDialog .dialogHead{border-bottom:1px solid var(--border);margin-bottom:0;padding-bottom:8px;gap:8px}
