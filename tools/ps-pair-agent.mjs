@@ -23,7 +23,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  if(!active())throw fail("execution_not_authorized");
  if(name==="ps_history")return {tasks:[...tasks.values()].map(view)};
  if(name==="ps_execute"){
- if(!Object.hasOwn(P.commands,args.command))throw fail("command_not_allowed");
+ if(typeof args.command!=="string"||!Object.hasOwn(P.commands,args.command))throw fail("command_not_allowed");
  if([...tasks.values()].filter(t=>t.ended===undefined).length>=P.maxConcurrent)throw fail("task_busy");
  while(tasks.size>=P.maxTasks){const first=[...tasks.values()].find(t=>t.ended!==undefined);if(!first)throw fail("task_busy");tasks.delete(first.id)}
  const t={id:randomUUID(),command:args.command,state:"running",started:clock(),bytes:0,truncated:false,output:[]};
@@ -39,9 +39,9 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  const offset=args.offset??0;if(!Number.isSafeInteger(offset)||offset<0||offset>t.bytes)throw fail("invalid_offset");
  const data=Buffer.concat(t.output.map(x=>x.data)).subarray(offset);return {...view(t),offset,nextOffset:offset+data.length,encoding:"base64",contentBase64:data.toString("base64")};
  }
- return {tools,call,revoke,close(){clearInterval(timer);revoke()}};
+ return {tools,call,revoke,active,close(){clearInterval(timer);revoke()}};
 }
-export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,record=()=>{}}){
+export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,executionReady=()=>false,record=()=>{}}){
  const C=config,expected=Buffer.from("Bearer "+token),operationExpected=operationToken?Buffer.from("Bearer "+operationToken):null,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
  if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.blockedPorts?.includes(C.port)||C.host!=="127.0.0.1")throw Error("invalid_config");
  const server=createServer({maxHeaderSize:C.maxBodyBytes},async(req,res)=>{
@@ -64,7 +64,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
-   const controlReady=!!control;const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:false,trace});
+   const controlReady=!!control;const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:executionReady(),trace});
   }catch{if(!res.headersSent)reply(500,{error:"pair_failed"})}
   finally{const ms=Math.round(performance.now()-started);record({kind:status<400?"http":"error",event:"local_ps_http",trace,status,ok:status<400,durationMs:ms,bytesIn,bytesOut,KBps:ms>0?Math.round((bytesIn+bytesOut)/1024*1000/ms):null})}
  });
@@ -84,7 +84,7 @@ async function main(){
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
   const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
-  let control=null,api=null,operationToken=null;
+  let control=null,api=null,operationToken=null,executionReady=()=>false;
   if(C.managedModules===true){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
@@ -95,12 +95,13 @@ async function main(){
    const {createMcpChannel}=await import("./agent-channel.js");
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
    const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics")});
+   executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...diagnostics,...psTasks.tools];
-   const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:false,storageReady:!!bound,tools:tools.map(t=>t.name)}};
+   const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
    api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
   }
-  const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,record});
+  const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,executionReady,record});
   let timer;const shutdown=()=>{clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
   server.once("error",()=>{clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
   server.listen({host:C.host,port:C.port,exclusive:true},()=>{console.log(T.ready+"\nPORT: "+C.port+"\nTOKEN: "+token+"\n"+T.returnPage+"\n"+T.keepOpen);timer=setInterval(()=>{if(existsSync(stop))shutdown()},500);});
