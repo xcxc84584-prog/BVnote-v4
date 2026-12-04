@@ -33,14 +33,14 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
  }
  async function request(url,token,data,chain){
   const started=performance.now(),raw=JSON.stringify(data),bytesIn=new TextEncoder().encode(raw).length;let status=0,bytesOut=0,ok=false;
-  try{const r=await fetch(url,{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:raw,...(url.startsWith("http://"+P.host+":")?{mode:"cors",targetAddressSpace:"loopback"}:{}),signal:AbortSignal.timeout(C.taskTimeoutMs+P.timeoutMs)});status=r.status;const result=await r.text();bytesOut=new TextEncoder().encode(result).length;if(!r.ok)throw Error("remote_http");ok=true;return JSON.parse(result)}
+  try{const r=await fetch(url,{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:raw,...(url.startsWith("http://"+P.host+":")?{mode:"cors",targetAddressSpace:"loopback"}:{}),signal:AbortSignal.timeout(C.taskTimeoutMs+P.timeoutMs)});status=r.status;const result=await r.text();bytesOut=new TextEncoder().encode(result).length;let parsed;try{parsed=JSON.parse(result)}catch{throw Error("invalid_response")}if(!r.ok||parsed.ok===false)throw Error(parsed.value?.error||parsed.error||"remote_http");ok=true;return parsed}
   finally{const ms=performance.now()-started,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:chain.chainId,operation:"remote",status,ok,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(P.metrics.http,ms);if(rate!==null)perf.observe(P.metrics.rate,rate)}
  }
  const local=(path,p,data,chain)=>request("http://"+P.host+":"+p.port+path,p.token,data,chain);
  async function run(fn){
   if(busy||!active())return;const id=epoch,owner=context().user?.sub,chain=beginInteraction(record,E.step);busy=true;notice="";paint();let ok=false;
   try{await fn(owner,chain,()=>id===epoch&&active()&&context().user?.sub===owner);ok=true}
-  catch{if(id===epoch)notice="error";record("error",E.error,{chainId:chain.chainId,ok:false})}
+  catch(e){if(id===epoch)notice="error:"+(/^[a-z0-9_]+$/.test(e?.message||"")?e.message:"remote_http");record("error",E.error,{chainId:chain.chainId,ok:false})}
   finally{if(id===epoch){busy=false;paint();observeFrame(record,chain,()=>!!container?.isConnected)}finishInteraction(record,chain,ok?"complete":"error")}
  }
  async function refresh(owner,chain,valid){
@@ -54,7 +54,7 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
  async function connect(){
   if(busy||!paired()||!await confirm(tr(6)))return;
   const p=paired(),minutes=permanent?null:Number(duration);
-  if(!p||minutes!==null&&(!Number.isInteger(minutes)||minutes<1||minutes>C.maxGrantMinutes)){notice="error";paint();return}
+  if(!p||minutes!==null&&(!Number.isInteger(minutes)||minutes<1||minutes>C.maxGrantMinutes)){notice="error:invalid_duration";paint();return}
   await run(async(owner,chain,valid)=>{
    const grant=await cloud(C.paths.device,{action:"issue",deviceId:p.deviceId,durationMinutes:minutes,confirm:true},owner,chain);
    try{if(!valid())throw Error("cancelled");await local(C.paths.localConnect,p,{owner,deviceId:p.deviceId,credential:grant.credential,confirm:true},chain)}
@@ -79,10 +79,10 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
  }
  function renderTasks(item,row){
   const commands=Object.keys(CORE.agentAPI.powershellExecution.commands);
-  const label=el("label",undefined,"permissionField"),select=el("select");select.disabled=busy;for(const [i,k] of commands.entries()){const opt=el("option",tw(9+i));opt.value=k;select.append(opt)}select.value=commandState.get(row.device_id)||commands[0];select.onchange=()=>commandState.set(row.device_id,select.value);label.append(el("span",tw(0)),select);
-  item.append(el("small",tw(6)),label,control(tw(1),()=>task(row,"ps_execute",{command:select.value},true)));
+  const label=el("label",undefined,"permissionField"),select=el("select",undefined,"remoteAgentInput");select.disabled=busy;for(const [i,k] of commands.entries()){const opt=el("option",tw(9+i));opt.value=k;select.append(opt)}select.value=commandState.get(row.device_id)||commands[0];select.onchange=()=>commandState.set(row.device_id,select.value);label.append(el("span",tw(0)),select);
+  const actions=el("div",undefined,"remoteAgentRow remoteAgentTaskActions");actions.append(label,control(tw(1),()=>task(row,"ps_execute",{command:select.value},true)));item.append(el("small",tw(6)),actions);
   const current=taskState.get(row.device_id);if(!current?.id)return;
-  item.append(el("small",tw(2)+": "+String(current.state||"")),control(tw(2),()=>task(row,"ps_task_status",{id:current.id})),control(tw(3),()=>task(row,"ps_task_output",{id:current.id,offset:0})),control(tw(4),()=>task(row,"ps_cancel",{id:current.id})));
+  const actions2=el("div",undefined,"remoteAgentRow remoteAgentTaskActions");actions2.append(control(tw(2),()=>task(row,"ps_task_status",{id:current.id})),control(tw(3),()=>task(row,"ps_task_output",{id:current.id,offset:0})),control(tw(4),()=>task(row,"ps_cancel",{id:current.id})));item.append(el("small",tw(2)+": "+String(current.state||"")),actions2);
   if(current.output)item.append(el("pre",current.output,"permissionCode"));
  }
  function paint(){
@@ -104,10 +104,10 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
    const grant=el("div",undefined,"remoteAgentDevice"),modes=el("div",undefined,"remoteAgentModes");
    const timed=control(lw(6),()=>{permanent=false;paint()}),forever=control(tr(5),()=>{permanent=true;paint()});
    timed.setAttribute("aria-pressed",String(!permanent));forever.setAttribute("aria-pressed",String(permanent));modes.append(timed,forever);grant.append(el("strong",lw(0)),modes);
-   if(!permanent){const label=el("label",undefined,"remoteAgentRow"),input=el("input");input.type="number";input.min=1;input.max=C.maxGrantMinutes;input.value=duration;input.disabled=busy;input.oninput=()=>{duration=input.value};label.append(el("span",tr(4)),input);grant.append(label)}
+   if(!permanent){const label=el("label",undefined,"remoteAgentRow"),input=el("input",undefined,"remoteAgentInput");input.type="number";input.min=1;input.max=C.maxGrantMinutes;input.value=duration;input.disabled=busy;input.oninput=()=>{duration=input.value};label.append(el("span",tr(4)),input);grant.append(label)}
    const current=rows.find(r=>r.device_id===p.deviceId&&!r.revoked_at&&!r.expired);const connectButton=control(current&&!current.online?lw(4):tr(2),connect);connectButton.disabled=busy||current?.online===true;grant.append(connectButton);container.append(grant);
   }
-  if(notice||busy){const status=el("small",busy?tr(13):notice==="error"?tr(10):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
+  if(notice||busy){const status=el("small",busy?tr(13):notice.startsWith("error")?tr(10)+(notice.includes(":")?" · "+notice.split(":")[1]:""):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
  }
  return {render(){container=el("section",undefined,"permissionGroup remoteAgentPanel");paint();return container},clear(){epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
 }
