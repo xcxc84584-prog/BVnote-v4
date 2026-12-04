@@ -1,0 +1,2 @@
+// Keep existing editor nodes, focus and scroll when a request is pending or fails.
+export function lockPermissionControls(root){const controls=[...root.querySelectorAll("button,input,select,textarea")].filter(n=>!n.classList.contains("permissionClose"));const states=controls.map(n=>[n,n.disabled]);for(const [n] of states)n.disabled=true;return ()=>{for(const [n,disabled] of states)n.disabled=disabled}}

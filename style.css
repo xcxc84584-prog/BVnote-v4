@@ -371,3 +371,23 @@ header button.brand:enabled{cursor:pointer}
 #permissionManagerDialog .permissionActionRow .permissionDanger{border-style:dashed;font-weight:600}
 #permissionManagerDialog .permissionPrimary{inline-size:100%}
 #permissionManagerDialog .permissionGlyph svg{display:block;inline-size:1.45em;block-size:1.45em}
+
+#permissionManagerDialog{max-block-size:calc(var(--permission-viewport-height,100dvh) - 2 * var(--agent-dialog-edge));overflow-x:hidden}
+#permissionManagerDialog .agentGlyph{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--text)}
+#permissionManagerDialog .permissionRow>.agentGlyph:last-child{opacity:1;inline-size:1em}
+
+#permissionManagerDialog .permissionRequestState{font-size:.8rem;color:var(--text);overflow-wrap:anywhere}
+#permissionManagerDialog .permissionRequestState[hidden],#permissionManagerDialog [hidden]{display:none!important}
+
+/* Permission reset uses existing palette and Agent layout tokens. */
+#permissionManagerDialog .permissionToggle{background:var(--hover);border-radius:var(--agent-dialog-radius);padding-inline:var(--agent-dialog-gap)}
+#permissionManagerDialog .permissionInlineAction{display:flex;justify-content:center;align-items:center;gap:calc(var(--agent-dialog-gap)*.6);inline-size:100%}
+#permissionManagerDialog .permissionResetSection{display:grid;gap:calc(var(--agent-dialog-gap)*.6);border-top:1px solid var(--border);padding-top:var(--agent-dialog-section-gap)}
+#permissionManagerDialog .permissionResetButton{text-decoration:none;border-style:solid;color:var(--text)}
+#permissionManagerDialog .permissionResetButton:disabled{color:var(--muted);opacity:.65}
+#permissionManagerDialog .permissionResetIntro,#permissionManagerDialog .permissionResetEmpty{display:grid;justify-items:center;text-align:center;gap:var(--agent-dialog-gap);padding:var(--agent-dialog-padding);overflow-wrap:anywhere}
+#permissionManagerDialog .permissionResetIntro p{margin:0;color:var(--text)}
+#permissionManagerDialog .permissionResetGlyph{display:grid;place-items:center;inline-size:var(--agent-dialog-row-height);block-size:var(--agent-dialog-row-height);border-radius:50%;background:var(--hover)}
+#permissionManagerDialog .permissionResetSummary{display:grid;background:var(--hover);border-radius:var(--agent-dialog-radius);padding-inline:var(--agent-dialog-gap)}
+#permissionManagerDialog .permissionResetSummary strong{text-align:end;overflow-wrap:anywhere}
+#permissionManagerDialog .permissionActionRow .permissionPrimary{background:var(--text);color:var(--bg)}
