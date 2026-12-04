@@ -3,12 +3,14 @@ import {constants} from "node:fs";
 import path from "node:path";
 import {createInterface} from "node:readline";
 import {createServer} from "node:http";
-import {timingSafeEqual,randomUUID} from "node:crypto";
-import {pathToFileURL} from "node:url";
+import {timingSafeEqual,randomUUID,randomBytes} from "node:crypto";
+import {pathToFileURL,fileURLToPath} from "node:url";
 import {createMcpChannel,runAgentTurn} from "../agent-channel.js";
 import {CORE} from "../linkcore.js";
 import {createLocalAgentAPI,localAgentTools} from "../local-agent-api.js";
 import {createNodePdf,readNodePdf} from "./local-agent-documents.mjs";
+import {createPathControl} from "./path-control.mjs";
+import {createPathControlServer} from "./path-control-http.mjs";
 import {createAuthorizedPathAPI} from "./authorized-path-api.mjs";
 import {normalizePath} from "../agent-permission-policy.js";
 const C=CORE.agentAPI.ai;
@@ -60,6 +62,22 @@ export async function pathPolicyAPI(policyFile){
  return createAuthorizedPathAPI({loadPolicy,protectedPaths:[policyPath],record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
 }
 async function main(argv){
+ if(argv[0]==="--managed-path"){
+ const [,owner,scope,agentPortRaw,controlPortRaw]=argv;
+ if(process.platform!=="win32"||!owner||!scope)throw failure("invalid_context");
+ const agentPort=Number(agentPortRaw),controlPort=Number(controlPortRaw);
+ if(![agentPort,controlPort].every(p=>Number.isInteger(p)&&p>=1024&&p<=65535)||agentPort===controlPort)throw failure("invalid_port");
+ const agentToken=process.env.CLUSTER_NOTE_LOCAL_TOKEN,controlToken=randomBytes(32).toString("hex");
+ if(typeof agentToken!=="string"||agentToken.length<32||!/^[A-Za-z0-9_-]+$/.test(agentToken))throw failure("local_token_required");
+ const record=e=>process.stderr.write(JSON.stringify(e)+"\n"),control=createPathControl({owner,scope,record});
+ const api=createAuthorizedPathAPI({loadPolicy:control.loadPolicy,approve:control.approve,protectedPaths:[path.dirname(path.dirname(fileURLToPath(import.meta.url)))],record});
+ const agent=serveLocal(api,{port:agentPort,token:agentToken}),ui=createPathControlServer({control,token:controlToken,port:controlPort,record});
+ let stopping=false;const stop=()=>{if(stopping)return;stopping=true;control.disconnect();agent.closeAllConnections();ui.closeAllConnections();agent.close();ui.close();void api.close()};
+ agent.on("error",()=>{process.exitCode=1;stop()});ui.on("error",()=>{process.exitCode=1;stop()});
+ ui.on("listening",()=>console.log("CONTROL PORT: "+controlPort+"\nCONTROL TOKEN: "+controlToken+"\nAGENT PORT: "+agentPort));
+ process.once("SIGINT",stop);process.once("SIGTERM",stop);return;
+ }
+
  if(argv[0]==="--path-policy"){
  const [,policyFile,cmd,...args]=argv;if(!policyFile||!["api","mcp","serve"].includes(cmd))throw failure("invalid_command");
  const api=await pathPolicyAPI(policyFile);
