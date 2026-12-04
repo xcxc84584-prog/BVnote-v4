@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0088";
-import {localPSWords} from "./local-ps-language.js?v=0088";
-import {buildSetup,validPort,validToken,windowsCandidate,verifyLocalPS} from "./local-ps-setup.js?v=0088";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0088";
-import {perf} from "./performance-monitor.js?v=0088";
+import {CORE} from "./linkcore.js?v=0089";
+import {localPSWords} from "./local-ps-language.js?v=0089";
+import {buildSetup,validPort,validToken,windowsCandidate,verifyLocalPS} from "./local-ps-setup.js?v=0089";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0089";
+import {perf} from "./performance-monitor.js?v=0089";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 export function initLocalPS({t,record,context,glyph,openPermissions}){

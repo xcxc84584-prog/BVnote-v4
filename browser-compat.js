@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0088";
+import {CORE} from "./linkcore.js?v=0089";
 const C=CORE.auth;
 export function inspectBrowser({userAgent="",secureContext=false,directoryPicker=false}={}){
  const embedded=C.embeddedMarkers.find(([,pattern])=>new RegExp(pattern,"i").test(userAgent))?.[0]||null;
