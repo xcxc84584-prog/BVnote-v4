@@ -4,7 +4,7 @@ import {handleTransfer} from "./agent-transfer.js";
 const P=CORE.agentAPI.pluginMCP,A=CORE.agentAPI;
 const str={type:"string"},bool={type:"boolean"};
 const schemas={status:{},list:{parentId:str,pageSize:{type:"integer"},pageToken:str},metadata:{id:str},read:{id:str},create:{parentId:str,name:str,content:str},write:{id:str,content:str},mkdir:{parentId:str,name:str},trash:{id:str,confirm:bool},download_chunk:{id:str,offset:{type:"integer"},length:{type:"integer"},version:str},upload_start:{parentId:str,name:str,total:{type:"integer"}},upload_status:{session:str},upload_chunk:{session:str,offset:{type:"integer"},content:str}};
-const required={metadata:["id"],read:["id"],create:["name","content"],write:["id","content"],mkdir:["name"],trash:["id","confirm"],download_chunk:["id","offset"],upload_start:["name","total"],upload_status:["session"],upload_chunk:["session","offset","content"]};
+const required={metadata:["id"],read:["id"],create:["name","content"],write:["id","content"],mkdir:["name"],trash:["id","confirm"],download_chunk:["id","offset","version"],upload_start:["name","total"],upload_status:["session"],upload_chunk:["session","offset","content"]};
 export const permittedTools=claims=>Object.keys(schemas).filter(name=>claims?.permissions?.includes(A.operations[name])).map(name=>({name,description:"Authorized storage: "+name+(["create","write"].includes(name)?" (base64 file content)":""),inputSchema:{type:"object",properties:schemas[name],required:required[name]??[],additionalProperties:false},annotations:{readOnlyHint:A.operations[name]==="read",destructiveHint:["write","trash"].includes(name)}}));
 export async function pluginMcp(req,env,sql,claims){
  const trace=crypto.randomUUID(),start=Date.now();let status=500;
