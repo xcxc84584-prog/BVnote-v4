@@ -73,7 +73,9 @@ try {
       $stalePid = 0
       if ([int]::TryParse(([IO.File]::ReadAllText($running)).Trim(),[ref]$stalePid) -and $stalePid -gt 0) {
         $candidate = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $stalePid) -ErrorAction Stop
-        if ($candidate -and (-not $candidate.ExecutablePath -or -not $candidate.CommandLine)) { throw 'agent_identity_unverifiable' }
+        if ($candidate -and $candidate.Name -eq 'node.exe' -and (-not $candidate.ExecutablePath -or -not $candidate.CommandLine)) { throw 'agent_identity_unverifiable' }
+        # A reused PID belonging to a different executable cannot be our Node agent.
+        if ($candidate -and -not $candidate.Name -and -not $candidate.ExecutablePath) { throw 'agent_identity_unverifiable' }
         if ($candidate -and $candidate.ExecutablePath -eq (Join-Path $root 'node.exe')) { throw 'agent_identity_mismatch' }
       }
     }
