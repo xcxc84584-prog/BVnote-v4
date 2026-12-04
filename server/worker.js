@@ -1,4 +1,5 @@
 import {callback as driveCallback,handleDrive} from "./drive-oauth.js";
+import {pluginMcp} from "./plugin-mcp.js";
 import {respondAi} from "./ai-agent-response.js";
 import {verifyAiKey} from "./ai-agent-verify.js";
 import {handleAgentStorage} from "./agent-storage.js";
@@ -48,6 +49,7 @@ async function handle(req,env){
  if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);
  if(path===CORE.agentStorage.sessionPath&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"drive",sub:u.sub},CORE.agentStorage.sessionSeconds),sub:u.sub,expiresIn:CORE.agentStorage.sessionSeconds})}
  if([CORE.agentAPI.grantPath,CORE.agentAPI.approvalPath,CORE.agentAPI.allowallPath,CORE.agentAPI.grantsPath,CORE.agentAPI.revokePath].includes(path)){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return agentControl(req,env,sql,c,(payload,seconds)=>token(env,payload,seconds))}
+ if([CORE.agentAPI.pluginMCP.path,CORE.agentAPI.pluginMCP.apiPath].includes(path)){const c=await claims(req,env,"agent_storage");if(!c||!await checkAgentGrant(sql,c))return fail("unauthorized",401);return pluginMcp(req,env,sql,c)}
  if(path===CORE.agentAPI.basePath||path.startsWith(CORE.agentAPI.basePath+"/")){const c=await claims(req,env,"agent_storage");if(!c)return fail("unauthorized",401);if(!await checkAgentGrant(sql,c))return fail("grant_revoked",401);const op=path.slice(CORE.agentAPI.basePath.length+1);if(CORE.agentAPI.transferOperations.includes(op))return handleTransfer(req,env,sql,c,op);return handleAgentStorage(req,env,sql,c)}
  if(path===CORE.storageProvider.cloud.basePath||path.startsWith(CORE.storageProvider.cloud.basePath+"/")){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return handleRepositoryStorage(req,env,sql,c)}
  if(path.startsWith("/user/drive/")){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return handleDrive(req,env,sql,c.sub)}
