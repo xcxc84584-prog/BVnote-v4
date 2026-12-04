@@ -192,6 +192,12 @@ del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0Cluster-Agent-S
 cd /d "%TEMP%"
 del /q "%~f0" & rmdir "%~dp0" 2>nul
 '@
+    if ($C.managedModules) {
+      $moduleCleanup = @($moduleNames | ForEach-Object { 'del /q "%~dp0' + ($_ -replace '/', '\') + '" 2>nul' })
+      $moduleCleanup += 'rmdir "%~dp0core" 2>nul'
+      $moduleCleanup += 'rmdir "%~dp0tools" 2>nul'
+      $uninstall = $uninstall.Replace('cd /d "%TEMP%"', (($moduleCleanup -join "`r`n") + "`r`n" + 'cd /d "%TEMP%"'))
+    }
     $uninstall=$uninstall.Replace('__STOP_FIRST__',[string]$T.stopFirst).Replace('__REMOVE_CONFIRM__',[string]$T.removeConfirm)
     foreach ($item in @(@{name='Cluster-Agent-Start.cmd';body=$start},@{name='Cluster-Agent-Stop.cmd';body=$stop},@{name='Cluster-Agent-Uninstall.cmd';body=$uninstall})) { [IO.File]::WriteAllText((Join-Path $stage $item.name),($item.body -replace '(?<!\r)\n',"`r`n"),$utf8) }
     if (-not (Test-FreePort $port)) { throw 'port_in_use' }
