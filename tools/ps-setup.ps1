@@ -136,10 +136,14 @@ try {
     $sha = [Security.Cryptography.SHA256]::Create(); try { $hash = ([BitConverter]::ToString($sha.ComputeHash($runtime))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
     if ($hash -ne '__RUNTIME_SHA__') { throw 'agent_integrity_failed' }
     [IO.File]::WriteAllBytes((Join-Path $stage 'agent.mjs'),$runtime)
-    $moduleEntries = @([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__MODULES_B64__')) | ConvertFrom-Json)
+    $moduleJson = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__MODULES_B64__'))
+    # Windows PowerShell 5.1 emits a JSON array as one pipeline object.
+    # Assign first, then enumerate its contents to avoid a nested array.
+    $decodedModules = ConvertFrom-Json -InputObject $moduleJson -ErrorAction Stop
+    $moduleEntries = @($decodedModules | Where-Object { $null -ne $_ })
     $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','package.json')
     if ($C.managedModules) {
-      if ($moduleEntries.Count -ne $moduleNames.Count) { throw 'invalid_module_manifest' }
+      if ($moduleEntries.Count -ne $moduleNames.Count) { throw ('invalid_module_manifest: expected=' + $moduleNames.Count + ', actual=' + $moduleEntries.Count) }
       $seen = @{}
       foreach ($entry in $moduleEntries) {
         $name = [string]$entry.path
