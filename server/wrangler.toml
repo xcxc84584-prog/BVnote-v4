@@ -21,3 +21,11 @@ crons = ["*/15 * * * *"]
 
 [version_metadata]
 binding = "CF_VERSION_METADATA"
+
+[[durable_objects.bindings]]
+name = "REMOTE_AGENT"
+class_name = "RemoteAgentChannel"
+
+[[migrations]]
+tag = "remote-agent-v1"
+new_sqlite_classes = ["RemoteAgentChannel"]

@@ -1,0 +1,84 @@
+import {neon} from "@neondatabase/serverless";
+import {REMOTE_AGENT as C,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
+import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
+export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
+const protocol="cluster-remote-v1";
+const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
+const fail=(error,status)=>json({error},status);
+const stub=(env,owner,id)=>env.REMOTE_AGENT.get(env.REMOTE_AGENT.idFromName(JSON.stringify([owner,id])));
+export async function invalidateRemote(env,owner,id){if(env.REMOTE_AGENT)await stub(env,owner,id).fetch("https://internal/invalidate",{method:"POST"})}
+export async function routeRemote(req,env,sql,claims){
+ if(!env.REMOTE_AGENT)return fail("remote_unavailable",503);
+ const u=new URL(req.url);
+ if(u.pathname===REMOTE_PATHS.connect){
+  if(req.method!=="GET"||req.headers.get("Upgrade")?.toLowerCase()!=="websocket")return fail("upgrade_required",426);
+  const owner=u.searchParams.get("owner"),id=u.searchParams.get("device");
+  const offers=(req.headers.get("Sec-WebSocket-Protocol")||"").split(",").map(x=>x.trim());
+  const credential=offers.find(x=>x.startsWith("credential."))?.slice(11);
+  if(!owner||owner.length>160||!validRemoteId(id)||!validRemoteCredential(credential)||!offers.includes(protocol)||!await authenticateRemoteDevice(sql,owner,id,credential))return fail("unauthorized",401);
+  return stub(env,owner,id).fetch("https://internal/connect",{headers:{Upgrade:"websocket","X-Remote-Owner":owner,"X-Remote-Device":id,"X-Remote-Digest":await credentialDigest(credential)}});
+ }
+ if(!claims?.sub)return fail("unauthorized",401);
+ if(req.method!=="POST")return fail("method_not_allowed",405);
+ if(Number(req.headers.get("Content-Length"))>C.maxMessageBytes)return fail("too_large",413);
+ const raw=await req.text();if(new TextEncoder().encode(raw).length>C.maxMessageBytes)return fail("too_large",413);
+ let b;try{b=JSON.parse(raw)}catch{return fail("invalid_json",400)}
+ if(!validRemoteId(b?.deviceId))return fail("invalid_device",400);
+ const target=stub(env,claims.sub,b.deviceId);
+ if(u.pathname===REMOTE_PATHS.status)return target.fetch("https://internal/status");
+ if(u.pathname!==REMOTE_PATHS.task)return fail("unknown_operation",404);
+ if(b.operation==="ps_execute"&&b.confirm!==true)return fail("confirmation_required",409);
+ let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation:b.operation,arguments:b.arguments??{}}))}catch{return fail("invalid_operation",400)}
+ return target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
+}
+export class RemoteAgentChannel{
+ constructor(state,env){this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
+ async valid(c){
+  if(!c)return false;
+  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return false}
+ }
+ disconnect(c,reason="device_offline"){
+  if(this.connection!==c)return;
+  this.connection=null;try{c.ws.close(["grant_revoked","invalid_message","connection_replaced"].includes(reason)?1008:1012,reason)}catch{}
+  for(const [id,p] of this.pending){clearTimeout(p.timer);p.resolve(fail(reason,503));this.pending.delete(id)}
+ }
+ async fetch(req){
+  const path=new URL(req.url).pathname;
+  if(path==="/connect"){
+   const c={owner:req.headers.get("X-Remote-Owner"),id:req.headers.get("X-Remote-Device"),digest:req.headers.get("X-Remote-Digest")};
+   if(!await this.valid(c))return fail("unauthorized",401);
+   if(this.connection)this.disconnect(this.connection,"connection_replaced");
+   const pair=new WebSocketPair();const [client,ws]=Object.values(pair);c.ws=ws;ws.accept();this.connection=c;this.lastSeen=Date.now();
+   ws.addEventListener("message",event=>{void this.receive(c,event.data)});
+   ws.addEventListener("close",()=>this.disconnect(c));ws.addEventListener("error",()=>this.disconnect(c));
+   return new Response(null,{status:101,webSocket:client,headers:{"Sec-WebSocket-Protocol":protocol}});
+  }
+  const c=this.connection;
+  if(path==="/invalidate"){if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");return json({ok:true})}
+  if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");else if(c&&Date.now()-this.lastSeen>C.heartbeatMs*3)this.disconnect(c,"device_stale");
+  if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null});
+  if(path!=="/task")return fail("not_found",404);
+  if(!c||this.connection!==c)return fail("device_offline",503);
+  if(this.pending.size>=C.maxPending)return fail("task_busy",429);
+  let task;try{task=parseRemoteMessage(await req.text());if(task.type!=="task")throw Error()}catch{return fail("invalid_task",400)}
+  if(this.connection!==c||this.pending.size>=C.maxPending)return fail("task_busy",429);
+  return new Promise(resolve=>{
+   const start=Date.now();const timer=setTimeout(()=>{this.pending.delete(task.id);resolve(fail("task_timeout",504));console.info("remote_agent_task",{trace:task.id,status:504,durationMs:Date.now()-start})},C.taskTimeoutMs);
+   this.pending.set(task.id,{resolve,timer,start});
+   try{c.ws.send(JSON.stringify(task))}catch{this.disconnect(c)}
+  });
+ }
+ async receive(c,raw){
+  if(this.connection!==c)return;
+  let m;try{m=parseRemoteMessage(raw)}catch{this.disconnect(c,"invalid_message");return}
+  if(!await this.valid(c)){this.disconnect(c,"grant_revoked");return}
+  if(this.connection!==c)return;
+  this.lastSeen=Date.now();
+  if(m.type==="ping"){try{c.ws.send(JSON.stringify({version:C.version,type:"pong"}))}catch{this.disconnect(c)}return}
+  if(m.type!=="result"){this.disconnect(c,"invalid_message");return}
+  const p=this.pending.get(m.id);if(!p)return;
+  this.pending.delete(m.id);clearTimeout(p.timer);
+  console.info("remote_agent_task",{trace:m.id,status:m.ok?200:400,durationMs:Date.now()-p.start,bytes:new TextEncoder().encode(raw).length});
+  p.resolve(json({id:m.id,ok:m.ok,value:m.value},m.ok?200:400));
+ }
+}

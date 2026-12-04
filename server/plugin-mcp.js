@@ -31,7 +31,7 @@ export async function pluginMcp(req,env,sql,claims){
  if(b.method==="initialize")return rpc(id,{protocolVersion:P.supportedProtocols.includes(b.params?.protocolVersion)?b.params.protocolVersion:P.protocol,capabilities:{tools:{}},serverInfo:{name:CORE.name,version:CORE.version}});
  if(b.method==="ping")return rpc(id,{});
  if(b.method==="tools/list")return rpc(id,{tools:permittedTools(claims)});
- if(b.method==="tools/call"){const result=await invoke(b.params?.name,b.params?.arguments??{});return rpc(id,{content:[{type:"text",text:JSON.stringify(result.data??result)}],isError:!result.status||result.status>=400})}
+ if(b.method==="tools/call"){const result=await invoke(b.params?.name,b.params?.arguments??{});const data=result.data??result;const isError=!result.status||result.status>=400;const structuredContent=!isError&&typeof data.content==="string"?{...data,contentBase64:data.content}:data;return rpc(id,{content:[{type:"text",text:JSON.stringify(structuredContent)}],structuredContent,isError})}
  return error(id,-32601,"Method not found");
  }finally{console.info(P.events.http,{trace,status,durationMs:Date.now()-start})}
 }

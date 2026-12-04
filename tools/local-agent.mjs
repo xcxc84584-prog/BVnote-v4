@@ -40,7 +40,7 @@ export function serveLocal(api,{port=0,token}){
  const reply=(status,value)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"});res.end(JSON.stringify(value))};
  const a=Buffer.from(req.headers.authorization||"");if(req.headers.origin||!/^127\.0\.0\.1(?::\d+)?$/.test(req.headers.host||"")||a.length!==expected.length||!timingSafeEqual(a,expected))return reply(403,{error:"forbidden"});
  if(req.method!=="POST"||!["/v1/read","/v1/call","/mcp"].includes(req.url))return reply(404,{error:"not_found"});
- try{let n=0;const chunks=[];for await(const chunk of req){n+=chunk.length;if(n>C.localRequestBytes){reply(413,{error:"too_large"});return}chunks.push(chunk)}const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(req.url==="/mcp"){const result=await dispatchMcp(api,b);if(result===null){res.writeHead(202,{"Cache-Control":"no-store"});res.end();return}return reply(200,result)}if(req.url==="/v1/read"&&(api.tools||localAgentTools).find(t=>t.name===b.operation)?.annotations?.readOnlyHint===false)return reply(403,{error:"file_permission_denied"});return reply(200,await api.call(b.operation,b.arguments))}catch(e){return reply(400,{error:code(e)})}
+ try{let n=0;const chunks=[];for await(const chunk of req){n+=chunk.length;if(n>C.localRequestBytes){reply(413,{error:"too_large"});return}chunks.push(chunk)}const b=JSON.parse(Buffer.concat(chunks).toString("utf8"));if(req.url==="/mcp"){const result=await dispatchMcp(api,b);if(result===null){res.writeHead(202,{"Cache-Control":"no-store"});res.end();return}return reply(200,result)}if(req.url==="/v1/read"&&(api.tools||localAgentTools).find(t=>t.name===b.operation)?.annotations?.readOnlyHint!==true)return reply(403,{error:"file_permission_denied"});return reply(200,await api.call(b.operation,b.arguments))}catch(e){return reply(400,{error:code(e)})}
  });
  server.requestTimeout=C.timeoutMs;server.listen(port,"127.0.0.1");return server
 }
@@ -61,7 +61,16 @@ export async function pathPolicyAPI(policyFile){
  await loadPolicy();
  return createAuthorizedPathAPI({loadPolicy,protectedPaths:[policyPath],record:e=>process.stderr.write(JSON.stringify(e)+"\n")});
 }
+export async function callPairedAgent(port,token,operation,args={},fetcher=fetch){
+ if(!Number.isInteger(port)||port<1024||port>65535)throw failure("invalid_port");
+ if(typeof token!=="string"||! /^[a-f0-9]{64}$/.test(token))throw failure("local_token_required");
+ if(typeof operation!=="string"||! /^[a-z][a-z0-9_]*$/.test(operation)||!args||typeof args!=="object"||Array.isArray(args))throw failure("invalid_arguments");
+ const body=JSON.stringify({operation,arguments:args});if(Buffer.byteLength(body)>C.localRequestBytes)throw failure("too_large");
+ const response=await fetcher("http://127.0.0.1:"+port+"/v1/call",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body,signal:AbortSignal.timeout(C.timeoutMs)});
+ const result=await response.json();if(!response.ok||result?.error)throw failure(code({code:result?.error}));return result;
+}
 async function main(argv){
+ if(argv[0]==="--paired"){const [,port,operation,raw,...extra]=argv;if(extra.length)throw failure("invalid_arguments");console.log(JSON.stringify(await callPairedAgent(Number(port),process.env.CLUSTER_NOTE_LOCAL_TOKEN,operation,JSON.parse(raw||"{}")),null,2));return;}
  if(argv[0]==="--managed-path"){
  const [,owner,scope,agentPortRaw,controlPortRaw]=argv;
  if(process.platform!=="win32"||!owner||!scope)throw failure("invalid_context");

@@ -1,3 +1,4 @@
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0090";
 import {CORE} from "./linkcore.js?v=0090";
 import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0090";
 import {localPSWords} from "./local-ps-language.js?v=0090";
@@ -6,11 +7,12 @@ import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./fo
 import {perf} from "./performance-monitor.js?v=0090";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-export function initLocalPS({t,record,context,glyph,openPermissions,pathControl}){
+export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,loginCredential,recoverLogin}){
  const dialog=el("dialog",undefined,"responsiveConfigDialog localPSDialog");dialog.id="localPSDialog";dialog.setAttribute("aria-labelledby","localPSTitle");document.body.append(dialog);
  let page=0,format=C.formats[0],generated=false,port="",token="",paired=null,owner=null,epoch=0,busy=false,notice="",abort=null,raf=0,chain=null,detail="",tested=false;
  const tr=k=>t("localPS."+k),active=id=>dialog.open&&epoch===id&&context().user?.sub===owner;
- const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&page===3&&!!paired&&context().user?.sub===owner});
+ const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&(page===3&&!!paired||!windowsCandidate(navigator))&&context().user?.sub===owner});
+ const remotePanel=createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm:message=>confirmation.ask(message),active:()=>dialog.open&&context().user?.sub===owner,paired:()=>paired?{deviceId:paired.deviceId,port:Number(port),token}:null});
  function forgetPair(event){if(busy)return;void pathControl?.disconnect();track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
  async function confirmForget(){const id=epoch;if(await confirmation.ask(tr("forgetConfirm"))&&active(id)&&!busy&&page===3&&paired)forgetPair(E.forget)}
  const button=(key,fn,cls="",disabled=false,icon=null)=>{const b=el("button",tr(key),cls);b.type="button";b.disabled=disabled;b.onclick=fn;if(icon)b.prepend(glyph(icon));return b};
@@ -19,14 +21,14 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl}
  function queueLayout(){if(dialog.open&&!raf)raf=requestAnimationFrame(()=>{raf=0;layout()})}
  window.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("resize",queueLayout,{passive:true});
  function close(){confirmation.cancel();if(chain){record("error",E.error,{chainId:chain.chainId,outcome:"abort",ok:false});finishInteraction(record,chain,"abort");chain=null}epoch++;abort?.abort();abort=null;busy=false;notice="";if(!paired)token="";if(dialog.open)dialog.close()}
- function clear(){void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
+ function clear(){remotePanel.clear();void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
  function go(n){if(busy)return;page=n;notice="";detail="";track(E.step);render()}
  function render(){
  if(!dialog.open)return;const started=performance.now(),c=beginInteraction(record,E.render),head=el("div",undefined,"dialogHead"),title=el("h2",tr("title"));title.id="localPSTitle";
  const back=button("back",()=>page===3?close():go(Math.max(0,page-1)),"permissionIcon",busy||page===0,"back");back.replaceChildren(glyph("back"));back.setAttribute("aria-label",tr("back"));const x=button("back",close,"permissionIcon",false,"close");x.replaceChildren(glyph("close"));x.setAttribute("aria-label",t("close"));head.append(back,title,x);
  const body=el("div",undefined,"permissionBody localPSBody");
  const desktop=windowsCandidate(navigator);
- if(!desktop){body.append(el("p",tr("unsupported")),button("back",close))}
+ if(!desktop){body.append(el("p",tr("unsupported")),remotePanel.render(),button("back",close))}
  else if(page<3){
  const steps=el("div",undefined,"localPSSteps");for(const [i,k] of ["download","install","pair"].entries()){const n=el("span",tr(k));n.dataset.current=String(i===page);if(i===page)n.setAttribute("aria-current","step");n.prepend(el("strong",i<page?"✓":String(i+1)));steps.append(n)}body.append(steps);
  if(page===0){body.append(el("strong",tr("windows")),el("small",tr("chooseFormat")));
@@ -44,7 +46,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl}
  const actions=el("div",undefined,"localPSActions");actions.setAttribute("role","group");actions.setAttribute("aria-label",tr("title"));
  function tile(key,icon,fn){const b=button(key,fn,"localPSAction",busy);b.replaceChildren(glyph(icon),el("span",tr(key)));return b}
  actions.append(tile("permissions","shield",()=>{track(E.permissions);close();openPermissions()}),tile("reconfigure","settings",()=>forgetPair(E.reconfigure)),tile("forget","unlink",()=>void confirmForget()));
- body.append(status,box,actions);
+ body.append(status,box,actions,remotePanel.render());
 
  }
  if((busy&&page!==3)||notice){const n=el("small",tr(busy?"checking":notice),"permissionRequestState");n.setAttribute("role","status");body.append(n);if(!busy&&detail)body.append(el("code",detail,"permissionCode"))}

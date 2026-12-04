@@ -63,6 +63,7 @@ export const agentAPI = Object.freeze({
   uploadPath: "https://www.googleapis.com/upload/drive/v3",
   retryDelays: Object.freeze([500,1500,4000]),
   allowallPath: "/user/agent/allowall",
+  powershellExecution:Object.freeze({timeoutMs:10000,maxOutputBytes:16384,maxTasks:32,maxConcurrent:1,grantMs:900000,commands:Object.freeze({date:"Get-Date -Format o",version:"$PSVersionTable.PSVersion.ToString()",location:"Get-Location | Select-Object -ExpandProperty Path"}),event:"local_ps_task"}),
   transferOperations: Object.freeze(["download_chunk","upload_start","upload_status","upload_chunk"]),
   permissions: Object.freeze(["read","write","trash"]),
   operations: Object.freeze({

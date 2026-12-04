@@ -61,3 +61,17 @@ test("loopback API requires separate local bearer and rejects browser origins",a
 });
 
 test("opt-in local file CRUD marks the browser index dirty and never writes outside the authorized repo",async t=>{const {root,repo}=await fixture(t);const adapter=await nodeLocalAdapter(root,{write:true,destructive:true}),api=createLocalAgentAPI({adapter,owner,write:true,destructive:true});const made=await api.call("create_attachment",{path:id,name:"answer.docx",content:"中文"}),newId=made.items[0].id;assert.equal((await api.call("read_document",{path:id,id:newId,member:"word/document.xml"})).text.includes("中文"),true);await api.call("rename_attachment",{path:id,id:newId,name:"notes.docx"});assert.equal((await api.call("read_entry",{path:id,id:newId})).name,"notes.docx");const replacement=await api.call("replace_attachment",{path:id,id:newId,name:"new.txt",content:"new"});await assert.rejects(api.call("read_entry",{path:id,id:newId}));await api.call("delete_attachment",{path:id,id:replacement.items[0].id});await assert.rejects(api.call("read_entry",{path:id,id:replacement.items[0].id}));assert.equal((await adapter.read(["repositories",id,CORE.workspace.indexDirty],0,1)).bytes[0],49);const readOnly=createLocalAgentAPI({adapter,owner});await assert.rejects(readOnly.call("create_attachment",{path:id,name:"bad.txt",content:"x"}),/invalid_operation/);await assert.rejects(api.call("create_attachment",{path:"../",name:"bad.txt",content:"x"}),/invalid_path/)});
+
+
+test("local read endpoint accepts declared read tools and denies write tools even with valid credentials",async t=>{
+ const {root}=await fixture(t),adapter=await nodeLocalAdapter(root,{write:true,destructive:true}),api=createLocalAgentAPI({adapter,owner,write:true,destructive:true}),token="r".repeat(40),server=serveLocal(api,{token});
+ t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve))});await new Promise((resolve,reject)=>{server.once("listening",resolve);server.once("error",reject)});
+ const url="http://127.0.0.1:"+server.address().port+"/v1/read",headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+ const call=(operation,args)=>fetch(url,{method:"POST",headers,body:JSON.stringify({operation,arguments:args})});
+ assert.equal(api.tools.find(x=>x.name==="read_document").annotations.readOnlyHint,true);
+ assert.equal(api.tools.find(x=>x.name==="create_attachment").annotations.readOnlyHint,false);
+ assert.equal((await call("list_repositories",{path:""})).status,200);
+ assert.equal((await call("create_attachment",{path:id,name:"blocked.txt",content:"blocked"})).status,403);
+ assert.equal((await call("delete_attachment",{path:id,id:entry})).status,403);
+ assert.equal((await call("unknown",{})).status,403);
+});

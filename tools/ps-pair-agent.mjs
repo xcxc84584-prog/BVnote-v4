@@ -4,8 +4,44 @@ import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {readFileSync,writeFileSync,unlinkSync,existsSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve} from "node:path";
-import {spawnSync} from "node:child_process";
-export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,record=()=>{}}){
+import {spawnSync,spawn} from "node:child_process";
+// Fixed diagnostic commands only; no caller-provided scripts or arguments.
+export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false}){
+ const P=policy,tasks=new Map();let expires=enabled?clock()+P.grantMs:0;
+ const fail=code=>Object.assign(Error(code),{code});
+ const active=()=>clock()<expires;
+ const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,bytes:t.bytes,truncated:t.truncated});
+ const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);record({event:P.event,trace:t.id,operation:t.command,ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});};
+ const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;t.state="stopping";t.reason=state;t.child.kill();};
+ const revoke=()=>{expires=0;for(const t of tasks.values())stop(t,"revoked")};
+ const timer=setInterval(()=>{if(expires&& !active())revoke()},250);timer.unref?.();
+ const tools=Object.entries({ps_status:{},ps_execute:{command:{type:"string",enum:Object.keys(P.commands)}},ps_task_status:{id:{type:"string"}},ps_task_output:{id:{type:"string"},offset:{type:"integer"}},ps_cancel:{id:{type:"string"}},ps_history:{}}).map(([name,properties])=>({name,description:"PowerShell diagnostic: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="offset"),additionalProperties:false},annotations:{readOnlyHint:!["ps_execute","ps_cancel"].includes(name),destructiveHint:false}}));
+ async function call(name,args={}){
+ const spec=tools.find(t=>t.name===name)?.inputSchema;
+ if(!spec||!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(spec.properties,k))||spec.required.some(k=>!Object.hasOwn(args,k)))throw fail("invalid_arguments");
+ if(name==="ps_status")return {ok:true,executionReady:active(),expiresAt:expires||null,commands:Object.keys(P.commands)};
+ if(!active())throw fail("execution_not_authorized");
+ if(name==="ps_history")return {tasks:[...tasks.values()].map(view)};
+ if(name==="ps_execute"){
+ if(typeof args.command!=="string"||!Object.hasOwn(P.commands,args.command))throw fail("command_not_allowed");
+ if([...tasks.values()].filter(t=>t.ended===undefined).length>=P.maxConcurrent)throw fail("task_busy");
+ while(tasks.size>=P.maxTasks){const first=[...tasks.values()].find(t=>t.ended!==undefined);if(!first)throw fail("task_busy");tasks.delete(first.id)}
+ const t={id:randomUUID(),command:args.command,state:"running",started:clock(),bytes:0,truncated:false,output:[]};
+ const child=launch(ps,["-NoProfile","-NonInteractive","-Command",P.commands[args.command]],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]});t.child=child;tasks.set(t.id,t);
+ const append=(stream,chunk)=>{const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;stop(t,"output_limit")}};
+ child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
+ child.once("error",()=>finish(t,"failed"));child.once("close",code=>finish(t,t.reason||(code===0?"completed":"failed"),code));
+ t.timer=setTimeout(()=>stop(t,"timeout"),P.timeoutMs);return view(t);
+ }
+ const t=tasks.get(args.id);if(!t)throw fail("task_not_found");
+ if(name==="ps_cancel"){stop(t,"cancelled");return view(t)}
+ if(name==="ps_task_status")return view(t);
+ const offset=args.offset??0;if(!Number.isSafeInteger(offset)||offset<0||offset>t.bytes)throw fail("invalid_offset");
+ const data=Buffer.concat(t.output.map(x=>x.data)).subarray(offset);return {...view(t),offset,nextOffset:offset+data.length,encoding:"base64",contentBase64:data.toString("base64")};
+ }
+ return {tools,call,revoke,active,close(){clearInterval(timer);revoke()}};
+}
+export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,executionReady=()=>false,record=()=>{},remoteControl=null}){
  const C=config,expected=Buffer.from("Bearer "+token),operationExpected=operationToken?Buffer.from("Bearer "+operationToken):null,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
  if(!hex(token,C.tokenBytes)||!Number.isInteger(C.port)||C.port<C.minPort||C.port>C.maxPort||C.blockedPorts?.includes(C.port)||C.host!=="127.0.0.1")throw Error("invalid_config");
  const server=createServer({maxHeaderSize:C.maxBodyBytes},async(req,res)=>{
@@ -16,19 +52,19 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
   const reply=(s,obj)=>{status=s;const text=obj===undefined?"":JSON.stringify(obj);bytesOut=Buffer.byteLength(text);res.writeHead(s,{"Content-Type":"application/json","Cache-Control":"no-store","Content-Length":bytesOut,"X-Content-Type-Options":"nosniff"});res.end(text)};
   try{
    if(!allowed&&!operation)return reply(403,{error:"forbidden"});
-   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action)))return reply(404,{error:"not_found"});
+   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
    if(req.method==="OPTIONS")return reply(204);
    if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
-   const limit=operation?api.maxBodyBytes:action?control.maxBodyBytes:C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
+   const limit=operation?api.maxBodyBytes:action?(control?.maxBodyBytes??C.maxBodyBytes):C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
    if(Number(req.headers["content-length"])>limit)return reply(413,{error:"too_large"});
    const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>limit){reply(413,{error:"too_large"});return}chunks.push(chunk)}
    let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
    if(operation){try{if(req.url==="/mcp"){const result=await api.dispatch(value);return result===null?reply(202):reply(200,result)}const tool=api.tools.find(t=>t.name===value.operation);if(!tool||req.url==="/v1/read"&&tool.annotations?.readOnlyHint!==true)return reply(403,{error:"forbidden"});return reply(200,await api.call(value.operation,value.arguments))}catch(e){return reply(400,{error:typeof e.code==="string"&&/^[a-zA-Z0-9_]+$/.test(e.code)?e.code:"operation_failed"})}}
-   if(action){try{if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
+   if(action){try{if(action==="remote-connect"||action==="remote-disconnect"){if(!remoteControl)return reply(404,{error:"not_found"});return reply(200,await remoteControl(action,value))}if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
-   const controlReady=!!control;const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:false,trace});
+   const controlReady=!!control,ready=executionReady()===true;const executionProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady,ready])).digest("hex");const capabilityProof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify([...Object.values(meta),controlReady])).digest("hex");return reply(200,{...meta,proof,controlReady,capabilityProof,executionReady:ready,executionProof,trace});
   }catch{if(!res.headersSent)reply(500,{error:"pair_failed"})}
   finally{const ms=Math.round(performance.now()-started);record({kind:status<400?"http":"error",event:"local_ps_http",trace,status,ok:status<400,durationMs:ms,bytesIn,bytesOut,KBps:ms>0?Math.round((bytesIn+bytesOut)/1024*1000/ms):null})}
  });
@@ -48,7 +84,7 @@ async function main(){
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
   const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
-  let control=null,api=null,operationToken=null;
+  let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null,remoteControl=null;
   if(C.managedModules===true){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
@@ -57,12 +93,38 @@ async function main(){
    control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;return result}return bound.sync(b)},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    const {createMcpChannel}=await import("./agent-channel.js");
-   api={...coreAPI,maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel(coreAPI,coreAPI.tools).dispatch};
-   operationToken=randomBytes(C.tokenBytes).toString("hex");
+   const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
+   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics")});
+   executionReady=psTasks.active;
+   const tools=[...coreAPI.tools,...diagnostics,...psTasks.tools];
+   const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
+   api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
+   operationToken=token;
+   const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
+   const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");
+   const connectRemote=(owner,credential)=>{
+    const endpoint=new URL(CORE.apiOrigin);endpoint.protocol="wss:";endpoint.pathname=REMOTE_AGENT.paths.connect;
+    const owned=new Set(),running=new Set();let generation=0;
+    const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id}).catch(()=>{});running.clear()};
+    const scopedCall=async(name,args)=>{
+     if(name==="ps_execute"){const current=generation,value=await psTasks.call(name,args);owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
+     if(name==="ps_history"){const value=await psTasks.call(name,args);return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
+     if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});
+     const value=await psTasks.call(name,args);if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
+    };
+    const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:scopedCall,record,onDisconnect:cancelRemote});
+    remote?.close();remote=next;return {ok:true};
+   };
+   remoteControl=async(action,b)=>{if(action==="remote-disconnect"){remote?.close();remote=null;return {ok:true}}if(b?.confirm!==true||b.deviceId!==deviceId)throw Error("confirmation_required");return connectRemote(b.owner,b.credential)};
+   if(process.argv.includes("--enable-remote-agent")){
+    if(!process.env.CLUSTER_REMOTE_OWNER||!process.env.CLUSTER_REMOTE_CREDENTIAL)throw Error("remote_config_required");
+    connectRemote(process.env.CLUSTER_REMOTE_OWNER,process.env.CLUSTER_REMOTE_CREDENTIAL);
+    delete process.env.CLUSTER_REMOTE_CREDENTIAL;
+   }
   }
-  const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,record});
-  let timer;const shutdown=()=>{clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
-  server.once("error",()=>{clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
+  const server=createPairServer({config:C,token,deviceId,psVersion,control,api,operationToken,executionReady,record,remoteControl});
+  let timer;const shutdown=()=>{remote?.close();clearInterval(timer);control?.disconnect();server.closeAllConnections();server.close(async()=>{await api?.close();clean();process.exit(0)})};
+  server.once("error",()=>{remote?.close();clearInterval(timer);clean();console.error(T.portUnavailable);process.exitCode=1});
   server.listen({host:C.host,port:C.port,exclusive:true},()=>{console.log(T.ready+"\nPORT: "+C.port+"\nTOKEN: "+token+"\n"+T.returnPage+"\n"+T.keepOpen);timer=setInterval(()=>{if(existsSync(stop))shutdown()},500);});
   process.once("SIGINT",shutdown);process.once("SIGTERM",shutdown);process.once("exit",clean);
  }catch(e){clean();throw e}

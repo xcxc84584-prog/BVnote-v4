@@ -61,7 +61,7 @@ jobs:
             $lines = @($script -split '\r?\n' | Where-Object { $_ -match '^\s*\$(moduleJson|decodedModules|moduleEntries|moduleNames)\s*=' })
             if ($lines.Count -ne 4) { throw 'manifest_parser_missing' }
             . ([scriptblock]::Create(($lines -join "`n")))
-            if ($moduleEntries.Count -ne $moduleNames.Count -or $moduleNames.Count -ne 18) { throw "manifest_count_mismatch: $($moduleEntries.Count)" }
+            if ($moduleEntries.Count -ne $moduleNames.Count -or $moduleNames.Count -ne 20) { throw "manifest_count_mismatch: $($moduleEntries.Count)" }
             $seen = @{}
             foreach ($entry in $moduleEntries) {
               if ($moduleNames -cnotcontains $entry.path -or $seen.ContainsKey($entry.path)) { throw 'invalid_module_path' }
