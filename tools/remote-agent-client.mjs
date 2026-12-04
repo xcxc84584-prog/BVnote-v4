@@ -3,17 +3,17 @@ export function createRemoteClient({endpoint,owner,deviceId,credential,call,reco
  const url=new URL(endpoint);
  if(url.protocol!=="wss:"||url.username||url.password||url.search||url.hash||typeof owner!=="string"||!owner||owner.length>160||!validRemoteId(deviceId)||!validRemoteCredential(credential))throw Error("invalid_remote_config");
  url.searchParams.set("owner",owner);url.searchParams.set("device",deviceId);
- let socket=null,retry=null,heartbeat=null,closed=false,delay=C.reconnectMinMs,lastSeen=0,active=0,attempts=0;
+ let socket=null,retry=null,heartbeat=null,closed=false,delay=C.reconnectMinMs,lastSeen=0,active=0,attempts=0,pingAt=0;
  const emit=(event,extra={})=>record({event,...extra});
  function connect(){
   if(closed)return;
   let ws;try{ws=new WebSocketImpl(url,["cluster-remote-v1","credential."+credential])}catch{schedule();return}
   socket=ws;
-  ws.addEventListener("open",()=>{if(socket!==ws||closed)return;delay=C.reconnectMinMs;attempts=0;lastSeen=Date.now();emit("remote_agent_connected");const ping=()=>{if(socket!==ws||ws.readyState!==1)return;if(Date.now()-lastSeen>C.heartbeatMs*3){ws.close();return}try{ws.send(JSON.stringify({version:C.version,type:"ping"}))}catch{ws.close()}};ping();heartbeat=setInterval(ping,C.heartbeatMs)});
+  ws.addEventListener("open",()=>{if(socket!==ws||closed)return;lastSeen=Date.now();pingAt=0;emit("remote_agent_connected");const ping=()=>{if(socket!==ws||ws.readyState!==1)return;if(Date.now()-lastSeen>C.heartbeatMs*3){ws.close();return}try{if(!pingAt)pingAt=Date.now();ws.send(JSON.stringify({version:C.version,type:"ping"}))}catch{ws.close()}};ping();heartbeat=setInterval(ping,C.heartbeatMs)});
   ws.addEventListener("message",async event=>{
    if(socket!==ws||closed)return;
    let m;try{m=parseRemoteMessage(event.data)}catch{ws.close();return}
-   lastSeen=Date.now();if(m.type==="pong")return;
+   lastSeen=Date.now();if(m.type==="pong"){delay=C.reconnectMinMs;attempts=0;if(pingAt)emit("remote_agent_heartbeat",{durationMs:lastSeen-pingAt});pingAt=0;return;}
    if(m.type!=="task"){ws.close();return}
    const start=Date.now();let ok=false,value;
    if(active>=C.maxPending)value={error:"task_busy"};
