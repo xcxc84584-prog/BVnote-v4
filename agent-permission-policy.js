@@ -1,0 +1,45 @@
+import {CORE} from "./linkcore.js?v=0087";
+const C=CORE.agentAPI.permissionPolicy;
+export const validScope=s=>typeof s==="string"&&(s==="root"||/^repo_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
+const fail=code=>Object.assign(Error(code),{code});
+export const emptyPolicy=()=>({enabled:false,rules:[]});
+export const permissionCode=r=>C.bits.map((b,i)=>r.mask&b?C.rights[i]:"-").join("")+"@"+r.path+"_"+r.mode;
+// Lexical Windows path validation only; not a filesystem security boundary.
+export function normalizePath(p){
+ if(typeof p!=="string"||!p.length||p.length>C.maxPath)throw fail("invalid_path");
+ if(p==="ALL")return p;
+ if(!/^[a-zA-Z]:\\/.test(p)||/[\x00-\x1f\x7f<>:"/|?*]/.test(p.slice(2)))throw fail("invalid_path");
+ const parts=p.slice(3).replace(/\\+$/,"").split("\\");
+ if(parts.length===1&&parts[0]==="")return p[0].toUpperCase()+":\\";
+ if(parts.some(x=>!x||x==="."||x===".."||/[. ]$/.test(x)||/^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(x)||x.includes("~")))throw fail("invalid_path");
+ return p[0].toUpperCase()+":\\"+parts.join("\\");
+}
+const key=p=>p.toLowerCase();
+export function validatePolicy(input,previous=emptyPolicy(),now=Date.now()){
+ if(!input||typeof input.enabled!=="boolean"||!Array.isArray(input.rules)||input.rules.length>C.maxRules)throw fail("invalid_policy");
+ const prior=new Map(previous.rules.map(r=>[key(r.path),r])),seen=new Set(),rules=[];
+ for(const r of input.rules){
+  if(!r||typeof r.enabled!=="boolean"||!Number.isInteger(r.mask)||r.mask<0||r.mask>15||!["auto","allow"].includes(r.mode)||!(r.durationMinutes===null||Number.isSafeInteger(r.durationMinutes)&&r.durationMinutes>=CORE.agentAPI.minGrantMinutes&&r.durationMinutes<=CORE.agentAPI.maxGrantMinutes))throw fail("invalid_rule");
+  const path=normalizePath(r.path),k=key(path);if(seen.has(k))throw fail("duplicate_path");seen.add(k);
+  const old=prior.get(k),same=old&&old.mask===r.mask&&old.mode===r.mode&&old.durationMinutes===r.durationMinutes&&old.enabled===r.enabled;
+  rules.push({path,mask:r.mask,mode:r.mode,enabled:r.enabled,durationMinutes:r.durationMinutes,expiresAt:r.durationMinutes===null?null:same?old.expiresAt:new Date(now+r.durationMinutes*60000).toISOString()});
+ }
+ // Revocation tombstones prevent unintended fallback to broader rules.
+ for(const old of previous.rules)if(!seen.has(key(old.path)))rules.push({...old,mask:0,enabled:false});
+ if(rules.length>C.maxRules)throw fail("rule_limit");
+ return {enabled:input.enabled,rules};
+}
+export function previewPermission(policy,requests,now=Date.now()){
+ if(!Array.isArray(requests)||!requests.length||requests.length>C.maxRules)throw fail("invalid_requests");
+ const decisions=requests.map(r=>{
+  const path=normalizePath(r?.path);if(path==="ALL"||!Number.isInteger(r.mask)||r.mask<1||r.mask>15)throw fail("invalid_request");
+  const k=key(path),matches=policy.rules.filter(x=>x.path==="ALL"||k===key(x.path)||k.startsWith(key(x.path)+(x.path.endsWith("\\")?"":"\\"))).sort((a,b)=>(b.path==="ALL"?0:b.path.length)-(a.path==="ALL"?0:a.path.length)),rule=matches[0];
+  const reason=!policy.enabled?"policy_paused":!rule?"no_rule":!rule.enabled?"rule_paused":rule.expiresAt!==null&&(!Number.isFinite(Date.parse(rule.expiresAt))||Date.parse(rule.expiresAt)<=now)?"rule_expired":(rule.mask&r.mask)!==r.mask?"insufficient_permission":null;
+  return {path,decision:reason?"deny":rule.mode,reason,rule:rule?.path??null};
+ });
+ return {decision:decisions.some(x=>x.decision==="deny")?"deny":decisions.some(x=>x.decision==="allow")?"allow":"auto",decisions,executionReady:false,lexicalOnly:true};
+}
+export const permissionMcpTools=Object.freeze([
+ {name:"permission_status",description:"Read policy draft status; no execution authority.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
+ {name:"permission_preview",description:"Preview lexical RWXD decisions; never grants execution.",inputSchema:{type:"object",properties:{requests:{type:"array",minItems:1,maxItems:C.maxRules,items:{type:"object",properties:{path:{type:"string"},mask:{type:"integer",minimum:1,maximum:15}},required:["path","mask"],additionalProperties:false}}},required:["requests"],additionalProperties:false},annotations:{readOnlyHint:true}}
+]);
