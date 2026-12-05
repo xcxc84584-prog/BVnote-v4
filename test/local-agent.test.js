@@ -38,7 +38,7 @@ test("rejects traversal, non-read tools, foreign owners and symlinks",async t=>{
 test("MCP advertises read-only tools, returns results and handles invalid methods",async t=>{
  const {api}=await fixture(t);const msg=(method,params={})=>({jsonrpc:"2.0",id:1,method,params});
  const init=await dispatchMcp(api,msg("initialize",{protocolVersion:"2025-03-26"}));assert.equal(init.result.protocolVersion,"2025-03-26");
- const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,9);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
+ const list=await dispatchMcp(api,msg("tools/list"));assert.equal(list.result.tools.length,12);assert.ok(list.result.tools.every(x=>x.annotations.readOnlyHint));
  const r=await dispatchMcp(api,msg("tools/call",{name:"read_entry",arguments:{path:id,id:entry}}));assert.equal(JSON.parse(r.result.content[0].text).text,"Private note");
  assert.equal((await dispatchMcp(api,msg("write"))).error.code,-32601);
  assert.equal(await dispatchMcp(api,{jsonrpc:"2.0",method:"notifications/initialized"}),null);

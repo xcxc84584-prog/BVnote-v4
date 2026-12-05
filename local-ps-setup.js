@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=016";
+import {CORE} from "./linkcore.js?v=017";
 const C=CORE.agentAPI.localPS,enc=new TextEncoder();
 const psConsent={"zh-TW":"是否啟用限時 PowerShell 固定診斷？","en":"Enable time-limited fixed PowerShell diagnostics?","fr":"Activer les diagnostics PowerShell fixes à durée limitée ?","ja":"期限付きの固定 PowerShell 診断を有効にしますか？","es":"¿Activar diagnósticos PowerShell fijos por tiempo limitado?","hi":"समय-सीमित निश्चित PowerShell निदान सक्षम करें?"};
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)};
@@ -7,7 +7,7 @@ export const blockedPort=n=>C.blockedPorts.includes(n);
 export const validPort=n=>Number.isInteger(n)&&n>=C.minPort&&n<=C.maxPort&&!blockedPort(n);
 export const validToken=s=>typeof s==="string"&&s.length===C.tokenBytes*2&&/^[a-f0-9]+$/.test(s);
 export const windowsCandidate=nav=>! /android|iphone|ipad|ipod/i.test(nav?.userAgent||"")&&(/^win/i.test(nav?.userAgentData?.platform||nav?.platform||"")||/\bWindows(?: NT)?\b/i.test(nav?.userAgent||""));
-export const managedModulePaths=Object.freeze(["linkcore.js","core/performance.js","core/auth.js","core/agent.js","core/repository.js","core/viewer.js","core/workspace.js","core/admin.js","core/journal.js","agent-permission-policy.js","agent-channel.js","agent-autonomy.js","agent-binary.js","tools/path-approval.mjs","tools/path-control.mjs","tools/path-upload.mjs","tools/authorized-path-api.mjs","tools/repository-agent.mjs","remote-agent-protocol.js","tools/remote-agent-client.mjs"]);
+export const managedModulePaths=Object.freeze(["linkcore.js","core/performance.js","core/auth.js","core/agent.js","core/repository.js","core/viewer.js","core/workspace.js","core/admin.js","core/journal.js","agent-permission-policy.js","agent-channel.js","agent-autonomy.js","agent-binary.js","agent-rag.js","tools/path-approval.mjs","tools/path-control.mjs","tools/path-upload.mjs","tools/authorized-path-api.mjs","tools/repository-agent.mjs","remote-agent-protocol.js","tools/remote-agent-client.mjs"]);
 export async function buildSetup({format,locale,text,template,runtime,modules=null,crypto=globalThis.crypto}){
  if(!C.formats.includes(format)||!CORE.languages.includes(locale)||typeof template!=="string"||typeof runtime!=="string")throw Error("invalid_setup");
  const bytes=enc.encode(runtime);if(bytes.length+enc.encode(template).length>C.maxDownloadBytes)throw Error("setup_too_large");

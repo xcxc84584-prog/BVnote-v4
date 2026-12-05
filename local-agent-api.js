@@ -1,5 +1,6 @@
-import {CORE} from "./linkcore.js?v=016";
-import {createChatAgentAPI,chatAgentTools,chatFileTools} from "./chat-agent-tools.js?v=016";
+import {CORE} from "./linkcore.js?v=017";
+import {createChatAgentAPI,chatAgentTools,chatFileTools} from "./chat-agent-tools.js?v=017";
+import {ragTools,isRagTool,isRagText,createRagSource,callRag} from "./agent-rag.js?v=017";
 const C=CORE.agentAPI.ai,R=CORE.repositories,W=CORE.workspace;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid.test(s.slice(5));
@@ -16,7 +17,7 @@ export const localAgentTools=Object.freeze([
 ].map(x=>Object.freeze({...x,annotations:Object.freeze({readOnlyHint:true,destructiveHint:false})})));
 const extraRead=chatAgentTools.filter(t=>["read_visual","read_pdf","read_document","read_zip"].includes(t.name)).map(t=>Object.freeze({...t,annotations:Object.freeze({readOnlyHint:true,destructiveHint:false})}));
 const scoped=t=>({...t,inputSchema:{...t.inputSchema,properties:{path:{type:"string"},...t.inputSchema.properties},required:["path",...t.inputSchema.required]}});
-export const localToolsFor=(write=false,destructive=false)=>[...localAgentTools,...extraRead.map(scoped),...(write?chatFileTools.filter(t=>destructive||t.name==="create_attachment").map(scoped):[])];
+export const localToolsFor=(write=false,destructive=false)=>[...localAgentTools,...extraRead.map(scoped),...ragTools.map(scoped),...(write?chatFileTools.filter(t=>destructive||t.name==="create_attachment").map(scoped):[])];
 const utf8=new TextDecoder();
 const b64=bytes=>{let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s)};
 export function createLocalAgentAPI({adapter,owner,valid=()=>true,record=()=>{},write=false,destructive=false,createPdf,readPdf}){
@@ -31,6 +32,7 @@ export function createLocalAgentAPI({adapter,owner,valid=()=>true,record=()=>{},
   const started=performance.now();let bytes=0,ok=false;try{
    if(!tools.some(t=>t.name===name)||!args||Array.isArray(args)||typeof args!=="object")throw safeError("invalid_operation");
    const spec=tools.find(t=>t.name===name);if(Object.keys(args).some(k=>!Object.hasOwn(spec.inputSchema.properties,k))||spec.inputSchema.required.some(k=>!Object.hasOwn(args,k)))throw safeError("invalid_argument");const p=await verified(args.path);let value;
+   if(isRagTool(name)){if(!p.length)throw safeError("repository_required");const e=await entry(p,args.id);if(e.kind!==W.kinds.file||!isRagText(e))throw safeError("unsupported_attachment");const source=createRagSource({size:e.size,guard,read:async(offset,length)=>{const r=await adapter.read([...p,R.files,e.id],offset,length);bytes+=r.bytes.length;return r}});value={id:e.id,name:e.name,...await callRag(name,source,args)};guard();ok=true;return value}
    if(extraRead.some(t=>t.name===name)||chatFileTools.some(t=>t.name===name)){if(!p.length)throw safeError("repository_required");const {path:_,...payload}=args;const ids=new Set();if(payload.id!==undefined)ids.add(payload.id);if(Array.isArray(payload.entries)){if(payload.entries.length>C.zipEntries)throw safeError("archive_limit");for(const e of payload.entries)if(e?.source_id!==undefined)ids.add(e.source_id)}const rows=[];for(const id of ids)rows.push(await entry(p,id));const isWrite=chatFileTools.some(t=>t.name===name);if(isWrite&&++writeActions>C.scanMax)throw safeError("file_action_limit");const api=createChatAgentAPI({rows,readAttachment:async r=>{const b=await adapter.read([...p,R.files,r.id],0,Math.min(C.documentReadBytes+1,r.size+1));if(b.size!==r.size||b.bytes.length!==b.size)throw safeError("attachment_size_mismatch");return new Blob([b.bytes],{type:r.mime})},readPdf,createPdf,mutate:request=>adapter.mutate(p,request),canWrite:()=>write&&valid()&&(!isWrite||name==="create_attachment"||destructive),valid,record:()=>{}});value=await api.call(name,payload);guard();ok=true;return value}
    if(name==="list_repositories"){const pageResult=await page([...p,R.directory],x=>x.kind==="directory"&&repoId(x.name),args.offset);const items=[];for(const x of pageResult.items){const m=await json([...p,R.directory,x.name,R.manifest]);if(m.owner!==owner||m.id!==x.name||m.schema!==R.schema)throw safeError("owner_mismatch");items.push({id:m.id,name:m.name,description:m.description,updatedAt:m.updatedAt,path:[args.path,m.id].filter(Boolean).join("/")})}value={items,next:pageResult.next}}
    else{if(!p.length)throw safeError("repository_required");if(name==="list_entries"){const pg=await page([...p,W.entries],x=>x.kind==="file"&&x.name.endsWith(".json")&&uuid.test(x.name.slice(0,-5)),args.offset);const items=[];for(const x of pg.items){const {text,...meta}=await entry(p,x.name.slice(0,-5));items.push(meta)}value={items,next:pg.next}}
@@ -44,5 +46,5 @@ export function createLocalAgentAPI({adapter,owner,valid=()=>true,record=()=>{},
 }
 export function browserLocalAdapter(root){
  async function dir(parts){let d=root;for(const p of parts)d=await d.getDirectoryHandle(p);return d}
- return {async list(parts,max){const out=[];for await(const [name,h] of (await dir(parts)).entries()){if(out.length>=max)throw safeError("scan_limit");out.push({name,kind:h.kind})}return out},async read(parts,offset,length){const h=await (await dir(parts.slice(0,-1))).getFileHandle(parts.at(-1)),f=await h.getFile();return {size:f.size,bytes:new Uint8Array(await f.slice(offset,offset+length).arrayBuffer())}}}
+ return {async list(parts,max){const out=[];for await(const [name,h] of (await dir(parts)).entries()){if(out.length>=max)throw safeError("scan_limit");out.push({name,kind:h.kind})}return out},async read(parts,offset,length){const h=await (await dir(parts.slice(0,-1))).getFileHandle(parts.at(-1)),f=await h.getFile();return {size:f.size,version:String(f.lastModified)+":"+f.size,bytes:new Uint8Array(await f.slice(offset,offset+length).arrayBuffer())}}}
 }

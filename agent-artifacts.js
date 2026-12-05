@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=016";
-import {agentError} from "./agent-channel.js?v=016";
-import {officeMime,officePackage} from "./agent-office.js?v=016";
+import {CORE} from "./linkcore.js?v=017";
+import {agentError} from "./agent-channel.js?v=017";
+import {officeMime,officePackage} from "./agent-office.js?v=017";
 const C=CORE.agentAPI.ai,enc=new TextEncoder();
 const textMimes=Object.freeze({txt:"text/plain",md:"text/markdown",csv:"text/csv",json:"application/json",xml:"application/xml",html:"text/html",css:"text/css",js:"text/javascript",ts:"text/plain",py:"text/x-python",c:"text/x-c",cpp:"text/x-c++",cc:"text/x-c++",cxx:"text/x-c++",h:"text/x-c",hpp:"text/x-c++",java:"text/plain",rs:"text/plain",go:"text/plain",sql:"text/plain",log:"text/plain",yaml:"text/plain",yml:"text/plain",sh:"text/plain",ps1:"text/plain"});
 const ext=name=>name.split(".").at(-1).toLowerCase();
@@ -46,9 +46,9 @@ export async function inspectZip(blob,{member,offset=0,filter}={}){
  for(let i=0;i<count;i++){if(p+46>start+size||v.getUint32(p,true)!==0x02014b50)throw agentError("invalid_archive");const flags=v.getUint16(p+8,true),method=v.getUint16(p+10,true),crc=v.getUint32(p+16,true),packed=v.getUint32(p+20,true),bytes=v.getUint32(p+24,true),n=v.getUint16(p+28,true),x=v.getUint16(p+30,true),c=v.getUint16(p+32,true),local=v.getUint32(p+42,true);if(p+46+n+x+c>start+size)throw agentError("invalid_archive");let name;try{name=dec.decode(b.subarray(p+46,p+46+n))}catch{throw agentError("unsupported_archive_encoding")}rows.push({name,bytes,packed,method,flags,crc,local});p+=46+n+x+c}
  if(p!==start+size)throw agentError("invalid_archive");
  if(member===undefined){const selected=typeof filter==="function"?rows.filter(r=>filter(r.name)):rows;return {items:selected.slice(offset,offset+C.searchPage).map(({name,bytes})=>({name,bytes})),next:offset+C.searchPage<selected.length?offset+C.searchPage:null}}
- const matches=rows.filter(r=>r.name===member);if(matches.length!==1)throw agentError("archive_member_not_found");const r=matches[0];if(r.flags&1||!Object.hasOwn(textMimes,ext(r.name))||r.bytes>C.readBytes||![0,8].includes(r.method))throw agentError("unsupported_archive_member");
+ const matches=rows.filter(r=>r.name===member);if(matches.length!==1)throw agentError("archive_member_not_found");const r=matches[0];if(r.flags&1||!Object.hasOwn(textMimes,ext(r.name))||r.bytes>C.documentReadBytes||![0,8].includes(r.method))throw agentError("unsupported_archive_member");
  const l=r.local;if(l+30>start||v.getUint32(l,true)!==0x04034b50||v.getUint16(l+8,true)!==r.method||(v.getUint16(l+6,true)&1))throw agentError("invalid_archive");const from=l+30+v.getUint16(l+26,true)+v.getUint16(l+28,true);if(from+r.packed>start)throw agentError("invalid_archive");let data=b.subarray(from,from+r.packed);
- if(r.method===8){if(typeof DecompressionStream!=="function")throw agentError("unsupported_archive_member");let reader;try{reader=new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();let parts=[],total=0;for(;;){const q=await reader.read();if(q.done)break;total+=q.value.length;if(total>r.bytes||total>C.readBytes)throw agentError("archive_limit");parts.push(q.value)}data=new Uint8Array(total);let at=0;for(const q of parts){data.set(q,at);at+=q.length}}catch(e){try{await reader?.cancel()}catch{}throw e?.code?e:agentError("invalid_archive")}}
+ if(r.method===8){if(typeof DecompressionStream!=="function")throw agentError("unsupported_archive_member");let reader;try{reader=new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();let parts=[],total=0;for(;;){const q=await reader.read();if(q.done)break;total+=q.value.length;if(total>r.bytes||total>C.documentReadBytes)throw agentError("archive_limit");parts.push(q.value)}data=new Uint8Array(total);let at=0;for(const q of parts){data.set(q,at);at+=q.length}}catch(e){try{await reader?.cancel()}catch{}throw e?.code?e:agentError("invalid_archive")}}
  if(data.length!==r.bytes||crc32(data)!==r.crc)throw agentError("invalid_archive");const text=new TextDecoder().decode(data),part=text.slice(offset,offset+C.toolResultChars/2);return {name:r.name,text:part,next:offset+part.length<text.length?offset+part.length:null};
 }
 // Assemble real PDF image pages with byte-accurate xref. Browser canvas handles CJK and other device fonts.

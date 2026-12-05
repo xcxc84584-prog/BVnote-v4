@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission} from "../agent-permission-policy.js";
 import {REPOSITORY_AGENT as S} from "../remote-agent-protocol.js";
+import {createRagSource,callRag,isRagText} from "../agent-rag.js";
 const W=CORE.workspace,R=CORE.repositories,A=CORE.agentAPI,fail=code=>Object.assign(Error(code),{code});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
@@ -97,6 +98,8 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
     const pg=await list(entries),items=[];for(const x of pg.items){if(x.kind!=="file"||!x.name.endsWith(".json")||!uuid(x.name.slice(0,-5)))continue;const {value:r,version}=await entry(x.name.slice(0,-5));items.push({id:r.id,kind:r.kind,createdAt:r.createdAt,role:r.role,agentName:typeof r.agentName==="string"?r.agentName.slice(0,100):undefined,name:typeof r.name==="string"?r.name.slice(0,A.ai.fileNameBytes):undefined,size:r.size,version})}result={items,next:pg.next};
    }else if(name==="repo_read"){
     const {value:r,version}=await entry(args.id);const offset=args.offset??0;if(offset<0||offset>A.ai.jsonBytes)throw fail("invalid_range");const text=r.kind===W.kinds.text?String(r.text||""):undefined,value=text===undefined?undefined:text.slice(offset,offset+S.textChars);result={id:r.id,kind:r.kind,role:r.role,agentName:typeof r.agentName==="string"?r.agentName.slice(0,100):undefined,createdAt:r.createdAt,pinned:!!r.pinned,version,...(value===undefined?{name:r.name,mime:r.mime,size:r.size}:{text:value,next:offset+value.length<text.length?offset+value.length:null})};
+   }else if(name.startsWith("repo_rag_")){
+    const {value:r}=await entry(args.id);if(r.kind!==W.kinds.file||!isRagText(r))throw fail("unsupported_attachment");const source=createRagSource({size:r.size,guard,read:async(offset,length)=>{const v=await call("fs_read",path.win32.join(files,r.id),{offset,length,encoding:"base64"});const b=Buffer.from(v.content,"base64");bytes+=b.length;return {size:v.size,version:v.version,bytes:b}}});result={id:r.id,name:r.name,...await callRag(name.slice(5),source,args)};
    }else if(name==="repo_read_attachment"){
     const {value:r}=await entry(args.id);if(r.kind!==W.kinds.file)throw fail("not_attachment");const length=args.length??S.fileBytes,offset=args.offset??0;if(offset<0||length<1||length>S.fileBytes)throw fail("invalid_range");const v=await call("fs_read",path.win32.join(files,r.id),{offset,length,encoding:"base64"});if(v.size!==r.size)throw fail("attachment_size_mismatch");result={id:r.id,offset,size:v.size,next:v.next,contentBase64:v.content};bytes=Buffer.from(v.content,"base64").length;
    }else if(name==="repo_comment"||name==="repo_upload"){
