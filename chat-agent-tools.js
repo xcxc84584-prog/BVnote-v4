@@ -1,8 +1,8 @@
-import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=014";
-import {CORE} from "./linkcore.js?v=014";
-import {agentError,checkAbort} from "./agent-channel.js?v=014";
-import {binaryAttachment} from "./agent-binary.js?v=014";
-import {officeMime,readOffice} from "./agent-office.js?v=014";
+import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=016";
+import {CORE} from "./linkcore.js?v=016";
+import {agentError,checkAbort} from "./agent-channel.js?v=016";
+import {binaryAttachment} from "./agent-binary.js?v=016";
+import {officeMime,readOffice} from "./agent-office.js?v=016";
 const C=CORE.agentAPI.ai;
 const schema=(properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
 export const chatAgentTools=Object.freeze([
