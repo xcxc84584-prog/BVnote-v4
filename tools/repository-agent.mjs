@@ -6,21 +6,28 @@ import {REPOSITORY_AGENT as S} from "../remote-agent-protocol.js";
 const W=CORE.workspace,R=CORE.repositories,A=CORE.agentAPI,fail=code=>Object.assign(Error(code),{code});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
-export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{}}){
+export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
  let queue=Promise.resolve();
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
-   const schema=S.schemas[name];if(!Object.hasOwn(S.schemas,name)||!schema||!args||typeof args!=="object"||Array.isArray(args)||S.required[name].some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
+   const schema=name==="repo_ps_record"&&actor?.internal?{record:{type:"string"},root:{type:"string"},path:{type:"string"}}:S.schemas[name];if((!Object.hasOwn(S.schemas,name)&&!(name==="repo_ps_record"&&actor?.internal))||!schema||!args||typeof args!=="object"||Array.isArray(args)||(S.required[name]||["record"]).some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
    const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner||actor.valid&&!actor.valid())throw fail("local_repository_not_bound");
-   const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker||actor.valid&&!actor.valid())throw fail("scope_expired")};
-   if(name==="repo_context"){
-    const policy=await loadPolicy(),candidates=[];
-    for(const r of policy.rules||[]){if(r.path==="ALL")continue;try{const p=normalizePath(r.path),markerPath=path.win32.join(p,S.markerFile),manifestPath=path.win32.join(p,CORE.storage.manifest);if(previewPermission(policy,[{path:markerPath,mask:8},{path:manifestPath,mask:8}]).decision!=="auto")continue;guard();const m=await fs.call("fs_read",{path:markerPath,length:A.ai.readBytes,encoding:"utf8"},guard),v=await fs.call("fs_read",{path:manifestPath,length:A.ai.readBytes,encoding:"utf8"},guard);guard();if(m.next!==null||v.next!==null)continue;const marker=JSON.parse(m.content),manifest=JSON.parse(v.content);if(marker.owner===context.owner&&marker.marker===context.marker&&manifest.owner===context.owner&&manifest.schema===CORE.schema)candidates.push(p)}catch(e){if(e.code==="scope_expired")throw e}}
-    ok=true;return {root:candidates.length===1?candidates[0]:null,scope:context.scope,reason:candidates.length===1?null:"explicit_root_path_required"};
+   const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker||b.mainRepository!==context.mainRepository||actor.valid&&!actor.valid())throw fail("scope_expired")};
+   async function discoverRoot(){
+    const policy=await loadPolicy(),candidates=new Set();
+    const supplied=await resolveRoot(context);if(supplied){try{const p=normalizePath(supplied);if(p!=="ALL")candidates.add(p)}catch{}}
+    const roots=new Set();for(const rule of policy.rules||[]){if(rule.path==="ALL")continue;try{let p=normalizePath(rule.path);for(let i=0;i<=A.ai.depthMax;i++){roots.add(p);const parent=path.win32.dirname(p);if(parent===p)break;p=parent}}catch{}}
+    for(const p of candidates)roots.add(p);candidates.clear();
+    for(const p of roots){try{const markerPath=path.win32.join(p,S.markerFile),manifestPath=path.win32.join(p,CORE.storage.manifest);if(previewPermission(policy,[{path:markerPath,mask:8},{path:manifestPath,mask:8}]).decision!=="auto")continue;guard();const m=await fs.call("fs_read",{path:markerPath,length:A.ai.readBytes,encoding:"utf8"},guard),v=await fs.call("fs_read",{path:manifestPath,length:A.ai.readBytes,encoding:"utf8"},guard);guard();if(m.next!==null||v.next!==null)continue;const marker=JSON.parse(m.content),manifest=JSON.parse(v.content);if(marker.owner===context.owner&&marker.marker===context.marker&&manifest.owner===context.owner&&manifest.schema===CORE.schema)candidates.add(p)}catch(e){if(e.code==="scope_expired")throw e}}
+    return candidates.size===1?[...candidates][0]:null;
    }
-   const root=normalizePath(args.root);if(root==="ALL")throw fail("invalid_path");
+   if(name==="repo_context"){const root=await discoverRoot();ok=true;return {root,scope:context.scope,path:context.mainRepository||null,reason:root?null:"explicit_root_path_required"};
+   }
+   if(args.path===undefined)args={...args,path:context.mainRepository||""};
+   let root=args.root===undefined?await discoverRoot():normalizePath(args.root);if(!root)throw fail("explicit_root_path_required");if(root==="ALL")throw fail("invalid_path");
+   if(path.win32.basename(root).toLowerCase()===R.directory.toLowerCase()){const parent=path.win32.dirname(root);try{const v=await fs.call("fs_read",{path:path.win32.join(parent,S.markerFile),length:A.ai.readBytes,encoding:"utf8"},guard);const m=JSON.parse(v.content);if(m.owner===context.owner&&m.marker===context.marker)root=parent}catch(e){if(e.code==="scope_expired")throw e}}
    const ids=args.path===""?[]:args.path.split("/");if(ids.length>A.ai.depthMax||!ids.every(repoId)||context.scope!=="root"&&!ids.includes(context.scope))throw fail("outside_scope");
    const repo=path.win32.join(root,...ids.flatMap(id=>[R.directory,id]));
    const call=async(op,p,extra={})=>{guard();const v=await fs.call(op,{path:p,...extra},guard);guard();return v};
@@ -39,7 +46,9 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    const dirty=async()=>{const p=path.win32.join(repo,W.indexDirty);try{const s=await call("fs_stat",p);if(s.kind!=="file")throw fail("invalid_index_marker")}catch(e){if(!missing(e))throw e;await call("fs_create",p,{content:"1",encoding:"utf8"})}};
    const base=kind=>({schema:W.schema,id:randomUUID(),kind,role:W.messages.roles.agent,agentName:actor.name,createdAt:new Date().toISOString(),pinned:false});
    let result;
-   if(name==="repo_list"){
+   if(name==="repo_ps_record"){
+    if(!actor.internal)throw fail("forbidden");const log=JSON.parse(args.record);if(log?.type!=="powershell"||!uuid(log.id)||typeof log.state!=="string"||typeof log.command!=="string"||!Array.isArray(log.streams)||Buffer.byteLength(args.record)>A.ai.jsonBytes/2)throw fail("invalid_ps_record");const row={...base(W.kinds.text),id:log.id,text:"PowerShell · "+log.state,psRecord:log};await ensure(entries);await dirty();await call("fs_create",entryPath(row.id),{content:JSON.stringify(row),encoding:"utf8"});await dirty();result={id:row.id,role:row.role};bytes=Buffer.byteLength(args.record);
+   }else if(name==="repo_list"){
     const p=path.win32.join(repo,R.directory),pg=await list(p),items=[];
     for(const x of pg.items){if(x.kind!=="directory"||!repoId(x.name))continue;const m=(await readJson(path.win32.join(p,x.name,R.manifest))).value;if(m.owner!==context.owner||m.id!==x.name||m.schema!==R.schema)throw fail("owner_mismatch");items.push({id:m.id,name:String(m.name||"").slice(0,R.nameMax),path:[args.path,m.id].filter(Boolean).join("/")})}result={items,next:pg.next};
    }else if(name==="repo_entries"){

@@ -1,27 +1,27 @@
-import {readAgentPdf} from "./agent-pdf-read.js?v=0099";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0099";
-import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=0099";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0099";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0099";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0099";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0099";
-import {performanceController} from "./performance-controller.js?v=0099";
-import {perf} from "./performance-monitor.js?v=0099";
-import {createTextViewer} from "./text-viewer.js?v=0099";
-import {isTextFile} from "./text-index.js?v=0099";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0099";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0099";
-import {transferEntries} from "./workspace-transfer.js?v=0099";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0099";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0099";
-import {decodeImage,ImageDecodeQueue,decodedImageKB} from "./workspace-image.js?v=0099";
-import {HeightTree,visibleOffsets,rangeChanged,planReads} from "./workspace-height.js?v=0099";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0099";
-import {CORE} from "./linkcore.js?v=0099";
-import {sameValue} from "./sync-conflicts.js?v=0099";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0099";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0099";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0099";
+import {readAgentPdf} from "./agent-pdf-read.js?v=010";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=010";
+import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=010";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=010";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=010";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=010";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=010";
+import {performanceController} from "./performance-controller.js?v=010";
+import {perf} from "./performance-monitor.js?v=010";
+import {createTextViewer} from "./text-viewer.js?v=010";
+import {isTextFile} from "./text-index.js?v=010";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=010";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=010";
+import {transferEntries} from "./workspace-transfer.js?v=010";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=010";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=010";
+import {decodeImage,ImageDecodeQueue,decodedImageKB} from "./workspace-image.js?v=010";
+import {HeightTree,visibleOffsets,rangeChanged,planReads} from "./workspace-height.js?v=010";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=010";
+import {CORE} from "./linkcore.js?v=010";
+import {sameValue} from "./sync-conflicts.js?v=010";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=010";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=010";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=010";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch}]=await Promise.all([
@@ -176,7 +176,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0099");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=010");
    if(!valid())return;
    const exportRows=rows.slice().sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -284,6 +284,8 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
    const im=el("img","wsThumb");im.alt=r.name;im.loading="eager";im.draggable=false;
    const b=button("view","",()=>preview(r));b.className="wsImageButton";b.append(im);card.append(b);observeImage(r,im,b);
    if(mode!=="chat"&&!batchMode){target.append(card);continue}
+  }else if(r.kind===K.text&&role===messageRoles.agent&&r.psRecord?.type==="powershell"&&Array.isArray(r.psRecord.streams)){
+   const log=r.psRecord,d=el("details","wsPsRecord"),summary=el("summary","", "PowerShell · "+log.state+" · "+Math.max(0,(log.ended||log.started)-log.started)+" ms");d.append(summary);d.addEventListener("toggle",()=>{record("ui","workspace_ps_record_toggle",{open:d.open,trace:log.id});if(!d.open||d.children.length>1)return;const content=el("div","wsPsContent");content.append(el("pre","",String(log.command||"")),el("small","","Exit "+String(log.exitCode??"—")+(log.truncated?" · truncated":"")));for(const stream of log.streams){content.append(el("small","",String(stream.stream)+" · "+String(stream.encoding)+(stream.uncertain?" · ?":"")),el("pre","",String(stream.text||"")))}d.append(content)});card.append(d);
   }else if(r.kind===K.text)card.append(el("div","wsText",r.text));
   else{
    const info=el("div","wsFileInfo");

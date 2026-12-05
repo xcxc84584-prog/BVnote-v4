@@ -2,7 +2,7 @@ const str={type:"string"},num={type:"integer"},bool={type:"boolean"};
 const scope={root:str,path:str};
 export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-root.json",fileBytes:24576,textChars:8000,
  schemas:Object.freeze({repo_context:{},repo_list:{...scope,offset:num},repo_entries:{...scope,offset:num},repo_read:{...scope,id:str,offset:num},repo_read_attachment:{...scope,id:str,offset:num,length:num},repo_comment:{...scope,text:str},repo_upload:{...scope,name:str,mime:str,content:str},repo_delete:{...scope,id:str,version:str,confirm:bool}}),
- required:Object.freeze({repo_context:[],repo_list:["root","path"],repo_entries:["root","path"],repo_read:["root","path","id"],repo_read_attachment:["root","path","id"],repo_comment:["root","path","text"],repo_upload:["root","path","name","mime","content"],repo_delete:["root","path","id","version","confirm"]}),
+ required:Object.freeze({repo_context:[],repo_list:[],repo_entries:[],repo_read:["id"],repo_read_attachment:["id"],repo_comment:["text"],repo_upload:["name","mime","content"],repo_delete:["id","version","confirm"]}),
  permissions:Object.freeze({repo_context:"read",repo_list:"read",repo_entries:"read",repo_read:"read",repo_read_attachment:"read",repo_comment:"write",repo_upload:"write",repo_delete:"trash"})
 });
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.

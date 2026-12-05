@@ -1,0 +1,4 @@
+# Agent workspace
+The MCP setup begins with an owner/storage-scoped repository selector. Each level is loaded separately; breadcrumb navigation restores scroll position. Confirmation stores repository UUIDs, not display names. Local control sync supplies the selected path; all repository operations still pass the existing filesystem permission gate.
+PS execution records use the existing AGENT text entry schema, with a structured psRecord extension. Output streams are collected separately and decoded after completion. Remote execution recording requires existing read/write grants, a valid local binding, and existing filesystem authorization. The execution cap is unchanged. Secret masking is best effort; avoid printing credentials. A failed record must not be represented as a successful saved transcript.
+Chrome handoff reuses the existing status text; no storage fallback or added persistent controls.

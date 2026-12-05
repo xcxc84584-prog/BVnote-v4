@@ -3,17 +3,34 @@ import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
-import {dirname,join,resolve} from "node:path";
+import {dirname,join,resolve,win32} from "node:path";
+
 import {spawnSync,spawn} from "node:child_process";
+// Capture bytes separately, decode after completion (never split multibyte sequences).
+export function decodePsBytes(bytes,preferred="windows-1252"){
+ const b=Buffer.from(bytes);let encoding="utf-8",uncertain=false;
+ if(b.length>=2&&b[0]===255&&b[1]===254)encoding="utf-16le";
+ else if(b.length>=2&&b[0]===254&&b[1]===255)encoding="utf-16be";
+ else if(b.length>=4&&b.length%2===0&&b.filter((v,i)=>i%2===1&&v===0).length>b.length/4)encoding="utf-16le";
+ else if(b.length>=4&&b.length%2===0&&b.filter((v,i)=>i%2===0&&v===0).length>b.length/4)encoding="utf-16be";
+ else try{new TextDecoder("utf-8",{fatal:true}).decode(b)}catch{encoding=preferred;uncertain=true}
+ let text;try{text=new TextDecoder(encoding,{fatal:true}).decode(b)}catch{uncertain=true;try{text=new TextDecoder(encoding).decode(b)}catch{encoding="utf-8";text=new TextDecoder().decode(b)}}
+ return {encoding,uncertain,text};
+}
+const maskSecrets=s=>String(s).replace(/((?:api[_ -]?key|token|password|authorization|secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s;]+)/gi,"$1[REDACTED]").replace(/Bearer\s+[^\s]+/gi,"Bearer [REDACTED]").replace(/\bsk-[A-Za-z0-9_-]+/g,"[REDACTED]");
+export function makePsRecord(t,encoding){
+ const streams=["stdout","stderr"].map(stream=>{const raw=Buffer.concat(t.output.filter(x=>x.stream===stream).map(x=>x.data)),decoded=decodePsBytes(raw,encoding);return {stream,encoding:decoded.encoding,uncertain:decoded.uncertain,text:maskSecrets(decoded.text),bytes:raw.length,...(decoded.uncertain&&maskSecrets(decoded.text)===decoded.text?{rawBase64:raw.toString("base64")}: {})}});
+ return {type:"powershell",id:t.id,command:maskSecrets(t.command),state:t.state,started:t.started,ended:t.ended,exitCode:t.exitCode,truncated:t.truncated,streams};
+}
 // Diagnostic aliases remain restricted; raw scripts require the explicit full grant.
-export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false,fullAccess=()=>false}){
+export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false,fullAccess=()=>false,onFinish=()=>{},outputEncoding="windows-1252"}){
  const P=policy,tasks=new Map();let expires=enabled?clock()+P.grantMs:0;
  const fail=code=>Object.assign(Error(code),{code});
  const diagnosticActive=()=>clock()<expires;
  const localFull=()=>fullAccess()===true;
  const active=()=>diagnosticActive()||localFull();
  const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,error:t.error??null,bytes:t.bytes,truncated:t.truncated});
- const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});};
+ const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});Promise.resolve().then(()=>onFinish(makePsRecord(t,outputEncoding),t.audit)).catch(()=>record({event:"ps_record_failed",trace:t.id,ok:false}));};
  const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;t.state="stopping";t.reason=state;t.child.kill();};
  const revoke=()=>{expires=0;for(const t of tasks.values())stop(t,"revoked")};
  const timer=setInterval(()=>{if(expires&&!diagnosticActive()){expires=0;for(const t of tasks.values())if(t.authorization==="diagnostic")stop(t,"revoked")}for(const t of tasks.values())if(t.authorization==="local-full"&&!localFull())stop(t,"revoked")},250);timer.unref?.();
@@ -29,7 +46,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  if(typeof args.command!=="string"||!args.command.trim()||(!full&&!Object.hasOwn(P.commands,args.command)))throw fail("command_not_allowed");
  if([...tasks.values()].filter(t=>t.ended===undefined).length>=P.maxConcurrent)throw fail("task_busy");
  while(tasks.size>=P.maxTasks){const first=[...tasks.values()].find(t=>t.ended!==undefined);if(!first)throw fail("task_busy");tasks.delete(first.id)}
- const t={id:randomUUID(),command:args.command,authorization:access.remoteGrant?"remote-full":full?"local-full":"diagnostic",state:"running",started:clock(),bytes:0,truncated:false,output:[]};
+ const t={id:randomUUID(),command:args.command,authorization:access.remoteGrant?"remote-full":full?"local-full":"diagnostic",state:"running",started:clock(),bytes:0,truncated:false,output:[],audit:access.audit};
  const child=launch(ps,["-NoProfile","-NonInteractive","-Command",Object.hasOwn(P.commands,args.command)?P.commands[args.command]:args.command],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]});t.child=child;tasks.set(t.id,t);
  const append=(stream,chunk)=>{const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;stop(t,"output_limit")}};
  child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
@@ -103,13 +120,13 @@ async function main(){
    const {CORE}=await import("./linkcore.js");
    const {hasFullPowerShellGrant}=await import("./agent-permission-policy.js");
    let bound=null,rootBinding=null;
-   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null}};
+   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
-   const repositoryAgent=createRepositoryAgent({fs:coreAPI,binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
+   const repositoryAgent=createRepositoryAgent({fs:coreAPI,resolveRoot:async c=>{const roots=(bound?.loadPolicy().rules||[]).filter(r=>r.path!=="ALL").map(r=>r.path);for(const p of roots){let q=p;for(let i=0;i<=CORE.agentAPI.ai.depthMax;i++){if(win32.basename(q)===c.rootName)return q;const parent=win32.dirname(q);if(parent===q)break;q=parent}}return null},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
-   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
+   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,onFinish:async(log,audit)=>{if(!audit)return;if(!audit.valid())throw Error("scope_expired");await repositoryAgent.call("repo_ps_record",{record:JSON.stringify(log),root:audit.root,path:audit.path},audit.actor);record({event:"ps_record_saved",trace:log.id,ok:true})},outputEncoding:(()=>{try{const r=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding.CodePage"],{encoding:"utf8",windowsHide:true,timeout:3000});const cp=Number(r.stdout?.trim());return ({65001:"utf-8",950:"big5",936:"gbk",932:"shift_jis",949:"euc-kr",1252:"windows-1252",1200:"utf-16le",1201:"utf-16be"})[cp]||"windows-1252"}catch{return "windows-1252"}})(),enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
    const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
@@ -123,7 +140,7 @@ async function main(){
     const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
      if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;const current=generation;return repositoryAgent.call(name,parameters,{owner,valid:()=>current===generation,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}
-     if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,value=await psTasks.call("ps_execute",args,{remote:true,remoteGrant:name==="ps_execute_full"});owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
+     if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,{agentIdentity,recordAllowed,...parameters}=args;let audit=null;if(recordAllowed===true&&rootBinding?.mainRepository){const actor={owner,name:typeof agentIdentity==="string"?agentIdentity:"Agent",internal:true,valid:()=>current===generation};try{const ctx=await repositoryAgent.call("repo_context",{},actor);if(ctx.root&&ctx.path){const marker=rootBinding.marker;const valid=()=>current===generation&&rootBinding?.marker===marker&&rootBinding?.mainRepository===ctx.path;actor.valid=valid;audit={root:ctx.root,path:ctx.path,actor,valid}}}catch{record({event:"ps_record_binding_failed",ok:false})}}const value=await psTasks.call("ps_execute",parameters,{remote:true,remoteGrant:name==="ps_execute_full",audit});owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
      if(name==="ps_history"){const value=await psTasks.call(name,args,{remote:true,owned:true});return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
      if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});
      const value=await psTasks.call(name,args,{remote:true,owned:name!=="ps_status"});if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
