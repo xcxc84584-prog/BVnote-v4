@@ -15,3 +15,6 @@ export function* visibleOffsets(tree,lo,hi){let top=tree.prefix(lo);for(let i=lo
 export function rangeChanged(previous,tree,lo,hi){return !previous||previous.tree!==tree||previous.revision!==tree.revision||previous.lo!==lo||previous.hi!==hi}
 // Fixed-priority FIFO dispatch; each job's dynamic priority is sampled once.
 export function planReads(queue,active,limit,reserve){const buckets=[[],[],[],[]],stale=[],start=[],wait=[];for(const job of queue){const rank=job.priority();if(rank<0)stale.push(job);else buckets[Math.min(3,rank)].push(job)}for(let rank=3;rank>=0;rank--)for(const job of buckets[rank]){if(active<limit+(rank>=2?reserve:0)){start.push(job);active++}else wait.push(job)}return {stale,start,wait}}
+
+// Keep short conversations containing expandable PS records in normal flow.
+export function usePsFlowLayout(rows,{mode,batchMode,maxRows}){return mode==="chat"&&!batchMode&&rows.length<=maxRows&&rows.some(r=>r.psRecord?.type==="powershell")}
