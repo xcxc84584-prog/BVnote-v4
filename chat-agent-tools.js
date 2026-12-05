@@ -1,9 +1,9 @@
-import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=017";
-import {CORE} from "./linkcore.js?v=017";
-import {agentError,checkAbort} from "./agent-channel.js?v=017";
-import {binaryAttachment} from "./agent-binary.js?v=017";
-import {officeMime,readOffice} from "./agent-office.js?v=017";
-import {ragTools,isRagTool,isRagText,blobRagSource,readTextPage,callRag} from "./agent-rag.js?v=017";
+import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=018";
+import {CORE} from "./linkcore.js?v=018";
+import {agentError,checkAbort} from "./agent-channel.js?v=018";
+import {binaryAttachment} from "./agent-binary.js?v=018";
+import {officeMime,readOffice} from "./agent-office.js?v=018";
+import {ragTools,isRagTool,isRagText,blobRagSource,readTextPage,callRag} from "./agent-rag.js?v=018";
 const C=CORE.agentAPI.ai;
 const schema=(properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
 export const chatAgentTools=Object.freeze([
@@ -28,7 +28,7 @@ const integer=(n,max)=>{if(!Number.isSafeInteger(n)||n<0||n>max)throw agentError
 const meta=r=>({id:r.id,kind:r.kind,createdAt:r.createdAt,...(r.kind==="file"?{name:r.name,mime:r.mime,size:r.size}:{excerpt:String(r.text||"").slice(0,160)})});
 const isText=r=>isRagText(r)||supportedText(r.name);
 export function createChatAgentAPI({rows,readAttachment,readPdf,mutate,canWrite=()=>false,createPdf,extended=true,valid=()=>true,signal,record=()=>{}}){
- let actions=0,written=0;const snapshot=rows.map(r=>({...r})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id))),ids=new Map(snapshot.map(r=>[r.id,r]));
+ let actions=0,written=0;const snapshot=rows.filter(r=>r.psRecord?.type!=="powershell").map(r=>({...r})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id))),ids=new Map(snapshot.map(r=>[r.id,r]));
  const guard=()=>{checkAbort(signal);if(!valid())throw agentError("scope_expired")};
  async function checkedBlob(r,max){guard();if(!r||r.kind!=="file")throw agentError("not_attachment");if(!Number.isSafeInteger(r.size)||r.size<0||r.size>max)throw agentError("attachment_too_large");const b=await readAttachment(r);guard();if(!(b instanceof Blob)||b.size!==r.size||b.size>max)throw agentError("attachment_size_mismatch");return b}
  function syncChanges(value){for(const id of value.removed||[]){ids.delete(id);const i=snapshot.findIndex(r=>r.id===id);if(i>=0)snapshot.splice(i,1)}for(const row of value.rows||[]){const copy={...row},i=snapshot.findIndex(r=>r.id===copy.id);ids.set(copy.id,copy);if(i>=0)snapshot[i]=copy;else snapshot.unshift(copy)}}
