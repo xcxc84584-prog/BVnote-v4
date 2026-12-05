@@ -1,9 +1,9 @@
 const str={type:"string"},num={type:"integer"},bool={type:"boolean"};
 const scope={root:str,path:str};
 export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-root.json",fileBytes:24576,textChars:8000,
- schemas:Object.freeze({repo_context:{},repo_list:{...scope,offset:num},repo_entries:{...scope,offset:num},repo_read:{...scope,id:str,offset:num},repo_read_attachment:{...scope,id:str,offset:num,length:num},repo_comment:{...scope,text:str},repo_upload:{...scope,name:str,mime:str,content:str},repo_delete:{...scope,id:str,version:str,confirm:bool}}),
- required:Object.freeze({repo_context:[],repo_list:[],repo_entries:[],repo_read:["id"],repo_read_attachment:["id"],repo_comment:["text"],repo_upload:["name","mime","content"],repo_delete:["id","version","confirm"]}),
- permissions:Object.freeze({repo_context:"read",repo_list:"read",repo_entries:"read",repo_read:"read",repo_read_attachment:"read",repo_comment:"write",repo_upload:"write",repo_delete:"trash"})
+ schemas:Object.freeze({repo_context:{},repo_list:{...scope,offset:num},repo_entries:{...scope,offset:num},repo_read:{...scope,id:str,offset:num},repo_read_attachment:{...scope,id:str,offset:num,length:num},repo_comment:{...scope,text:str},repo_upload:{...scope,name:str,mime:str,content:str},repo_upload_start:{...scope,name:str,mime:str,total:num,sha256:str},repo_upload_chunk:{...scope,session:str,offset:num,content:str,sha256:str},repo_upload_status:{...scope,session:str},repo_upload_finish:{...scope,session:str},repo_upload_abort:{...scope,session:str},repo_delete:{...scope,id:str,version:str,confirm:bool}}),
+ required:Object.freeze({repo_context:[],repo_list:[],repo_entries:[],repo_read:["id"],repo_read_attachment:["id"],repo_comment:["text"],repo_upload:["name","mime","content"],repo_upload_start:["name","mime","total","sha256"],repo_upload_chunk:["session","offset","content","sha256"],repo_upload_status:["session"],repo_upload_finish:["session"],repo_upload_abort:["session"],repo_delete:["id","version","confirm"]}),
+ permissions:Object.freeze({repo_context:"read",repo_list:"read",repo_entries:"read",repo_read:"read",repo_read_attachment:"read",repo_comment:"write",repo_upload:"write",repo_upload_start:"write",repo_upload_chunk:"write",repo_upload_status:"write",repo_upload_finish:"write",repo_upload_abort:"write",repo_delete:"trash"})
 });
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.
 export const REMOTE_AGENT=Object.freeze({
