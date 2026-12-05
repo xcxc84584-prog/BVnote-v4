@@ -42,3 +42,5 @@ plan(join(root,"package.json"),s=>{const p=JSON.parse(s);if(p.version===version)
 if(check&&changes.length){for(const c of changes)console.error("Release drift: "+relative(root,c.path));process.exitCode=1;}
 else if(!check){for(const c of changes){const tmp=c.path+".release-tmp";writeFileSync(tmp,c.after,{flag:"wx"});renameSync(tmp,c.path);}}
 console.log("Release "+version+" ("+tag+"): "+changes.length+" "+(check?"out of sync":"generated")+" files");
+
+// Release assets must be regenerated after release-blocking fixes.
