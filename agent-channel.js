@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=013";
-import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=013";
-import {binaryContent} from "./agent-binary.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=014";
+import {binaryContent} from "./agent-binary.js?v=014";
 const C=CORE.agentAPI.ai;
 export const agentError=code=>Object.assign(new Error(code),{code});
 export const safeAgentCode=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]{1,64}$/.test(e.code)?e.code:"operation_failed";

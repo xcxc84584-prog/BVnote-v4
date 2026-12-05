@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=013";
-import {t} from "./language.js?v=013";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=013";
-import {manualTransferEnabled,automaticTransferEnabled,chatTransferEnabled} from "./sync-policy.js?v=013";
-import {initConflictManager} from "./conflict-manager-ui.js?v=013";
-import {syncPreferences} from "./sync-preferences.js?v=013";
-import {createLocalStore,localScope} from "./local-store.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {t} from "./language.js?v=014";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=014";
+import {manualTransferEnabled,automaticTransferEnabled,chatTransferEnabled} from "./sync-policy.js?v=014";
+import {initConflictManager} from "./conflict-manager-ui.js?v=014";
+import {syncPreferences} from "./sync-preferences.js?v=014";
+import {createLocalStore,localScope} from "./local-store.js?v=014";
 const C=CORE.storageProvider.cloudCommit,U=CORE.storageProvider.syncUI;
 export function initSyncSettings({getContext,record,preferences=syncPreferences,getSession=()=>null,store=createLocalStore()}){
  const $=id=>document.getElementById(id),dialog=$("performanceDialog"),batch=$("syncBatch"),interval=$("syncInterval"),now=$("syncNow"),state=$("syncState"),error=$("syncSettingsError"),exportConflicts=$("syncExportConflicts");

@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=013";
-import {createChatAgentAPI,chatAgentTools,chatFileTools} from "./chat-agent-tools.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {createChatAgentAPI,chatAgentTools,chatFileTools} from "./chat-agent-tools.js?v=014";
 const C=CORE.agentAPI.ai,R=CORE.repositories,W=CORE.workspace;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid.test(s.slice(5));
