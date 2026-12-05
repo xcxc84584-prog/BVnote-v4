@@ -1,7 +1,7 @@
 // Single-port Windows pairing, user control and scoped file gateway.
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
-import {readFileSync,writeFileSync,unlinkSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve} from "node:path";
 import {spawnSync,spawn} from "node:child_process";
@@ -74,6 +74,15 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
  server.requestTimeout=C.timeoutMs;server.headersTimeout=C.timeoutMs;server.keepAliveTimeout=1000;server.maxRequestsPerSocket=8;
  return server;
 }
+// Windows DPAPI protects the persisted bearer with the installing user's credentials.
+export function loadLocalPairToken({dir,config,ps,run=spawnSync}){
+ const file=join(dir,config.pairTokenFile),valid=t=>typeof t==="string"&&t.length===config.tokenBytes*2&&/^[a-f0-9]+$/.test(t);
+ const invoke=(command,input)=>{const r=run(ps,["-NoProfile","-NonInteractive","-Command",command],{input,encoding:"utf8",timeout:config.timeoutMs,windowsHide:true});if(r.status!==0||typeof r.stdout!=="string")throw Error("pair_token_vault_failed");return r.stdout.trim()};
+ const encrypt="$ErrorActionPreference='Stop'; $s=ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force; ConvertFrom-SecureString $s";
+ const decrypt="$ErrorActionPreference='Stop'; $s=ConvertTo-SecureString ([Console]::In.ReadToEnd()); $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }";
+ if(existsSync(file)){const stat=lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>config.maxBodyBytes)throw Error("pair_token_vault_invalid");const value=invoke(decrypt,readFileSync(file,"utf8"));if(!valid(value))throw Error("pair_token_vault_invalid");return value}
+ const token=randomBytes(config.tokenBytes).toString("hex"),cipher=invoke(encrypt,token);if(!cipher||cipher===token||cipher.length>config.maxBodyBytes)throw Error("pair_token_vault_failed");writeFileSync(file,cipher,{flag:"wx",mode:0o600});return token;
+}
 async function main(){
  if(process.platform!=="win32")throw Error("windows_required");
  const dir=dirname(fileURLToPath(import.meta.url)),cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),C=cfg.config,T=cfg.text;
@@ -85,7 +94,7 @@ async function main(){
   const ps=join(process.env.SystemRoot||"C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
   const p=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","$PSVersionTable.PSVersion.ToString()"],{encoding:"utf8",timeout:C.timeoutMs,windowsHide:true});
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
-  const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
+  const token=loadLocalPairToken({dir,config:C,ps}),deviceId=cfg.deviceId;
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
   let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null,remoteControl=null;
   if(C.managedModules===true){
