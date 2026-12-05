@@ -9,6 +9,7 @@ export const workspace = Object.freeze({
     iconPx:28,gapPx:8,labelGapPx:4,labelHeightPx:20
   }),
   composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"panelColumns":4,"panelPaddingPx":6,"panelGapPx":4,"panelTouchPx":44,"panelLabelPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
+  agentToast:Object.freeze({durationMs:5000,widthPx:216,insetPx:12,bottomGapPx:8,badgePx:12,paddingPx:8}),
   enterMode: Object.freeze({
     send:"send",newline:"newline",defaultMode:"send",storagePrefix:"cluster-note.workspace-enter-mode.",
     hints:Object.freeze({send:"send",newline:"enter"}),
