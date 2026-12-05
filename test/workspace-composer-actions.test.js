@@ -44,17 +44,17 @@ test("disabled state, route cleanup and language updates do not select files",()
  f.locale("b");assert.equal(f.trigger.attrs["aria-label"],"b:ws_composerActions");assert.equal(f.upload.children[1].textContent,"b:ws_panelAttachment");assert.equal(f.agent.children[1].textContent,"b:ws_panelAgent");
 });
 
-test("attachment comes first, then download, Agent and Enter mode",()=>{
+test("attachment comes first, then download, PS log, Agent and Enter mode",()=>{
  const doc=Object.assign(new EventTarget(),{createElement:()=>new Node(),createElementNS:()=>new Node()});
  const trigger=new Node(),dialog=new Node(),calls=[];
  let canDownload=true;
  const result=initComposerActions({trigger,dialog,doc,t:key=>key,record:()=>{},config:CORE.workspace.composerActions,available:()=>true,
   canDownload:()=>canDownload,onDownload:()=>calls.push("download"),onPsLog:()=>calls.push("pslog"),onUpload:()=>calls.push("upload")});
  const menu=result.element.children[1], [upload,download,psLog,agent,mode]=menu.children;
- assert.deepEqual(menu.children.map(button=>button.children[1].textContent),["ws_panelAttachment","ws_panelDownload","ws_panelAgent","ws_enterSend"]);
+ assert.deepEqual(menu.children.map(button=>button.children[1].textContent),["ws_panelAttachment","ws_panelDownload","ws_panelPsLog","ws_panelAgent","ws_enterSend"]);
  trigger.click(0);assert.equal(upload.focused,true);download.click();
  trigger.click();upload.click();
- assert.deepEqual(calls,["download","upload"]);
+ trigger.click();psLog.click();assert.equal(menu.hidden,true);assert.deepEqual(calls,["download","upload","pslog"]);
  canDownload=false;trigger.click(0);assert.equal(download.disabled,true);assert.equal(upload.focused,true);mode.click();assert.equal(mode.children[1].textContent,"ws_enterNewline");assert.equal(menu.hidden,false);mode.click();assert.equal(mode.children[1].textContent,"ws_enterSend");
 });
 
