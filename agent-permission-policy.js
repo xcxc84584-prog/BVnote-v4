@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0097";
+import {CORE} from "./linkcore.js?v=0098";
 const C=CORE.agentAPI.permissionPolicy;
 export const validScope=s=>typeof s==="string"&&(s==="root"||/^repo_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
 const fail=code=>Object.assign(Error(code),{code});
