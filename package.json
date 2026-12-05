@@ -5,7 +5,8 @@
     "test": "node --test",
     "release:sync": "node scripts/release.mjs",
     "release:check": "node scripts/release.mjs --check",
-    "release:lint": "node scripts/release-lint.mjs"
+    "release:lint": "node scripts/release-lint.mjs",
+    "cluster": "node cli/cluster.mjs"
   },
   "version": "0.1.0",
   "devDependencies": {
@@ -14,5 +15,8 @@
   "optionalDependencies": {
     "pdfkit": "0.17.1",
     "pdfjs-dist": "5.4.624"
+  },
+  "bin": {
+    "cluster": "cli/cluster.mjs"
   }
 }

@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+import {spawnSync} from "node:child_process";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {resolve} from "node:path";
+import {CORE} from "../linkcore.js";
+const scripts={mcp:"../tools/plugin-mcp.mjs",storage:"./agent-storage.mjs",permission:"./agent-permissions.mjs",local:"../tools/local-agent.mjs"};
+const help="cluster --version | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|delete|attachment> DEVICE [JSON] [FLAGS] | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
+const need=(v)=>{if(!v)throw Error("missing_argument");return v};
+const obj=v=>{const x=JSON.parse(v||"{}");if(!x||typeof x!=="object"||Array.isArray(x))throw Error("invalid_json");return x};
+export function planCommand(argv){
+ const [group,...args]=argv;
+ if(!group||["--help","help","-h"].includes(group))return {print:help};
+ if(["--version","version"].includes(group))return {print:CORE.version};
+ if(Object.hasOwn(scripts,group))return {script:scripts[group],args};
+ const call=(tool,data={},flags=[])=>({script:scripts.mcp,args:[tool,JSON.stringify(data),...flags]});
+ if(group==="tools")return call("tools/list");
+ if(group==="status")return call("status");
+ if(group==="devices")return call("remote_devices");
+ const [action,device,...rest]=args;
+ const deviceId=need(device);
+ if(group==="device"&&action==="status")return call("remote_status",{deviceId});
+ if(group==="repo"){
+ const names={context:"repo_context",list:"repo_list",entries:"repo_entries",read:"repo_read",comment:"repo_comment",upload:"repo_upload",delete:"repo_delete",attachment:"repo_read_attachment"};
+ if(!Object.hasOwn(names,action))throw Error("unknown_repo_command");
+ if(action==="comment")return call(names[action],{deviceId,text:need(rest.join(" "))});
+ if(action==="context")return call(names[action],{deviceId});
+ return call(names[action],{...obj(rest[0]),deviceId},rest.slice(1));
+ }
+ if(group==="ps"){
+ if(action==="run"){if(rest.at(-1)!=="--confirm")throw Error("confirmation_required");return call("ps_execute",{deviceId,command:need(rest.slice(0,-1).join(" ")),confirm:true})}
+ if(action==="status")return rest[0]?call("ps_task_status",{deviceId,id:rest[0]}):call("ps_status",{deviceId});
+ if(action==="history")return call("ps_history",{deviceId});
+ if(action==="cancel")return call("ps_cancel",{deviceId,id:need(rest[0])});
+ if(action==="output"){const offset=Number(rest[1]||0);if(!Number.isSafeInteger(offset)||offset<0)throw Error("invalid_offset");return call("ps_task_output",{deviceId,id:need(rest[0]),offset})}
+ }
+ throw Error("unknown_command");
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){try{const p=planCommand(process.argv.slice(2));if(p.print!==undefined)console.log(p.print);else{const r=spawnSync(process.execPath,[fileURLToPath(new URL(p.script,import.meta.url)),...p.args],{stdio:"inherit",shell:false});if(r.error)throw r.error;process.exitCode=r.status??1}}catch(e){console.error(e.message);process.exitCode=1}}
