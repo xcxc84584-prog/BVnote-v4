@@ -2,7 +2,7 @@ import {performance} from "./core/performance.js?v=0095";
 import {auth} from "./core/auth.js?v=0095";
 import {agentMenu, agentAPI, agentStorage} from "./core/agent.js?v=0095";
 import {storage, repositories, storageProvider} from "./core/repository.js?v=0095";
-import {syntax, textViewer, markdown, pdf, palette} from "./core/viewer.js?v=0095";
+import {syntax, textViewer, markdown, pdf, ppt, palette} from "./core/viewer.js?v=0095";
 import {workspace} from "./core/workspace.js?v=0095";
 import {adminSettings, adminLogs, feedback} from "./core/admin.js?v=0095";
 import {journal} from "./core/journal.js?v=0095";
@@ -34,6 +34,7 @@ export const CORE=Object.freeze({
   textViewer,
   markdown,
   pdf,
+  ppt,
   palette,
   workspace,
   adminSettings,
