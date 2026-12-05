@@ -6,7 +6,7 @@ const args=process.argv.slice(2);
 if(args.some(x=>x!=="--check"))throw Error("Usage: node scripts/release.mjs [--check]");
 const check=args.includes("--check");
 const {version}=JSON.parse(readFileSync(join(root,"release.json"),"utf8"));
-if(typeof version!=="string"||!/^0\.0\.[1-9][0-9]*$/.test(version))throw Error("Invalid release version; expected 0.0.N");
+if(typeof version!=="string"||!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))throw Error("Invalid release version; expected semantic version");
 const tag=version.replaceAll(".","");
 // Generated files are committed for branch-based GitHub Pages and Workers Builds.
 const skip=new Set(["node_modules","test","tests","docs","scripts","dist","coverage"]);
