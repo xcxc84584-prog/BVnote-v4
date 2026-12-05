@@ -1,12 +1,12 @@
 import path from "node:path";
 import {randomUUID} from "node:crypto";
 import {CORE} from "../linkcore.js";
-import {normalizePath} from "../agent-permission-policy.js";
+import {normalizePath,previewPermission} from "../agent-permission-policy.js";
 import {REPOSITORY_AGENT as S} from "../remote-agent-protocol.js";
 const W=CORE.workspace,R=CORE.repositories,A=CORE.agentAPI,fail=code=>Object.assign(Error(code),{code});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
-export function createRepositoryAgent({fs,binding,record=()=>{}}){
+export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{}}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
  let queue=Promise.resolve();
  async function execute(name,args,actor){
@@ -15,6 +15,11 @@ export function createRepositoryAgent({fs,binding,record=()=>{}}){
    const schema=S.schemas[name];if(!schema||!args||typeof args!=="object"||Array.isArray(args)||S.required[name].some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
    const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner)throw fail("local_repository_not_bound");
    const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker)throw fail("scope_expired")};
+   if(name==="repo_context"){
+    const policy=await loadPolicy(),candidates=[];
+    for(const r of policy.rules||[]){if(r.path==="ALL")continue;try{const p=normalizePath(r.path),markerPath=path.win32.join(p,S.markerFile),manifestPath=path.win32.join(p,CORE.storage.manifest);if(previewPermission(policy,[{path:markerPath,mask:8},{path:manifestPath,mask:8}]).decision!=="auto")continue;guard();const m=await fs.call("fs_read",{path:markerPath,length:A.ai.readBytes,encoding:"utf8"}),v=await fs.call("fs_read",{path:manifestPath,length:A.ai.readBytes,encoding:"utf8"});guard();if(m.next!==null||v.next!==null)continue;const marker=JSON.parse(m.content),manifest=JSON.parse(v.content);if(marker.owner===context.owner&&marker.marker===context.marker&&manifest.owner===context.owner&&manifest.schema===CORE.schema)candidates.push(p)}catch(e){if(e.code==="scope_expired")throw e}}
+    ok=true;return {root:candidates.length===1?candidates[0]:null,scope:context.scope,reason:candidates.length===1?null:"explicit_root_path_required"};
+   }
    const root=normalizePath(args.root);if(root==="ALL")throw fail("invalid_path");
    const ids=args.path===""?[]:args.path.split("/");if(ids.length>A.ai.depthMax||!ids.every(repoId)||context.scope!=="root"&&!ids.includes(context.scope))throw fail("outside_scope");
    const repo=path.win32.join(root,...ids.flatMap(id=>[R.directory,id]));
@@ -27,7 +32,7 @@ export function createRepositoryAgent({fs,binding,record=()=>{}}){
    if(name!=="repo_list"&&!ids.length)throw fail("repository_required");
    const entries=path.win32.join(repo,W.entries),files=path.win32.join(repo,R.files);
    const entryPath=id=>{if(!uuid(id))throw fail("invalid_id");return path.win32.join(entries,id+".json")};
-   const entry=async id=>{const r=await readJson(entryPath(id));if(r.value.id!==id||r.value.schema!==W.schema||!Object.values(W.kinds).includes(r.value.kind))throw fail("invalid_entry");return r};
+   const entry=async id=>{const r=await readJson(entryPath(id));if(r.value.id!==id||r.value.schema!==W.schema||!Object.values(W.kinds).includes(r.value.kind)||typeof r.value.createdAt!=="string"||!Number.isFinite(Date.parse(r.value.createdAt))||r.value.kind===W.kinds.text&&typeof r.value.text!=="string"||r.value.kind===W.kinds.file&&(typeof r.value.name!=="string"||typeof r.value.mime!=="string"||!Number.isSafeInteger(r.value.size)||r.value.size<0))throw fail("invalid_entry");return r};
    const missing=e=>e?.code==="ENOENT";
    const list=async p=>{const offset=args.offset??0;if(offset<0||offset>A.ai.scanMax)throw fail("invalid_range");try{return await call("fs_list",p,{offset})}catch(e){if(missing(e))return {items:[],next:null};throw e}};
    const ensure=async p=>{try{const s=await call("fs_stat",p);if(s.kind!=="directory")throw fail("not_directory")}catch(e){if(!missing(e))throw e;await call("fs_mkdir",p)}};
@@ -38,9 +43,9 @@ export function createRepositoryAgent({fs,binding,record=()=>{}}){
     const p=path.win32.join(repo,R.directory),pg=await list(p),items=[];
     for(const x of pg.items){if(x.kind!=="directory"||!repoId(x.name))continue;const m=(await readJson(path.win32.join(p,x.name,R.manifest))).value;if(m.owner!==context.owner||m.id!==x.name||m.schema!==R.schema)throw fail("owner_mismatch");items.push({id:m.id,name:String(m.name||"").slice(0,R.nameMax),path:[args.path,m.id].filter(Boolean).join("/")})}result={items,next:pg.next};
    }else if(name==="repo_entries"){
-    const pg=await list(entries),items=[];for(const x of pg.items){if(x.kind!=="file"||!x.name.endsWith(".json")||!uuid(x.name.slice(0,-5)))continue;const {value:r,version}=await entry(x.name.slice(0,-5));items.push({id:r.id,kind:r.kind,createdAt:r.createdAt,role:r.role,agentName:r.agentName,name:r.name,size:r.size,version})}result={items,next:pg.next};
+    const pg=await list(entries),items=[];for(const x of pg.items){if(x.kind!=="file"||!x.name.endsWith(".json")||!uuid(x.name.slice(0,-5)))continue;const {value:r,version}=await entry(x.name.slice(0,-5));items.push({id:r.id,kind:r.kind,createdAt:r.createdAt,role:r.role,agentName:typeof r.agentName==="string"?r.agentName.slice(0,100):undefined,name:typeof r.name==="string"?r.name.slice(0,A.ai.fileNameBytes):undefined,size:r.size,version})}result={items,next:pg.next};
    }else if(name==="repo_read"){
-    const {value:r,version}=await entry(args.id);const offset=args.offset??0;if(offset<0||offset>A.ai.jsonBytes)throw fail("invalid_range");const {text,...meta}=r;const value=typeof text==="string"?text.slice(offset,offset+S.textChars):undefined;result={...meta,version,...(value===undefined?{}:{text:value,next:offset+value.length<text.length?offset+value.length:null})};
+    const {value:r,version}=await entry(args.id);const offset=args.offset??0;if(offset<0||offset>A.ai.jsonBytes)throw fail("invalid_range");const text=r.kind===W.kinds.text?String(r.text||""):undefined,value=text===undefined?undefined:text.slice(offset,offset+S.textChars);result={id:r.id,kind:r.kind,role:r.role,agentName:typeof r.agentName==="string"?r.agentName.slice(0,100):undefined,createdAt:r.createdAt,pinned:!!r.pinned,version,...(value===undefined?{name:r.name,mime:r.mime,size:r.size}:{text:value,next:offset+value.length<text.length?offset+value.length:null})};
    }else if(name==="repo_read_attachment"){
     const {value:r}=await entry(args.id);if(r.kind!==W.kinds.file)throw fail("not_attachment");const length=args.length??S.fileBytes,offset=args.offset??0;if(offset<0||length<1||length>S.fileBytes)throw fail("invalid_range");const v=await call("fs_read",path.win32.join(files,r.id),{offset,length,encoding:"base64"});if(v.size!==r.size)throw fail("attachment_size_mismatch");result={id:r.id,offset,size:v.size,next:v.next,contentBase64:v.content};bytes=Buffer.from(v.content,"base64").length;
    }else if(name==="repo_comment"||name==="repo_upload"){
