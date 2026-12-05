@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=011";
-import {agentError} from "./agent-channel.js?v=011";
-import {officeMime,officePackage} from "./agent-office.js?v=011";
+import {CORE} from "./linkcore.js?v=012";
+import {agentError} from "./agent-channel.js?v=012";
+import {officeMime,officePackage} from "./agent-office.js?v=012";
 const C=CORE.agentAPI.ai,enc=new TextEncoder();
 const textMimes=Object.freeze({txt:"text/plain",md:"text/markdown",csv:"text/csv",json:"application/json",xml:"application/xml",html:"text/html",css:"text/css",js:"text/javascript",ts:"text/plain",py:"text/x-python",c:"text/x-c",cpp:"text/x-c++",cc:"text/x-c++",cxx:"text/x-c++",h:"text/x-c",hpp:"text/x-c++",java:"text/plain",rs:"text/plain",go:"text/plain",sql:"text/plain",log:"text/plain",yaml:"text/plain",yml:"text/plain",sh:"text/plain",ps1:"text/plain"});
 const ext=name=>name.split(".").at(-1).toLowerCase();

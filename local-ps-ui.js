@@ -1,10 +1,10 @@
-import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=011";
-import {CORE} from "./linkcore.js?v=011";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=011";
-import {localPSWords} from "./local-ps-language.js?v=011";
-import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=011";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=011";
-import {perf} from "./performance-monitor.js?v=011";
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=012";
+import {CORE} from "./linkcore.js?v=012";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=012";
+import {localPSWords} from "./local-ps-language.js?v=012";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=012";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=012";
+import {perf} from "./performance-monitor.js?v=012";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const {createLocalPairVault}=await import("./local-pair-vault.js?v="+CORE.version.replaceAll(".",""));
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};

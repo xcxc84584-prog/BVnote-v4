@@ -2,6 +2,7 @@
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync} from "node:fs";
+import {readdir} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
 
@@ -100,6 +101,23 @@ export function loadLocalPairToken({dir,config,ps,run=spawnSync}){
  if(existsSync(file)){const stat=lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>config.maxBodyBytes)throw Error("pair_token_vault_invalid");const value=invoke(decrypt,readFileSync(file,"utf8"));if(!valid(value))throw Error("pair_token_vault_invalid");return value}
  const token=randomBytes(config.tokenBytes).toString("hex"),cipher=invoke(encrypt,token);if(!cipher||cipher===token||cipher.length>config.maxBodyBytes)throw Error("pair_token_vault_failed");writeFileSync(file,cipher,{flag:"wx",mode:0o600});return token;
 }
+// Bounded local discovery; never returns directory contents to the caller.
+// The repository agent separately verifies marker, manifest and authorization.
+export async function discoverNamedRepositoryRoots(name,{seeds,guard=()=>{},authorized=()=>false,maxDepth,maxVisits,timeoutMs,list=readdir}){
+ if(typeof name!=="string"||!name||/[\\/:]/.test(name)||!authorized())return [];
+ const deadline=Date.now()+timeoutMs,target=name.toLowerCase(),queue=seeds.slice(0,maxVisits).map(p=>({p,d:0})),seen=new Set(),hints=[];
+ const skip=new Set(["windows","program files","program files (x86)","programdata","system volume information","$recycle.bin","node_modules","appdata"]);
+ for(let i=0;i<queue.length&&seen.size<maxVisits&&Date.now()<deadline;i++){
+  guard();if(!authorized())return [];
+  const {p,d}=queue[i],key=p.toLowerCase();if(seen.has(key))continue;seen.add(key);
+  if(win32.basename(p).toLowerCase()===target)hints.push(p);
+  if(d>=maxDepth)continue;
+  try{const entries=await list(p,{withFileTypes:true});guard();if(!authorized())return [];
+   for(const e of entries){if(queue.length>=maxVisits)break;if(e.isDirectory()&&!e.isSymbolicLink()&&!e.name.startsWith(".")&&!skip.has(e.name.toLowerCase()))queue.push({p:win32.join(p,e.name),d:d+1})}
+  }catch(e){if(e.code==="scope_expired")throw e}
+ }
+ return hints;
+}
 async function main(){
  if(process.platform!=="win32")throw Error("windows_required");
  const dir=dirname(fileURLToPath(import.meta.url)),cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),C=cfg.config,T=cfg.text;
@@ -124,7 +142,7 @@ async function main(){
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
-   const repositoryAgent=createRepositoryAgent({fs:coreAPI,resolveRoot:async c=>{const roots=(bound?.loadPolicy().rules||[]).filter(r=>r.path!=="ALL").map(r=>r.path);for(const p of roots){let q=p;for(let i=0;i<=CORE.agentAPI.ai.depthMax;i++){if(win32.basename(q)===c.rootName)return q;const parent=win32.dirname(q);if(parent===q)break;q=parent}}return null},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
+   const repositoryAgent=createRepositoryAgent({fs:coreAPI,resolveRoot:async(c,{guard})=>{if(!hasFullPowerShellGrant(bound?.loadPolicy()))return [];const result=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $_.DeviceID }"],{encoding:"utf8",timeout:CORE.agentAPI.permissionPolicy.timeoutMs,windowsHide:true});const drives=(result.status===0?result.stdout:"").split(/\r?\n/).map(s=>s.trim()).filter(s=>/^[A-Z]:$/i.test(s)).map(s=>s+"\\");return discoverNamedRepositoryRoots(c.rootName,{seeds:[process.env.USERPROFILE,...drives].filter(Boolean),guard,authorized:()=>hasFullPowerShellGrant(bound?.loadPolicy()),maxDepth:CORE.agentAPI.ai.depthMax,maxVisits:CORE.agentAPI.ai.scanMax,timeoutMs:CORE.agentAPI.permissionPolicy.timeoutMs})},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
    const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,onFinish:async(log,audit)=>{if(!audit)return;if(!audit.valid())throw Error("scope_expired");await repositoryAgent.call("repo_ps_record",{record:JSON.stringify(log),root:audit.root,path:audit.path},audit.actor);record({event:"ps_record_saved",trace:log.id,ok:true})},outputEncoding:(()=>{try{const r=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding.CodePage"],{encoding:"utf8",windowsHide:true,timeout:3000});const cp=Number(r.stdout?.trim());return ({65001:"utf-8",950:"big5",936:"gbk",932:"shift_jis",949:"euc-kr",1252:"windows-1252",1200:"utf-16le",1201:"utf-16be"})[cp]||"windows-1252"}catch{return "windows-1252"}})(),enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
