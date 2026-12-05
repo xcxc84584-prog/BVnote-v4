@@ -1,10 +1,10 @@
-import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0095";
-import {CORE} from "./linkcore.js?v=0095";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0095";
-import {localPSWords} from "./local-ps-language.js?v=0095";
-import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0095";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0095";
-import {perf} from "./performance-monitor.js?v=0095";
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0096";
+import {CORE} from "./linkcore.js?v=0096";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0096";
+import {localPSWords} from "./local-ps-language.js?v=0096";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0096";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0096";
+import {perf} from "./performance-monitor.js?v=0096";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,loginCredential,recoverLogin}){
