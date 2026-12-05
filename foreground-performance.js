@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=013";
-import {perf} from "./performance-monitor.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {perf} from "./performance-monitor.js?v=014";
 const C=CORE.performance.foreground;
 let pressureUntil=0;
 export function noteFramePressure(gap,now=performance.now()){if(!Number.isFinite(gap)||gap<C.shortGapMs||gap>C.maxFrameSampleMs)return false;const fresh=now>=pressureUntil;pressureUntil=now+C.shortPressureHoldMs;if(fresh)perf.observe('shortPressureCount',1);return fresh}

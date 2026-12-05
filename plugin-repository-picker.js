@@ -1,5 +1,5 @@
 // Main repository picker: owner and storage identity scoped, never grants permissions.
-import {CORE} from "./linkcore.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
 const {listRepositories,childRepositoryScope,repositoryStorageIdentity}=await import("./repositories.js?v="+CORE.version.replaceAll(".",""));
 const labels={
 "zh-TW":["選擇 Agent 主倉庫","MCP 配置","本地庫","倉庫名稱","此倉庫沒有子倉庫","確認選擇當前倉庫","更改","讀取失敗，請重試","返回","當前倉庫","載入中…"],
@@ -12,6 +12,7 @@ export const repoLabels=()=>labels[document.documentElement.lang]||labels.en;
 const key=c=>JSON.stringify(["agent-main-repository",repositoryStorageIdentity(c.localRoot,c.user.sub)]);
 const validPath=p=>Array.isArray(p)&&p.length>0&&p.length<=CORE.agentAPI.ai.depthMax&&p.every(x=>typeof x==="string"&&/^repo_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x));
 export function selectedAgentRepo(c){try{if(!c.localRoot||!c.user?.sub)return null;const v=JSON.parse(localStorage.getItem(key(c)));return validPath(v?.ids)?v:null}catch{return null}}
+export function bindAgentRepository(c,ids,names){if(!c.localRoot||!c.user?.sub||!validPath(ids)||!Array.isArray(names)||names.length!==ids.length)throw Error("invalid_repository");const v={ids:[...ids],names:[...names]};localStorage.setItem(key(c),JSON.stringify(v));document.dispatchEvent(new Event("agentmainrepochange"));return v}
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
 const btn=(text,fn)=>{const b=node("button",text);b.type="button";b.onclick=fn;return b};
 export function createMainRepoPicker({context,record,onConfirm,onBack}){

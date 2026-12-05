@@ -1,27 +1,27 @@
-import {readAgentPdf} from "./agent-pdf-read.js?v=013";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=013";
-import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=013";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=013";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=013";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=013";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=013";
-import {performanceController} from "./performance-controller.js?v=013";
-import {perf} from "./performance-monitor.js?v=013";
-import {createTextViewer} from "./text-viewer.js?v=013";
-import {isTextFile} from "./text-index.js?v=013";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=013";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=013";
-import {transferEntries} from "./workspace-transfer.js?v=013";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=013";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=013";
-import {decodeImage,ImageDecodeQueue,decodedImageKB} from "./workspace-image.js?v=013";
-import {HeightTree,visibleOffsets,rangeChanged,planReads} from "./workspace-height.js?v=013";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=013";
-import {CORE} from "./linkcore.js?v=013";
-import {sameValue} from "./sync-conflicts.js?v=013";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=013";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=013";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=013";
+import {readAgentPdf} from "./agent-pdf-read.js?v=014";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=014";
+import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=014";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=014";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=014";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=014";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=014";
+import {performanceController} from "./performance-controller.js?v=014";
+import {perf} from "./performance-monitor.js?v=014";
+import {createTextViewer} from "./text-viewer.js?v=014";
+import {isTextFile} from "./text-index.js?v=014";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=014";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=014";
+import {transferEntries} from "./workspace-transfer.js?v=014";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=014";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=014";
+import {decodeImage,ImageDecodeQueue,decodedImageKB} from "./workspace-image.js?v=014";
+import {HeightTree,visibleOffsets,rangeChanged,planReads} from "./workspace-height.js?v=014";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=014";
+import {CORE} from "./linkcore.js?v=014";
+import {sameValue} from "./sync-conflicts.js?v=014";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=014";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=014";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=014";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch}]=await Promise.all([
@@ -176,7 +176,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=013");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=014");
    if(!valid())return;
    const exportRows=rows.slice().sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -285,7 +285,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
    const b=button("view","",()=>preview(r));b.className="wsImageButton";b.append(im);card.append(b);observeImage(r,im,b);
    if(mode!=="chat"&&!batchMode){target.append(card);continue}
   }else if(r.kind===K.text&&role===messageRoles.agent&&r.psRecord?.type==="powershell"&&Array.isArray(r.psRecord.streams)){
-   const log=r.psRecord,d=el("details","wsPsRecord"),summary=el("summary","", "PowerShell · "+log.state+" · "+Math.max(0,(log.ended||log.started)-log.started)+" ms");d.append(summary);d.addEventListener("toggle",()=>{record("ui","workspace_ps_record_toggle",{open:d.open,trace:log.id});if(!d.open||d.children.length>1)return;const content=el("div","wsPsContent");content.append(el("pre","",String(log.command||"")),el("small","","Exit "+String(log.exitCode??"—")+(log.truncated?" · truncated":"")));for(const stream of log.streams){content.append(el("small","",String(stream.stream)+" · "+String(stream.encoding)+(stream.uncertain?" · ?":"")),el("pre","",String(stream.text||"")))}d.append(content)});card.append(d);
+   const log=r.psRecord,d=el("details","wsPsRecord"),summary=el("summary","", "PowerShell · "+log.state+" · "+Math.max(0,(log.ended||log.started)-log.started)+" ms");d.style.minWidth="0";d.style.maxWidth="100%";d.style.overflow="hidden";d.append(summary);d.addEventListener("toggle",()=>{record("ui","workspace_ps_record_toggle",{open:d.open,trace:log.id});if(d.open&&d.children.length===1){const content=el("div","wsPsContent");content.append(el("pre","",String(log.command||"")),el("small","","Exit "+String(log.exitCode??"—")+(log.truncated?" · truncated":"")));for(const stream of log.streams){content.append(el("small","",String(stream.stream)+" · "+String(stream.encoding)+(stream.uncertain?" · ?":"")),el("pre","",String(stream.text||"")))}for(const pre of content.querySelectorAll("pre")){pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";pre.style.maxWidth="100%"}d.append(content)}requestAnimationFrame(()=>{const node=d.closest(".wsVirtualRow"),i=Number(node?.dataset.virtualRow);if(!node||!heightTree||virtualNodes.get(i)!==node)return;const h=node.getBoundingClientRect().height;if(h>0&&Math.abs(h-heightTree.values[i])>=1){heightTree.set(i,h);measuredRows.set(rowMeasureKey(i),h);list.style.minHeight=heightTree.prefix(heightTree.length)+"px";lastRange=null;drawVirtual();if(followTail)scrollTail();queuePosition()}})});card.append(d);
   }else if(r.kind===K.text)card.append(el("div","wsText",r.text));
   else{
    const info=el("div","wsFileInfo");
@@ -370,5 +370,5 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  const token=generation,position=capturePosition(),base=baseDir,entries=dir;setBusy(true);dismissContext();const valid=()=>token===generation&&repo!==null&&baseDir===base;
   return {valid,async release({refresh=false}={}){if(!valid())return;try{if(refresh){const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});if(!valid())return;if(next.failed)throw Error("invalid_workspace_manifest");invalidate();cloudImageEpoch++;pendingImages.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear();rows=next.rows;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";indexState=null;indexWritable=true;render();restorePosition(position)}}finally{if(valid())setBusy(false)}}}
  }
- return {open,close,back,invalidate,refreshCloud,beginLocalMirror,get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
+ return {open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
 }

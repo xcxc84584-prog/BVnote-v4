@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=013";
-import {applyPalette} from "./palette.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {applyPalette} from "./palette.js?v=014";
 export function prepareLogin(root=document.documentElement){applyPalette();const a=CORE.auth;for(const [key,value] of Object.entries({"login-logo":a.compatLogoPx,"login-gap":a.compatGapPx,"compat-gap":a.compatGapPx,"compat-width":a.compatWidthPx,"chrome-icon":a.compatChromeIconPx,"login-action-min":a.loginActionMinPx,"login-button-min":a.loginActionButtonMinPx}))root.style.setProperty("--"+key,value+"px")}
 prepareLogin();
 export function revealLogin(root=document.documentElement){root.removeAttribute("data-boot")}

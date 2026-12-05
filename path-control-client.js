@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=013";
-import {createPathApprovalDialog} from "./path-approval-ui.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {createPathApprovalDialog} from "./path-approval-ui.js?v=014";
 const {REPOSITORY_AGENT}=await import("./remote-agent-protocol.js?v="+CORE.version.replaceAll(".",""));
 const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const A=CORE.agentAPI,C=A.permissionPolicy;
@@ -21,7 +21,7 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  if(!res.ok||!active(s))throw Error("policy_unavailable");const b=await res.json();if(!active(s))throw Error("context_changed");
  if(!Number.isSafeInteger(b.revision)||!b.policy)throw Error("invalid_policy");
  if(s.revision!==b.revision){approval=null;dialog.cancel()}
- const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository:selectedAgentRepo(context())?.ids.join("/")||null});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;
+ const mainRepository=selectedAgentRepo(context())?.ids.join("/")||null;const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;s.mainRepository=mainRepository;document.dispatchEvent(new Event("agentrepositorysync"));
  }
  async function poll(){
  const s=session;if(!s||running)return;if(!active(s)){await disconnect();return}running=true;const id=epoch;
@@ -34,5 +34,5 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  function changed(){if(!session)return;dirty=true;approval=null;dialog.cancel();clearTimeout(timer);if(!running)void poll()}
  document.addEventListener("agentmainrepochange",changed);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){approval=null;dialog.cancel()}if(session)changed()});window.addEventListener("pagehide",()=>{void disconnect()});
- return {connect,disconnect,changed,connected:()=>!!session&&session.revision>=0&&active(session)};
+ return {connect,disconnect,changed,matched:path=>!!session&&active(session)&&session.revision>=0&&session.mainRepository===path,connected:()=>!!session&&session.revision>=0&&active(session)};
 }

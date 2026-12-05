@@ -1,9 +1,9 @@
-import {CORE} from "./linkcore.js?v=013";
-import {lockPermissionControls} from "./permission-dom-state.js?v=013";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=013";
-import {emptyPolicy,permissionCode,validatePolicy,visibleRules,upsertRule,ruleExpired,isInitialPolicy,guardCount} from "./agent-permission-policy.js?v=013";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=013";
-import {perf} from "./performance-monitor.js?v=013";
+import {CORE} from "./linkcore.js?v=014";
+import {lockPermissionControls} from "./permission-dom-state.js?v=014";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=014";
+import {emptyPolicy,permissionCode,validatePolicy,visibleRules,upsertRule,ruleExpired,isInitialPolicy,guardCount} from "./agent-permission-policy.js?v=014";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=014";
+import {perf} from "./performance-monitor.js?v=014";
 const C=CORE.agentAPI.permissionPolicy,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 export function initPermissionManager({t,record,context,loginCredential,recoverLogin,invalidateLogin,openLegacy,openAI,driveVerified=()=>false,serviceGlyph,openLocalPS=()=>{},localPSPaired=()=>false,onPolicyChanged=()=>{}}){
