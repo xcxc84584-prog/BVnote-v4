@@ -36,7 +36,7 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  const svg=(path)=>{const s=doc.createElementNS("http://www.w3.org/2000/svg","svg"),p=doc.createElementNS("http://www.w3.org/2000/svg","path");for(const [k,v] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.7","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"}))s.setAttribute(k,v);p.setAttribute("d",path);s.append(p);return s};
  const makeAction=(path,key)=>{const b=create("button","wsComposerActionRow"),label=create("span");b.type="button";b.append(svg(path),label);return {button:b,label,key}};
  const upload=makeAction("m20 11-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a1.5 1.5 0 0 1-2-2l8-8","ws_panelAttachment");
- const agent=makeAction(CORE.workspace.messages.agentIcon,"ws_panelAgent");
+ const agent=makeAction(CORE.workspace.messages.agentIcon,"ws_panelAgent");const mark=create("span","wsAgentMatchMark"),iconWrap=create("span");iconWrap.style.cssText="position:relative;display:inline-flex";iconWrap.append(agent.button.firstChild,mark);agent.button.prepend(iconWrap);mark.style.cssText="position:absolute;top:-3px;right:-4px;font-size:"+CORE.workspace.agentToast.badgePx+"px;line-height:1;font-weight:bold;color:currentColor;background:inherit";mark.setAttribute("aria-hidden","true");function setAgentMatch(matched,label=""){mark.textContent=matched?"✓":"×";agent.button.title=label;agent.button.setAttribute("aria-label",t(agent.key)+(label?" · "+label:""))}setAgentMatch(false);
  const download=onDownload?makeAction("M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4","ws_panelDownload"):null;
  let owner=null,enterMode=E.defaultMode;
  const modeAction=makeAction(E.icons[enterMode],E.labels[enterMode]);
@@ -68,5 +68,5 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  for(const target of [wrapper,menu])target.addEventListener("keydown",e=>{if(e.key==="Escape"&&closeMenu("escape",true)){e.preventDefault();e.stopPropagation()}});
  function dismiss(reason){closeMenu(reason);if(dialog.open){restoreDialogFocus=false;dialog.close()}}
  function back(){if(dialog.open){dialog.close();return true}return closeMenu("back",true)}
- labels();return {element:wrapper,panel:menu,labels,dismiss,closeMenu,back,openAgent,restoreMode,getMode:()=>enterMode};
+ labels();return {element:wrapper,panel:menu,labels,dismiss,closeMenu,back,openAgent,restoreMode,setAgentMatch,getMode:()=>enterMode};
 }
