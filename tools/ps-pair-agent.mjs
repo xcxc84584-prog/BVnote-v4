@@ -17,7 +17,7 @@ export function decodePsBytes(bytes,preferred="windows-1252"){
  let text;try{text=new TextDecoder(encoding,{fatal:true}).decode(b)}catch{uncertain=true;try{text=new TextDecoder(encoding).decode(b)}catch{encoding="utf-8";text=new TextDecoder().decode(b)}}
  return {encoding,uncertain,text};
 }
-const maskSecrets=s=>String(s).replace(/((?:api[_ -]?key|token|password|authorization|secret)\\s*[:=]\\s*)(?:"[^"]*"|'[^']*'|[^\\s;]+)/gi,"$1[REDACTED]").replace(/Bearer\\s+[^\\s]+/gi,"Bearer [REDACTED]").replace(/\\bsk-[A-Za-z0-9_-]+/g,"[REDACTED]");
+const maskSecrets=s=>String(s).replace(/((?:api[_ -]?key|token|password|authorization|secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s;]+)/gi,"$1[REDACTED]").replace(/Bearer\s+[^\s]+/gi,"Bearer [REDACTED]").replace(/\bsk-[A-Za-z0-9_-]+/g,"[REDACTED]");
 export function makePsRecord(t,encoding){
  const streams=["stdout","stderr"].map(stream=>{const raw=Buffer.concat(t.output.filter(x=>x.stream===stream).map(x=>x.data)),decoded=decodePsBytes(raw,encoding);return {stream,encoding:decoded.encoding,uncertain:decoded.uncertain,text:maskSecrets(decoded.text),bytes:raw.length,...(decoded.uncertain&&maskSecrets(decoded.text)===decoded.text?{rawBase64:raw.toString("base64")}: {})}});
  return {type:"powershell",id:t.id,command:maskSecrets(t.command),state:t.state,started:t.started,ended:t.ended,exitCode:t.exitCode,truncated:t.truncated,streams};
