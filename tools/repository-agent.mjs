@@ -8,7 +8,7 @@ const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
 export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
- let queue=Promise.resolve(),rootCache=null;
+ let queue=Promise.resolve(),rootCache=null;const transfers=new Map();
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
@@ -63,7 +63,32 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    const dirty=async()=>{const p=path.win32.join(repo,W.indexDirty);try{const s=await call("fs_stat",p);if(s.kind!=="file")throw fail("invalid_index_marker")}catch(e){if(!missing(e))throw e;await call("fs_create",p,{content:"1",encoding:"utf8"})}};
    const base=kind=>({schema:W.schema,id:randomUUID(),kind,role:W.messages.roles.agent,agentName:actor.name,createdAt:new Date().toISOString(),pinned:false});
    let result;
-   if(name==="repo_ps_record"){
+   if(name.startsWith("repo_upload_")){
+    const now=Date.now();for(const [id,t] of transfers)if(t.expiresAt<=now)transfers.delete(id);
+    const transfer=async(op,args)=>{guard();const v=await fs.call("fs_upload_"+op,args,guard);guard();return v};
+    const identity=JSON.stringify([context.owner,context.marker,context.scope,repo.toLowerCase(),actor.name]);
+    if(name==="repo_upload_start"){
+     if(!args.name.trim()||Buffer.byteLength(args.name)>A.ai.fileNameBytes||/[\\/:\x00-\x1f]/.test(args.name)||!args.mime||args.mime.length>128||args.total<1||args.total>A.transferMaxBytes||!/^[a-f0-9]{64}$/.test(args.sha256))throw fail("invalid_attachment");
+     if(transfers.size>=A.maxActiveGrants)throw fail("upload_limit");
+     await ensure(entries);await ensure(files);
+     const row={...base(W.kinds.file),name:args.name,mime:args.mime,size:args.total};
+     const v=await transfer("start",{path:path.win32.join(files,row.id),total:args.total,sha256:args.sha256});
+     transfers.set(v.session,{identity,row,expiresAt:v.expiresAt,published:false});
+     result={...v,id:row.id,chunkBytes:Math.min(v.chunkBytes,S.fileBytes)};
+    }else{
+     const t=transfers.get(args.session);if(!t||t.identity!==identity)throw fail("upload_not_found");
+     const op=name.slice("repo_upload_".length);
+     if(op==="chunk"){if(args.content.length>Math.ceil(S.fileBytes/3)*4)throw fail("too_large");result=await transfer("chunk",{session:args.session,offset:args.offset,content:args.content,sha256:args.sha256});result.chunkBytes=Math.min(result.chunkBytes,S.fileBytes);bytes=Buffer.from(args.content,"base64").length}
+     else if(op==="status"){result=t.published?{session:args.session,total:t.row.size,nextOffset:t.row.size,done:false,pendingMessage:true}:await transfer("status",{session:args.session});if(result.chunkBytes)result.chunkBytes=Math.min(result.chunkBytes,S.fileBytes)}
+     else if(op==="abort"){if(t.published)throw fail("attachment_publication_pending");result=await transfer("abort",{session:args.session});transfers.delete(args.session)}
+     else if(op==="finish"){
+      if(!t.published){await dirty();await transfer("finish",{session:args.session});t.published=true}
+      const row=t.row,bin=await call("fs_stat",path.win32.join(files,row.id));if(bin.kind!=="file"||bin.size!==row.size)throw fail("attachment_size_mismatch");
+      try{const existing=await entry(row.id);if(existing.value.id!==row.id||existing.value.size!==row.size)throw fail("file_conflict")}catch(e){if(!missing(e))throw e;await call("fs_create",entryPath(row.id),{content:JSON.stringify(row),encoding:"utf8"})}
+      transfers.delete(args.session);result={id:row.id,role:row.role,agentName:row.agentName,kind:row.kind,createdAt:row.createdAt,size:row.size,done:true};try{await dirty()}catch{result.indexRefreshRequired=true}
+     }else throw fail("invalid_operation");
+    }
+   }else if(name==="repo_ps_record"){
     if(!actor.internal)throw fail("forbidden");const log=JSON.parse(args.record);if(log?.type!=="powershell"||!uuid(log.id)||typeof log.state!=="string"||typeof log.command!=="string"||!Array.isArray(log.streams)||Buffer.byteLength(args.record)>A.ai.jsonBytes/2)throw fail("invalid_ps_record");const row={...base(W.kinds.text),id:log.id,text:"PowerShell · "+log.state,psRecord:log};await ensure(entries);await dirty();await call("fs_create",entryPath(row.id),{content:JSON.stringify(row),encoding:"utf8"});await dirty();result={id:row.id,role:row.role};bytes=Buffer.byteLength(args.record);
    }else if(name==="repo_list"){
     const p=path.win32.join(repo,R.directory),pg=await list(p),items=[];
