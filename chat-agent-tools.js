@@ -26,7 +26,7 @@ export const chatFileTools=Object.freeze([
 export const toolsForChat=(write=false,extended=true)=>{const read=extended?chatAgentTools:chatAgentTools.filter(t=>!["read_visual","read_document"].includes(t.name));return write?[...read,...ragTools,...chatFileTools]:[...read,...ragTools]};
 const integer=(n,max)=>{if(!Number.isSafeInteger(n)||n<0||n>max)throw agentError("invalid_range");return n};
 const meta=r=>({id:r.id,kind:r.kind,createdAt:r.createdAt,...(r.kind==="file"?{name:r.name,mime:r.mime,size:r.size}:{excerpt:String(r.text||"").slice(0,160)})});
-const isText=r=>/^text\//i.test(r.mime||"")||supportedText(r.name);
+const isText=r=>isRagText(r)||supportedText(r.name);
 export function createChatAgentAPI({rows,readAttachment,readPdf,mutate,canWrite=()=>false,createPdf,extended=true,valid=()=>true,signal,record=()=>{}}){
  let actions=0,written=0;const snapshot=rows.map(r=>({...r})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id))),ids=new Map(snapshot.map(r=>[r.id,r]));
  const guard=()=>{checkAbort(signal);if(!valid())throw agentError("scope_expired")};
