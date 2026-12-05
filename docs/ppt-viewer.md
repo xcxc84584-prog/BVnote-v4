@@ -4,3 +4,5 @@ Read-only continuous viewer powered by MIT-licensed @silurus/ooxml (https://gith
 CDN module render workers cannot be started cross-origin with a direct Worker URL. Cross-origin builds use main-thread rendering, retaining virtualized canvases but without progressive worker parsing. Same-origin engines try worker mode first and retry main mode on startup failure. Open errors include only phase and allowlisted error class in telemetry, never document text or URLs.
 
 The upstream v0.90.0 resource-policy contract rejects maxArchiveEntries above 20,000 with RangeError before parsing any deck. Keep CORE.ppt.resourceLimits.maxArchiveEntries at or below that hard ceiling. UI failure diagnostics show a stable phase/error-class code without file contents or arbitrary exception strings.
+
+Touch zoom uses incremental moving midpoint anchoring over the pinned OOXML scroll host and uniform slide geometry, preserving fixed desk gaps and clamping naturally at scroll bounds. Two-finger translation also pans at unchanged or clamped scale. Single-finger scrolling and native Ctrl/Command-wheel zoom are unchanged.
