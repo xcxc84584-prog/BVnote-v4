@@ -84,7 +84,6 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   onDownload:()=>void downloadChat(),canDownload:()=>!agentTurn,
   onUpload:()=>{if(agentTurn)return;pickerGeneration=generation;pick.click()},
   onAgent:()=>{
-   if(agentReady()){paintAgent();return true}
    const token=generation;
    aiConfig?.open(()=>{
     if(token!==generation||!agentReady())return;
@@ -94,6 +93,10 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   },
   measure:(event,apply)=>{const token=generation,chain=beginInteraction(record,event),tail=mode==="chat"&&(followTail||capturePosition()?.followLatest);try{apply();if(tail&&event.startsWith("workspace_composer_menu_")){followTail=true;scrollTail();queueVirtual()}observeFrame(record,chain,()=>token===generation&&document.body.dataset.page==="workspace");finishInteraction(record,chain)}catch(error){finishInteraction(record,chain,"error");throw error}}
  });
+ const managementDialog=document.getElementById("wsAgentManagementDialog");
+ function returnToAgentConfig(match){const token=generation;managementDialog.close();aiConfig?.open(()=>{if(token!==generation||!agentReady())return false;paintAgent();return composerActions.openAgent()},{match});record("ui","ai_agent_management_navigation",{ok:true,match})}
+ document.getElementById("wsAgentManagementBack").onclick=()=>returnToAgentConfig(false);
+ document.getElementById("wsAgentRematch").onclick=()=>returnToAgentConfig(true);
  const manualHint=el("p","wsManualHint");manualHint.hidden=true;composer.append(composerActions.element,input,send,pick,composerActions.panel);search.append(select,query,from,to,ext);host.append(title,manualHint,search,batchHead,list,notice,agentProgress,composer,batchBar);
  const fitInput=()=>resizeComposer(input);
  let composerWidth=0;
