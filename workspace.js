@@ -284,6 +284,8 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
    const im=el("img","wsThumb");im.alt=r.name;im.loading="eager";im.draggable=false;
    const b=button("view","",()=>preview(r));b.className="wsImageButton";b.append(im);card.append(b);observeImage(r,im,b);
    if(mode!=="chat"&&!batchMode){target.append(card);continue}
+  }else if(r.kind===K.text&&role===messageRoles.agent&&r.psRecord?.type==="powershell"&&Array.isArray(r.psRecord.streams)){
+   const log=r.psRecord,d=el("details","wsPsRecord"),summary=el("summary","", "PowerShell · "+log.state+" · "+Math.max(0,(log.ended||log.started)-log.started)+" ms");d.append(summary);d.addEventListener("toggle",()=>{record("ui","workspace_ps_record_toggle",{open:d.open,trace:log.id});if(!d.open||d.children.length>1)return;const content=el("div","wsPsContent");content.append(el("pre","",String(log.command||"")),el("small","","Exit "+String(log.exitCode??"—")+(log.truncated?" · truncated":"")));for(const stream of log.streams){content.append(el("small","",String(stream.stream)+" · "+String(stream.encoding)+(stream.uncertain?" · ?":"")),el("pre","",String(stream.text||"")))}d.append(content)});card.append(d);
   }else if(r.kind===K.text)card.append(el("div","wsText",r.text));
   else{
    const info=el("div","wsFileInfo");

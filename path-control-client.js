@@ -21,7 +21,7 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  if(!res.ok||!active(s))throw Error("policy_unavailable");const b=await res.json();if(!active(s))throw Error("context_changed");
  if(!Number.isSafeInteger(b.revision)||!b.policy)throw Error("invalid_policy");
  if(s.revision!==b.revision){approval=null;dialog.cancel()}
- const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,mainRepository:selectedAgentRepo(context())?.ids.join("/")||null});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;
+ const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository:selectedAgentRepo(context())?.ids.join("/")||null});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;
  }
  async function poll(){
  const s=session;if(!s||running)return;if(!active(s)){await disconnect();return}running=true;const id=epoch;
