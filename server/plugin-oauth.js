@@ -7,7 +7,7 @@ const random=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Arr
 const digest=async v=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 const safe=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const verifier=v=>typeof v==="string"&&/^[A-Za-z0-9._~-]{43,128}$/.test(v);
-export const callbackOK=v=>typeof v==="string"&&(v===O.callback||/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/.test(v));
+export const callbackOK=v=>typeof v==="string"&&(v===O.callback||v===O.claudeCallback||/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/.test(v));
 export const oauthPaths=[O.resourceMetadata,"/.well-known/oauth-protected-resource",O.issuerMetadata,O.authorize,O.register,O.token,O.consent,O.status];
 export const challenge=()=>json({error:"unauthorized"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+issuer+O.resourceMetadata+'", scope="'+O.scope+'"'});
 export const resourceMetadata=()=>({resource:P.url,authorization_servers:[issuer],scopes_supported:[O.scope],bearer_methods_supported:["header"]});

@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0096";
+import {CORE} from "./linkcore.js?v=0097";
 const C=CORE.repositories.explorer;
 const key=owner=>C.navigationKey+"."+owner;
 export function validNavigation(p){return !!p&&["home","workspace"].includes(p.page)&&Array.isArray(p.path)&&p.path.every(id=>typeof id==="string"&&/^repo_[0-9a-f-]{36}$/.test(id))&&(p.page!=="workspace"||p.path.length>0)}

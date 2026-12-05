@@ -2,17 +2,17 @@ export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
  for(const node of [back,root,agent,add,settings])header.append(node);
 }
-import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0096";
-import {readNavigation,writeNavigation} from "./navigation-state.js?v=0096";
-import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0096";
-import {performanceController} from "./performance-controller.js?v=0096";
-import {perf} from "./performance-monitor.js?v=0096";
-import {PriorityScheduler} from "./priority-scheduler.js?v=0096";
-import {initWorkspace} from "./workspace.js?v=0096";
-import {CORE} from "./linkcore.js?v=0096";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0096";
-import {errorCode} from "./task-scheduler.js?v=0096";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0096";
+import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0097";
+import {readNavigation,writeNavigation} from "./navigation-state.js?v=0097";
+import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0097";
+import {performanceController} from "./performance-controller.js?v=0097";
+import {perf} from "./performance-monitor.js?v=0097";
+import {PriorityScheduler} from "./priority-scheduler.js?v=0097";
+import {initWorkspace} from "./workspace.js?v=0097";
+import {CORE} from "./linkcore.js?v=0097";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0097";
+import {errorCode} from "./task-scheduler.js?v=0097";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0097";
 export function initRepositories({t,page,record,context,status,repoAttention,agentStorage,getLocalWorkspace=()=>null,protectCloudDelete=()=>false}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false,moveCompletion=null;
