@@ -23,6 +23,7 @@ export const workspace = Object.freeze({
   performance: Object.freeze({
     searchDebounceMs: 80,
     liveRefreshMs: 2000,
+    psFlowMaxRows: 128,
     viewCacheMax: 8,
     heightCacheMax: 4
   }),
