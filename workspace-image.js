@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=012";
+import {CORE} from "./linkcore.js?v=013";
 // Explicit eager decode, independent of hidden DOM layout or browser lazy heuristics.
 export function decodeImage(img,url,timeout=CORE.workspace.imageTimeoutMs){return new Promise((resolve,reject)=>{let done=false;const finish=err=>{if(done)return;done=true;clearTimeout(timer);img.removeEventListener("load",loaded);img.removeEventListener("error",failed);err?reject(err):resolve()};const loaded=()=>finish(img.naturalWidth>0?null:Error("decode"));const failed=()=>finish(Error("decode"));const timer=setTimeout(()=>finish(Error("timeout")),timeout);img.addEventListener("load",loaded);img.addEventListener("error",failed);img.loading="eager";img.src=url;if(img.complete&&img.naturalWidth>0)loaded();if(typeof img.decode==="function")Promise.resolve().then(()=>img.decode()).then(loaded,()=>{if(img.complete&&!img.naturalWidth)failed()})})}
 
