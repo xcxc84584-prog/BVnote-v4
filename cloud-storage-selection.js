@@ -1,7 +1,7 @@
-import {transportMetrics,storageStage} from "./storage-telemetry.js?v=0095";
-import {CORE} from "./linkcore.js?v=0095";
-import {createCloudIO} from "./cloud-io.js?v=0095";
-import {createCloudRequest,openCloudFilesystem} from "./cloud-filesystem.js?v=0095";
+import {transportMetrics,storageStage} from "./storage-telemetry.js?v=0096";
+import {CORE} from "./linkcore.js?v=0096";
+import {createCloudIO} from "./cloud-io.js?v=0096";
+import {createCloudRequest,openCloudFilesystem} from "./cloud-filesystem.js?v=0096";
 const C=CORE.storageProvider,D=CORE.agentStorage;
 const resumeKey=D.bindingKey+"."+C.cloud.bindingScope;
 export function createCloudSelection({credential,record,fetcher=fetch,storage=()=>sessionStorage,redirect=url=>location.assign(url),getChain=()=>null,mirrorCredential=credential}){

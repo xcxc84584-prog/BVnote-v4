@@ -133,7 +133,7 @@ export const ppt = Object.freeze({
   metricsMs: 5000,
   workerTimeoutMs: 120000,
   maxFileBytes: 134217728,
-  resourceLimits: Object.freeze({maxArchiveEntryBytes: 67108864,maxTotalInflatedBytes: 536870912,maxArchiveEntries: 24000}),
+  resourceLimits: Object.freeze({maxArchiveEntryBytes: 67108864,maxTotalInflatedBytes: 536870912,maxArchiveEntries: 20000}),
   imageResources: Object.freeze({decodedByteBudget: 67108864,resolution:"display"})
 });
 
