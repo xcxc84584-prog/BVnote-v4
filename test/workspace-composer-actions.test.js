@@ -57,3 +57,5 @@ test("attachment comes first, then download, Agent and Enter mode",()=>{
  assert.deepEqual(calls,["download","upload"]);
  canDownload=false;trigger.click(0);assert.equal(download.disabled,true);assert.equal(upload.focused,true);mode.click();assert.equal(mode.children[1].textContent,"ws_enterNewline");assert.equal(menu.hidden,false);mode.click();assert.equal(mode.children[1].textContent,"ws_enterSend");
 });
+
+test("Agent match badge updates without changing the composer action layout",()=>{const f=fixture(),mark=f.agent.children[0].children[1];assert.equal(mark.textContent,"×");f.result.setAgentMatch(true,"Matched");assert.equal(mark.textContent,"✓");assert.equal(f.agent.attrs["aria-label"],"a:ws_panelAgent · Matched");f.locale("b");assert.equal(f.agent.attrs["aria-label"],"b:ws_panelAgent · Matched");f.result.setAgentMatch(false,"Mismatch");assert.equal(mark.textContent,"×");assert.equal(f.agent.children[1].textContent,"b:ws_panelAgent");});
