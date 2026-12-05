@@ -26,3 +26,6 @@ npm --prefix server run deploy
 ```
 
 The deployment guard rejects drift rather than silently changing the release during deployment. Check the deployed Worker /version endpoint against release.json and verify /health before declaring production ready. GitHub Pages and Workers are independently deployed; matching source versions do not guarantee simultaneous activation.
+
+## Unified Agent CLI
+Run `npm run cluster -- --help` or `node cli/cluster.mjs --help`. Use `npm link` in a local checkout for the cluster executable. Existing authorization tokens and scopes remain required. Examples: `cluster tools`, `cluster devices`, `cluster repo context DEVICE`, `cluster repo list DEVICE`, `cluster ps run DEVICE "Get-Date" --confirm`. Legacy CLI entry points remain supported through the mcp, storage, permission and local subcommands.

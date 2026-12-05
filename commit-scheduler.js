@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=010";
+import {CORE} from "./linkcore.js?v=011";
 const C=CORE.storageProvider.cloudCommit;
 export function createCommitScheduler({run,record=()=>{},intervalMs=C.intervalMs,setTimer=setTimeout,clearTimer=clearTimeout}={}){
  let interval=normalize(intervalMs),timer=null,active=null,running=false,failures=0;

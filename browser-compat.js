@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=010";
+import {CORE} from "./linkcore.js?v=011";
 const C=CORE.auth;
 export function inspectBrowser({userAgent="",secureContext=false,directoryPicker=false}={}){
  const embedded=C.embeddedMarkers.find(([,pattern])=>new RegExp(pattern,"i").test(userAgent))?.[0]||null;
@@ -11,3 +11,11 @@ export function externalBrowserUrl(value,base){const u=validatedRedirect(value,b
 export function chromeIntentUrl(value,base){const u=validatedRedirect(value,base);u.searchParams.delete(C.externalBrowserParam);const fallback=externalBrowserUrl(u.href,base);return C.chromeIntentScheme+"://"+u.host+u.pathname+u.search+u.hash+"#Intent;scheme=https;package="+C.chromePackage+";S.browser_fallback_url="+encodeURIComponent(fallback)+";end"}
 export function compatibilityEvent(event,environment,storage=globalThis.localStorage){try{const saved=JSON.parse(storage.getItem(C.diagnosticKey)||"[]");const rows=Array.isArray(saved)?saved:[];rows.push({event,environment:environment.embedded||environment.reason||"supported",ts:new Date().toISOString()});storage.setItem(C.diagnosticKey,JSON.stringify(rows.slice(-C.diagnosticLimit)));return true}catch{return false}}
 export function takeCompatibilityEvents(storage=globalThis.localStorage){try{const rows=JSON.parse(storage.getItem(C.diagnosticKey)||"[]");storage.removeItem(C.diagnosticKey);return Array.isArray(rows)?rows:[]}catch{return []}}
+
+export function storageChromeRecommended(error,environment=currentBrowser(),userAgent=globalThis.navigator?.userAgent||""){
+ const code=error?.name||error?.code||"",message=error?.message||"";
+ if(code==="AbortError"||message==="mismatch")return false;
+ if(environment.reason==="storage"||environment.reason==="embedded"||["NotSupportedError","NotImplementedError"].includes(code)||message==="unsupported")return true;
+ const nonChromeAndroid=environment.android&&(!/Chrome\//i.test(userAgent)||/SamsungBrowser|EdgA|OPR|UCBrowser|Vivaldi|Firefox|HuaweiBrowser|MiuiBrowser|\bwv\b/i.test(userAgent));
+ return nonChromeAndroid&&["NotAllowedError","SecurityError","TypeError","InvalidStateError","UnknownError"].includes(code);
+}
