@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0098";
-import {checkSyncCancel} from "./sync-cancel.js?v=0098";
-import {openCloudFilesystem} from "./cloud-filesystem.js?v=0098";
-import {readVerifiedManifest} from "./sync-manifest.js?v=0098";
+import {CORE} from "./linkcore.js?v=0099";
+import {checkSyncCancel} from "./sync-cancel.js?v=0099";
+import {openCloudFilesystem} from "./cloud-filesystem.js?v=0099";
+import {readVerifiedManifest} from "./sync-manifest.js?v=0099";
 const A=CORE.agentAPI,R=CORE.repositories,W=CORE.workspace;
 const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 async function encode(blob){const data=new Uint8Array(await blob.arrayBuffer());let s="";for(let i=0;i<data.length;i+=8192)s+=String.fromCharCode(...data.subarray(i,i+8192));return btoa(s)}

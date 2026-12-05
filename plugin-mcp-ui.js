@@ -1,5 +1,5 @@
-import {loggedFetch} from "./journal.js?v=0098";
-import {CORE} from "./linkcore.js?v=0098";
+import {loggedFetch} from "./journal.js?v=0099";
+import {CORE} from "./linkcore.js?v=0099";
 const P=CORE.agentAPI.pluginMCP;
 const translations={
 "zh-TW":["MCP Server URL","複製","前往 ChatGPT Plugins","配置教學","複製網址，加入自訂 MCP Server。完成 OAuth 帳號授權。","驗證連線","尚未驗證連線","返回","已複製","複製失敗"],

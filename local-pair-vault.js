@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0098";
-import {validPort,validToken} from "./local-ps-setup.js?v=0098";
+import {CORE} from "./linkcore.js?v=0099";
+import {validPort,validToken} from "./local-ps-setup.js?v=0099";
 const C=CORE.agentAPI.localPS;
 const ownerOK=o=>typeof o==="string"&&o.length>0&&o.length<=512;
 const valid=v=>v&&validPort(v.port)&&validToken(v.token)&&typeof v.deviceId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.deviceId);

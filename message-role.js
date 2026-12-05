@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0098";
+import {CORE} from "./linkcore.js?v=0099";
 
 export const messageRoles=CORE.workspace.messages.roles;
 export const isMessageRole=role=>role===messageRoles.user||role===messageRoles.agent||role===messageRoles.system;

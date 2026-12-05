@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0098";
+import {CORE} from "./linkcore.js?v=0099";
 const C=CORE.agentAPI.localPS,enc=new TextEncoder();
 const psConsent={"zh-TW":"是否啟用限時 PowerShell 固定診斷？","en":"Enable time-limited fixed PowerShell diagnostics?","fr":"Activer les diagnostics PowerShell fixes à durée limitée ?","ja":"期限付きの固定 PowerShell 診断を有効にしますか？","es":"¿Activar diagnósticos PowerShell fijos por tiempo limitado?","hi":"समय-सीमित निश्चित PowerShell निदान सक्षम करें?"};
 const b64=bytes=>{let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)};
