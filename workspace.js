@@ -1,27 +1,27 @@
-import {readAgentPdf} from "./agent-pdf-read.js?v=014";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=014";
-import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=014";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=014";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=014";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=014";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=014";
-import {performanceController} from "./performance-controller.js?v=014";
-import {perf} from "./performance-monitor.js?v=014";
-import {createTextViewer} from "./text-viewer.js?v=014";
-import {isTextFile} from "./text-index.js?v=014";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=014";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=014";
-import {transferEntries} from "./workspace-transfer.js?v=014";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=014";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=014";
-import {decodeImage,ImageDecodeQueue,decodedImageKB} from "./workspace-image.js?v=014";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=014";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=014";
-import {CORE} from "./linkcore.js?v=014";
-import {sameValue} from "./sync-conflicts.js?v=014";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=014";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=014";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=014";
+import {readAgentPdf} from "./agent-pdf-read.js?v=016";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=016";
+import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=016";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=016";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=016";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=016";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=016";
+import {performanceController} from "./performance-controller.js?v=016";
+import {perf} from "./performance-monitor.js?v=016";
+import {createTextViewer} from "./text-viewer.js?v=016";
+import {isTextFile} from "./text-index.js?v=016";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=016";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=016";
+import {transferEntries} from "./workspace-transfer.js?v=016";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=016";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=016";
+import {decodeImage,ImageDecodeQueue,decodedImageKB} from "./workspace-image.js?v=016";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=016";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=016";
+import {CORE} from "./linkcore.js?v=016";
+import {sameValue} from "./sync-conflicts.js?v=016";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=016";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=016";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=016";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch}]=await Promise.all([
@@ -84,7 +84,6 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   onDownload:()=>void downloadChat(),canDownload:()=>!agentTurn,
   onUpload:()=>{if(agentTurn)return;pickerGeneration=generation;pick.click()},
   onAgent:()=>{
-   if(agentReady()){paintAgent();return true}
    const token=generation;
    aiConfig?.open(()=>{
     if(token!==generation||!agentReady())return;
@@ -94,6 +93,10 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   },
   measure:(event,apply)=>{const token=generation,chain=beginInteraction(record,event),tail=mode==="chat"&&(followTail||capturePosition()?.followLatest);try{apply();if(tail&&event.startsWith("workspace_composer_menu_")){followTail=true;scrollTail();queueVirtual()}observeFrame(record,chain,()=>token===generation&&document.body.dataset.page==="workspace");finishInteraction(record,chain)}catch(error){finishInteraction(record,chain,"error");throw error}}
  });
+ const managementDialog=document.getElementById("wsAgentManagementDialog");
+ function returnToAgentConfig(match){const token=generation;managementDialog.close();aiConfig?.open(()=>{if(token!==generation||!agentReady())return false;paintAgent();return composerActions.openAgent()},{match});record("ui","ai_agent_management_navigation",{ok:true,match})}
+ document.getElementById("wsAgentManagementBack").onclick=()=>returnToAgentConfig(false);
+ document.getElementById("wsAgentRematch").onclick=()=>returnToAgentConfig(true);
  const manualHint=el("p","wsManualHint");manualHint.hidden=true;composer.append(composerActions.element,input,send,pick,composerActions.panel);search.append(select,query,from,to,ext);host.append(title,manualHint,search,batchHead,list,notice,agentProgress,composer,batchBar);
  const fitInput=()=>resizeComposer(input);
  let composerWidth=0;
@@ -155,7 +158,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  async function save(r){await put(dir,r.id+".json",JSON.stringify(r));changes.set(r.id,{...r})}
  function make(kind,role=messageRoles.user){return {schema:C.schema,id:crypto.randomUUID(),kind,role,...(role===messageRoles.agent?{agentName:A.model}:{}),createdAt:new Date().toISOString(),pinned:false}}
  async function addText(){const value=input.value;if(!value.trim()||agentTurn)return;agentStatusKey="";paintAgent();const token=generation,wantsAgent=agentEnabled&&agentReady();if(wantsAgent&&value.length>A.promptChars){agentStatusKey="aiPromptTooLong";paintAgent();return}const result=await run("text",async()=>{const r={...make(K.text),text:value};if(localWorkspace)await localWorkspace.append(r);else await save(r);rows.push(r);record("ui","workspace_user_message",{role:r.role,ok:true});input.value="";fitInput();draft=""});if(result.ok&&token===generation&&wantsAgent&&agentEnabled&&agentReady())void respondAgent(value,token)}
- async function respondAgent(prompt,token){if(agentTurn||!agentReady()||!agentEnabled||token!==generation)return;const controller=new AbortController(),chain=beginInteraction(record,"ai_chat_turn"),turn={controller,denied:new Set(),chainId:chain.chainId};agentTurn=turn;agentStatusKey="aiThinking";paintAgent();const valid=()=>agentTurn===turn&&token===generation&&agentEnabled&&agentReady()&&!controller.signal.aborted;const policy=autonomyPolicy(autonomyLevel);const timeout=policy.turnMs===null?null:setTimeout(()=>controller.abort(),policy.turnMs);let outcome="error",partial=false,firstResponse=false;record("ui","ai_turn_start",{chainId:chain.chainId,level:policy.level,ok:true});try{observeFrame(record,chain,valid);const fileActions=agentFiles;const api=createChatAgentAPI({rows,extended:aiConfig.localDocuments(),readAttachment:r=>blob(r),readPdf:(b,page,offset)=>readAgentPdf(b,page,offset,controller.signal),mutate:request=>agentMutation(request,turn,valid),canWrite:()=>fileActions&&agentFiles&&valid(),valid,signal:controller.signal,record});const text=await aiConfig.ask({sub:positionOwner,prompt,api,fileActions,level:policy.level,chainId:chain.chainId,signal:controller.signal,onEvent:(event,details)=>{if(event==="ai_limit_reached")partial=true;if(event==="ai_model_response"&&!firstResponse){firstResponse=true;record("ui","ai_first_response",{chainId:chain.chainId,ok:true,durationMs:Math.round(performance.now()-chain.start)})}record(details.ok===false?"error":"ui",event,{...details,chainId:chain.chainId,level:policy.level})},onTool:()=>{if(valid()){agentStatusKey="aiToolRunning";paintAgent()}}});if(!valid())return;agentStatusKey="aiThinking";const result=await run("text",async()=>{if(!valid())throw Error("cancelled");const r={...make(K.text,messageRoles.agent),text:(partial?t("aiAutonomyPartial")+"\n\n":"")+text};if(localWorkspace)await localWorkspace.append(r);else await save(r);if(token===generation){rows.push(r);record("ui","workspace_agent_message",{chainId:chain.chainId,role:r.role,ok:true})}});if(!valid())return;outcome=result.ok?(partial?"partial":"complete"):"error";agentStatusKey=result.ok?"":"aiResponseFailed"}catch(e){if(agentTurn===turn&&token===generation){agentStatusKey=controller.signal.aborted?"aiResponseCancelled":aiFailureLabel(e?.code);outcome=controller.signal.aborted?"cancelled":"error";record("error","ai_turn_error",{chainId:chain.chainId,level:policy.level,reason:safeAgentCode(e),ok:false})}}finally{clearTimeout(timeout);record("ui","ai_turn_finalize",{chainId:chain.chainId,level:policy.level,outcome,durationMs:Math.round(performance.now()-chain.start),ok:outcome==="complete"||outcome==="partial"});finishInteraction(record,chain,outcome);if(agentTurn===turn){agentTurn=null;paintAgent()}}}
+ async function respondAgent(prompt,token){if(agentTurn||!agentReady()||!agentEnabled||token!==generation)return;const controller=new AbortController(),chain=beginInteraction(record,"ai_chat_turn"),turn={controller,denied:new Set(),chainId:chain.chainId};agentTurn=turn;agentStatusKey="aiThinking";paintAgent();const valid=()=>agentTurn===turn&&token===generation&&agentEnabled&&agentReady()&&!controller.signal.aborted;const policy=autonomyPolicy(autonomyLevel);const timeout=policy.turnMs===null?null:setTimeout(()=>controller.abort(),policy.turnMs);let outcome="error",partial=false,firstResponse=false;record("ui","ai_turn_start",{chainId:chain.chainId,level:policy.level,ok:true});try{observeFrame(record,chain,valid);const fileActions=agentFiles;const api=createChatAgentAPI({rows,extended:aiConfig.localDocuments(),readAttachment:r=>blob(r),readPdf:(b,page,offset)=>readAgentPdf(b,page,offset,controller.signal),mutate:request=>agentMutation(request,turn,valid),canWrite:()=>fileActions&&agentFiles&&valid(),valid,signal:controller.signal,record});const text=await aiConfig.ask({sub:positionOwner,repoId:repo?.id,prompt,api,fileActions,level:policy.level,chainId:chain.chainId,signal:controller.signal,onEvent:(event,details)=>{if(event==="ai_limit_reached")partial=true;if(event==="ai_model_response"&&!firstResponse){firstResponse=true;record("ui","ai_first_response",{chainId:chain.chainId,ok:true,durationMs:Math.round(performance.now()-chain.start)})}record(details.ok===false?"error":"ui",event,{...details,chainId:chain.chainId,level:policy.level})},onTool:()=>{if(valid()){agentStatusKey="aiToolRunning";paintAgent()}}});if(!valid())return;agentStatusKey="aiThinking";const result=await run("text",async()=>{if(!valid())throw Error("cancelled");const r={...make(K.text,messageRoles.agent),text:(partial?t("aiAutonomyPartial")+"\n\n":"")+text};if(localWorkspace)await localWorkspace.append(r);else await save(r);if(token===generation){rows.push(r);record("ui","workspace_agent_message",{chainId:chain.chainId,role:r.role,ok:true})}});if(!valid())return;outcome=result.ok?(partial?"partial":"complete"):"error";agentStatusKey=result.ok?"":"aiResponseFailed"}catch(e){if(agentTurn===turn&&token===generation){agentStatusKey=controller.signal.aborted?"aiResponseCancelled":aiFailureLabel(e?.code);outcome=controller.signal.aborted?"cancelled":"error";record("error","ai_turn_error",{chainId:chain.chainId,level:policy.level,reason:safeAgentCode(e),ok:false})}}finally{clearTimeout(timeout);record("ui","ai_turn_finalize",{chainId:chain.chainId,level:policy.level,outcome,durationMs:Math.round(performance.now()-chain.start),ok:outcome==="complete"||outcome==="partial"});finishInteraction(record,chain,outcome);if(agentTurn===turn){agentTurn=null;paintAgent()}}}
  function submitComposer(source){if(send.disabled||busy||agentTurn||!repo||!input.value.trim())return;record("ui",C.enterMode.events.submit,{source,mode:composerActions.getMode()});composer.requestSubmit()}
  composer.onsubmit=e=>{e.preventDefault();if(!send.disabled&&!busy&&!agentTurn)addText()};input.oninput=()=>{draft=input.value;fitInput()};
  bindComposerEnter(input,{getMode:composerActions.getMode,submit:()=>submitComposer("enter")});
@@ -176,7 +179,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=014");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=016");
    if(!valid())return;
    const exportRows=rows.slice().sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;

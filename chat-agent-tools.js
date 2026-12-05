@@ -1,8 +1,8 @@
-import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=014";
-import {CORE} from "./linkcore.js?v=014";
-import {agentError,checkAbort} from "./agent-channel.js?v=014";
-import {binaryAttachment} from "./agent-binary.js?v=014";
-import {officeMime,readOffice} from "./agent-office.js?v=014";
+import {makeArtifact,safeFilename,supportedText,inspectZip} from "./agent-artifacts.js?v=016";
+import {CORE} from "./linkcore.js?v=016";
+import {agentError,checkAbort} from "./agent-channel.js?v=016";
+import {binaryAttachment} from "./agent-binary.js?v=016";
+import {officeMime,readOffice} from "./agent-office.js?v=016";
 const C=CORE.agentAPI.ai;
 const schema=(properties,required=[])=>({type:"object",properties,required,additionalProperties:false});
 export const chatAgentTools=Object.freeze([
@@ -17,7 +17,7 @@ export const chatAgentTools=Object.freeze([
 ]);
 const artifactFields={name:{type:"string"},content:{type:"string"},entries:{type:"array",items:schema({name:{type:"string"},content:{type:"string"},source_id:{type:"string"}},["name"])}};
 export const chatFileTools=Object.freeze([
- {name:"create_attachment",description:"Create and attach a real file to the current chat. For .pdf or .docx give plain text content; for .xlsx give content as a JSON array of rows (numbers, strings, booleans or null); for .pptx give content as a JSON array of objects with title and body strings; for .zip give entries of generated text or existing attachment IDs; for .cpp and other text formats give source content. Never execute generated code.",inputSchema:schema(artifactFields,["name"]),annotations:{readOnlyHint:false,destructiveHint:false}},
+ {name:"create_attachment",description:"Create and attach a real file to the current chat. For .pdf or .docx give plain text content; for .xlsx give content as a JSON array of rows (numbers, strings, booleans or null); for .pptx give content as a JSON array of objects with title and body strings; for .jpg, .jpeg or .png give a JSON object {width,height,background,shapes} with solid #RRGGBB colors; shapes use type rect (x,y,width,height,color), circle (x,y,radius,color), line (x,y,x2,y2,width,color), or text (x,y,text,size,color); for .zip give entries of generated text or existing attachment IDs; for .cpp and other text formats give source content. Never execute generated code.",inputSchema:schema(artifactFields,["name"]),annotations:{readOnlyHint:false,destructiveHint:false}},
  {name:"rename_attachment",description:"Rename an existing current-chat attachment after user approval.",inputSchema:schema({id:{type:"string"},name:{type:"string"}},["id","name"]),annotations:{readOnlyHint:false,destructiveHint:true}},
  {name:"replace_attachment",description:"Replace an existing attachment with a generated file after user approval. The new attachment is saved first; its ID may change. Use the same content format as create_attachment; replacement regenerates the document and does not preserve its original layout.",inputSchema:schema({id:{type:"string"},...artifactFields},["id","name"]),annotations:{readOnlyHint:false,destructiveHint:true}},
  {name:"delete_attachment",description:"Delete a specific current-chat attachment after user approval; never delete a repository.",inputSchema:schema({id:{type:"string"}},["id"]),annotations:{readOnlyHint:false,destructiveHint:true}}

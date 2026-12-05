@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=014";
-import {agentError} from "./agent-channel.js?v=014";
-import {officeMime,officePackage} from "./agent-office.js?v=014";
+import {CORE} from "./linkcore.js?v=016";
+import {agentError} from "./agent-channel.js?v=016";
+import {officeMime,officePackage} from "./agent-office.js?v=016";
 const C=CORE.agentAPI.ai,enc=new TextEncoder();
 const textMimes=Object.freeze({txt:"text/plain",md:"text/markdown",csv:"text/csv",json:"application/json",xml:"application/xml",html:"text/html",css:"text/css",js:"text/javascript",ts:"text/plain",py:"text/x-python",c:"text/x-c",cpp:"text/x-c++",cc:"text/x-c++",cxx:"text/x-c++",h:"text/x-c",hpp:"text/x-c++",java:"text/plain",rs:"text/plain",go:"text/plain",sql:"text/plain",log:"text/plain",yaml:"text/plain",yml:"text/plain",sh:"text/plain",ps1:"text/plain"});
 const ext=name=>name.split(".").at(-1).toLowerCase();
@@ -66,10 +66,24 @@ export async function browserPdf(content,doc=document){
  async function line(s){if(y+lineHeight>canvas.height-margin)await flush();ctx.fillText(s,margin,y);y+=lineHeight}
  try{for(const raw of content.replace(/\r\n?/g,"\n").split("\n")){let s="";for(const ch of raw.replace(/\t/g,"    ")){if(s&&ctx.measureText(s+ch).width>canvas.width-2*margin){await line(s);s=""}s+=ch}await line(s)}await flush();return imagePdf(pages)}finally{canvas.width=canvas.height=1}
 }
-export async function makeArtifact(args,{pdf=browserPdf,readSource}={}){
+
+export function imageSpec(content){
+ textBytes(content);let v;try{v=JSON.parse(content)}catch{throw agentError("invalid_image_spec")}
+ const fail=()=>{throw agentError("invalid_image_spec")},color=x=>typeof x==="string"&&/^#[0-9a-f]{6}$/i.test(x),n=x=>Number.isFinite(x)&&Math.abs(x)<=C.imageMaxDimension*2,positive=x=>n(x)&&x>0;
+ if(!v||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<1||v.height<1||v.width>C.imageMaxDimension||v.height>C.imageMaxDimension||!color(v.background)||!Array.isArray(v.shapes)||v.shapes.length>C.imageMaxShapes)fail();
+ for(const s of v.shapes){if(!s||!n(s.x)||!n(s.y)||!color(s.color))fail();if(s.type==="rect"){if(!positive(s.width)||!positive(s.height))fail()}else if(s.type==="circle"){if(!positive(s.radius))fail()}else if(s.type==="line"){if(!n(s.x2)||!n(s.y2)||!positive(s.width))fail()}else if(s.type==="text"){if(typeof s.text!=="string"||s.text.length>C.imageMaxTextChars||!positive(s.size))fail()}else fail()}
+ return v;
+}
+export async function browserImage(content,mime,doc=globalThis.document){
+ const v=imageSpec(content);if(!doc||!["image/jpeg","image/png"].includes(mime))throw agentError("image_unavailable");const canvas=doc.createElement("canvas");canvas.width=v.width;canvas.height=v.height;const ctx=canvas.getContext("2d");if(!ctx)throw agentError("image_unavailable");
+ try{ctx.fillStyle=v.background;ctx.fillRect(0,0,v.width,v.height);for(const s of v.shapes){ctx.fillStyle=ctx.strokeStyle=s.color;if(s.type==="rect")ctx.fillRect(s.x,s.y,s.width,s.height);else if(s.type==="circle"){ctx.beginPath();ctx.arc(s.x,s.y,s.radius,0,Math.PI*2);ctx.fill()}else if(s.type==="line"){ctx.beginPath();ctx.lineWidth=s.width;ctx.moveTo(s.x,s.y);ctx.lineTo(s.x2,s.y2);ctx.stroke()}else{ctx.font=s.size+"px sans-serif";ctx.textBaseline="top";ctx.fillText(s.text,s.x,s.y)}}const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,C.pdfQuality));if(!blob||blob.type!==mime)throw agentError("image_unavailable");return blob}finally{canvas.width=canvas.height=1}
+}
+
+export async function makeArtifact(args,{pdf=browserPdf,image=browserImage,readSource}={}){
  const name=safeFilename(args.name),format=ext(name);let blob;
  if(format==="pdf"){if(args.entries!==undefined)throw agentError("invalid_argument");textBytes(args.content);blob=await pdf(args.content)}
  else if(format==="zip"){if(args.content!==undefined)throw agentError("invalid_argument");if(!Array.isArray(args.entries)||args.entries.length>C.zipEntries)throw agentError("archive_limit");let used=0;const entries=[];for(const e of args.entries){if(!e||typeof e!=="object"||Object.keys(e).some(k=>!["name","content","source_id"].includes(k)))throw agentError("invalid_argument");const entryName=safeFilename(e.name);let bytes;if(e.source_id!==undefined){if(e.content!==undefined||typeof e.source_id!=="string"||!readSource)throw agentError("invalid_argument");const b=await readSource(e.source_id,C.artifactBytes-used);bytes=new Uint8Array(await b.arrayBuffer())}else bytes=textBytes(e.content);used+=bytes.length;if(used>C.artifactBytes)throw agentError("artifact_size_limit");entries.push({name:entryName,bytes})}blob=makeZip(entries)}
+ else if(["jpg","jpeg","png"].includes(format)){if(args.entries!==undefined)throw agentError("invalid_argument");imageSpec(args.content);const mime=format==="png"?"image/png":"image/jpeg";blob=await image(args.content,mime);if(blob?.type!==mime)throw agentError("image_unavailable")}
  else if(Object.hasOwn(officeMime,format)){if(args.entries!==undefined)throw agentError("invalid_argument");textBytes(args.content);const pack=makeZip(officePackage(format,args.content),{office:true});blob=new Blob([pack],{type:officeMime[format]})}
  else{if(args.entries!==undefined)throw agentError("invalid_argument");if(!Object.hasOwn(textMimes,format))throw agentError("unsupported_artifact");blob=new Blob([textBytes(args.content)],{type:textMimes[format]})}
  if(!(blob instanceof Blob)||blob.size>C.artifactBytes)throw agentError("artifact_size_limit");return {name,blob}

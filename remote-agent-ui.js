@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=014";
-import {REMOTE_AGENT as C} from "./remote-agent-protocol.js?v=014";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=014";
-import {perf} from "./performance-monitor.js?v=014";
+import {CORE} from "./linkcore.js?v=016";
+import {REMOTE_AGENT as C} from "./remote-agent-protocol.js?v=016";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=016";
+import {perf} from "./performance-monitor.js?v=016";
 const words={
  "zh-TW":["遠端裝置","重新整理","連線此裝置","撤銷","有效分鐘","直到取消","允許此裝置連上遠端服務？不會自動開啟 PowerShell 執行權限。","在線","離線","已撤銷","操作失敗","執行狀態","撤銷此裝置的遠端授權？","處理中","尚無裝置","憑證已到期"],
  en:["Remote devices","Refresh","Connect this device","Revoke","Valid minutes","Until revoked","Allow this device to connect remotely? This does not enable PowerShell execution.","Online","Offline","Revoked","Operation failed","Execution status","Revoke remote access for this device?","Working","No devices","Expired"],
