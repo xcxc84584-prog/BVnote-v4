@@ -1,7 +1,7 @@
 // Single-port Windows pairing, user control and scoped file gateway.
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
-import {readFileSync,writeFileSync,unlinkSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync} from "node:fs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve} from "node:path";
 import {spawnSync,spawn} from "node:child_process";
@@ -74,6 +74,15 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
  server.requestTimeout=C.timeoutMs;server.headersTimeout=C.timeoutMs;server.keepAliveTimeout=1000;server.maxRequestsPerSocket=8;
  return server;
 }
+// Windows DPAPI protects the persisted bearer with the installing user's credentials.
+export function loadLocalPairToken({dir,config,ps,run=spawnSync}){
+ const file=join(dir,config.pairTokenFile),valid=t=>typeof t==="string"&&t.length===config.tokenBytes*2&&/^[a-f0-9]+$/.test(t);
+ const invoke=(command,input)=>{const r=run(ps,["-NoProfile","-NonInteractive","-Command",command],{input,encoding:"utf8",timeout:config.timeoutMs,windowsHide:true});if(r.status!==0||typeof r.stdout!=="string")throw Error("pair_token_vault_failed");return r.stdout.trim()};
+ const encrypt="$ErrorActionPreference='Stop'; $s=ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force; ConvertFrom-SecureString $s";
+ const decrypt="$ErrorActionPreference='Stop'; $s=ConvertTo-SecureString ([Console]::In.ReadToEnd()); $p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }";
+ if(existsSync(file)){const stat=lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.size>config.maxBodyBytes)throw Error("pair_token_vault_invalid");const value=invoke(decrypt,readFileSync(file,"utf8"));if(!valid(value))throw Error("pair_token_vault_invalid");return value}
+ const token=randomBytes(config.tokenBytes).toString("hex"),cipher=invoke(encrypt,token);if(!cipher||cipher===token||cipher.length>config.maxBodyBytes)throw Error("pair_token_vault_failed");writeFileSync(file,cipher,{flag:"wx",mode:0o600});return token;
+}
 async function main(){
  if(process.platform!=="win32")throw Error("windows_required");
  const dir=dirname(fileURLToPath(import.meta.url)),cfg=JSON.parse(readFileSync(join(dir,"config.json"),"utf8")),C=cfg.config,T=cfg.text;
@@ -85,7 +94,7 @@ async function main(){
   const ps=join(process.env.SystemRoot||"C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
   const p=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","$PSVersionTable.PSVersion.ToString()"],{encoding:"utf8",timeout:C.timeoutMs,windowsHide:true});
   const psVersion=p.stdout?.trim();if(p.status!==0||! /^\d+(?:\.\d+){1,3}$/.test(psVersion||""))throw Error("powershell_unavailable");
-  const token=randomBytes(C.tokenBytes).toString("hex"),deviceId=cfg.deviceId;
+  const token=loadLocalPairToken({dir,config:C,ps}),deviceId=cfg.deviceId;
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
   let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null,remoteControl=null;
   if(C.managedModules===true){
@@ -93,15 +102,17 @@ async function main(){
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
    const {CORE}=await import("./linkcore.js");
    const {hasFullPowerShellGrant}=await import("./agent-permission-policy.js");
-   let bound=null;
-   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;return result}return bound.sync(b)},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null}};
+   let bound=null,rootBinding=null;
+   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    const {createMcpChannel}=await import("./agent-channel.js");
+   const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
+   const repositoryAgent=createRepositoryAgent({fs:coreAPI,binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
    const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
-   const tools=[...coreAPI.tools,...diagnostics,...psTasks.tools];
-   const call=async(name,args={})=>{if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
+   const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
+   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
    api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
@@ -111,6 +122,7 @@ async function main(){
     const owned=new Set(),running=new Set();let generation=0;
     const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
+     if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;const current=generation;return repositoryAgent.call(name,parameters,{owner,valid:()=>current===generation,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}
      if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,value=await psTasks.call("ps_execute",args,{remote:true,remoteGrant:name==="ps_execute_full"});owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
      if(name==="ps_history"){const value=await psTasks.call(name,args,{remote:true,owned:true});return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
      if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});

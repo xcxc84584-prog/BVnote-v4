@@ -1,11 +1,12 @@
-import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0098";
-import {CORE} from "./linkcore.js?v=0098";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0098";
-import {localPSWords} from "./local-ps-language.js?v=0098";
-import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0098";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0098";
-import {perf} from "./performance-monitor.js?v=0098";
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0099";
+import {CORE} from "./linkcore.js?v=0099";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0099";
+import {localPSWords} from "./local-ps-language.js?v=0099";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0099";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0099";
+import {perf} from "./performance-monitor.js?v=0099";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
+const {createLocalPairVault}=await import("./local-pair-vault.js?v="+CORE.version.replaceAll(".",""));
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,loginCredential,recoverLogin}){
  const dialog=el("dialog",undefined,"responsiveConfigDialog localPSDialog");dialog.id="localPSDialog";dialog.setAttribute("aria-labelledby","localPSTitle");document.body.append(dialog);
@@ -13,7 +14,12 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  const tr=k=>t("localPS."+k),active=id=>dialog.open&&epoch===id&&context().user?.sub===owner;
  const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&(page===3&&!!paired||!windowsCandidate(navigator))&&context().user?.sub===owner});
  const remotePanel=createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm:message=>confirmation.ask(message),active:()=>dialog.open&&context().user?.sub===owner,paired:()=>paired?{deviceId:paired.deviceId,port:Number(port),token}:null});
- function forgetPair(event){if(busy)return;void pathControl?.disconnect();track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
+ const vault=createLocalPairVault({config:C,validPort,validToken});let restoreKey="",restoreRoot=null,restoring=false;
+ const scopeOf=c=>Object.hasOwn(c,"pathScope")?c.pathScope:c.scope;
+ const pairKey=u=>C.pairLegacyPrefix+encodeURIComponent(u);
+ async function remember(){if(!owner||!paired)return;const u=owner,ok=await vault.save(u,{port:Number(port),token,deviceId:paired.deviceId});if(ok)try{localStorage.removeItem(pairKey(u))}catch{}record("storage","local_ps_pair_remember",{ok})}
+ async function recalled(u){const saved=await vault.load(u);if(saved)return saved;try{const v=JSON.parse(localStorage.getItem(pairKey(u))||"null");if(v&&await vault.save(u,v)){localStorage.removeItem(pairKey(u));return v}}catch{}return null}
+ function forgetPair(event){if(busy)return;void vault.remove(owner);try{localStorage.removeItem(pairKey(owner))}catch{}restoreKey="";void pathControl?.disconnect();track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
  async function confirmForget(){const id=epoch;if(await confirmation.ask(tr("forgetConfirm"))&&active(id)&&!busy&&page===3&&paired)forgetPair(E.forget)}
  const button=(key,fn,cls="",disabled=false,icon=null)=>{const b=el("button",tr(key),cls);b.type="button";b.disabled=disabled;b.onclick=fn;if(icon)b.prepend(glyph(icon));return b};
  function track(event,ok=true){const c=beginInteraction(record,event);record("ui",event,{chainId:c.chainId,ok});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c)}
@@ -21,7 +27,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  function queueLayout(){if(dialog.open&&!raf)raf=requestAnimationFrame(()=>{raf=0;layout()})}
  window.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("resize",queueLayout,{passive:true});
  function close(){confirmation.cancel();if(chain){record("error",E.error,{chainId:chain.chainId,outcome:"abort",ok:false});finishInteraction(record,chain,"abort");chain=null}epoch++;abort?.abort();abort=null;busy=false;notice="";if(!paired)token="";if(dialog.open)dialog.close()}
- function clear(){remotePanel.clear();void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
+ function clear(){restoreKey="";restoreRoot=null;remotePanel.clear();void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
  function go(n){if(busy)return;page=n;notice="";detail="";track(E.step);render()}
  function render(){
  if(!dialog.open)return;const started=performance.now(),c=beginInteraction(record,E.render),head=el("div",undefined,"dialogHead"),title=el("h2",tr("title"));title.id="localPSTitle";
@@ -57,11 +63,13 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  catch{if(active(id)){notice="downloadFailed";record("error",E.error,{chainId:c.chainId,outcome:ctrl.signal.aborted?"timeout":"network_error",ok:false})}}
  finally{clearTimeout(timer);if(active(id)){const ms=performance.now()-c.start,rate=readRateKBps(bytesOut,ms);record("http",E.http,{chainId:c.chainId,operation:"download",status,ok,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(M.http,ms);if(rate!==null)perf.observe(M.rate,rate);busy=false;abort=null;chain=null;render();finishInteraction(record,c,ok?"complete":"error")}}
  }
- async function pair(){if(busy||!validPort(Number(port))||!validToken(token))return;const retest=page===3&&!!paired,id=epoch,c=beginInteraction(record,E.pair),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),C.pairTimeoutMs);busy=true;abort=ctrl;chain=c;notice="";detail="";render();let ok=false,status=null,bytesIn=0,bytesOut=0,outcome="network_error";
- try{const v=await verifyLocalPS({port:Number(port),token,signal:ctrl.signal,onResponse:x=>({status,bytesIn,bytesOut}=x)});if(!active(id))return;if(v.controlReady&&pathControl){const connected=await pathControl.connect({port:Number(port),token});if(!connected)throw Error("http_error");if(!active(id)){await pathControl.disconnect();return}}paired={...v,ms:Math.round(performance.now()-c.start)};if(typeof v.trace==="string")record("http",E.trace,{chainId:c.chainId,trace:v.trace,status,ok:true});page=3;tested=retest;ok=true;record("ui",E.pair,{chainId:c.chainId,ok:true})}
- catch(e){if(active(id)){const permission=await loopbackPermission();if(!active(id))return;outcome=pairOutcome(e,ctrl.signal.aborted,permission);paired=null;tested=false;page=2;notice="pair_"+outcome;detail=[outcome,status===null?"HTTP —":"HTTP "+status,"FE "+CORE.version].join(" · ");record("error",E.error,{chainId:c.chainId,outcome,status,ok:false})}}
- finally{clearTimeout(timer);if(active(id)){const ms=performance.now()-c.start,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:c.chainId,operation:"pair",status,ok,outcome:ok?undefined:outcome,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(M.http,ms);if(rate!==null)perf.observe(M.rate,rate);busy=false;abort=null;chain=null;render();finishInteraction(record,c,ok?"complete":"error")}}
+ async function pair(expectedDevice=null,background=false){if(busy||!validPort(Number(port))||!validToken(token))return;const retest=page===3&&!!paired,id=epoch,initial=context(),c=beginInteraction(record,E.pair),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),C.pairTimeoutMs);const current=()=>background?epoch===id&&context().user?.sub===owner&&scopeOf(context())?.id===scopeOf(initial)?.id&&context().localRoot===initial.localRoot&&document.visibilityState==="visible":active(id);busy=true;abort=ctrl;chain=c;notice="";detail="";render();let ok=false,status=null,bytesIn=0,bytesOut=0,outcome="network_error";
+ try{const v=await verifyLocalPS({port:Number(port),token,signal:ctrl.signal,onResponse:x=>({status,bytesIn,bytesOut}=x)});if(!current())return;if(expectedDevice&&v.deviceId!==expectedDevice)throw Error("invalid_token");if(v.controlReady&&pathControl){const connected=await pathControl.connect({port:Number(port),token});if(!connected)throw Error("http_error");if(!current()){await pathControl.disconnect();return}}paired={...v,ms:Math.round(performance.now()-c.start)};if(typeof v.trace==="string")record("http",E.trace,{chainId:c.chainId,trace:v.trace,status,ok:true});page=3;tested=retest;await remember();if(!current())return;ok=true;record("ui",E.pair,{chainId:c.chainId,ok:true})}
+ catch(e){if(current()){const permission=await loopbackPermission();if(!current())return;outcome=pairOutcome(e,ctrl.signal.aborted,permission);paired=null;tested=false;page=2;notice="pair_"+outcome;detail=[outcome,status===null?"HTTP —":"HTTP "+status,"FE "+CORE.version].join(" · ");record("error",E.error,{chainId:c.chainId,outcome,status,ok:false})}}
+ finally{clearTimeout(timer);if(current()){const ms=performance.now()-c.start,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:c.chainId,operation:"pair",status,ok,outcome:ok?undefined:outcome,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(M.http,ms);if(rate!==null)perf.observe(M.rate,rate);busy=false;abort=null;chain=null;render();finishInteraction(record,c,ok?"complete":"error")}else if(epoch===id){busy=false;abort=null;chain=null;paired=null;finishInteraction(record,c,"abort");void pathControl?.disconnect()}}
  }
- function open(){const u=context().user?.sub;if(!u)return;if(owner!==u)clear();owner=u;page=paired?3:0;tested=false;notice="";detail="";if(!dialog.open)dialog.showModal();track(E.open);render()}
- dialog.addEventListener("cancel",e=>{e.preventDefault();close()});dialog.addEventListener("close",()=>{if(busy)close()});document.addEventListener("localechange",()=>{if(dialog.open)render()});return {open,clear,paired:()=>!!paired&&context().user?.sub===owner};
+ async function restore(force=false){const c=context(),u=c.user?.sub,scope=scopeOf(c)?.id;if(!u||!scope||!windowsCandidate(navigator)||document.visibilityState!=="visible"||busy||restoring)return;if(owner!==u)clear();owner=u;const key=JSON.stringify([u,scope]),same=restoreKey===key&&restoreRoot===c.localRoot;if(same&&!force||same&&paired&&(!paired.controlReady||pathControl?.connected()))return;restoreKey=key;restoreRoot=c.localRoot;const id=epoch;restoring=true;try{const saved=await recalled(u);if(!saved||epoch!==id||context().user?.sub!==u||scopeOf(context())?.id!==scope||context().localRoot!==c.localRoot)return;port=String(saved.port);token=saved.token;page=2;await pair(saved.deviceId,true)}finally{restoring=false}}
+ function open(){const u=context().user?.sub;if(!u)return;if(owner!==u)clear();owner=u;if(!busy){page=paired?3:validPort(Number(port))?2:0;tested=false;notice="";detail=""}if(!dialog.open)dialog.showModal();track(E.open);render();void restore(true)}
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void restore(true)});
+ dialog.addEventListener("cancel",e=>{e.preventDefault();close()});dialog.addEventListener("close",()=>{if(busy)close()});document.addEventListener("localechange",()=>{if(dialog.open)render()});return {open,clear,restore,paired:()=>!!paired&&context().user?.sub===owner};
 }

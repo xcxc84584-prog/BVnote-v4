@@ -54,9 +54,11 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
  let queue=Promise.resolve();
- async function call(name,args={}){
+ async function call(name,args={},checkScope=()=>{}){
+ checkScope();
  if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return uploads.call(name.slice("fs_upload_".length),args)}
  const run=async()=>{
+ checkScope();
  const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
  try{
  if(platform!=="win32"||process.platform!=="win32")throw deny("windows_required");
@@ -68,9 +70,10 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(target==="ALL")throw deny("invalid_path");
  let approvedRule=null;
  async function authorize(){
- const p=await loadPolicy();const result=previewPermission(p,[{path:target,mask}]);const decision=result.decision;const rule=JSON.stringify(p.rules.find(r=>r.path===result.decisions[0].rule));
+ checkScope();const p=await loadPolicy();const result=previewPermission(p,[{path:target,mask}]);const decision=result.decision;const rule=JSON.stringify(p.rules.find(r=>r.path===result.decisions[0].rule));
  if(decision==="deny")throw deny("file_permission_denied");
  if(decision==="allow"&&approvedRule!==rule){if(!await approve({trace,operation:name,path:target,mask}))throw deny("approval_required");approvedRule=rule;const latest=await loadPolicy(),again=previewPermission(latest,[{path:target,mask}]);if(again.decision==="deny"||JSON.stringify(latest.rules.find(r=>r.path===again.decisions[0].rule))!==rule)throw deny("policy_changed")}
+ checkScope();
  }
  await authorize();
  const root=path.win32.parse(target).root;
@@ -91,7 +94,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  }
  }
  async function recheck(x,missing=false){
- await authorize();const y=await resolveTarget(missing);
+ await authorize();const y=await resolveTarget(missing);checkScope();
  if(x.ancestors.length!==y.ancestors.length||x.ancestors.some(([p,s],i)=>p!==y.ancestors[i][0]||!same(s,y.ancestors[i][1]))||Boolean(x.s)!==Boolean(y.s)||x.s&&version(x.s)!==version(y.s))throw deny("file_changed");
  return y;
  }
@@ -116,7 +119,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  // Exclusive creation; updates use a verified handle without truncating before checking identity.
  const h=await open(x.p,creating?"wx":constants.O_RDWR|(constants.O_NOFOLLOW||0),0o600);
  try{const s=await h.stat({bigint:true});if(!s.isFile()||!creating&&version(s)!==version(x.s)||s.nlink!==1n)throw deny("file_changed");
- await authorize();const current=await resolveTarget();if(!same(s,current.s)||current.ancestors.some(([p,t],i)=>!x.ancestors[i]||!same(t,x.ancestors[i][1])))throw deny("file_changed");
+ await authorize();const current=await resolveTarget();checkScope();if(!same(s,current.s)||current.ancestors.some(([p,t],i)=>!x.ancestors[i]||!same(t,x.ancestors[i][1])))throw deny("file_changed");
  if(creating){await h.writeFile(data);await h.sync()}else{if(s.size>BigInt(C.maxFileBytes))throw deny("too_large_for_safe_replace");const original=await h.readFile();if(BigInt(original.length)!==s.size)throw deny("file_changed");try{let n=0;while(n<data.length){const w=await h.write(data,n,data.length-n,n);if(!w.bytesWritten)throw deny("write_failed");n+=w.bytesWritten}await h.truncate(data.length);await h.sync()}catch(e){try{let n=0;while(n<original.length){const w=await h.write(original,n,original.length-n,n);if(!w.bytesWritten)throw deny("rollback_failed");n+=w.bytesWritten}await h.truncate(original.length);await h.sync()}catch{throw deny("rollback_failed")}throw e}}result=metadata(target,await h.stat({bigint:true}));}finally{await h.close()}
  }else if(name==="fs_mkdir"){if(x.s)throw deny("file_conflict");await recheck(x,true);await mkdir(x.p);result=metadata(target,await stat(x.p))}
  else if(name==="fs_delete"){if(args.confirm!==true||version(x.s)!==args.version)throw deny("confirmation_or_version_required");await recheck(x);if(x.s.isDirectory())await rmdir(x.p);else await unlink(x.p);result={deleted:true}}

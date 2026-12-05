@@ -1,9 +1,16 @@
+const str={type:"string"},num={type:"integer"},bool={type:"boolean"};
+const scope={root:str,path:str};
+export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-root.json",fileBytes:24576,textChars:8000,
+ schemas:Object.freeze({repo_context:{},repo_list:{...scope,offset:num},repo_entries:{...scope,offset:num},repo_read:{...scope,id:str,offset:num},repo_read_attachment:{...scope,id:str,offset:num,length:num},repo_comment:{...scope,text:str},repo_upload:{...scope,name:str,mime:str,content:str},repo_delete:{...scope,id:str,version:str,confirm:bool}}),
+ required:Object.freeze({repo_context:[],repo_list:["root","path"],repo_entries:["root","path"],repo_read:["root","path","id"],repo_read_attachment:["root","path","id"],repo_comment:["root","path","text"],repo_upload:["root","path","name","mime","content"],repo_delete:["root","path","id","version","confirm"]}),
+ permissions:Object.freeze({repo_context:"read",repo_list:"read",repo_entries:"read",repo_read:"read",repo_read_attachment:"read",repo_comment:"write",repo_upload:"write",repo_delete:"trash"})
+});
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.
 export const REMOTE_AGENT=Object.freeze({
  version:1, paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:65536, heartbeatMs:20000, reconnectMinMs:1000,
  reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:16,
  credentialBytes:32, maxGrantMinutes:1440,
- operations:Object.freeze(["ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history"])
+ operations:Object.freeze(["ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history",...Object.keys(REPOSITORY_AGENT.schemas)])
 });
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validRemoteId=v=>typeof v==="string"&&uuid.test(v);

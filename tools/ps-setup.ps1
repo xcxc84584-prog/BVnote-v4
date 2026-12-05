@@ -34,6 +34,7 @@ try {
   $existing = Test-Path -LiteralPath $root
   $knownFiles = @('node.exe','agent.mjs','config.json','Cluster-Agent-Start.cmd','Cluster-Agent-Stop.cmd','Cluster-Agent-Uninstall.cmd')
   $deviceId = [Guid]::NewGuid().ToString()
+  $preferredPort = $C.recommendedPort
   function Assert-RegularPath([string]$path) {
     if (Test-Path -LiteralPath $path) {
       $item = Get-Item -LiteralPath $path -Force
@@ -92,6 +93,8 @@ try {
     if ($oldConfig.config.host -ne $C.host -or $oldConfig.config.origin -ne $C.origin -or $oldConfig.config.installDir -ne $C.installDir -or $oldConfig.config.protocol -ne $C.protocol) { throw 'unrecognized_installation' }
     $previousId = [Guid]::Empty
     if ([Guid]::TryParse([string]$oldConfig.deviceId,[ref]$previousId)) { $deviceId=$previousId.ToString() }
+    Assert-RegularPath (Join-Path $root $C.pairTokenFile)
+    if ($oldConfig.config.port -ge $C.minPort -and $oldConfig.config.port -le $C.maxPort -and $C.blockedPorts -notcontains $oldConfig.config.port) { $preferredPort=$oldConfig.config.port }
     Write-Host $T.reconfigureFound
     if ((Read-Host ($T.reconfigureConsent + ' [Y/N]')) -notmatch '^[Yy]$') { Write-Host $T.cancelled; return }
     try { Stop-InstalledAgent } catch { Write-Host $T.stopFailed; throw }
@@ -106,8 +109,8 @@ try {
   }
   $port = 0
   do {
-    $raw = Read-Host ($T.choosePort + ' (' + $T.portRecommendation + ': ' + $C.recommendedPort + ')')
-    if ([string]::IsNullOrWhiteSpace($raw)) { $raw=[string]$C.recommendedPort }
+    $raw = Read-Host ($T.choosePort + ' (' + $T.portRecommendation + ': ' + $preferredPort + ')')
+    if ([string]::IsNullOrWhiteSpace($raw)) { $raw=[string]$preferredPort }
     $valid = [int]::TryParse($raw,[ref]$port) -and $port -ge $C.minPort -and $port -le $C.maxPort
     if ($valid -and $C.blockedPorts -contains $port) { Write-Host $T.blockedPort; $valid=$false; continue }
     if ($valid) { $valid=Test-FreePort $port }
@@ -143,7 +146,7 @@ try {
     # Assign first, then enumerate its contents to avoid a nested array.
     $decodedModules = ConvertFrom-Json -InputObject $moduleJson -ErrorAction Stop
     $moduleEntries = @($decodedModules | Where-Object { $null -ne $_ })
-    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','package.json')
+    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','package.json')
     if ($C.managedModules) {
       if ($moduleEntries.Count -ne $moduleNames.Count) { throw ('invalid_module_manifest: expected=' + $moduleNames.Count + ', actual=' + $moduleEntries.Count) }
       $seen = @{}
@@ -194,7 +197,7 @@ if exist "%~dp0running.lock" (
 choice /C YN /M "__REMOVE_CONFIRM__"
 if not errorlevel 1 exit /b 1
 if errorlevel 2 exit /b 0
-del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0Cluster-Agent-Start.cmd" "%~dp0Cluster-Agent-Stop.cmd" "%~dp0stop.request" 2>nul
+del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0__PAIR_TOKEN_FILE__" "%~dp0Cluster-Agent-Start.cmd" "%~dp0Cluster-Agent-Stop.cmd" "%~dp0stop.request" 2>nul
 cd /d "%TEMP%"
 del /q "%~f0" & rmdir "%~dp0" 2>nul
 '@
@@ -204,6 +207,7 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
       $moduleCleanup += 'rmdir "%~dp0tools" 2>nul'
       $uninstall = $uninstall.Replace('cd /d "%TEMP%"', (($moduleCleanup -join "`r`n") + "`r`n" + 'cd /d "%TEMP%"'))
     }
+    $uninstall=$uninstall.Replace('__PAIR_TOKEN_FILE__',[string]$C.pairTokenFile)
     $uninstall=$uninstall.Replace('__STOP_FIRST__',[string]$T.stopFirst).Replace('__REMOVE_CONFIRM__',[string]$T.removeConfirm)
     foreach ($item in @(@{name='Cluster-Agent-Start.cmd';body=$start},@{name='Cluster-Agent-Stop.cmd';body=$stop},@{name='Cluster-Agent-Uninstall.cmd';body=$uninstall})) { [IO.File]::WriteAllText((Join-Path $stage $item.name),($item.body -replace '(?<!\r)\n',"`r`n"),$utf8) }
     if (-not (Test-FreePort $port)) { throw 'port_in_use' }
