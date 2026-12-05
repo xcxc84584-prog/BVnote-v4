@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=017";
+import {CORE} from "./linkcore.js?v=018";
 const C=CORE.agentAPI.ai;
 const validKey=k=>typeof k==="string"&&k.length<=C.keyMax&&/^sk-[A-Za-z0-9_-]+$/.test(k);
 const validOwner=o=>typeof o==="string"&&o.length>0&&o.length<=512;

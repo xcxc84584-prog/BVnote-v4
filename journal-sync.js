@@ -1,9 +1,9 @@
-import {PerformanceQueue} from "./performance-queue.js?v=017";
-import {perf} from "./performance-monitor.js?v=017";
-import {CORE} from "./linkcore.js?v=017";
-import {encodeAgentJournalEvent,encodeStorageJournalEvent,encodeAutonomyEvent} from "./agent-journal-event.js?v=017";
-import {acceptedIds} from "./journal-ack.js?v=017";
-import {pendingEvents,acknowledgeEvents} from "./journal.js?v=017";
+import {PerformanceQueue} from "./performance-queue.js?v=018";
+import {perf} from "./performance-monitor.js?v=018";
+import {CORE} from "./linkcore.js?v=018";
+import {encodeAgentJournalEvent,encodeStorageJournalEvent,encodeAutonomyEvent} from "./agent-journal-event.js?v=018";
+import {acceptedIds} from "./journal-ack.js?v=018";
+import {pendingEvents,acknowledgeEvents} from "./journal.js?v=018";
 const P=CORE.performance;
 const legacyKey=CORE.agentStorage.legacyLoginKey,api=CORE.apiOrigin;let sessionProvider=()=>null,invalidator=()=>{};export function configureRemoteSession(provider,invalidate){sessionProvider=provider;invalidator=invalidate}
 let session=null,owner=null,timer=null,pending=null,epoch=0,clearing=false,logAbort=null;
