@@ -1,5 +1,5 @@
 // Main repository picker: owner and storage identity scoped, never grants permissions.
-import {CORE} from "./linkcore.js?v=011";
+import {CORE} from "./linkcore.js?v=012";
 const {listRepositories,childRepositoryScope,repositoryStorageIdentity}=await import("./repositories.js?v="+CORE.version.replaceAll(".",""));
 const labels={
 "zh-TW":["選擇 Agent 主倉庫","MCP 配置","本地庫","倉庫名稱","此倉庫沒有子倉庫","確認選擇當前倉庫","更改","讀取失敗，請重試","返回","當前倉庫","載入中…"],

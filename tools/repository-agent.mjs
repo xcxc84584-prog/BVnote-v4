@@ -8,7 +8,7 @@ const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
 export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
- let queue=Promise.resolve();
+ let queue=Promise.resolve(),rootCache=null;
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
@@ -16,12 +16,29 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner||actor.valid&&!actor.valid())throw fail("local_repository_not_bound");
    const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker||b.mainRepository!==context.mainRepository||actor.valid&&!actor.valid())throw fail("scope_expired")};
    async function discoverRoot(){
-    const policy=await loadPolicy(),candidates=new Set();
-    const supplied=await resolveRoot(context);if(supplied){try{const p=normalizePath(supplied);if(p!=="ALL")candidates.add(p)}catch{}}
-    const roots=new Set();for(const rule of policy.rules||[]){if(rule.path==="ALL")continue;try{let p=normalizePath(rule.path);for(let i=0;i<=A.ai.depthMax;i++){roots.add(p);const parent=path.win32.dirname(p);if(parent===p)break;p=parent}}catch{}}
-    for(const p of candidates)roots.add(p);candidates.clear();
-    for(const p of roots){try{const markerPath=path.win32.join(p,S.markerFile),manifestPath=path.win32.join(p,CORE.storage.manifest);if(previewPermission(policy,[{path:markerPath,mask:8},{path:manifestPath,mask:8}]).decision!=="auto")continue;guard();const m=await fs.call("fs_read",{path:markerPath,length:A.ai.readBytes,encoding:"utf8"},guard),v=await fs.call("fs_read",{path:manifestPath,length:A.ai.readBytes,encoding:"utf8"},guard);guard();if(m.next!==null||v.next!==null)continue;const marker=JSON.parse(m.content),manifest=JSON.parse(v.content);if(marker.owner===context.owner&&marker.marker===context.marker&&manifest.owner===context.owner&&manifest.schema===CORE.schema)candidates.add(p)}catch(e){if(e.code==="scope_expired")throw e}}
-    return candidates.size===1?[...candidates][0]:null;
+    const started=performance.now(),cacheKey=JSON.stringify([context.owner,context.marker,context.rootName]);
+    const candidates=new Map();
+    async function validate(hint){
+     try{
+      const p=normalizePath(hint);if(p==="ALL")return null;
+      const markerPath=path.win32.join(p,S.markerFile),manifestPath=path.win32.join(p,CORE.storage.manifest);
+      const policy=await loadPolicy();
+      if(previewPermission(policy,[{path:markerPath,mask:8},{path:manifestPath,mask:8}]).decision!=="auto")return null;
+      guard();const m=await fs.call("fs_read",{path:markerPath,length:A.ai.readBytes,encoding:"utf8"},guard),v=await fs.call("fs_read",{path:manifestPath,length:A.ai.readBytes,encoding:"utf8"},guard);guard();
+      if(m.next!==null||v.next!==null)return null;
+      const marker=JSON.parse(m.content),manifest=JSON.parse(v.content);
+      return marker.owner===context.owner&&marker.marker===context.marker&&manifest.owner===context.owner&&manifest.schema===CORE.schema?p:null;
+     }catch(e){if(e.code==="scope_expired")throw e;return null}
+    }
+    async function add(hints){for(const hint of hints){const p=await validate(hint);if(p)candidates.set(p.toLowerCase(),p)}}
+    const finish=(root,source)=>{rootCache=root?{key:cacheKey,path:root}:null;record({event:"repository_root_resolution",ok:!!root,source,candidateCount:candidates.size,durationMs:Math.round(performance.now()-started)});return root};
+    if(rootCache?.key===cacheKey){const p=await validate(rootCache.path);if(p)return finish(p,"cache");rootCache=null}
+    const policy=await loadPolicy(),roots=new Set();
+    for(const rule of policy.rules||[]){if(rule.path==="ALL")continue;try{let p=normalizePath(rule.path);for(let i=0;i<=A.ai.depthMax;i++){roots.add(p);const parent=path.win32.dirname(p);if(parent===p)break;p=parent}}catch{}}
+    await add(roots);
+    if(candidates.size)return finish(candidates.size===1?[...candidates.values()][0]:null,"policy");
+    const supplied=await resolveRoot(context,{guard});await add((Array.isArray(supplied)?supplied:[supplied]).filter(Boolean));
+    return finish(candidates.size===1?[...candidates.values()][0]:null,"discovery");
    }
    if(name==="repo_context"){const root=await discoverRoot();ok=true;return {root,scope:context.scope,path:context.mainRepository||null,reason:root?null:"explicit_root_path_required"};
    }
