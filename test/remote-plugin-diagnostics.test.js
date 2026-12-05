@@ -23,7 +23,7 @@ test("initial download schema does not require a version",()=>{
  assert.deepEqual(tool.inputSchema.required,["id","offset"]);
 });
 
-test("MCP status identifies the deployed version and actual authorized remote catalog",async()=>{const c={...claims,folder:"root",permissions:["read","write","trash","execute"]};const sql=async()=>[{folder_id:"root",folder_name:"ClusterNote"}];const res=await pluginMcp(request("status",{}),{REMOTE_AGENT:{}},sql,c);assert.equal(res.status,200);const data=await res.json();assert.equal(data.version,CORE.version);assert.equal(data.mcp.toolCount,20);assert.equal(data.mcp.executionAuthorized,true);assert.equal(data.mcp.remoteConfigured,true);assert.ok(data.mcp.tools.includes("ps_execute"));});
+test("MCP status identifies the deployed version and actual authorized remote catalog",async()=>{const c={...claims,folder:"root",permissions:["read","write","trash","execute"]};const sql=async()=>[{folder_id:"root",folder_name:"ClusterNote"}];const res=await pluginMcp(request("status",{}),{REMOTE_AGENT:{}},sql,c);assert.equal(res.status,200);const data=await res.json();assert.equal(data.version,CORE.version);assert.equal(data.mcp.toolCount,28);assert.equal(data.mcp.executionAuthorized,true);assert.equal(data.mcp.remoteConfigured,true);assert.ok(data.mcp.tools.includes("ps_execute"));});
 
 test("raw command schema and full policy dispatch are enforced at the remote route",async()=>{
  const c={...claims,permissions:["read","execute"]},deviceId="00000000-0000-4000-8000-000000000001",args={deviceId,command:"Get-Date | Select-Object -ExpandProperty Year",confirm:true};
