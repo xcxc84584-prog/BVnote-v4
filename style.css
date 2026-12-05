@@ -525,3 +525,19 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 :is(#permissionManagerDialog,#localPSDialog)[open]{display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto;min-block-size:0;background:var(--surface)}
 :is(#permissionManagerDialog,#localPSDialog)>.dialogHead{position:static;flex:none;min-inline-size:0;background:var(--surface)}
 :is(#permissionManagerDialog,#localPSDialog)>.permissionBody{flex:0 1 auto;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent;align-content:start}
+
+/* Remote device spreadsheet layout; scroll only the dialog body. */
+:is(#permissionManagerDialog,#localPSDialog)[open]{display:grid;grid-template-rows:auto minmax(0,1fr);align-content:start;max-block-size:calc(100dvh - 2 * var(--agent-dialog-edge))}
+:is(#permissionManagerDialog,#localPSDialog)>.permissionBody{display:grid;min-height:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y}
+.localPSDialog .remoteAgentPanel{background:transparent;border:0;border-radius:0;padding:0;gap:calc(var(--agent-dialog-gap)*.5)}
+.remoteAgentTable{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.75rem;color:var(--text)}
+.remoteAgentTable :is(th,td){border:1px solid var(--border);padding:calc(var(--agent-dialog-gap)*.4);text-align:start;vertical-align:middle;overflow-wrap:anywhere}
+.remoteAgentTable th{background:var(--hover);font-weight:600}
+.remoteAgentTable th:nth-child(1){width:28%}.remoteAgentTable th:nth-child(2){width:18%}.remoteAgentTable th:nth-child(3){width:25%}
+.remoteAgentTable .remoteAgentState{white-space:normal;display:inline}
+.remoteAgentTableActions{display:flex;flex-wrap:wrap;gap:calc(var(--agent-dialog-gap)*.25)}
+.remoteAgentTable button{border:0;background:transparent;color:var(--text);font:inherit;text-decoration:underline;padding:calc(var(--agent-dialog-gap)*.3);min-inline-size:0;overflow-wrap:anywhere}
+.remoteAgentTable button:disabled{color:var(--muted);cursor:not-allowed}
+.remoteAgentTable .remoteAgentInput{border-radius:0;min-block-size:0;font-size:inherit;padding:calc(var(--agent-dialog-gap)*.3)}
+.remoteAgentDetailRow[hidden]{display:none}.remoteAgentDetailContent{display:grid;gap:calc(var(--agent-dialog-gap)*.5);min-width:0}
+.remoteAgentGrantTable td:first-child{width:30%}.remoteAgentGrantTable td:last-child{width:30%}

@@ -92,23 +92,31 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   const head=el("div",undefined,"remoteAgentRow"),refreshButton=control("↻",()=>run(refresh));
   refreshButton.title=tr(1);refreshButton.setAttribute("aria-label",tr(1));
   head.append(el("strong",tr(0)),el("small",rows.filter(r=>r.online&&!r.revoked_at&&!r.expired).length+" / "+rows.length),refreshButton);container.append(head);
-  if(!rows.length)container.append(el("small",tr(14)));
+  const table=el("table",undefined,"remoteAgentTable"),thead=el("thead"),header=el("tr"),tbody=el("tbody");
+  const headings={"zh-TW":["裝置 ID","狀態","有效期","操作"],en:["Device ID","Status","Expiry","Actions"],fr:["ID appareil","État","Expiration","Actions"],ja:["端末 ID","状態","期限","操作"],es:["ID dispositivo","Estado","Caducidad","Acciones"],hi:["डिवाइस ID","स्थिति","समाप्ति","कार्रवाई"]};
+  for(const label of headings[document.documentElement.lang]||headings.en){const th=el("th",label);th.scope="col";header.append(th)}thead.append(header);table.append(thead,tbody);
+  const cell=(row,...nodes)=>{const td=el("td");td.append(...nodes);row.append(td);return td};
+  if(!rows.length){const line=el("tr");cell(line,el("small",tr(14))).colSpan=4;tbody.append(line)}
   for(const row of rows){
-   const item=el("div",undefined,"remoteAgentDevice"),line=el("div",undefined,"remoteAgentRow"),details=el("details"),summary=el("summary",lw(2));
-   const id=String(row.device_id),short=el("small",id.length>18?id.slice(0,8)+"…"+id.slice(-5):id);short.title=id;
+   const id=String(row.device_id),line=el("tr"),short=el("small",id.length>18?id.slice(0,8)+"…"+id.slice(-5):id);short.title=id;
    const state=el("strong",row.unknown?lw(5):tr(row.revoked_at?9:row.expired?15:row.online?7:8),"remoteAgentState");state.dataset.online=String(row.online&&!row.revoked_at&&!row.expired);
-   const identity=el("div",undefined,"remoteAgentIdentity");identity.append(el("strong",lw(3)),short);line.append(identity,state);item.append(line);const expiry=el("div",undefined,"remoteAgentRow remoteAgentExpiry");expiry.append(el("small",lw(1)),el("small",row.expires_at?new Date(row.expires_at).toLocaleString(document.documentElement.lang):tr(5)));item.append(expiry);details.open=expanded.has(id);details.ontoggle=()=>{if(details.open)expanded.add(id);else expanded.delete(id)};details.append(summary,el("small",id));
-   if(!row.revoked_at){const actions=el("div",undefined,"remoteAgentRow");actions.append(control(tr(3),()=>revoke(row.device_id)));actions.classList.add("remoteAgentActions");item.append(actions);if(row.online&&!row.expired){details.append(control(tr(11),()=>task(row,"ps_status")));renderTasks(details,row)}}
-   item.append(details);container.append(item);
+   cell(line,short);cell(line,state);cell(line,el("small",row.expires_at?new Date(row.expires_at).toLocaleString(document.documentElement.lang):tr(5)));
+   const detailsRow=el("tr",undefined,"remoteAgentDetailRow"),details=el("div",undefined,"remoteAgentDetailContent");detailsRow.hidden=!expanded.has(id);
+   const toggle=control(lw(2),()=>{if(expanded.has(id))expanded.delete(id);else expanded.add(id);detailsRow.hidden=!expanded.has(id);toggle.setAttribute("aria-expanded",String(expanded.has(id)))});toggle.setAttribute("aria-expanded",String(expanded.has(id)));
+   const actions=el("div",undefined,"remoteAgentTableActions");actions.append(toggle);if(!row.revoked_at)actions.append(control(tr(3),()=>revoke(row.device_id)));cell(line,actions);
+   details.append(el("small",id));if(!row.revoked_at&&row.online&&!row.expired){details.append(control(tr(11),()=>task(row,"ps_status")));renderTasks(details,row)}
+   cell(detailsRow,details).colSpan=4;tbody.append(line,detailsRow);
   }
+  container.append(table);
   const p=paired();if(p){
-   const grant=el("div",undefined,"remoteAgentDevice"),modes=el("div",undefined,"remoteAgentModes");
-   const timed=control(lw(6),()=>{permanent=false;paint()}),forever=control(tr(5),()=>{permanent=true;paint()});
-   timed.setAttribute("aria-pressed",String(!permanent));forever.setAttribute("aria-pressed",String(permanent));modes.append(timed,forever);grant.append(el("strong",lw(0)),modes);
-   if(!permanent){const label=el("label",undefined,"remoteAgentRow"),input=el("input",undefined,"remoteAgentInput");input.type="number";input.min=1;input.max=C.maxGrantMinutes;input.value=duration;input.disabled=busy;input.oninput=()=>{duration=input.value};label.append(el("span",tr(4)),input);grant.append(label)}
-   const current=rows.find(r=>r.device_id===p.deviceId&&!r.revoked_at&&!r.expired);const connectButton=control(current&&!current.online?lw(4):tr(2),connect);connectButton.disabled=busy||current?.online===true;grant.append(connectButton);container.append(grant);
+   const grant=el("table",undefined,"remoteAgentTable remoteAgentGrantTable"),body=el("tbody"),line=el("tr"),mode=el("select",undefined,"remoteAgentInput");
+   for(const [value,label] of [["timed",lw(6)],["forever",tr(5)]]){const opt=el("option",label);opt.value=value;mode.append(opt)}mode.value=permanent?"forever":"timed";mode.disabled=busy;mode.setAttribute("aria-label",lw(1));mode.onchange=()=>{permanent=mode.value==="forever";paint()};
+   const current=rows.find(r=>r.device_id===p.deviceId&&!r.revoked_at&&!r.expired);const connectButton=control(current&&!current.online?lw(4):tr(2),connect);connectButton.disabled=busy||current?.online===true;
+   container.append(el("strong",lw(0)));cell(line,el("small",lw(1)));cell(line,mode);cell(line,connectButton);body.append(line);
+   if(!permanent){const durationRow=el("tr"),input=el("input",undefined,"remoteAgentInput");input.type="number";input.min=1;input.max=C.maxGrantMinutes;input.value=duration;input.disabled=busy;input.setAttribute("aria-label",tr(4));input.oninput=()=>{duration=input.value};cell(durationRow,el("small",tr(4)));cell(durationRow,input).colSpan=2;body.append(durationRow)}
+   grant.append(body);container.append(grant);
   }
   if(notice||busy){const status=el("small",busy?tr(13):notice.startsWith("error")?tr(10)+(notice.includes(":")?" · "+notice.split(":")[1]:""):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
  }
- return {render(){container=el("section",undefined,"permissionGroup remoteAgentPanel");paint();return container},clear(){epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
+ return {render(){container=el("section",undefined,"remoteAgentPanel");paint();return container},clear(){epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
 }
