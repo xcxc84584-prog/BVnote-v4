@@ -1,6 +1,7 @@
 import {CORE} from "./linkcore.js?v=0099";
 import {createPathApprovalDialog} from "./path-approval-ui.js?v=0099";
 const {REPOSITORY_AGENT}=await import("./remote-agent-protocol.js?v="+CORE.version.replaceAll(".",""));
+const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const A=CORE.agentAPI,C=A.permissionPolicy;
 export function createPathControlClient({context,loginCredential,recoverLogin,record=()=>{},glyph,fetcher=fetch}){
  let session=null,timer=null,epoch=0,running=false,dirty=false,approval=null;
@@ -20,7 +21,7 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  if(!res.ok||!active(s))throw Error("policy_unavailable");const b=await res.json();if(!active(s))throw Error("context_changed");
  if(!Number.isSafeInteger(b.revision)||!b.policy)throw Error("invalid_policy");
  if(s.revision!==b.revision){approval=null;dialog.cancel()}
- const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;
+ const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,mainRepository:selectedAgentRepo(context())?.ids.join("/")||null});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;
  }
  async function poll(){
  const s=session;if(!s||running)return;if(!active(s)){await disconnect();return}running=true;const id=epoch;
@@ -31,6 +32,7 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  }
  async function connect({port,token}){const c=context(),scope=scopeOf(c);if(!c.user?.sub||!scope?.id||!Number.isInteger(port)||port<CORE.agentAPI.localPS.minPort||port>CORE.agentAPI.localPS.maxPort||!/^[a-f0-9]{64}$/.test(token))throw Error("invalid_control_connection");await disconnect();const s={owner:c.user.sub,scope:scope.id,root:c.localRoot,port,token,revision:-1,marker:null};session=s;if(s.root){try{const marker=crypto.randomUUID(),h=await s.root.getFileHandle(REPOSITORY_AGENT.markerFile,{create:true}),w=await h.createWritable();try{await w.write(JSON.stringify({owner:s.owner,marker}));await w.close()}catch(e){await w.abort().catch(()=>{});throw e}if(active(s))s.marker=marker}catch{record("storage","repository_agent_binding",{ok:false})}}if(!active(s)){if(session===s)await disconnect();return false}await poll();return session===s}
  function changed(){if(!session)return;dirty=true;approval=null;dialog.cancel();clearTimeout(timer);if(!running)void poll()}
+ document.addEventListener("agentmainrepochange",changed);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){approval=null;dialog.cancel()}if(session)changed()});window.addEventListener("pagehide",()=>{void disconnect()});
  return {connect,disconnect,changed,connected:()=>!!session&&session.revision>=0&&active(session)};
 }
