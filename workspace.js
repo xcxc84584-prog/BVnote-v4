@@ -10,8 +10,6 @@ import {perf} from "./performance-monitor.js?v=0095";
 import {createTextViewer} from "./text-viewer.js?v=0095";
 import {isTextFile} from "./text-index.js?v=0095";
 import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0095";
-import {createPptViewer,isPptx} from "./ppt-viewer.js";
-import {createDocumentColorSwitch} from "./document-color.js";
 import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0095";
 import {transferEntries} from "./workspace-transfer.js?v=0095";
 import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0095";
@@ -24,6 +22,11 @@ import {sameValue} from "./sync-conflicts.js?v=0095";
 import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0095";
 import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0095";
 import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0095";
+// Resolve new module URLs from the generated central release identity.
+const viewerTag=CORE.version.replaceAll(".","");
+const [{createPptViewer,isPptx},{createDocumentColorSwitch}]=await Promise.all([
+ import("./ppt-viewer.js?v="+viewerTag),import("./document-color.js?v="+viewerTag)
+]);
 const C=CORE.workspace,K=C.kinds,M=C.messages;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const extension=n=>n.includes(".")?n.split(".").at(-1).toLowerCase():"";
