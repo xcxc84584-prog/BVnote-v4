@@ -549,3 +549,10 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .storageChromeLink{color:inherit;text-decoration:underline;cursor:pointer}.wsPsRecord{min-width:0;max-width:100%;overflow:hidden}.wsPsRecord summary{cursor:pointer;overflow-wrap:anywhere}.wsPsContent{display:grid;gap:var(--plugin-gap,10px);min-width:0;margin-top:8px}.wsPsContent pre{margin:0;padding:8px;max-width:100%;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);color:var(--text);border:1px solid var(--border)}
 
 #aiAgentConfigForm .pluginRepoPicker{height:auto;max-height:min(60dvh,460px);justify-items:stretch}#aiAgentConfigForm .pluginRepoFooter{background:transparent;justify-items:stretch}#aiAgentConfigForm .pluginRepoFooter p{margin:0;overflow-wrap:anywhere}#aiAgentConfigForm .pluginRepoActions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--plugin-gap)}#aiAgentConfigForm .pluginRepoActions button{width:100%;min-width:0;min-height:var(--plugin-button);padding:6px 8px;overflow-wrap:anywhere}#aiAgentConfigForm .pluginRepoTable button{display:flex;align-items:center;justify-content:space-between;min-height:var(--plugin-button);padding:6px 8px}#aiAgentConfigForm .pluginRepoCrumb button{min-height:var(--plugin-button)}#aiAgentConfigForm .pluginRepoBinding{grid-template-columns:minmax(0,1fr) auto;align-items:center}#aiAgentConfigForm .pluginRepoBinding span{overflow-wrap:anywhere}#aiAgentConfigForm .pluginRepoBinding button{font-size:inherit;min-height:0;padding:4px 8px;border-radius:6px;justify-self:end;width:auto;line-height:1.4}
+
+/* PS records must stay within the message column; short PSChat views use natural flow. */
+.wsList.wsFlowPsChat .wsVirtualRow{position:relative;top:auto;left:auto;right:auto;width:100%}
+.wsList[data-mode=chat] .wsMessageLine .wsPsCard{width:min(var(--ws-message-width),var(--ws-message-max));min-width:0;flex-shrink:1}
+.wsPsRecord,.wsPsContent,.wsPsContent pre{min-width:0;max-width:100%;box-sizing:border-box}
+.wsPsContent{grid-template-columns:minmax(0,1fr)}
+.wsPsRecord summary{white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
