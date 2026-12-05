@@ -520,3 +520,8 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 #aiAgentConfigForm .pluginMcpSetup .pluginGuide>button{width:100%;min-height:var(--plugin-button);margin-bottom:calc(var(--plugin-gap)*.5)}
 #aiAgentConfigForm .pluginMcpSetup .pluginAuthMethod strong{font-size:.85rem;font-weight:500}
 #aiAgentConfigForm .pluginMcpSetup .aiAgentActions button{flex:1 1 0;min-width:0}
+
+/* Isolated permission and Local PS scrolling. */
+:is(#permissionManagerDialog,#localPSDialog)[open]{display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto;min-block-size:0;background:var(--surface)}
+:is(#permissionManagerDialog,#localPSDialog)>.dialogHead{position:static;flex:none;min-inline-size:0;background:var(--surface)}
+:is(#permissionManagerDialog,#localPSDialog)>.permissionBody{flex:0 1 auto;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent;align-content:start}
