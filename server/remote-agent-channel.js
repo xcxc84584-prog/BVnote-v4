@@ -1,7 +1,7 @@
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
 import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
-import {REMOTE_AGENT as C,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
+import {REMOTE_AGENT as C,REPOSITORY_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
 import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
 export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
 const protocol="cluster-remote-v1";
@@ -31,6 +31,13 @@ export async function routeRemote(req,env,sql,claims){
  if(u.pathname!==REMOTE_PATHS.task)return fail("unknown_operation",404);
  if(b.operation==="ps_execute_full")return fail("invalid_operation",400);
  let operation=b.operation,full=false;
+ const repository=Object.hasOwn(REPOSITORY_AGENT.schemas,operation);let taskArguments=b.arguments??{};
+ if(repository){
+  if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(REPOSITORY_AGENT.permissions[operation])))return fail("forbidden",403);
+  const schema=REPOSITORY_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||REPOSITORY_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="repo_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);
+  let name="Local Agent";if(claims.role==="plugin_mcp"){name="Agent "+String(claims.jti||"").slice(0,8);try{const [client]=await sql`SELECT c.redirect_uri FROM cn_plugin_oauth_refresh r JOIN cn_plugin_oauth_clients c ON c.id=r.client_id WHERE r.grant_id=${claims.jti}::uuid LIMIT 1`;const oauth=CORE.agentAPI.pluginMCP.oauth;const provider=client?.redirect_uri===oauth.callback?"ChatGPT":client?.redirect_uri===oauth.claudeCallback?"Claude":null;if(provider)name=provider+" · "+String(claims.jti||"").slice(0,8)}catch{}}
+  taskArguments={...taskArguments,agentIdentity:name};
+ }
  const rawCommand=operation==="ps_execute"&&!Object.hasOwn(CORE.agentAPI.powershellExecution.commands,b.arguments?.command);
  if(operation==="ps_execute"&&(b.confirm!==true||typeof b.arguments?.command!=="string"||!b.arguments.command.trim()))return fail("confirmation_required",409);
  if(operation==="ps_execute"||operation==="ps_status"){
@@ -38,7 +45,7 @@ export async function routeRemote(req,env,sql,claims){
   if(rawCommand&&!full)return fail("full_permission_required",403);
   if(operation==="ps_execute"&&full)operation="ps_execute_full";
  }
- let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:b.arguments??{}}))}catch{return fail("invalid_operation",400)}
+ let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:taskArguments}))}catch{return fail("invalid_operation",400)}
  const response=await target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
  if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported;value.value={...value.value,fullCommandAuthorized:ready,executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)}};return json(value,response.status)}
  return response;
