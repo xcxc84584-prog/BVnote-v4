@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=012";
+import {CORE} from "./linkcore.js?v=013";
 const P=CORE.performance;
 // Account-scoped resource pool. Visibility pins override the eviction score.
 export class RetentionCache {

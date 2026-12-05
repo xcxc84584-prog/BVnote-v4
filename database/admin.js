@@ -1,10 +1,10 @@
-import {createAdminSettings} from "./system-settings.js?v=012";
-import {createMailbox} from "./mailbox.js?v=012";
-import {createLogView} from "./log-view.js?v=012";
-import {createServiceStatus} from "./service-status.js?v=012";
-import {CORE} from "../linkcore.js?v=012";
-import {initLanguage,t as commonT} from "../language.js?v=012";
-import {initPalette} from "../palette.js?v=012";
+import {createAdminSettings} from "./system-settings.js?v=013";
+import {createMailbox} from "./mailbox.js?v=013";
+import {createLogView} from "./log-view.js?v=013";
+import {createServiceStatus} from "./service-status.js?v=013";
+import {CORE} from "../linkcore.js?v=013";
+import {initLanguage,t as commonT} from "../language.js?v=013";
+import {initPalette} from "../palette.js?v=013";
 const $=id=>document.getElementById(id),api=CORE.apiOrigin;
 const keys="logs system users requests userLogs globalLogs user requestFilter keyword retention retentionHelp days stats statsHelp save more usage download expand saved empty logout".split(" ");
 const words={

@@ -21,6 +21,7 @@ export const workspace = Object.freeze({
   openingBarHeightPx: 5,
   performance: Object.freeze({
     searchDebounceMs: 80,
+    liveRefreshMs: 2000,
     viewCacheMax: 8,
     heightCacheMax: 4
   }),
