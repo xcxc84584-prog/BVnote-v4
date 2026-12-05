@@ -6,3 +6,5 @@ test("consent requires authenticated user",async()=>{const r=await pluginOAuth(n
 
 test("grant duration accepts explicit null but rejects invalid input",()=>{assert.equal(durationMinutes(undefined),O.defaultMinutes);assert.equal(durationMinutes(null),null);assert.equal(durationMinutes(O.minMinutes),O.minMinutes);assert.equal(durationMinutes(O.maxMinutes),O.maxMinutes);for(const v of [0,-1,1.5,"60",O.maxMinutes+1])assert.equal(durationMinutes(v),undefined)});
 test("access token cannot outlive the authorization",()=>{const now=1700000000000;assert.equal(accessLifetime(null,now),O.tokenSeconds);assert.equal(accessLifetime(new Date(now+30000),now),30);assert.equal(accessLifetime(new Date(now-1000),now),0);assert.ok(issuerMetadata().grant_types_supported.includes(O.refreshGrant))});
+
+test("Claude callback uses the same OAuth allowlist without admitting arbitrary destinations",()=>{assert.ok(callbackOK(O.claudeCallback));for(const u of [O.claudeCallback+"?next=x",O.claudeCallback+"/", "https://claude.ai.evil.test/api/mcp/auth_callback","http://claude.ai/api/mcp/auth_callback"])assert.equal(callbackOK(u),false)});
