@@ -31,7 +31,8 @@ export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},
   if(policy.rounds!==null&&round>=policy.rounds){reason="tool_round_limit";break}
   if(policy.calls!==null&&callsTotal>=policy.calls){reason="tool_limit";break}
   if(policy.turnMs!==null&&round>0&&clock()-started>=policy.turnMs-CORE.agentAPI.autonomy.finalizeReserveMs){reason="turn_budget";break}
-  round++;const result=await ask(),calls=result.output.filter(x=>x.type==="function_call");
+  round++;const result=await ask(segments.length>0),calls=result.output.filter(x=>x.type==="function_call");
+  if(segments.length&&calls.length)throw agentError("unexpected_final_tool");
   if(!calls.length){
    if(!policy.loopProtection&&result.status==="incomplete"&&result.incomplete_details?.reason==="max_output_tokens"){
     const text=outputText(result);if(!text.trim())throw agentError("incomplete_response");segments.push(text);
@@ -43,7 +44,7 @@ export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},
    }
    return extract(result);
   }
-  if(result.status!=="completed")throw agentError("incomplete_response");
+  if(result.status!==undefined&&result.status!=="completed")throw agentError("incomplete_response");
   input.push(...result.output);
   for(const call of calls){
    checkAbort(signal);let value,args,ok=false;const start=clock();
