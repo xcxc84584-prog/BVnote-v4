@@ -119,6 +119,24 @@ export const pdf = Object.freeze({
   positionKey: "cluster-note.pdf-position"
 });
 
+export const ppt = Object.freeze({
+  engineUrl: "https://cdn.jsdelivr.net/npm/@silurus/ooxml@0.90.0/dist/pptx.mjs",
+  positionKey: "cluster-note.pptx-position",
+  gapPx: 12,
+  gutterPx: 8,
+  controlPx: 44,
+  overscan: 1,
+  zoomMin: 0.1,
+  zoomMax: 3,
+  maxDpr: 1.5,
+  saveMs: 250,
+  metricsMs: 5000,
+  workerTimeoutMs: 120000,
+  maxFileBytes: 134217728,
+  resourceLimits: Object.freeze({maxArchiveEntryBytes: 67108864,maxTotalInflatedBytes: 536870912,maxArchiveEntries: 24000}),
+  imageResources: Object.freeze({decodedByteBudget: 67108864,resolution:"display"})
+});
+
 export const palette=Object.freeze({
  presets:Object.freeze([
   ["black","#121212","#252525","#F2F2F2","#888888"],
