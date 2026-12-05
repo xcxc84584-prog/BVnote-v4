@@ -107,7 +107,7 @@ async function main(){
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
-   const repositoryAgent=createRepositoryAgent({fs:coreAPI,binding:()=>bound?.loadPolicy().enabled?rootBinding:null,record});
+   const repositoryAgent=createRepositoryAgent({fs:coreAPI,binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
    const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
@@ -122,7 +122,7 @@ async function main(){
     const owned=new Set(),running=new Set();let generation=0;
     const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
-     if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;return repositoryAgent.call(name,parameters,{owner,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}
+     if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;const current=generation;return repositoryAgent.call(name,parameters,{owner,valid:()=>current===generation,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}
      if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,value=await psTasks.call("ps_execute",args,{remote:true,remoteGrant:name==="ps_execute_full"});owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
      if(name==="ps_history"){const value=await psTasks.call(name,args,{remote:true,owned:true});return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
      if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});
