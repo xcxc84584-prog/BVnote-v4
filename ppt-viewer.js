@@ -2,6 +2,18 @@
 export function isPptx(row){return row?.kind==="file"&&(String(row.mime||"").split(";")[0].trim().toLowerCase()==="application/vnd.openxmlformats-officedocument.presentationml.presentation"||/\.pptx$/i.test(row.name||""))}
 export function slideNumber(value,total){const raw=String(value).trim();if(!/^\d+$/.test(raw))return null;const n=Number(raw);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}
 export function pinchDistance(touches){return touches.length===2?Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY):0}
+export function pinchCenter(touches){return touches.length===2?{x:(touches[0].clientX+touches[1].clientX)/2,y:(touches[0].clientY+touches[1].clientY)/2}:null}
+// Keep the document point under the previous midpoint under the new midpoint.
+// Slide sizes scale; the desk gutters and inter-slide gap do not.
+export function movingPinchOffset({left,top,from,to,width,height,ratio,viewportWidth,gap,gutter,count}){
+ const newWidth=width*ratio,newHeight=height*ratio;
+ const oldOrigin=Math.max(gutter,(viewportWidth-width)/2),newOrigin=Math.max(gutter,(viewportWidth-newWidth)/2);
+ const y=top+from.y-gap,stride=height+gap;
+ const index=Math.max(0,Math.min(count-1,Math.floor(y/stride)));
+ const local=y-index*stride;
+ const newLocal=local<0?local:local<=height?local*ratio:newHeight+local-height;
+ return {left:Math.max(0,newOrigin+(left+from.x-oldOrigin)*ratio-to.x),top:Math.max(0,gap+index*(newHeight+gap)+newLocal-to.y)};
+}
 const words={
  "zh-TW":["返回","投影片張數","還原大小","載入簡報…","無法開啟或渲染簡報","部分投影片無法顯示","正在準備投影片…","請輸入有效張數","檔案超過檢視上限"],
  en:["Back","Slide number","Reset size","Loading presentation…","Could not open or render presentation","Some slides could not be displayed","Preparing slides…","Enter a valid slide number","File exceeds viewer limit"],
@@ -47,9 +59,28 @@ export function createPptViewer({config:C,record,createDocumentColorSwitch,palet
  form.onsubmit=e=>{e.preventDefault();jump()};input.onfocus=()=>{editing=true;input.select()};input.oninput=()=>input.setCustomValidity("");input.onblur=()=>{editing=false;input.setCustomValidity("");controls()};
  fit.onclick=()=>{if(!ready)return;viewer.fitWidth();record("ui","workspace_ppt_fit",{page});deferSave()};back.onclick=close;
  dialog.addEventListener("cancel",e=>{e.preventDefault();close()});dialog.addEventListener("close",()=>{if(!dialog.open&&started)close()});
- stage.addEventListener("touchstart",e=>{if(ready&&e.touches.length===2){pinch={distance:pinchDistance(e.touches),scale:viewer.getScale()};if(e.cancelable)e.preventDefault()}},{passive:false});
- stage.addEventListener("touchmove",e=>{if(!pinch||!ready||e.touches.length!==2)return;if(e.cancelable)e.preventDefault();if(pinch.distance>0)viewer.setScale(Math.max(C.zoomMin,Math.min(C.zoomMax,pinch.scale*pinchDistance(e.touches)/pinch.distance)))},{passive:false});
- for(const event of ["touchend","touchcancel"])stage.addEventListener(event,()=>{pinch=null},{passive:true});
+ // Pinned OOXML v0.90.0 ScrollViewerShell: wrapper -> scrollHost -> virtual slide slots.
+ function scrollHost(){return stage.firstElementChild?.firstElementChild||null}
+ function pinchSample(touches,host){const center=pinchCenter(touches),rect=host.getBoundingClientRect();return center?{distance:pinchDistance(touches),center:{x:center.x-rect.left,y:center.y-rect.top}}:null}
+ function beginPinch(e){const host=scrollHost();if(!ready||!host||e.touches.length!==2){pinch=null;return}const sample=pinchSample(e.touches,host);if(!sample||sample.distance<=0)return;host.style.overflowAnchor="none";pinch={...sample,host,moved:false};if(e.cancelable)e.preventDefault()}
+ stage.addEventListener("touchstart",beginPinch,{passive:false});
+ stage.addEventListener("touchmove",e=>{
+  if(!pinch||!ready||e.touches.length!==2)return;
+  const host=scrollHost();if(!host||host!==pinch.host){pinch=null;return}
+  const sample=pinchSample(e.touches,host);if(!sample||sample.distance<=0)return;
+  if(e.cancelable)e.preventDefault();
+  const slot=host.querySelector("[data-slide-index]"),oldScale=viewer.getScale();
+  const width=slot?parseFloat(slot.style.width):0,height=slot?parseFloat(slot.style.height):0;
+  if(!(width>0&&height>0&&oldScale>0))return;
+  const left=host.scrollLeft,top=host.scrollTop,from=pinch.center;
+  viewer.setScale(Math.min(C.zoomMax,oldScale*sample.distance/pinch.distance));
+  const ratio=viewer.getScale()/oldScale;
+  const next=movingPinchOffset({left,top,from,to:sample.center,width,height,ratio,viewportWidth:host.clientWidth,gap:C.gapPx,gutter:C.gutterPx,count});
+  host.scrollLeft=next.left;host.scrollTop=next.top;
+  pinch={...sample,host,moved:true};deferSave();
+ },{passive:false});
+ function endPinch(){if(pinch?.moved&&ready)record("ui","workspace_ppt_pinch",{page,scale:viewer.getScale()});pinch=null}
+ for(const event of ["touchend","touchcancel"])stage.addEventListener(event,endPinch,{passive:true});
  async function open({name:filename,key:positionKey,getFile}){
   close();const token=session;const active=()=>token===session&&dialog.open;key=positionKey;name.textContent=filename;started=performance.now();loading=true;restoring=true;page=1;count=0;controls();color.restore();labels();palette();setStatus(3);dialog.showModal();lastMetric=performance.now();lastFrame=frames=frameSum=0;frame=requestAnimationFrame(measure);
   let phase="file";
