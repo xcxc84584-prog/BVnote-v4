@@ -46,5 +46,5 @@ export function createLocalAgentAPI({adapter,owner,valid=()=>true,record=()=>{},
 }
 export function browserLocalAdapter(root){
  async function dir(parts){let d=root;for(const p of parts)d=await d.getDirectoryHandle(p);return d}
- return {async list(parts,max){const out=[];for await(const [name,h] of (await dir(parts)).entries()){if(out.length>=max)throw safeError("scan_limit");out.push({name,kind:h.kind})}return out},async read(parts,offset,length){const h=await (await dir(parts.slice(0,-1))).getFileHandle(parts.at(-1)),f=await h.getFile();return {size:f.size,bytes:new Uint8Array(await f.slice(offset,offset+length).arrayBuffer())}}}
+ return {async list(parts,max){const out=[];for await(const [name,h] of (await dir(parts)).entries()){if(out.length>=max)throw safeError("scan_limit");out.push({name,kind:h.kind})}return out},async read(parts,offset,length){const h=await (await dir(parts.slice(0,-1))).getFileHandle(parts.at(-1)),f=await h.getFile();return {size:f.size,version:String(f.lastModified)+":"+f.size,bytes:new Uint8Array(await f.slice(offset,offset+length).arrayBuffer())}}}
 }
