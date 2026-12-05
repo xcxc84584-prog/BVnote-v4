@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {CORE} from "../linkcore.js";
 const scripts={mcp:"../tools/plugin-mcp.mjs",storage:"./agent-storage.mjs",permission:"./agent-permissions.mjs",local:"../tools/local-agent.mjs"};
-const help="cluster --version | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|delete|attachment> DEVICE [JSON] [FLAGS] | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
+const help="cluster --version | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
 const need=(v)=>{if(!v)throw Error("missing_argument");return v};
 const obj=v=>{const x=JSON.parse(v||"{}");if(!x||typeof x!=="object"||Array.isArray(x))throw Error("invalid_json");return x};
 export function planCommand(argv){
@@ -20,7 +20,10 @@ export function planCommand(argv){
  const deviceId=need(device);
  if(group==="device"&&action==="status")return call("remote_status",{deviceId});
  if(group==="repo"){
- const names={context:"repo_context",list:"repo_list",entries:"repo_entries",read:"repo_read",comment:"repo_comment",upload:"repo_upload",delete:"repo_delete",attachment:"repo_read_attachment"};
+ if(action==="send")return call("repo_send",{deviceId,file:need(rest[0]),...obj(rest[1])});
+ if(action==="resume")return call("repo_resume",{deviceId,session:need(rest[0]),file:need(rest[1]),...obj(rest[2])});
+ if(action==="download")return call("repo_download",{deviceId,id:need(rest[0]),file:need(rest[1]),...obj(rest[2])});
+ const names={context:"repo_context",list:"repo_list",entries:"repo_entries",read:"repo_read",comment:"repo_comment",upload:"repo_upload",delete:"repo_delete",attachment:"repo_read_attachment",start:"repo_upload_start",chunk:"repo_upload_chunk",status:"repo_upload_status",finish:"repo_upload_finish",abort:"repo_upload_abort"};
  if(!Object.hasOwn(names,action))throw Error("unknown_repo_command");
  if(action==="comment")return call(names[action],{deviceId,text:need(rest.join(" "))});
  if(action==="context")return call(names[action],{deviceId});
