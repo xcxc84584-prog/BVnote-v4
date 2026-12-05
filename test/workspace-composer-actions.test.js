@@ -49,8 +49,8 @@ test("attachment comes first, then download, Agent and Enter mode",()=>{
  const trigger=new Node(),dialog=new Node(),calls=[];
  let canDownload=true;
  const result=initComposerActions({trigger,dialog,doc,t:key=>key,record:()=>{},config:CORE.workspace.composerActions,available:()=>true,
-  canDownload:()=>canDownload,onDownload:()=>calls.push("download"),onUpload:()=>calls.push("upload")});
- const menu=result.element.children[1], [upload,download,agent,mode]=menu.children;
+  canDownload:()=>canDownload,onDownload:()=>calls.push("download"),onPsLog:()=>calls.push("pslog"),onUpload:()=>calls.push("upload")});
+ const menu=result.element.children[1], [upload,download,psLog,agent,mode]=menu.children;
  assert.deepEqual(menu.children.map(button=>button.children[1].textContent),["ws_panelAttachment","ws_panelDownload","ws_panelAgent","ws_enterSend"]);
  trigger.click(0);assert.equal(upload.focused,true);download.click();
  trigger.click();upload.click();

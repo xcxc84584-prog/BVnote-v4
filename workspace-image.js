@@ -9,3 +9,5 @@ export class ImageDecodeQueue {
  drain(){this.jobs=this.jobs.filter(j=>{if(j.valid())return true;j.reject(Object.assign(Error("stale"),{stale:true}));return false});while(this.active<Math.max(1,this.limit())&&this.jobs.length){this.jobs.sort((a,b)=>b.priority()-a.priority()||a.seq-b.seq);const j=this.jobs.shift();if(!j.valid()){j.reject(Object.assign(Error("stale"),{stale:true}));continue}this.active++;const started=this.clock();this.observe("imageDecodeWaitMs",started-j.queued);Promise.resolve().then(j.run).then(v=>{if(j.valid())this.observe("imageDecodeMs",this.clock()-started);j.resolve(v)},j.reject).finally(()=>{this.active--;this.drain()})}}
 }
 export function decodedImageKB(img){const w=img.naturalWidth,h=img.naturalHeight;return Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0?w*h*4/1024:null}
+
+export function fitImageSize(w,h,nw,nh){if(![w,h,nw,nh].every(v=>Number.isFinite(v)&&v>0))return {width:0,height:0};const scale=Math.min(w/nw,h/nh);return {width:nw*scale,height:nh*scale}}

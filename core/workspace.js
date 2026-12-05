@@ -8,7 +8,7 @@ export const workspace = Object.freeze({
     widthPercent:78,widthPx:720,imageWidthPercent:68,imageWidthPx:480,
     iconPx:28,gapPx:8,labelGapPx:4,labelHeightPx:20
   }),
-  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"panelColumns":4,"panelPaddingPx":6,"panelGapPx":4,"panelTouchPx":44,"panelLabelPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
+  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"panelColumns":5,"panelPaddingPx":6,"panelGapPx":4,"panelTouchPx":44,"panelLabelPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
   agentToast:Object.freeze({durationMs:5000,widthPx:216,insetPx:12,bottomGapPx:8,badgePx:12,paddingPx:8}),
   enterMode: Object.freeze({
     send:"send",newline:"newline",defaultMode:"send",storagePrefix:"cluster-note.workspace-enter-mode.",
@@ -41,6 +41,7 @@ export const workspace = Object.freeze({
     animationMs: 200,
     verifyChunkBytes: 1048576
   }),
+  psLog: Object.freeze({directory:"powershell-log",pageSize:40,refreshMs:2000,columns:Object.freeze([23,17,40,20])}),
   schema: 1,
   entries: "entries",
   modes: Object.freeze(["chat","images","files","favorites"]),

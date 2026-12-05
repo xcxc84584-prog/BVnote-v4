@@ -27,7 +27,7 @@ export function bindComposerEnter(input,{getMode,submit}){
  input.addEventListener("beforeinput",e=>{if(getMode()!==E.send||bypass||composing||e.isComposing||!e.cancelable||!["insertLineBreak","insertParagraph"].includes(e.inputType))return;e.preventDefault();if(!handled)submit()});
 }
 // Composer actions are a bottom panel: do not rebuild chat rows or touch message storage.
-export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,onDownload=null,canDownload=()=>true,onAgent=()=>true,measure=(event,apply)=>apply(),input=null,doc=document}){
+export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,onDownload=null,onPsLog=null,canDownload=()=>true,onAgent=()=>true,measure=(event,apply)=>apply(),input=null,doc=document}){
  const create=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n};
  const wrapper=create("div","wsComposerActions"),menu=create("div","wsComposerActionMenu");
  menu.id="wsComposerActionMenu";menu.hidden=true;menu.setAttribute("role","group");
@@ -40,14 +40,15 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  const download=onDownload?makeAction("M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4","ws_panelDownload"):null;
  let owner=null,enterMode=E.defaultMode;
  const modeAction=makeAction(E.icons[enterMode],E.labels[enterMode]);
- const actions=[upload,...(download?[download]:[]),agent,modeAction];
+ const psLog=onPsLog?makeAction("M3 4h18v16H3zM6 8l4 4-4 4m7 0h5","ws_panelPsLog"):null;
+ const actions=[upload,...(download?[download]:[]),...(psLog?[psLog]:[]),agent,modeAction];
  function paintMode(){modeAction.key=E.labels[enterMode];modeAction.button.replaceChildren(svg(E.icons[enterMode]),modeAction.label);modeAction.label.textContent=t(modeAction.key);modeAction.button.setAttribute("aria-label",t(modeAction.key));input?.setAttribute("enterkeyhint",E.hints[enterMode])}
  function restoreMode(nextOwner){if(owner===nextOwner)return;owner=nextOwner;const result=readEnterMode(owner);enterMode=result.mode;paintMode();if(owner)record(result.ok?"ui":"error",E.events.restore,{mode:enterMode,ok:result.ok})}
  modeAction.button.onclick=()=>{if(menu.hidden||!available())return;measure(E.events.change,()=>{enterMode=enterMode===E.send?E.newline:E.send;paintMode();record("ui",E.events.change,{mode:enterMode});const ok=saveEnterMode(owner,enterMode);record(ok?"ui":"error",E.events.save,{mode:enterMode,ok})})};
  menu.append(...actions.map(action=>action.button));
  wrapper.append(trigger,menu);
  for(const [key,value] of Object.entries({"--ws-action-ms":config.animationMs+"ms","--ws-action-gap":config.gapPx+"px","--ws-action-inset":config.insetPx+"px","--ws-action-width":config.menuWidthPx+"px","--ws-action-row":config.menuRowPx+"px","--ws-action-icon":config.iconPx+"px","--ws-action-radius":config.menuRadiusPx+"px","--ws-action-rotate":config.rotateDeg+"deg"})){wrapper.style.setProperty(key,value);menu.style.setProperty(key,value)}
- for(const [key,value] of Object.entries({"--ws-panel-columns":config.panelColumns,"--ws-panel-padding":config.panelPaddingPx+"px","--ws-panel-gap":config.panelGapPx+"px","--ws-panel-touch":config.panelTouchPx+"px","--ws-panel-label":config.panelLabelPx+"px"}))menu.style.setProperty(key,value);
+ for(const [key,value] of Object.entries({"--ws-panel-columns":actions.length,"--ws-panel-padding":config.panelPaddingPx+"px","--ws-panel-gap":config.panelGapPx+"px","--ws-panel-touch":config.panelTouchPx+"px","--ws-panel-label":config.panelLabelPx+"px"}))menu.style.setProperty(key,value);
  dialog.style.setProperty("--ws-agent-management-width",config.dialogWidthPx+"px");dialog.style.setProperty("--ws-agent-management-body",config.dialogBodyPx+"px");
  function labels(){const name=t("ws_composerActions");trigger.title=name;trigger.setAttribute("aria-label",name);menu.setAttribute("aria-label",name);for(const a of actions){a.label.textContent=t(a.key);a.button.setAttribute("aria-label",t(a.key))}setAgentMatch(agentMatch,agentMatchLabel);paintMode()}
  function closeMenu(reason,focus=false){if(menu.hidden)return false;measure("workspace_composer_menu_close",()=>{menu.hidden=true;trigger.setAttribute("aria-expanded","false");record("ui","workspace_composer_menu_close",{reason});if(focus&&available())trigger.focus({preventScroll:true})});return true}
@@ -59,6 +60,7 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
   closeMenu("download",true);
   onDownload();
  };
+ if(psLog)psLog.button.onclick=()=>{if(menu.hidden||!available())return;closeMenu("ps_log",true);onPsLog()};
  let restoreDialogFocus=true;
  function openAgent(){if(!available()||dialog.open)return false;restoreDialogFocus=true;measure("workspace_agent_management_open",()=>{dialog.showModal();record("ui","workspace_agent_management_open")});return true}
  agent.button.onclick=()=>{if(menu.hidden||!available()||dialog.open)return;closeMenu("agent",true);if(onAgent()!==false)openAgent()};
