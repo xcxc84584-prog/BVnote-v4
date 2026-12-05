@@ -541,3 +541,5 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .remoteAgentTable .remoteAgentInput{border-radius:0;min-block-size:0;font-size:inherit;padding:calc(var(--agent-dialog-gap)*.3)}
 .remoteAgentDetailRow[hidden]{display:none}.remoteAgentDetailContent{display:grid;gap:calc(var(--agent-dialog-gap)*.5);min-width:0}
 .remoteAgentGrantTable td:first-child{width:30%}.remoteAgentGrantTable td:last-child{width:30%}
+
+.remoteAgentGrantTable select.remoteAgentInput{appearance:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:calc(var(--agent-dialog-radius)*.75);min-block-size:var(--agent-dialog-button-height);padding:calc(var(--agent-dialog-gap)*.5);color-scheme:inherit}.remoteAgentGrantTable select.remoteAgentInput:focus-visible{outline:2px solid var(--text);outline-offset:1px}.remoteAgentGrantTable select option{background:var(--surface);color:var(--text)}
