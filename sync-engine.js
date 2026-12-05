@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=016";
-import {localScope} from "./local-store.js?v=016";
-import {collectChanges,validCursor} from "./sync-checkpoints.js?v=016";
+import {CORE} from "./linkcore.js?v=017";
+import {localScope} from "./local-store.js?v=017";
+import {collectChanges,validCursor} from "./sync-checkpoints.js?v=017";
 const limit=CORE.storageProvider.localCommit.maxOperations;
 // A Drive cursor is only an invalidation hint; verified snapshots are the source of truth.
 // One checkpoint per stream; all pages must succeed before advancing it.
