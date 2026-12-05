@@ -13,8 +13,8 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
    const schema=S.schemas[name];if(!schema||!args||typeof args!=="object"||Array.isArray(args)||S.required[name].some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
-   const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner)throw fail("local_repository_not_bound");
-   const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker)throw fail("scope_expired")};
+   const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner||actor.valid&&!actor.valid())throw fail("local_repository_not_bound");
+   const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker||actor.valid&&!actor.valid())throw fail("scope_expired")};
    if(name==="repo_context"){
     const policy=await loadPolicy(),candidates=[];
     for(const r of policy.rules||[]){if(r.path==="ALL")continue;try{const p=normalizePath(r.path),markerPath=path.win32.join(p,S.markerFile),manifestPath=path.win32.join(p,CORE.storage.manifest);if(previewPermission(policy,[{path:markerPath,mask:8},{path:manifestPath,mask:8}]).decision!=="auto")continue;guard();const m=await fs.call("fs_read",{path:markerPath,length:A.ai.readBytes,encoding:"utf8"}),v=await fs.call("fs_read",{path:manifestPath,length:A.ai.readBytes,encoding:"utf8"});guard();if(m.next!==null||v.next!==null)continue;const marker=JSON.parse(m.content),manifest=JSON.parse(v.content);if(marker.owner===context.owner&&marker.marker===context.marker&&manifest.owner===context.owner&&manifest.schema===CORE.schema)candidates.push(p)}catch(e){if(e.code==="scope_expired")throw e}}
