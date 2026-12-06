@@ -7,6 +7,21 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
 
 import {spawnSync,spawn} from "node:child_process";
+// A bounded cursor journal: ambiguous watcher events and dropped history require a full reconciliation.
+export function appendWorkspaceChange(root,event,filename,limit){
+ let relative=typeof filename==="string"?filename.replaceAll("/","\\"):null;
+ if(!relative||win32.isAbsolute(relative)||relative.split("\\").some(x=>!x||x==="."||x===".."||/[<>:"|?*\x00-\x1f]/.test(x)))relative=null;
+ const entry={revision:++root.revision,kind:event==="change"?"modify":event==="rename"?"rename":"unknown",relative};
+ root.changes.push(entry);if(root.changes.length>limit)root.changes.splice(0,root.changes.length-limit);
+ return entry;
+}
+export function workspaceChangesSince(root,cursor){
+ if(!Number.isSafeInteger(cursor)||cursor<0||cursor>root.revision||cursor<root.revision&&(root.changes[0]?.revision??root.revision+1)>cursor+1)return {full:true,changes:[]};
+ const changes=root.changes.filter(e=>e.revision>cursor);
+ if(changes.some(e=>!e.relative||e.kind==="unknown"))return {full:true,changes:[]};
+ const unique=new Map();for(const e of changes){const k=e.relative.toLowerCase(),old=unique.get(k);unique.set(k,{...e,kind:old?.kind==="rename"?"rename":e.kind})}
+ return {full:false,changes:[...unique.values()]};
+}
 // Capture bytes separately, decode after completion (never split multibyte sequences).
 export function decodePsBytes(bytes,preferred="windows-1252"){
  const b=Buffer.from(bytes);let encoding="utf-8",uncertain=false;
@@ -149,22 +164,28 @@ async function main(){
    const {createWorkspaceTerminals,inspectNativePty}=await import("./tools/workspace-terminal.mjs");
    const nativePty=await inspectNativePty();record({event:"workspace_pty_probe",ok:!!nativePty.pty,reason:nativePty.reason});const terminals=createWorkspaceTerminals({pty:nativePty.pty,ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
-   const chatTasks=new Map();
+   const chatTasks=new Map(),watchWaiters=new Set();const notifyWatch=()=>{for(const fn of [...watchWaiters])fn()};
    async function createChatAudit(expected,agentName,guard,required=true){const initial=rootBinding,controller=bound;if(!initial?.mainRepository||expected&&initial.mainRepository!==expected)throw wsError("chat_not_matched");const valid=()=>{try{guard();return bound===controller&&rootBinding?.marker===initial.marker&&rootBinding?.owner===initial.owner&&rootBinding?.scope===initial.scope}catch{return false}};const actor={owner:initial.owner,name:agentName,internal:true,auditPath:initial.mainRepository,valid};const ctx=await repositoryAgent.call("repo_context",{},actor);if(!ctx.root||ctx.path!==initial.mainRepository||!valid())throw wsError("chat_not_matched");return {root:ctx.root,path:ctx.path,actor,valid,required}}
 
    const privatePath=normalizePath(dir).toLowerCase();function checkedWorkspacePath(input){const p=normalizePath(input),k=p.toLowerCase();if(k===privatePath||k.startsWith(privatePath+"\\")||p==="ALL")throw wsError("protected_path");return p}
-   async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId)})();try{await r.closing}finally{r.closing=null}}
+   async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId);notifyWatch()})();try{await r.closing}finally{r.closing=null}}
    const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){void stopRoot(id).catch(()=>{})}},WS.watchLeaseMs);watchLease.unref?.();
-   const disconnectControl=control.disconnect;control.disconnect=async()=>{chatTasks.clear();disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();await terminals.closeAll()};
-   function monitor(r){try{const watcher=watch(r.path,{recursive:true,persistent:false},()=>{r.revision++;r.events++});r.watcher=watcher;watcher.on("error",()=>{watcher.close();r.watcher=null;r.revision++})}catch{r.watcher=null}}
+   const disconnectControl=control.disconnect;control.disconnect=async()=>{chatTasks.clear();disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.closeAll()};
+   function monitor(r){r.lastWatchAttempt=Date.now();try{const watcher=watch(r.path,{recursive:true,persistent:false},(event,filename)=>{if(r.watcher!==watcher)return;appendWorkspaceChange(r,event,filename,WS.watchSync.historyMax);r.events++;notifyWatch()});r.watcher=watcher;watcher.on("error",()=>{watcher.close();if(r.watcher!==watcher)return;r.watcher=null;appendWorkspaceChange(r,"unknown",null,WS.watchSync.historyMax);notifyWatch()})}catch{r.watcher=null}}
    function rootInfo(rootId,r){return {rootId,absolutePath:r.path,deviceId,revision:r.revision,watching:!!r.watcher}}
-   function rootStatus(actor){return [...workspaceRoots].filter(([,r])=>r.actor===actor).map(([rootId,r])=>{if(r.events){record({event:"workspace_watch_batch",count:r.events,ok:true});r.events=0}return {rootId,revision:r.revision,watching:!!r.watcher}})}
+   function rootStatus(actor){return [...workspaceRoots].filter(([,r])=>r.actor===actor).map(([rootId,r])=>{if(!r.watcher&&!r.closing&&Date.now()-r.lastWatchAttempt>=WS.watchSync.watchRetryMs){monitor(r);if(r.watcher)appendWorkspaceChange(r,"unknown",null,WS.watchSync.historyMax)}if(r.events){record({event:"workspace_watch_batch",count:r.events,ok:true});r.events=0}return {rootId,revision:r.revision,watching:!!r.watcher}})}
    control.workspace=async value=>{
     const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
     if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
     const {operation,args}=value;
-    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,workspaceCapabilities:["root.locations","root.browse"],roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,workspaceCapabilities:["root.locations","root.browse","root.changes"],roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
+    if(operation==="root.changes"){
+     if(Object.keys(args).some(k=>k!=="cursors")||!Array.isArray(args.cursors)||args.cursors.length>WS.rootMax||args.cursors.some(x=>!x||Object.keys(x).length!==2||typeof x.rootId!=="string"||!Number.isSafeInteger(x.revision)||x.revision<0)||new Set(args.cursors.map(x=>x.rootId)).size!==args.cursors.length)throw wsError("invalid_arguments");
+     const cursors=new Map(args.cursors.map(x=>[x.rootId,x.revision])),ready=()=>[...cursors].some(([id,rev])=>{const r=workspaceRoots.get(id);return !r||r.actor!==actor||r.closing||r.revision!==rev});
+     if(!ready()){if(watchWaiters.size>=WS.watchSync.waitersMax)throw wsError("watch_busy");await new Promise(resolve=>{let timer,delay,done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(delay);watchWaiters.delete(wake);resolve()};const wake=()=>{if(!delay&&ready())delay=setTimeout(finish,WS.watchSync.debounceMs)};watchWaiters.add(wake);timer=setTimeout(finish,WS.watchSync.waitMs);wake()})}else await new Promise(resolve=>setTimeout(resolve,WS.watchSync.debounceMs));
+     guard();const info=rootStatus(actor),roots=info.filter(r=>cursors.has(r.rootId)).map(r=>({...r,...workspaceChangesSince(workspaceRoots.get(r.rootId),cursors.get(r.rootId))}));return {deviceId,authorized:true,terminalReady:terminals.available,terminalReason:nativePty.reason,roots};
+    }
     if(operation.startsWith("chat.ps_")&&Object.values(WS.methods).includes(operation)){
      const {chatPath,...params}=args;if(typeof chatPath!=="string"||!chatPath||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched");const name=operation.slice(5);
      if(name==="ps_status")return psTasks.call(name,params);
@@ -204,7 +225,7 @@ async function main(){
       const meta=await coreAPI.call("fs_stat",{path:target},guard);guard();if(meta.kind!=="directory")throw wsError("not_directory");
       for(const [rootId,r] of workspaceRoots)if(r.actor===actor&&r.path.toLowerCase()===meta.path.toLowerCase())return rootInfo(rootId,r);
       if(workspaceRoots.size>=WS.rootMax)throw wsError("root_limit");
-      const rootId=randomUUID(),r={actor,path:meta.path,revision:0,events:0,watcher:null};workspaceRoots.set(rootId,r);monitor(r);return rootInfo(rootId,r);
+      const rootId=randomUUID(),r={actor,path:meta.path,revision:0,events:0,watcher:null,changes:[],lastWatchAttempt:0};workspaceRoots.set(rootId,r);monitor(r);return rootInfo(rootId,r);
     }
     const r=workspaceRoots.get(args.rootId);if(!r||r.actor!==actor)throw wsError("invalid_root");
     if(operation==="root.close"){await stopRoot(args.rootId);return {ok:true}}if(r.closing)throw wsError("root_closing");
@@ -225,7 +246,7 @@ async function main(){
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
    const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name)){if(name==="ps_execute"){const audit=await createChatAudit(rootBinding?.mainRepository,"Local Agent",()=>{if(!bound||!hasFullPowerShellGrant(bound.loadPolicy()))throw wsError("workspace_permission_required")});return psTasks.call(name,args,{audit})}return psTasks.call(name,args)}if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});if(name==="workspace_roots")return control.workspace({operation:"root.list",args:{}});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
-   api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();await terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
+   api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
    const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");
