@@ -124,3 +124,5 @@ body[data-page="home"] .awContext{right:auto;bottom:auto;min-width:140px;max-wid
 .awPickerNotice{min-height:1.2em;margin:0;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
 .awPickerFoot{justify-content:flex-end}.awPickerFoot button{border:1px solid var(--border);padding:7px 12px}.awPickerFoot .awPrimary{background:var(--text);color:var(--bg)}
 @media(max-width:480px){.awHead{flex-wrap:wrap}.awHead strong{flex-basis:100%}.awEmpty{padding:8px 5px}.awPicker{padding:10px}}
+
+.awPickerUp .agentGlyph{transform:rotate(-90deg)}

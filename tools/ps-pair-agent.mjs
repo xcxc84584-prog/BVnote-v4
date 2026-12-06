@@ -143,9 +143,10 @@ async function main(){
    // Browser workspace gateway: existing authenticated control channel and live policy only.
    const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
    const {win32:winPath}=await import("node:path");const {homedir}=await import("node:os");let pickerActive=false;
-   const {createWorkspaceTerminals,loadNativePty,inspectNativePty}=await import("./tools/workspace-terminal.mjs");
+   const {createWorkspaceTerminals,inspectNativePty}=await import("./tools/workspace-terminal.mjs");
    const nativePty=await inspectNativePty();record({event:"workspace_pty_probe",ok:!!nativePty.pty,reason:nativePty.reason});const terminals=createWorkspaceTerminals({pty:nativePty.pty,ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
+   const privatePath=normalizePath(dir).toLowerCase();function checkedWorkspacePath(input){const p=normalizePath(input),k=p.toLowerCase();if(k===privatePath||k.startsWith(privatePath+"\\")||p==="ALL")throw wsError("protected_path");return p}
    async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId)})();try{await r.closing}finally{r.closing=null}}
    const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){void stopRoot(id).catch(()=>{})}},WS.watchLeaseMs);watchLease.unref?.();
    const disconnectControl=control.disconnect;control.disconnect=async()=>{disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();await terminals.closeAll()};
@@ -164,7 +165,7 @@ async function main(){
      guard();return {locations};
     }
     if(operation==="root.browse"){
-     const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
+     const target=checkedWorkspacePath(args.path);
      const m=await coreAPI.call("fs_stat",{path:target},guard);if(m.kind!=="directory")throw wsError("not_directory");
      const list=await coreAPI.call("fs_list",{path:target,offset:args.offset??0},guard);guard();
      return {path:m.path,parent:winPath.dirname(m.path)===m.path?null:winPath.dirname(m.path),items:list.items,next:list.next};
@@ -180,13 +181,13 @@ async function main(){
        const timeout=setTimeout(()=>end(wsError("picker_timeout")),WS.explorer.pickerTimeoutMs),check=setInterval(()=>{try{guard()}catch(e){end(e)}},WS.explorer.pickerGuardMs);
        child.stdout.setEncoding("utf8");child.stdout.on("data",s=>{data+=s;if(data.length>CORE.agentAPI.permissionPolicy.maxPath*2)end(wsError("invalid_path"))});child.on("error",()=>end(wsError("picker_unavailable")));child.on("close",code=>code===0?end(null,data.trim()):end(wsError("picker_unavailable")));
       });
-      guard();if(!result)return {cancelled:true};const target=normalizePath(result),m=await coreAPI.call("fs_stat",{path:target},guard);if(m.kind!==args.kind)throw wsError("invalid_path");
+      guard();if(!result)return {cancelled:true};const target=checkedWorkspacePath(result),m=await coreAPI.call("fs_stat",{path:target},guard);if(m.kind!==args.kind)throw wsError("invalid_path");
       const folder=m.kind==="file"?winPath.dirname(m.path):m.path;const root=await control.workspace({operation:"root.open",args:{path:folder}});guard();return {root,filePath:m.kind==="file"?m.path:null};
      }finally{pickerActive=false}
     }
     if(operation==="root.list"){const roots=[];for(const [rootId,r] of workspaceRoots){if(r.actor!==actor||r.closing)continue;try{const m=await coreAPI.call("fs_stat",{path:r.path},guard);if(m.kind==="directory")roots.push(rootInfo(rootId,r))}catch{}}guard();return {roots}}
     if(operation==="root.open"){
-      const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
+      const target=checkedWorkspacePath(args.path);
       const meta=await coreAPI.call("fs_stat",{path:target},guard);guard();if(meta.kind!=="directory")throw wsError("not_directory");
       for(const [rootId,r] of workspaceRoots)if(r.actor===actor&&r.path.toLowerCase()===meta.path.toLowerCase())return rootInfo(rootId,r);
       if(workspaceRoots.size>=WS.rootMax)throw wsError("root_limit");
@@ -196,11 +197,11 @@ async function main(){
     if(operation==="root.close"){await stopRoot(args.rootId);return {ok:true}}if(r.closing)throw wsError("root_closing");
     if(operation.startsWith("terminal.")&&Object.values(WS.methods).includes(operation)){if(operation==="terminal.create")await coreAPI.call("fs_stat",{path:r.path},guard);guard();if(workspaceRoots.get(args.rootId)!==r||r.closing)throw wsError("invalid_root");return terminals.call(operation,args,actor,r)}
     if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_")&&!operation.startsWith("workspace."))throw wsError("invalid_operation");
-    const {rootId,...payload}=args;const target=normalizePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
+    const {rootId,...payload}=args;const target=checkedWorkspacePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
     if(k!==base&&!k.startsWith(prefix)||k===base&&!["fs_list","fs_stat"].includes(operation))throw wsError("outside_root");
     if(operation==="fs_read"&&(!Number.isSafeInteger(payload.length)||payload.length>WS.chunkBytes))throw wsError("invalid_range");
     const valid=()=>{guard();if(workspaceRoots.get(rootId)!==r||r.closing)throw wsError("invalid_root")};
-    let result;if(operation==="workspace.patch")result=await coreAPI.patch({...payload,path:target},valid);else if(operation.startsWith("workspace.")){const dest=workspaceRoots.get(args.destinationRootId);if(!dest||dest.actor!==actor)throw wsError("invalid_root");const destination=normalizePath(args.destination),d=destination.toLowerCase(),b=dest.path.toLowerCase();if(d===b||!d.startsWith(b.endsWith("\\")?b:b+"\\"))throw wsError("outside_root");const both=()=>{valid();if(workspaceRoots.get(args.destinationRootId)!==dest||dest.closing)throw wsError("invalid_root")};result=await coreAPI.transfer(operation,{path:target,destination,version:args.version},both);both()}else result=await coreAPI.call(operation,{...payload,path:target},valid);valid();return result;
+    let result;if(operation==="workspace.patch")result=await coreAPI.patch({...payload,path:target},valid);else if(operation.startsWith("workspace.")){const dest=workspaceRoots.get(args.destinationRootId);if(!dest||dest.actor!==actor)throw wsError("invalid_root");const destination=checkedWorkspacePath(args.destination),d=destination.toLowerCase(),b=dest.path.toLowerCase();if(d===b||!d.startsWith(b.endsWith("\\")?b:b+"\\"))throw wsError("outside_root");const both=()=>{valid();if(workspaceRoots.get(args.destinationRootId)!==dest||dest.closing)throw wsError("invalid_root")};result=await coreAPI.transfer(operation,{path:target,destination,version:args.version},both);both()}else result=await coreAPI.call(operation,{...payload,path:target},valid);valid();return result;
    };
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
