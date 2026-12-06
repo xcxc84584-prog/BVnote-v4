@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0114";
+import {CORE} from "./linkcore.js?v=0115";
 const C=CORE.agentStorage;
 export function readEnvelope(value,sub,now=Date.now()){try{const token=value?.token;if(value?.sub!==sub||typeof token!=="string")return null;const parts=token.split(".");if(parts.length!==2||!parts[1])return null;const payload=parts[0].replace(/-/g,"+").replace(/_/g,"/");const c=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload),x=>x.charCodeAt(0))));return c.role==="user"&&c.sub===sub&&Number.isFinite(c.exp)&&c.exp*1000>now?{sub,token,expiresAt:c.exp*1000}:null}catch{return null}}
 // Client expiry inspection is not signature verification; Worker verifies every bearer.
