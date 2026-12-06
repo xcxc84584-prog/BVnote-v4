@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=019";
+import {CORE} from "./linkcore.js?v=0110";
 const P=CORE.performance;
 export function normalizePerformance(value={}){value=value&&typeof value==="object"?value:{};const mode=["auto","manual","custom"].includes(value.mode)?value.mode:"auto",level=Number.isInteger(value.level)&&value.level>=1&&value.level<=P.levels.length?value.level:P.defaultLevel;const defaults={...P.levels[level-1],retentionSeconds:P.retentionSeconds,timeWeight:P.timeWeight};if(mode==="custom")for(const [k,[lo,hi]] of Object.entries(P.limits)){const v=value.custom?.[k];if(typeof v==="number"&&Number.isFinite(v)&&v>=lo&&v<=hi&&(k==="timeWeight"||Number.isInteger(v)))defaults[k]=v}return {mode,level,custom:defaults}}
 export class PerformanceController{

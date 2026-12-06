@@ -1,17 +1,17 @@
-import {CORE} from "./linkcore.js?v=019";
-import {createLocalStore} from "./local-store.js?v=019";
-import {createCommitOutbox} from "./commit-outbox.js?v=019";
-import {createCloudCommit,createCloudCommitTransport} from "./cloud-commit.js?v=019";
-import {createCloudRequest} from "./cloud-filesystem.js?v=019";
-import {createCloudSnapshotScanner} from "./sync-snapshot.js?v=019";
-import {createSyncEngine} from "./sync-engine.js?v=019";
-import {createAttachmentOutbox} from "./attachment-outbox.js?v=019";
-import {createCommitLeader} from "./commit-leader.js?v=019";
-import {attachSyncRecovery} from "./sync-recovery.js?v=019";
-import {syncPreferences} from "./sync-preferences.js?v=019";
-import {createCommitScheduler} from "./commit-scheduler.js?v=019";
-import {executeSyncCycle} from "./sync-cycle.js?v=019";
-import {manualTransferEnabled,automaticTransferEnabled,verifyTransferCapability} from "./sync-policy.js?v=019";
+import {CORE} from "./linkcore.js?v=0110";
+import {createLocalStore} from "./local-store.js?v=0110";
+import {createCommitOutbox} from "./commit-outbox.js?v=0110";
+import {createCloudCommit,createCloudCommitTransport} from "./cloud-commit.js?v=0110";
+import {createCloudRequest} from "./cloud-filesystem.js?v=0110";
+import {createCloudSnapshotScanner} from "./sync-snapshot.js?v=0110";
+import {createSyncEngine} from "./sync-engine.js?v=0110";
+import {createAttachmentOutbox} from "./attachment-outbox.js?v=0110";
+import {createCommitLeader} from "./commit-leader.js?v=0110";
+import {attachSyncRecovery} from "./sync-recovery.js?v=0110";
+import {syncPreferences} from "./sync-preferences.js?v=0110";
+import {createCommitScheduler} from "./commit-scheduler.js?v=0110";
+import {executeSyncCycle} from "./sync-cycle.js?v=0110";
+import {manualTransferEnabled,automaticTransferEnabled,verifyTransferCapability} from "./sync-policy.js?v=0110";
 // Session owner supplies current credentials, never persist bearer tokens in IndexedDB.
 // Activation remains explicitly gated until all entity materializers and recovery paths are ready.
 export function createSyncSession({descriptor,getToken,fetcher=fetch,record=()=>{},store=createLocalStore(),streams=()=>[],onPull=()=>{},prepare=async()=>({}),finish=async()=>({}),preferences=syncPreferences,intervalMs=preferences.value.intervalMs,enabled=manualTransferEnabled,automatic=automaticTransferEnabled,locks=globalThis.navigator?.locks}){
