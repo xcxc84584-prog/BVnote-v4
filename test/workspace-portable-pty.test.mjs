@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+test("portable native terminal install verifies archive and native binding without global npm",()=>{const s=readFileSync(new URL("../tools/ps-setup.ps1",import.meta.url),"utf8");assert.match(s,/SHASUMS256\.txt/);assert.match(s,/native_terminal_archive_integrity_failed/);assert.match(s,/native_terminal_runtime_integrity_failed/);assert.match(s,/--ignore-scripts/);assert.match(s,/require\('node-pty'\)/);assert.match(s,/native_terminal_probe_failed/)});
