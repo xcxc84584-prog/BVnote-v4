@@ -38,6 +38,9 @@ jobs:
       - run: node scripts/release.mjs --check
       - name: Windows authorized path CRUD regression
         run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs test/workspace-disk.test.mjs test/workspace-terminal.test.mjs
+      - name: Native Windows PSChat execution and audit regression
+        timeout-minutes: 2
+        run: node --test test/ps-task-contract.test.mjs
       - name: Install pinned ConPTY package without lifecycle scripts
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund node-pty@1.1.0
       - name: Native Windows PowerShell interactive smoke test

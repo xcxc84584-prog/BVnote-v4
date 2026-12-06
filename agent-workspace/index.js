@@ -1,15 +1,15 @@
-import {CORE} from "../linkcore.js?v=0112";
-import {createLinker} from "../linker/index.js?v=0112";
-import {words} from "./i18n.js?v=0112";
-import {createChatDock} from "./chat-dock.js?v=0112";
-import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0112";
-import {mountEditor} from "./editor.js?v=0112";
-import {openTerminal} from "./terminal.js?v=0112";
-import {fileTypeFor} from "./file-types.js?v=0112";
-import {createWorkspacePicker} from "./picker.js?v=0112";
-import {createExplorerSplitter} from "./splitter.js?v=0112";
-import {createWorkspaceLoadingScreen} from "./loading.js?v=0112";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0112";
+import {CORE} from "../linkcore.js?v=0113";
+import {createLinker} from "../linker/index.js?v=0113";
+import {words} from "./i18n.js?v=0113";
+import {createChatDock} from "./chat-dock.js?v=0113";
+import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0113";
+import {mountEditor} from "./editor.js?v=0113";
+import {openTerminal} from "./terminal.js?v=0113";
+import {fileTypeFor} from "./file-types.js?v=0113";
+import {createWorkspacePicker} from "./picker.js?v=0113";
+import {createExplorerSplitter} from "./splitter.js?v=0113";
+import {createWorkspaceLoadingScreen} from "./loading.js?v=0113";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0113";
 const C=CORE.agentAPI.workspaceUI;
 export function createWorkspace({record,context,configure,permissions,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];
@@ -153,7 +153,7 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  document.addEventListener("click",e=>{if(!contextMenu.contains(e.target)&&!e.target.closest?.("[data-aw-menu]"))contextMenu.hidden=true;if(!tools.contains(e.target)&&!tool.contains(e.target)){tools.hidden=true;tool.setAttribute("aria-expanded","false")}});
  document.addEventListener("localechange",()=>{for(const [n,k] of labels)if(n.isConnected)n.textContent=w(k);else labels.delete(n);for(const n of document.querySelectorAll("[data-aw-label]")){n.title=w(n.dataset.awLabel);n.setAttribute("aria-label",n.title)}if(opened){const d=docs.get(active);crumb.textContent=d?d.path:w("empty");setState(state,stateDetail)}picker.localize();dock?.localize()});
  document.addEventListener("agentrepositorysync",()=>{if((opened||requested)&&!valid()){clear();return}if(requested&&!busy&&!opened&&!gate.open&&!document.querySelector("dialog[open]"))void open()});
- const routeObserver=new MutationObserver(()=>{if(document.body.dataset.page!==CORE.routes.home&&(opened||requested))clear()});routeObserver.observe(document.body,{attributes:true,attributeFilter:["data-page"]});
+ const routeObserver=new MutationObserver(()=>{if(![CORE.routes.home,CORE.routes.workspace].includes(document.body.dataset.page)&&(opened||requested))clear()});routeObserver.observe(document.body,{attributes:true,attributeFilter:["data-page"]});
  document.addEventListener("visibilitychange",()=>{if(opened)schedule()});window.addEventListener("resize",layout,{passive:true});const headerObserver=new ResizeObserver(layout);headerObserver.observe(header);
  function agentContext(){if(!opened||!valid())return null;const id=epoch,deviceId=device;const live=()=>opened&&id===epoch&&valid();const available=()=>[...docs.values()].filter(d=>!d.isTerminal&&!d.conflict&&roots.has(d.rootId));
   return {deviceId,valid:live,async ps(name,args={}){if(!live()||!["ps_status","ps_execute","ps_task_status","ps_task_output","ps_cancel"].includes(name))throw Error("scope_expired");return link.request("chat."+name,args)},async call(name,args={}){if(!live())throw Error("scope_expired");const start=performance.now();let bytes=0,ok=false;try{

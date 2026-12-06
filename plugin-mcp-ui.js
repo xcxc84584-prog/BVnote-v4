@@ -1,5 +1,5 @@
-import {loggedFetch} from "./journal.js?v=0112";
-import {CORE} from "./linkcore.js?v=0112";
+import {loggedFetch} from "./journal.js?v=0113";
+import {CORE} from "./linkcore.js?v=0113";
 const {createMainRepoPicker,repoLabels,selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const P=CORE.agentAPI.pluginMCP;
 const translations={

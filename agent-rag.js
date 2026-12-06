@@ -1,6 +1,6 @@
 // Shared bounded lexical retrieval, UTF-8 range reading and JSON aggregation.
 // Retrieval is local and read-only; only selected excerpts/aggregates leave the source.
-import {CORE} from "./linkcore.js?v=0112";
+import {CORE} from "./linkcore.js?v=0113";
 const C=CORE.agentAPI.ai,fail=code=>Object.assign(Error(code),{code});
 const decoder=()=>new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
 const enc=new TextEncoder();

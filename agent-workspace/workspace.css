@@ -196,7 +196,13 @@ body[data-agent-workspace]>header .awTools{top:100%;right:46px}
 .awChatHead{display:flex;position:relative;align-items:center;min-height:var(--aw-heading);gap:3px;padding:3px 5px;background:var(--surface);border-bottom:1px solid var(--border);z-index:4}
 .awChatHead strong{min-width:0;flex:1;font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .awChatControls{display:flex;align-items:center;gap:2px;flex:none}
-.awChatHead .awIconButton,.awChatControls button{width:28px;height:28px;min-width:28px;min-height:28px;padding:4px;flex:none}
+.awChatHead .awIconButton,.awChatControls button,.awChatRail .awIconButton{display:inline-grid;place-items:center;box-sizing:border-box;width:28px;height:28px;min-width:28px;min-height:28px;padding:4px;flex:none}
+.awChatHead .awIconButton svg,.awChatControls button svg,.awChatRail .awIconButton svg{width:16px;height:16px;flex:none}
+.awChatSplitter{position:absolute;inset:0 auto 0 calc(-1 * var(--aw-splitter-width,6px));width:var(--aw-splitter-width,6px);background:var(--border);cursor:col-resize;touch-action:none;z-index:5;outline-offset:-2px}
+.awChatSplitter:hover,.awChatSplitter:focus-visible,.awShellBody[data-chat-resizing=true] .awChatSplitter{background:var(--text)}
+.awShellBody[data-chat-resizing=true]{user-select:none;cursor:col-resize}
+.awShellBody[data-chat-compact=true] .awChatSplitter{inset-inline-start:0}
+
 .awChatHead .headerMenu{position:absolute;top:100%;right:0;max-width:100%;z-index:8}
 .awChatScroll{overflow:auto;min-width:0;min-height:0;overscroll-behavior:contain;container-type:inline-size;display:flex;flex-direction:column}
 body[data-agent-workspace] .awChatScroll #home:not([hidden]),body[data-agent-workspace] .awChatScroll #workspace:not([hidden]){display:flex!important;flex:1 0 auto;min-width:0;width:100%;max-width:none;min-height:100%;box-sizing:border-box}
@@ -228,3 +234,14 @@ body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #rep
 /* Keep deeply nested items selectable at the reduced width when the right rail is present. */
 .awTreeName{min-inline-size:1ch}.awTree details>summary{min-inline-size:calc(var(--aw-icon)*4);overflow:hidden}.awTree details>summary .awTreeName{min-inline-size:1ch;max-inline-size:100%}.awTree details>summary .awRow{flex:none}.awTree .awRow>button:first-child{min-inline-size:3ch}.awTree{overflow-x:auto}
 @media(max-width:480px){.awTree details>summary{padding-inline:2px;gap:2px}.awTree summary .awIconButton{width:22px;min-width:22px}.awTree .awRow>button[data-aw-menu]{padding-inline:4px}}
+
+/* Apply mobile chat styling to the dock's own viewport, independent of desktop window width. */
+.awChatScroll .wsList[data-mode=images]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.awChatScroll .wsCard{padding:8px}
+.awChatScroll .wsImageCard{padding:0}
+.awChatScroll .wsFileIcon{width:32px;height:39px}
+.awChatScroll .wsFileCard{gap:8px}
+.awChatScroll .wsOutsideTime{font-size:10px}
+.awChatScroll .wsSearch select{max-width:44%}
+.awChatScroll .wsComposer textarea{min-width:0;max-width:100%}
+.awChatScroll .wsComposer button{flex-shrink:0}
