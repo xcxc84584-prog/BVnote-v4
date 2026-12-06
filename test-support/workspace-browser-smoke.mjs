@@ -26,6 +26,9 @@ try{
    case "root.browse":return {path:root,parent:"C:\\",items,next:null};
    case "root.open":return {rootId:"root1",absolutePath:root,deviceId:"fixture-device",revision:0,watching:true};
    case "root.close":return {ok:true};
+   case "root.list":return {roots:[{rootId:"root1",absolutePath:root,deviceId:"fixture-device",revision:0,watching:true}]};
+   case "file.create":case "folder.create":items.push({kind:method==="file.create"?"file":"directory",name:args.path.split("\\").at(-1)});return {ok:true};
+   case "file.rename":{const item=items.find(i=>i.name===args.path.split("\\").at(-1));if(!item)throw Error("not_found");item.name=args.destination.split("\\").at(-1);return {ok:true}}
    case "file.list":return {items:args.path===root?items:args.path===root+"\\src"?[{kind:"directory",name:"deep"}]:args.path===root+"\\src\\deep"?[{kind:"file",name:"nested.js"}]:[],next:null};
    case "file.stat":return {kind:"file",path:args.path,size:data.length,version:"fixture-version"};
    case "file.read":return {content:btoa(data),next:null,version:"fixture-version"};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
@@ -43,6 +46,13 @@ try{
  await page.locator(".awPickerRow").getByText("C:\\Project",{exact:true}).click();
  await page.getByRole("button",{name:"Select folder",exact:true}).click();
  await page.locator(".awTree .awFileType").filter({hasText:"CPP"}).waitFor();
+ const rootList=await page.evaluate(()=>window.workspace.agentContext().call("workspace_roots"));assert.equal(rootList.roots[0].rootId,"root1");
+ const rootMenu=page.locator(".awTree>details>summary [data-aw-menu]").first();
+ await rootMenu.click();await page.locator(".awContext").getByRole("button",{name:"New file",exact:true}).click();
+ const naming=page.locator(".awTree .awNameInput");await naming.fill("bad/name");await naming.press("Enter");assert.equal(await naming.getAttribute("aria-invalid"),"true");await naming.fill("inline.txt");await naming.press("Enter");await page.locator(".awTree .awTreeName").getByText("inline.txt",{exact:true}).waitFor();
+ const createdRow=page.locator(".awTree .awRow").filter({has:page.getByText("inline.txt",{exact:true})}).filter({has:page.locator("[data-aw-menu]")}).last();await createdRow.locator("[data-aw-menu]").click();await page.locator(".awContext").getByRole("button",{name:"Rename",exact:true}).click();await naming.fill("renamed.txt");await naming.press("Enter");await page.locator(".awTree .awTreeName").getByText("renamed.txt",{exact:true}).waitFor();
+ await rootMenu.click();await page.locator(".awContext").getByRole("button",{name:"New folder",exact:true}).click();await naming.fill("cancelled");await naming.press("Escape");assert.equal(await naming.count(),0);assert.equal(await page.getByText("cancelled",{exact:true}).count(),0);
+ await rootMenu.click();await page.locator(".awContext").getByRole("button",{name:"New folder",exact:true}).click();await naming.fill("inline-folder");await naming.press("Enter");await page.locator(".awTree .awTreeName").getByText("inline-folder",{exact:true}).waitFor();
  await page.locator(".awTree .awTreeName").getByText("main.js",{exact:true}).click();
  await page.locator(".awTab [role=tab]").filter({hasText:"main.js"}).waitFor();
  await page.locator(".awTree .awTreeName").getByText("main.cpp",{exact:true}).click();
