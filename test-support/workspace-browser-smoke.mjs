@@ -18,7 +18,7 @@ try{
  await page.evaluate(async()=>{
   const {createWorkspace}=await import("/agent-workspace/index.js");const root="C:\\Project",file=root+"\\main.js",file2=root+"\\main.cpp";
   const items=[{kind:"directory",name:"src"},{kind:"file",name:"main.cpp"},{kind:"file",name:"main.js"}],data="const answer = 42;\n",events=[];
-  window.workspaceEvents=events;
+  window.workspaceEvents=events;window.writes=[];
   const glyph=()=>{const node=document.createElement("span");node.className="agentGlyph";node.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor"/></svg>';return node};
   const request=async(method,args)=>{switch(method){
    case "local.status":return {deviceId:"fixture-device",authorized:true,terminalReady:false,roots:[{rootId:"root1",revision:0,watching:true}]}; // old optional flag deliberately omitted
@@ -26,9 +26,9 @@ try{
    case "root.browse":return {path:root,parent:"C:\\",items,next:null};
    case "root.open":return {rootId:"root1",absolutePath:root,deviceId:"fixture-device",revision:0,watching:true};
    case "root.close":return {ok:true};
-   case "file.list":return {items:args.path===root?items:[],next:null};
+   case "file.list":return {items:args.path===root?items:args.path===root+"\\src"?[{kind:"directory",name:"deep"}]:args.path===root+"\\src\\deep"?[{kind:"file",name:"nested.js"}]:[],next:null};
    case "file.stat":return {kind:"file",path:args.path,size:data.length,version:"fixture-version"};
-   case "file.read":return {content:btoa(data),next:null,version:"fixture-version"};
+   case "file.read":return {content:btoa(data),next:null,version:"fixture-version"};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
    default:throw Error("unexpected_operation");
   }};
   window.workspace=createWorkspace({record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
@@ -46,9 +46,17 @@ try{
  await page.locator(".awTree .awTreeName").getByText("main.cpp",{exact:true}).click();
  await page.locator(".awTab [role=tab]").filter({hasText:"main.cpp"}).waitFor();
  assert.equal(await page.locator(".awTab").count(),2);
+ await page.locator(".awTree summary").filter({hasText:"src"}).last().click();await page.locator(".awTree .awTreeName").getByText("deep",{exact:true}).click();await page.locator(".awTree .awTreeName").getByText("nested.js",{exact:true}).click();await page.locator(".awTab [role=tab]").filter({hasText:"nested.js"}).waitFor();
+ await page.locator(".awEditor textarea:visible").fill("const n = 2;");
+ await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Save all",exact:true}).click();await page.waitForFunction(()=>window.writes.some(p=>p.endsWith("nested.js")));
+ await page.getByRole("button",{name:"Refresh",exact:true}).first().click();assert.equal(await page.locator(".awTree details[open]").count(),0);
+ assert.equal(await page.locator(".awTab").count(),3);
+ const palette=await page.locator(".awTabs").evaluate(e=>getComputedStyle(e).scrollbarColor);assert.notEqual(palette,"auto");
+ await page.locator(".awTab [role=tab]").filter({hasText:"main.cpp"}).click();
  await page.getByRole("button",{name:"Hide Explorer",exact:true}).click();assert.equal(await page.locator(".awExplorer").isVisible(),false);
  assert.ok(await page.locator(".awTab [role=tab]").filter({hasText:"main.cpp"}).isVisible());
  await page.getByRole("button",{name:"Show Explorer",exact:true}).click();assert.ok(await page.locator(".awExplorer").isVisible());
+ await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Close all",exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll(".awTab").length===0);
  await page.evaluate(()=>{window.failLocations=true});
  await page.getByRole("button",{name:"Open file",exact:true}).first().click();
  await page.getByRole("button",{name:"Reconfigure Local Agent",exact:true}).waitFor();

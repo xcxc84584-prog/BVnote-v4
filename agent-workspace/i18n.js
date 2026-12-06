@@ -72,7 +72,15 @@ const rows=Object.freeze({
     "hideExplorer": "隱藏 Explorer",
     "browserFailed": "未能開啟磁碟瀏覽器",
     "repairAgent": "重新配置 Local Agent",
-    "explorer": "檔案總管"
+    "explorer": "檔案總管",
+    "saveAll": "儲存全部",
+    "closeAll": "關閉全部",
+    "allSaved": "全部已儲存",
+    "batchSaveFailed": "部分文件儲存失敗，保留未儲存內容",
+    "batchCloseFailed": "部分分頁未關閉",
+    "batchPending": "仍有操作進行中，請稍後重試",
+    "saveBeforeCloseAll": "關閉全部前先儲存所有未儲存文件？",
+    "confirmCloseAllTerminal": "關閉全部 PowerShell 並結束其程序？"
   },
   "en": {
     "title": "Workspace",
@@ -145,7 +153,15 @@ const rows=Object.freeze({
     "hideExplorer": "Hide Explorer",
     "browserFailed": "Could not open disk browser",
     "repairAgent": "Reconfigure Local Agent",
-    "explorer": "Explorer"
+    "explorer": "Explorer",
+    "saveAll": "Save all",
+    "closeAll": "Close all",
+    "allSaved": "All saved",
+    "batchSaveFailed": "Some files could not be saved; edits retained",
+    "batchCloseFailed": "Some tabs could not be closed",
+    "batchPending": "An operation is still running",
+    "saveBeforeCloseAll": "Save all unsaved files before closing all tabs?",
+    "confirmCloseAllTerminal": "Close all PowerShell sessions and end their processes?"
   },
   "fr": {
     "title": "Espace de travail",
@@ -218,7 +234,15 @@ const rows=Object.freeze({
     "hideExplorer": "Masquer Explorer",
     "browserFailed": "Impossible d’ouvrir le navigateur de disques",
     "repairAgent": "Reconfigurer Local Agent",
-    "explorer": "Explorateur"
+    "explorer": "Explorateur",
+    "saveAll": "Tout enregistrer",
+    "closeAll": "Tout fermer",
+    "allSaved": "Tout est enregistré",
+    "batchSaveFailed": "Échec partiel de l’enregistrement ; modifications conservées",
+    "batchCloseFailed": "Certains onglets restent ouverts",
+    "batchPending": "Une opération est en cours",
+    "saveBeforeCloseAll": "Enregistrer les modifications avant de tout fermer ?",
+    "confirmCloseAllTerminal": "Fermer toutes les sessions PowerShell et leurs processus ?"
   },
   "ja": {
     "title": "ワークスペース",
@@ -291,7 +315,15 @@ const rows=Object.freeze({
     "hideExplorer": "Explorer を非表示",
     "browserFailed": "ディスクブラウザーを開けません",
     "repairAgent": "Local Agent を再設定",
-    "explorer": "エクスプローラー"
+    "explorer": "エクスプローラー",
+    "saveAll": "すべて保存",
+    "closeAll": "すべて閉じる",
+    "allSaved": "すべて保存済み",
+    "batchSaveFailed": "一部の保存に失敗しました。変更は保持されます",
+    "batchCloseFailed": "一部のタブを閉じられません",
+    "batchPending": "操作が進行中です",
+    "saveBeforeCloseAll": "すべて閉じる前に未保存ファイルを保存しますか？",
+    "confirmCloseAllTerminal": "すべての PowerShell セッションを終了しますか？"
   },
   "es": {
     "title": "Espacio de trabajo",
@@ -364,7 +396,15 @@ const rows=Object.freeze({
     "hideExplorer": "Ocultar Explorer",
     "browserFailed": "No se pudo abrir el navegador de discos",
     "repairAgent": "Reconfigurar Local Agent",
-    "explorer": "Explorador"
+    "explorer": "Explorador",
+    "saveAll": "Guardar todo",
+    "closeAll": "Cerrar todo",
+    "allSaved": "Todo guardado",
+    "batchSaveFailed": "No se pudieron guardar algunos archivos; se conservan los cambios",
+    "batchCloseFailed": "No se pudieron cerrar algunas pestañas",
+    "batchPending": "Hay una operación en curso",
+    "saveBeforeCloseAll": "¿Guardar los cambios antes de cerrar todo?",
+    "confirmCloseAllTerminal": "¿Cerrar todas las sesiones de PowerShell y sus procesos?"
   },
   "hi": {
     "title": "कार्यस्थान",
@@ -437,7 +477,15 @@ const rows=Object.freeze({
     "hideExplorer": "Explorer छिपाएँ",
     "browserFailed": "डिस्क ब्राउज़र नहीं खुला",
     "repairAgent": "Local Agent फिर सेट करें",
-    "explorer": "एक्सप्लोरर"
+    "explorer": "एक्सप्लोरर",
+    "saveAll": "सभी सहेजें",
+    "closeAll": "सभी बंद करें",
+    "allSaved": "सभी सहेजे गए",
+    "batchSaveFailed": "कुछ फ़ाइलें नहीं सहेजी गईं; बदलाव सुरक्षित हैं",
+    "batchCloseFailed": "कुछ टैब बंद नहीं हुए",
+    "batchPending": "एक कार्रवाई चल रही है",
+    "saveBeforeCloseAll": "सभी टैब बंद करने से पहले बदलाव सहेजें?",
+    "confirmCloseAllTerminal": "सभी PowerShell सत्र और प्रक्रियाएँ बंद करें?"
   }
 });
 export function words(locale){return rows[locale]||rows[CORE.fallback]}
