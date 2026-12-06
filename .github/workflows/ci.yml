@@ -45,7 +45,9 @@ jobs:
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund node-pty@1.1.0
       - name: Native Windows PowerShell interactive smoke test
         timeout-minutes: 3
-        run: node --test test/workspace-terminal-native.test.mjs
+        # Native ConPTY may retain a libuv handle after assertions and teardown complete.
+        # Force test-runner exit only after all tests finish; failures and timeouts still fail CI.
+        run: node --test --test-force-exit test/workspace-terminal-native.test.mjs
       - name: Generate actual CMD and PS1 downloads
         shell: pwsh
         run: node test-support/generate-ps-setup.mjs

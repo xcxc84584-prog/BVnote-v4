@@ -1,6 +1,7 @@
 import {CORE} from "../linkcore.js?v=0115";
 import {createLinker} from "../linker/index.js?v=0115";
 import {words} from "./i18n.js?v=0115";
+import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0115";
 import {createChatDock} from "./chat-dock.js?v=0115";
 import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0115";
 import {mountEditor} from "./editor.js?v=0115";
@@ -11,7 +12,7 @@ import {createExplorerSplitter} from "./splitter.js?v=0115";
 import {createWorkspaceLoadingScreen} from "./loading.js?v=0115";
 import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0115";
 const C=CORE.agentAPI.workspaceUI;
-export function createWorkspace({record,context,configure,permissions,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
+export function createWorkspace({record,context,configure,permissions,workspaceGrant,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];
  const labels=new Map(),label=(n,k)=>{labels.set(n,k);n.textContent=w(k);return n},btn=(k,fn,icon)=>{const n=el("button");n.type="button";n.onclick=fn;if(icon){n.classList.add("awIconButton");n.append(glyph(icon));n.title=w(k);n.setAttribute("aria-label",w(k));n.dataset.awLabel=k}else label(n,k);return n};
  const style=el("link");style.rel="stylesheet";style.href=new URL("./workspace.css?v="+CORE.version.replaceAll(".",""),import.meta.url).href;const stylesheetReady=new Promise((resolve,reject)=>{style.addEventListener("load",resolve,{once:true});style.addEventListener("error",()=>reject(Error("workspace_style_failed")),{once:true})});stylesheetReady.catch(()=>{});document.head.append(style);
@@ -32,7 +33,7 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  function toggleExplorer(){if(naming?.pending)return;cancelNaming();const chain=beginInteraction(record,C.events.action);explorerVisible=!explorerVisible;applyExplorer();try{localStorage.setItem(C.explorer.sidebarKey,String(explorerVisible))}catch{}record("ui",C.events.action,{chainId:chain.chainId,operation:"explorer.toggle",visible:explorerVisible,ok:true,durationMs:Math.round(performance.now()-chain.start)});observeFrame(record,chain,()=>opened&&valid());finishInteraction(record,chain)}
  function typeMark(path){const info=fileTypeFor(path),mark=el("span","awFileType",info.label);mark.dataset.role=info.role;mark.setAttribute("aria-hidden","true");return mark}
  function tabLabel(d,path){const name=d.isTerminal?path:path.split("\\").at(-1);d.select.replaceChildren(d.isTerminal?glyph("terminal"):typeMark(path),el("span","awTabName",name));d.select.title=d.isTerminal?name:path;d.select.setAttribute("role","tab");if(!d.select.id){d.select.id="aw-tab-"+crypto.randomUUID();d.panel.id=d.select.id+"-panel";d.panel.setAttribute("role","tabpanel");d.panel.setAttribute("aria-labelledby",d.select.id);d.select.setAttribute("aria-controls",d.panel.id)}}
- const gate=el("dialog","awGate"),gateHead=el("div","dialogHead"),gateTitle=el("h2"),gateClose=btn("close",()=>clear(),"close"),gateMessage=el("p"),gateActions=el("div","repoActions"),cancel=btn("cancel",()=>clear()),go=btn("configure",()=>{});gateClose.classList.add("awGateClose");const gateIcon=el("div","awGateIcon");gateIcon.append(glyph("monitor"));const gateReason=el("strong","awGateReason");gateHead.append(gateTitle,gateClose);gate.append(gateHead,gateIcon,gateReason,gateMessage,gateActions);go.classList.add("awPrimary");gateActions.append(cancel,go);document.body.append(gate);gate.addEventListener("cancel",e=>{e.preventDefault();clear()});
+ const gate=el("dialog","awGate"),gateHead=el("div","dialogHead"),gateTitle=el("h2"),gateClose=btn("close",()=>clear(),"close"),gateMessage=el("p"),gateActions=el("div","repoActions"),cancel=btn("cancel",()=>clear()),go=btn("configure",()=>{});gateClose.classList.add("awGateClose");const gateIcon=el("div","awGateIcon");gateIcon.append(glyph("monitor"));const gateReason=el("strong","awGateReason");gateHead.append(gateTitle,gateClose);gate.append(gateHead,gateIcon,gateReason,gateMessage,gateActions);go.classList.add("awPrimary");gateActions.append(cancel,go);document.body.append(gate);gate.addEventListener("cancel",e=>{e.preventDefault();if(!gateSaving)clear()});
  const loading=el("dialog","awLoading"),logo=document.querySelector(".brand-logo").cloneNode(true),progress=el("progress"),loadingContent=el("div","awLoadingContent"),loadingText=label(el("p"),"loading");
  loadingText.id="awLoadingText";loading.setAttribute("aria-labelledby",loadingText.id);progress.setAttribute("aria-labelledby",loadingText.id);loadingContent.append(logo,el("strong",null,CORE.name),progress,loadingText);loading.append(loadingContent);
  const loadingScreen=createWorkspaceLoadingScreen(loading,progress,()=>clear());document.body.append(loading);
@@ -40,7 +41,51 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  function paintActive(){const d=docs.get(active);if(selectedFileRow)selectedFileRow.removeAttribute("aria-current");selectedFileRow=d&&!d.isTerminal?fileRows.get(d.key)||null:null;if(selectedFileRow?.isConnected)selectedFileRow.setAttribute("aria-current","true");setState(d?.isTerminal?d.terminalState||"synced":d?.dirty||d?.conflict?"unsynced":"synced");crumb.textContent=d?d.path:w("empty");fileInfo.textContent=d&&!d.isTerminal?fileTypeFor(d.path).language+" · UTF-8":"";for(const [k,v] of docs){v.panel.hidden=k!==active;v.tab.dataset.active=String(k===active);v.tab.dataset.dirty=String(!!v.dirty);v.select.setAttribute("aria-selected",String(k===active));v.select.tabIndex=k===active?0:-1}d?.terminal?.resize?.();d?.view?.schedule();if(d?.tab?.isConnected){const t=tabs.getBoundingClientRect(),r=d.tab.getBoundingClientRect();if(r.left<t.left)tabs.scrollLeft+=r.left-t.left;else if(r.right>t.right)tabs.scrollLeft+=r.right-t.right}}
  function remember(){if(!valid()||!device)return;try{localStorage.setItem(C.rememberKey+":"+owner+":"+device,JSON.stringify([...roots.values()].map(x=>x.absolutePath)))}catch{}}
  function remembered(){try{const a=JSON.parse(localStorage.getItem(C.rememberKey+":"+owner+":"+device)||"[]");return Array.isArray(a)?a.filter(v=>typeof v==="string").slice(0,C.rootMax):[]}catch{return []}}
- function showGate(reason,action){loadingScreen.hide();label(gateTitle,"config");label(gateReason,reason==="config"?"configMissing":reason);label(gateMessage,"explanation");label(go,action);go.onclick=()=>{loadingScreen.hide();gate.close();if(action==="configure")configure();else if(action==="authorize")permissions();else void open()};if(!gate.open)gate.showModal()}
+ let gateReasonKey="config",gateAction="configure",gateState="main",gateGrantStatus=null,gateSaving=false,gateCheck=false,gateFailure="",gateSerial=0;
+ const gateChecks=el("div","awGateChecks"),grantRow=el("div","awGateCheck"),localRow=el("div","awGateCheck"),gateNotice=el("p","awGateNotice"),gateManage=el("button","awGateGrantLink");gateManage.type="button";gateManage.onclick=()=>{gateSerial++;gateConfirmation.cancel();gate.close();permissions()};
+ gateNotice.setAttribute("role","status");gateNotice.setAttribute("aria-live","polite");
+ gateChecks.append(grantRow,localRow);gateActions.before(gateChecks,gateNotice,gateManage);
+ const gateConfirmation=createAgentConfirmation({t:k=>w(k==="agentBack"?"cancel":"quickConfirm"),record,active:()=>gate.open&&valid()&&!gateSaving});
+ function renderGate(){
+  const success=gateState==="success",showQuick=typeof workspaceGrant==="function"&&gateReasonKey!=="error";
+  label(gateTitle,success?"quickSuccess":"config");label(gateReason,success?"quickEnabled":gateReasonKey==="config"?"configMissing":gateReasonKey);
+  gateMessage.replaceChildren();labels.delete(gateMessage);
+  if(success){gateMessage.textContent=w(paired()?"quickReady":"quickContinue")}
+  else if(showQuick){
+   const linkButton=el("button","awGateGrantLink",w("quickLink"));linkButton.type="button";linkButton.disabled=gateSaving||gateCheck;linkButton.onclick=()=>void quickGrant();
+   const [before,after]=w("explanation").split("{{fullGrant}}");gateMessage.append(document.createTextNode(before),linkButton,document.createTextNode(after||""));
+  }else gateMessage.textContent=w("explanation").replace("{{fullGrant}}",w("quickLink"));
+  function row(n,name,status){n.replaceChildren(el("span",null,w(name)),el("span",null,w(status)));n.dataset.ready=String(status==="quickConfigured")}
+  row(grantRow,"quickPS",gateGrantStatus===true?"quickConfigured":gateGrantStatus===false?"quickNotConfigured":"quickUnknown");
+  row(localRow,"config",paired()?"quickConfigured":"quickNotConfigured");gateChecks.hidden=!showQuick;
+  gateNotice.hidden=!gateFailure&&!gateSaving&&!gateCheck;gateNotice.textContent=w(gateSaving?"quickBusy":gateCheck?"quickChecking":gateFailure||"quickUnknown");gateNotice.dataset.error=String(!!gateFailure);
+  gateManage.hidden=!gateFailure||gateSaving||gateCheck;gateManage.textContent=w("quickManage");gateClose.disabled=cancel.disabled=go.disabled=gateSaving;
+  label(cancel,success?"quickLater":"cancel");
+  const action=success?(paired()?"retry":"configure"):gateAction;label(go,action);
+  cancel.onclick=()=>{if(success){gateState="main";renderGate()}else clear()};
+  go.onclick=()=>{gateSerial++;gateConfirmation.cancel();loadingScreen.hide();gate.close();if(action==="configure")configure();else if(action==="authorize")permissions();else void open()};
+ }
+ function showGate(reason,action){
+  loadingScreen.hide();gateReasonKey=reason;gateAction=action;gateState="main";gateGrantStatus=null;gateFailure="";gateSaving=false;gateCheck=typeof workspaceGrant==="function"&&reason!=="error";const serial=++gateSerial;
+  renderGate();if(!gate.open)gate.showModal();
+  if(gateCheck)void workspaceGrant({active:()=>gate.open&&valid()&&serial===gateSerial}).then(result=>{if(gate.open&&valid()&&serial===gateSerial)gateGrantStatus=result.enabled}).catch(()=>{if(gate.open&&valid()&&serial===gateSerial)gateFailure="quickCheckFailed"}).finally(()=>{if(gate.open&&valid()&&serial===gateSerial){gateCheck=false;renderGate()}});
+ }
+ async function quickGrant(){
+  if(gateSaving||gateCheck||!gate.open||!valid())return;
+  const serial=gateSerial,live=()=>gate.open&&valid()&&serial===gateSerial;
+  if(gateGrantStatus===true){
+   gateCheck=true;gateFailure="";renderGate();
+   try{const result=await workspaceGrant({active:live});if(live()){gateGrantStatus=result.enabled;if(result.enabled)gateState="success"}}
+   catch{if(live()){gateGrantStatus=null;gateFailure="quickCheckFailed"}}
+   finally{if(live()){gateCheck=false;renderGate()}}
+   return;
+  }
+  if(!await gateConfirmation.ask(w("quickWarning").replace("{{hours}}",String(CORE.agentAPI.permissionPolicy.workspaceQuickGrantMinutes/60)))||!live())return;
+  gateSaving=true;gateFailure="";renderGate();
+  try{const result=await workspaceGrant({apply:true,active:live});if(live()&&result.enabled){gateGrantStatus=true;gateState="success"}else if(live())gateFailure="quickFailed"}
+  catch(e){if(live())gateFailure=e.message==="restricted_paths"?"quickRestricted":e.message==="expired_grant"?"quickExpired":e.message==="revision_conflict"?"quickConflict":"quickFailed"}
+  finally{if(live()){gateSaving=false;renderGate()}}
+ }
  async function open(){
   if(busy||opened||!context().user?.sub)return;
   busy=true;requested=true;owner=context().user.sub;scopeAtOpen=context().pathScope?.id;storageAtOpen=context().storageRoot;
@@ -213,12 +258,12 @@ export function createWorkspace({record,context,configure,permissions,paired,res
   if(failed)setState("error",w("batchCloseFailed")+" ("+failed+")");return {closed,failed,ok:failed===0}
  })}
  sync.onchange=()=>{if(sync.checked&&!confirm(w("syncWarning")))sync.checked=false;record("ui",C.events.action,{operation:"sync.toggle",ok:true,enabled:sync.checked});if(sync.checked){forceReconcile=true;schedule(0)}};
- function clear(force=true){if(!force&&naming?.pending)return false;if(!force&&[...docs.values()].some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return false;if(!force&&[...docs.values()].some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return false;cancelNaming(true);dock?.unmount();epoch++;treeGeneration++;picker.cancel();requested=false;opened=false;clearTimeout(timer);loadingScreen.hide();if(gate.open)gate.close();for(const root of roots.values()){void link.request("root.close",{rootId:root.rootId}).catch(()=>{});root.node.remove()}roots.clear();empty.hidden=false;selectedRoot=null;for(const d of docs.values()){d.terminal?.dispose?.();d.view?.dispose();d.tab.remove();d.panel.remove()}docs.clear();fileRows.clear();selectedFileRow=null;clipboard=null;contextMenu.hidden=true;openingFiles.clear();active=null;owner=null;scopeAtOpen=null;storageAtOpen=null;pane.hidden=true;tool.hidden=true;tools.hidden=true;delete document.body.dataset.agentWorkspace;record("ui",C.events.close,{ok:true});onClose();return true}
+ function clear(force=true){if(!force&&naming?.pending)return false;if(!force&&[...docs.values()].some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return false;if(!force&&[...docs.values()].some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return false;cancelNaming(true);dock?.unmount();epoch++;treeGeneration++;picker.cancel();requested=false;opened=false;clearTimeout(timer);loadingScreen.hide();gateSerial++;gateConfirmation.cancel();if(gate.open)gate.close();for(const root of roots.values()){void link.request("root.close",{rootId:root.rootId}).catch(()=>{});root.node.remove()}roots.clear();empty.hidden=false;selectedRoot=null;for(const d of docs.values()){d.terminal?.dispose?.();d.view?.dispose();d.tab.remove();d.panel.remove()}docs.clear();fileRows.clear();selectedFileRow=null;clipboard=null;contextMenu.hidden=true;openingFiles.clear();active=null;owner=null;scopeAtOpen=null;storageAtOpen=null;pane.hidden=true;tool.hidden=true;tools.hidden=true;delete document.body.dataset.agentWorkspace;record("ui",C.events.close,{ok:true});onClose();return true}
  document.getElementById("repoBrandHome").addEventListener("click",e=>{if(opened){e.preventDefault();e.stopImmediatePropagation();clear(false)}},true);
  document.addEventListener("keydown",e=>{if(!opened||dock?.contains(e.target))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();if(!batchBusy)void (e.shiftKey?saveAll():save())}if(e.ctrlKey&&e.key==="Tab"&&docs.size>1){e.preventDefault();const keys=[...docs.keys()],i=keys.indexOf(active);active=keys[(i+(e.shiftKey?keys.length-1:1))%keys.length];paintActive()}if(e.key==="Escape")tools.hidden=true});
  foot.append(btn("save",()=>void save(),"save"));
  document.addEventListener("click",e=>{if(!contextMenu.contains(e.target)&&!e.target.closest?.("[data-aw-menu]"))contextMenu.hidden=true;if(!tools.contains(e.target)&&!tool.contains(e.target)){tools.hidden=true;tool.setAttribute("aria-expanded","false")}});
- document.addEventListener("localechange",()=>{for(const [n,k] of labels)if(n.isConnected)n.textContent=w(k);else labels.delete(n);for(const n of document.querySelectorAll("[data-aw-label]")){n.title=w(n.dataset.awLabel);n.setAttribute("aria-label",n.title)}if(opened){const d=docs.get(active);crumb.textContent=d?d.path:w("empty");setState(state,stateDetail)}picker.localize();dock?.localize()});
+ document.addEventListener("localechange",()=>{for(const [n,k] of labels)if(n.isConnected)n.textContent=w(k);else labels.delete(n);for(const n of document.querySelectorAll("[data-aw-label]")){n.title=w(n.dataset.awLabel);n.setAttribute("aria-label",n.title)}if(opened){const d=docs.get(active);crumb.textContent=d?d.path:w("empty");setState(state,stateDetail)}picker.localize();dock?.localize();if(gate.open)renderGate()});
  document.addEventListener("agentrepositorysync",()=>{if((opened||requested)&&!valid()){clear();return}if(requested&&!busy&&!opened&&!gate.open&&!document.querySelector("dialog[open]"))void open()});
  const routeObserver=new MutationObserver(()=>{if(![CORE.routes.home,CORE.routes.workspace].includes(document.body.dataset.page)&&(opened||requested))clear()});routeObserver.observe(document.body,{attributes:true,attributeFilter:["data-page"]});
  document.addEventListener("visibilitychange",()=>{if(opened){forceReconcile=true;schedule(0)}});window.addEventListener("resize",layout,{passive:true});const headerObserver=new ResizeObserver(layout);headerObserver.observe(header);

@@ -27,6 +27,19 @@ export function hasFullPowerShellGrant(policy,now=Date.now()){
  const full=r=>r?.enabled===true&&r.deleted!==true&&r.mask===C.maxMask&&r.mode==="auto"&&!ruleExpired(r,now);
  return policy?.enabled===true&&Array.isArray(policy.rules)&&policy.rules.some(r=>r.path===C.allPath&&full(r))&&policy.rules.every(full);
 }
+// Prepare the explicitly confirmed workspace shortcut without weakening narrower path guards.
+export function prepareWorkspaceFullGrant(policy,now=Date.now()){
+ if(!policy||typeof policy.enabled!=="boolean"||!Array.isArray(policy.rules))throw fail("invalid_policy");
+ if(hasFullPowerShellGrant(policy,now))return null;
+ const all=policy.rules.find(r=>r.path===C.allPath),other=policy.rules.filter(r=>r.path!==C.allPath);
+ const candidate={path:C.allPath,mask:C.maxMask,mode:"auto",enabled:true,durationMinutes:all&&!all.deleted&&all.mask===C.maxMask&&all.mode==="auto"&&!ruleExpired(all,now)?all.durationMinutes:C.workspaceQuickGrantMinutes,expiresAt:null};
+ if(!hasFullPowerShellGrant({enabled:true,rules:[candidate,...other]},now))throw fail("restricted_paths");
+ const rules=all?policy.rules.map(r=>r===all?candidate:r):[...policy.rules,candidate];
+ const next=validatePolicy({enabled:true,rules},policy,now);
+ // An expired identical rule cannot be renewed by the normal save endpoint.
+ if(!hasFullPowerShellGrant(next,now))throw fail("expired_grant");
+ return next;
+}
 // A deleted rule retains only a non-granting path guard; never falls through to ALL.
 const tombstone=path=>({path,mask:C.minMask,mode:C.defaultMode,enabled:false,durationMinutes:null,expiresAt:null,deleted:true});
 export function upsertRule(policy,rule){const path=normalizePath(rule.path),i=policy.rules.findIndex(r=>key(r.path)===key(path));if(i>=0&&!policy.rules[i].deleted)throw fail("duplicate_path");const rules=policy.rules.slice();if(i>=0)rules[i]={...rule,path,deleted:false};else rules.push({...rule,path,deleted:false});return {...policy,rules}}

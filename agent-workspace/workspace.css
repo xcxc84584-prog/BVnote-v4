@@ -254,3 +254,7 @@ body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #rep
 .awInlineCreate{padding-inline-start:var(--aw-indent);min-height:var(--aw-row)}
 
 .awCodeInput,.awCodeContent{tab-size:var(--aw-tab-size)}
+
+.awGate .awGateGrantLink{display:inline;padding:0;border:0;background:transparent;color:var(--text);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:normal;min-height:0;min-width:0;border-radius:0}.awGate .awGateGrantLink:disabled{opacity:.55;cursor:default}.awGate .awGateGrantLink:focus-visible{outline:2px solid currentColor;outline-offset:2px}.awGateChecks{border:1px solid currentColor;border-radius:12px;padding:4px 12px}.awGateCheck{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;font-size:.9rem}.awGateCheck+.awGateCheck{border-top:1px solid var(--border)}.awGateCheck span:last-child{opacity:.7;text-align:end}.awGateCheck[data-ready="true"] span:last-child{opacity:1}.awGateNotice{font-size:.85rem;margin:0}.awGateNotice[data-error="true"]{font-weight:600}.awGateChecks[hidden],.awGateNotice[hidden]{display:none}
+
+.awGate .awGateGrantLink[hidden]{display:none}
