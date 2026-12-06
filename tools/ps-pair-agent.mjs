@@ -2,7 +2,7 @@
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,watch} from "node:fs";
-import {readdir} from "node:fs/promises";
+import {readdir,lstat} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
 
@@ -157,11 +157,12 @@ async function main(){
     const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
     if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
     const {operation,args}=value;
-    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,workspaceCapabilities:["root.locations","root.browse"],roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
     if(operation==="root.locations"){
      const candidates=[homedir(),...WS.explorer.driveLetters.split("").map(c=>c+":\\")],locations=[];
-     for(const path of candidates){guard();try{const m=await coreAPI.call("fs_stat",{path},guard);if(m.kind==="directory"&&!locations.some(v=>v.path.toLowerCase()===m.path.toLowerCase()))locations.push({path:m.path,kind:"directory"})}catch{}}
+     const existing=await Promise.all(candidates.map(async path=>{try{return (await lstat(path)).isDirectory()?path:null}catch{return null}}));
+     for(const path of existing.filter(Boolean)){guard();try{const m=await coreAPI.call("fs_stat",{path},guard);if(m.kind==="directory"&&!locations.some(v=>v.path.toLowerCase()===m.path.toLowerCase()))locations.push({path:m.path,kind:"directory"})}catch{}}
      guard();return {locations};
     }
     if(operation==="root.browse"){
