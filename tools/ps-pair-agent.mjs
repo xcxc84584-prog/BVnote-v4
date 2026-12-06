@@ -142,13 +142,15 @@ async function main(){
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    // Browser workspace gateway: existing authenticated control channel and live policy only.
    const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
+   const {createWorkspaceTerminals,loadNativePty}=await import("./tools/workspace-terminal.mjs");
+   const terminals=createWorkspaceTerminals({pty:await loadNativePty(),ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
-   const disconnectControl=control.disconnect;control.disconnect=()=>{workspaceRoots.clear();disconnectControl()};
+   const disconnectControl=control.disconnect;control.disconnect=()=>{terminals.closeAll();workspaceRoots.clear();disconnectControl()};
    control.workspace=async value=>{
     const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
     if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
     const {operation,args}=value;
-    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:false};
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available};
     guard();
     if(operation==="root.open"){
       const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
@@ -158,7 +160,8 @@ async function main(){
       const rootId=randomUUID();workspaceRoots.set(rootId,{actor,path:meta.path});return {rootId,absolutePath:meta.path,deviceId};
     }
     const r=workspaceRoots.get(args.rootId);if(!r||r.actor!==actor)throw wsError("invalid_root");
-    if(operation==="root.close"){workspaceRoots.delete(args.rootId);return {ok:true}}
+    if(operation==="root.close"){terminals.closeRoot(args.rootId);workspaceRoots.delete(args.rootId);return {ok:true}}
+    if(operation.startsWith("terminal.")&&Object.values(WS.methods).includes(operation)){if(operation==="terminal.create")await coreAPI.call("fs_stat",{path:r.path},guard);guard();if(workspaceRoots.get(args.rootId)!==r)throw wsError("invalid_root");return terminals.call(operation,args,actor,r)}
     if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_"))throw wsError("invalid_operation");
     const {rootId,...payload}=args;const target=normalizePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
     if(k!==base&&!k.startsWith(prefix)||k===base&&!["fs_list","fs_stat"].includes(operation))throw wsError("outside_root");
@@ -174,7 +177,7 @@ async function main(){
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
    const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
-   api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
+   api={...coreAPI,tools,call,async close(){terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
    const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");

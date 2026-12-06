@@ -146,7 +146,7 @@ try {
     # Assign first, then enumerate its contents to avoid a nested array.
     $decodedModules = ConvertFrom-Json -InputObject $moduleJson -ErrorAction Stop
     $moduleEntries = @($decodedModules | Where-Object { $null -ne $_ })
-    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','agent-rag.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','package.json')
+    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','agent-rag.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','tools/workspace-terminal.mjs','package.json')
     if ($C.managedModules) {
       if ($moduleEntries.Count -ne $moduleNames.Count) { throw ('invalid_module_manifest: expected=' + $moduleNames.Count + ', actual=' + $moduleEntries.Count) }
       $seen = @{}

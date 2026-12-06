@@ -6,7 +6,7 @@ const C=CORE.agentAPI.workspaceUI;
 export function createLinker({request,record,valid}){
  return Object.freeze({async request(method,args={}){
   if(!valid()||!Object.hasOwn(C.methods,method))throw Error("workspace_unavailable");
-  const measured=![ "local.status","file.stat","file.read","file.list" ].includes(method);const chain=measured?beginInteraction(record,C.events.action):{chainId:crypto.randomUUID(),start:performance.now()};let ok=false;
+  const measured=![ "local.status","file.stat","file.read","file.list","terminal.output","terminal.input","terminal.resize" ].includes(method);const chain=measured?beginInteraction(record,C.events.action):{chainId:crypto.randomUUID(),start:performance.now()};let ok=false;
   try{const result=await request(method,args,chain.chainId);if(!valid())throw Error("context_changed");ok=true;return result}
   finally{const durationMs=Math.round(performance.now()-chain.start);record(ok?"storage":"error",C.events.action,{operation:method,chainId:chain.chainId,ok,durationMs});perf.observe("agentHttpLatencyMs",durationMs);if(measured){finishInteraction(record,chain,ok?"complete":"error");if(ok)observeFrame(record,chain,valid)}}
  }});
