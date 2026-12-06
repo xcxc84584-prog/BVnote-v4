@@ -1,5 +1,5 @@
 /* Global theme variables are inherited; no independent palette. */
-body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,body[data-agent-workspace] #repoAgent,body[data-agent-workspace] #repoAdd,body[data-agent-workspace] #repoBack,body[data-agent-workspace] #agentMenu,body[data-agent-workspace] #version,body[data-agent-workspace] #status{display:none!important}
+body[data-agent-workspace] #home,body[data-agent-workspace] #repoAgent,body[data-agent-workspace] #repoAdd,body[data-agent-workspace] #repoBack,body[data-agent-workspace] #agentMenu,body[data-agent-workspace] #version,body[data-agent-workspace] #status{display:none!important}
 .aw{position:fixed;inset:var(--aw-top,64px) 0 0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--text);z-index:10;min-width:0;overflow:hidden}
 .aw[hidden],.aw [hidden],.awTools[hidden]{display:none!important}
 .awBody{display:grid;grid-template-columns:minmax(112px,28%) minmax(0,1fr);min-height:0;min-width:0}
@@ -126,3 +126,48 @@ body[data-page="home"] .awContext{right:auto;bottom:auto;min-width:140px;max-wid
 @media(max-width:480px){.awHead{flex-wrap:wrap}.awHead strong{flex-basis:100%}.awEmpty{padding:8px 5px}.awPicker{padding:10px}}
 
 .awPickerUp .agentGlyph{transform:rotate(-90deg)}
+
+/* Workspace shell: V3-inspired compact brand strip, bottom-accent tabs and flat typed tree. */
+body[data-agent-workspace]{overflow:hidden}
+body[data-agent-workspace]>header{position:fixed;inset:0 0 auto;min-height:var(--aw-brand-height,52px);height:auto;padding:5px 12px;display:flex;align-items:center;justify-content:space-between;background:var(--bg);border-bottom:1px solid var(--border);z-index:20;gap:6px}
+body[data-agent-workspace]>header #repoBrandHome{min-width:0;display:flex;align-items:center;gap:8px;flex:1;text-align:start;padding:0;border:0;background:transparent}
+body[data-agent-workspace]>header #repoBrandHome span[data-brand]{display:inline!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600}
+body[data-agent-workspace]>header .headerActions{display:flex;align-items:center;gap:4px;flex:none}
+body[data-agent-workspace]>header .headerActions>button{width:34px;height:34px;min-height:34px;padding:7px;border-radius:8px}
+body[data-agent-workspace]>header .headerActions>button svg{width:20px;height:20px}
+body[data-agent-workspace]>header .awTools{top:100%;right:46px}
+.awBody[data-explorer-collapsed=true]{grid-template-columns:minmax(0,1fr)}
+.awHead{height:var(--aw-heading);min-height:var(--aw-heading);padding:0 6px;gap:2px;flex-wrap:nowrap;flex:none}
+.awHead strong{text-transform:uppercase;font-weight:650;font-size:.75rem;flex:1;min-width:0}
+.awHead .awIconButton{width:24px;height:30px;min-width:24px;min-height:30px}
+.awHead .agentGlyph{width:var(--aw-icon);height:var(--aw-icon)}
+.awTree details{padding-inline-start:var(--aw-indent)}.awTree>details{padding-inline-start:0}
+.awTree details>summary,.awTree .awRow{min-height:var(--aw-row);gap:3px}
+.awTree details>summary{padding-inline:6px 3px}
+.awTree details>summary .awTreeName{font-weight:500}
+.awTree details>summary:before{content:"›";font-size:16px;line-height:1;transform:none}
+.awTree details[open]>summary:before{transform:rotate(90deg)}
+.awTree .awRow>button:first-child{padding:1px 3px 1px 8px;min-height:var(--aw-row);gap:6px}
+.awTree .awRow>button[data-aw-menu]{min-height:var(--aw-row);padding:0 6px}
+.awTree .awRow[aria-current=true]{background:var(--hover)}
+.awFileType{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:3ch;width:3.6ch;line-height:1;font:600 11px/1 ui-monospace,monospace;white-space:nowrap}
+.awFileType[data-role=function]{color:var(--syntax-function,var(--text))}
+.awFileType[data-role=type]{color:var(--syntax-type,var(--text))}
+.awFileType[data-role=keyword]{color:var(--syntax-keyword,var(--text))}
+.awFileType[data-role=property]{color:var(--syntax-property,var(--text))}
+.awFileType[data-role=number]{color:var(--syntax-number,var(--text))}
+.awFileType[data-role=string]{color:var(--syntax-string,var(--text))}
+.awFileType[data-role=meta]{color:var(--syntax-meta,var(--text))}
+.awFileType[data-role=comment]{color:var(--syntax-comment,var(--muted))}
+.awTabs{height:var(--aw-heading);min-height:var(--aw-heading);padding:0 4px;gap:1px;align-items:stretch;scrollbar-width:thin;overflow-x:auto;overflow-y:hidden}
+.awTab{flex:none;display:flex;align-items:center;gap:0;border:0;border-bottom:2px solid transparent;max-width:min(220px,65vw);background:transparent;color:var(--muted);min-width:0;padding:0 2px 0 4px;box-shadow:none!important}
+.awTab[data-active=true]{background:var(--bg);border-bottom-color:var(--text);color:var(--text)}
+.awTab:hover{background:var(--hover)}
+.awTab>button:first-child{display:flex;align-items:center;gap:6px;min-width:0;padding:0 5px;min-height:var(--aw-tab);background:transparent!important;color:inherit;border:0;border-radius:0;font-size:.85rem}
+.awTabName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.awTab>.awIconButton{width:23px;height:26px;min-width:23px;min-height:26px;padding:5px}
+.awTab[data-dirty=true]>.awIconButton:not(:hover) .agentGlyph{visibility:hidden}
+.awTab[data-dirty=true]>.awIconButton:not(:hover){position:relative}
+.awTab[data-dirty=true]>.awIconButton:not(:hover):after{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:currentColor}
+.awFileInfo{margin-inline-start:auto;color:var(--muted);white-space:nowrap}
+@media(max-width:480px){body[data-agent-workspace]>header{padding-inline:8px}body[data-agent-workspace]>header #repoBrandHome span[data-brand]{font-size:14px}.awHead{height:auto;min-height:var(--aw-heading);flex-wrap:wrap}.awHead strong{flex-basis:100%}.awTab{max-width:65vw}.awFileType{font-size:10px}.awTree details{padding-inline-start:calc(var(--aw-indent)*.75)}}

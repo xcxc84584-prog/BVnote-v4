@@ -67,7 +67,12 @@ const rows=Object.freeze({
     "terminalModule": "找不到 node-pty 套件",
     "terminalNative": "原生 PTY 動態程式庫載入失敗",
     "terminalLoad": "PTY 載入失敗",
-    "collapseAll": "收合全部"
+    "collapseAll": "收合全部",
+    "showExplorer": "顯示 Explorer",
+    "hideExplorer": "隱藏 Explorer",
+    "browserFailed": "未能開啟磁碟瀏覽器",
+    "repairAgent": "重新配置 Local Agent",
+    "explorer": "檔案總管"
   },
   "en": {
     "title": "Workspace",
@@ -135,7 +140,12 @@ const rows=Object.freeze({
     "terminalModule": "node-pty package not found",
     "terminalNative": "Native PTY library failed to load",
     "terminalLoad": "PTY load failed",
-    "collapseAll": "Collapse all"
+    "collapseAll": "Collapse all",
+    "showExplorer": "Show Explorer",
+    "hideExplorer": "Hide Explorer",
+    "browserFailed": "Could not open disk browser",
+    "repairAgent": "Reconfigure Local Agent",
+    "explorer": "Explorer"
   },
   "fr": {
     "title": "Espace de travail",
@@ -203,7 +213,12 @@ const rows=Object.freeze({
     "terminalModule": "Paquet node-pty introuvable",
     "terminalNative": "Échec du chargement PTY natif",
     "terminalLoad": "Échec PTY",
-    "collapseAll": "Tout réduire"
+    "collapseAll": "Tout réduire",
+    "showExplorer": "Afficher Explorer",
+    "hideExplorer": "Masquer Explorer",
+    "browserFailed": "Impossible d’ouvrir le navigateur de disques",
+    "repairAgent": "Reconfigurer Local Agent",
+    "explorer": "Explorateur"
   },
   "ja": {
     "title": "ワークスペース",
@@ -271,7 +286,12 @@ const rows=Object.freeze({
     "terminalModule": "node-pty が見つかりません",
     "terminalNative": "ネイティブ PTY の読み込みに失敗",
     "terminalLoad": "PTY の読み込みに失敗",
-    "collapseAll": "すべて折りたたむ"
+    "collapseAll": "すべて折りたたむ",
+    "showExplorer": "Explorer を表示",
+    "hideExplorer": "Explorer を非表示",
+    "browserFailed": "ディスクブラウザーを開けません",
+    "repairAgent": "Local Agent を再設定",
+    "explorer": "エクスプローラー"
   },
   "es": {
     "title": "Espacio de trabajo",
@@ -339,7 +359,12 @@ const rows=Object.freeze({
     "terminalModule": "No se encuentra node-pty",
     "terminalNative": "Error al cargar PTY nativo",
     "terminalLoad": "Error al cargar PTY",
-    "collapseAll": "Contraer todo"
+    "collapseAll": "Contraer todo",
+    "showExplorer": "Mostrar Explorer",
+    "hideExplorer": "Ocultar Explorer",
+    "browserFailed": "No se pudo abrir el navegador de discos",
+    "repairAgent": "Reconfigurar Local Agent",
+    "explorer": "Explorador"
   },
   "hi": {
     "title": "कार्यस्थान",
@@ -407,7 +432,12 @@ const rows=Object.freeze({
     "terminalModule": "node-pty नहीं मिला",
     "terminalNative": "नेटिव PTY लोड विफल",
     "terminalLoad": "PTY लोड विफल",
-    "collapseAll": "सभी समेटें"
+    "collapseAll": "सभी समेटें",
+    "showExplorer": "Explorer दिखाएँ",
+    "hideExplorer": "Explorer छिपाएँ",
+    "browserFailed": "डिस्क ब्राउज़र नहीं खुला",
+    "repairAgent": "Local Agent फिर सेट करें",
+    "explorer": "एक्सप्लोरर"
   }
 });
 export function words(locale){return rows[locale]||rows[CORE.fallback]}
