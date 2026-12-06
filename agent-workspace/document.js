@@ -4,7 +4,7 @@ const C=CORE.agentAPI.workspaceUI;
 export const keyFor=(device,path)=>device+":"+path.toLowerCase();
 export const joinPath=(parent,name)=>{if(typeof name!=="string"||!name||/[\\/:]/.test(name)||name==="."||name==="..")throw Error("invalid_path");return parent.replace(/\\$/,"")+"\\"+name};
 const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
-const decode=b=>new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(b);
+const decode=b=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(b)}catch{throw Error("invalid_utf8")}};
 function lineStyle(text){const crlf=(text.match(/\r\n/g)||[]).length,rest=text.replace(/\r\n/g,"");return /\r/.test(rest)||crlf&&/\n/.test(rest)?"mixed":crlf?"crlf":"lf"}
 // Read a bounded UTF-8 range. The next offset excludes incomplete characters and split CRLF.
 export async function readPage(link,rootId,path,meta,offset){

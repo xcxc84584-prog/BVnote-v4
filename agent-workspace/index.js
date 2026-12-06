@@ -155,7 +155,7 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  const routeObserver=new MutationObserver(()=>{if(document.body.dataset.page!==CORE.routes.home&&(opened||requested))clear()});routeObserver.observe(document.body,{attributes:true,attributeFilter:["data-page"]});
  document.addEventListener("visibilitychange",()=>{if(opened)schedule()});window.addEventListener("resize",layout,{passive:true});const headerObserver=new ResizeObserver(layout);headerObserver.observe(header);
  function agentContext(){if(!opened||!valid())return null;const id=epoch,deviceId=device;const live=()=>opened&&id===epoch&&valid();const available=()=>[...docs.values()].filter(d=>!d.isTerminal&&!d.conflict&&roots.has(d.rootId));
-  return {deviceId,valid:live,async call(name,args={}){if(!live())throw Error("scope_expired");const start=performance.now();let bytes=0,ok=false;try{
+  return {deviceId,valid:live,async ps(name,args={}){if(!live()||!["ps_status","ps_execute","ps_task_status","ps_task_output","ps_cancel"].includes(name))throw Error("scope_expired");return link.request("chat."+name,args)},async call(name,args={}){if(!live())throw Error("scope_expired");const start=performance.now();let bytes=0,ok=false;try{
    if(name==="workspace_list_files"){ok=true;return {files:available().map(d=>({id:d.key,path:d.path,size:d.size,active:d.key===active,dirty:!!d.dirty,version:d.version}))}}
    const d=available().find(v=>v.key===args.id);if(!d)throw Error("workspace_file_not_open");
    const offset=args.offset??0;if(!Number.isSafeInteger(offset)||offset<0)throw Error("invalid_range");

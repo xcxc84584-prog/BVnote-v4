@@ -43,7 +43,7 @@ export async function routeRemote(req,env,sql,claims){
  if(operation==="ps_execute"||operation==="ps_status"){
   try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;full=hasFullPowerShellGrant(row?.policy)}catch{if(rawCommand)return fail("permission_service_unavailable",503)}
   if(rawCommand&&!full)return fail("full_permission_required",403);
-  if(operation==="ps_execute"){taskArguments={...taskArguments,recordAllowed:claims.role==="user"||claims.role==="plugin_mcp"&&claims.permissions?.includes("write")&&claims.permissions.includes("read"),agentIdentity:claims.role==="plugin_mcp"?"Agent · "+String(claims.jti||"").slice(0,8):"Local Agent"};if(full)operation="ps_execute_full"}
+  if(operation==="ps_execute"){const chatRepoId=b.chatRepoId;if(chatRepoId!==undefined&&(typeof chatRepoId!=="string"||!/^repo_[a-f0-9-]{36}$/i.test(chatRepoId)))return fail("invalid_repository",400);taskArguments={...taskArguments,recordRequired:chatRepoId!==undefined||claims.role==="plugin_mcp",...(chatRepoId?{chatRepoId}:{}),recordAllowed:claims.role==="user"||claims.role==="plugin_mcp"&&claims.permissions?.includes("write")&&claims.permissions.includes("read"),agentIdentity:claims.role==="plugin_mcp"?"Agent · "+String(claims.jti||"").slice(0,8):"Local Agent"};if(full)operation="ps_execute_full"}
  }
  let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:taskArguments}))}catch{return fail("invalid_operation",400)}
  const response=await target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
