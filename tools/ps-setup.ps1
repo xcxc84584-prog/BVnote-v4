@@ -324,7 +324,7 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
           # Loading the actual native binding is mandatory; folder existence alone is insufficient.
           Push-Location -LiteralPath $root
           try {
-            & (Join-Path $root 'node.exe') -e "const p=require('node-pty'); if(typeof p.spawn!=='function')process.exit(1)"
+            & (Join-Path $root 'node.exe') --input-type=module -e "const m=await import('./tools/workspace-terminal.mjs'); const r=await m.inspectNativePty(); console.log('PTY: '+r.reason); if(!r.pty)process.exit(1)"
             if ($LASTEXITCODE -ne 0) { throw 'native_terminal_probe_failed' }
           } finally { Pop-Location }
         } catch { Write-Warning ($T.terminalUnavailable + ' (' + $_.Exception.Message + ')') }

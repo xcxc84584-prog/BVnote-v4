@@ -1,8 +1,16 @@
 import {randomUUID} from "node:crypto";
+import {createRequire} from "node:module";
 import {CORE} from "../linkcore.js";
 const C=CORE.agentAPI.workspaceUI.terminal;
 const fail=code=>Object.assign(Error(code),{code});
-export async function loadNativePty(){try{const m=await import("node-pty");const p=m.spawn?m:m.default;return typeof p?.spawn==="function"?p:null}catch{return null}}
+// The installer and the actual agent must resolve the identical CommonJS entry point.
+const nativeRequire=createRequire(import.meta.url);
+export async function inspectNativePty(requireModule=nativeRequire){
+ try{const p=requireModule("node-pty");if(typeof p?.spawn!=="function")return {pty:null,reason:"terminal_invalid_export"};return {pty:p,reason:"ready"}}
+ catch(e){return {pty:null,reason:e?.code==="MODULE_NOT_FOUND"?"terminal_module_not_found":e?.code==="ERR_DLOPEN_FAILED"?"terminal_native_load_failed":"terminal_load_failed"}}
+}
+export async function loadNativePty(){return (await inspectNativePty()).pty}
+
 export function createWorkspaceTerminals({pty,ps,authorized,record=()=>{},clock=Date.now}){
  const sessions=new Map();
  const size=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
