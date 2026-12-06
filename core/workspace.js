@@ -41,7 +41,7 @@ export const workspace = Object.freeze({
     animationMs: 200,
     verifyChunkBytes: 1048576
   }),
-  psLog: Object.freeze({directory:"powershell-log",pageSize:40,refreshMs:2000,columns:Object.freeze([23,17,40,20])}),
+  psLog: Object.freeze({directory:"powershell-log",pageSize:40,refreshMs:2000,selectionPx:28,columns:Object.freeze([23,17,40,20])}),
   schema: 1,
   entries: "entries",
   modes: Object.freeze(["chat","images","files","favorites"]),

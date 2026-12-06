@@ -590,3 +590,17 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .wsViewer .faqNav button{padding:4px 12px}
 
 .faqNumbered{width:100%;margin:8px 0;padding-inline-start:1.5em;line-height:1.6;font-size:.9em;overflow-wrap:anywhere;text-align:start}.faqNumbered li+li{margin-top:8px}
+
+/* Compact PS log controls, retain the existing sheet and shared palette. */
+.wsPsLogToolbar{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:4px;align-items:stretch}
+.wsPsLogToolbar .wsPsLogSearch,.wsPsLogToolbar .wsPsLogDelete{box-sizing:border-box;width:100%;min-width:0;height:32px;min-height:32px;margin:0;padding:4px 8px;font-size:inherit;border-radius:8px}
+.wsPsLogToolbar .wsPsLogDelete{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wsPsLogTable .wsPsLogSelect{padding:0;text-align:center}
+.wsPsLogCheck{width:16px;height:16px;min-width:0;min-height:0;margin:0;vertical-align:middle;accent-color:var(--text)}
+.wsPsLogFooter{gap:4px;flex-wrap:wrap;min-height:24px}
+.wsPsLogFooterLeft{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.wsPsLogFooter .wsPsLogLink{min-height:0;height:auto;min-width:0;border:0;background:transparent;color:inherit;padding:0;font-size:inherit;line-height:1.35;border-radius:2px;text-decoration:underline;cursor:pointer}
+.wsPsLogFooter .wsPsLogSync{margin-inline-start:auto;text-align:end;text-decoration:none}
+.wsPsLogFooter .wsPsLogSync[data-error=true]{text-decoration:underline}
+.wsPsLogFooter .wsPsLogSync:disabled{opacity:1;cursor:default}
+.faqSharedLink{color:inherit;text-decoration:underline;text-underline-offset:2px;font-weight:500;overflow-wrap:anywhere}

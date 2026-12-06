@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0110";
+import {CORE} from "./linkcore.js?v=0111";
 const C=CORE.storageProvider.sync;
 export const validCursor=v=>typeof v==="string"&&v.length>0&&v.length<=C.maxCursorLength;
 export async function collectChanges(request,cursor,signal){
