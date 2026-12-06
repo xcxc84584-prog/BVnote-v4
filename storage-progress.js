@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0111";
+import {CORE} from "./linkcore.js?v=0112";
 const E=CORE.storageProvider.events;
 export const storageProgressStages=Object.freeze([E.authVerify,E.rootResolve,E.manifestRead,"storage_management_probe",E.indexLoad,E.uiRender]);
 export function createStorageProgress({dialog,bar,label,count,cancelButton,t,record}){

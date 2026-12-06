@@ -1,7 +1,7 @@
 // Single-port Windows pairing, user control and scoped file gateway.
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
-import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync} from "node:fs";
+import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,watch} from "node:fs";
 import {readdir} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
@@ -73,7 +73,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
   const reply=(s,obj)=>{status=s;const text=obj===undefined?"":JSON.stringify(obj);bytesOut=Buffer.byteLength(text);res.writeHead(s,{"Content-Type":"application/json","Cache-Control":"no-store","Content-Length":bytesOut,"X-Content-Type-Options":"nosniff"});res.end(text)};
   try{
    if(!allowed&&!operation)return reply(403,{error:"forbidden"});
-   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
+   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect","workspace"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
    if(req.method==="OPTIONS")return reply(204);
    if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
    const limit=operation?api.maxBodyBytes:action?(control?.maxBodyBytes??C.maxBodyBytes):C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
@@ -81,7 +81,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
    const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>limit){reply(413,{error:"too_large"});return}chunks.push(chunk)}
    let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
    if(operation){try{if(req.url==="/mcp"){const result=await api.dispatch(value);return result===null?reply(202):reply(200,result)}const tool=api.tools.find(t=>t.name===value.operation);if(!tool||req.url==="/v1/read"&&tool.annotations?.readOnlyHint!==true)return reply(403,{error:"forbidden"});return reply(200,await api.call(value.operation,value.arguments))}catch(e){return reply(400,{error:typeof e.code==="string"&&/^[a-zA-Z0-9_]+$/.test(e.code)?e.code:"operation_failed"})}}
-   if(action){try{if(action==="remote-connect"||action==="remote-disconnect"){if(!remoteControl)return reply(404,{error:"not_found"});return reply(200,await remoteControl(action,value))}if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
+   if(action){try{if(action==="remote-connect"||action==="remote-disconnect"){if(!remoteControl)return reply(404,{error:"not_found"});return reply(200,await remoteControl(action,value))}if(action==="workspace"){if(!control?.workspace)return reply(404,{error:"workspace_unavailable"});try{return reply(200,await control.workspace(value))}catch(e){return reply(400,{error:e.code==="ENOENT"?"not_found":e.code==="EEXIST"?"file_conflict":typeof e.code==="string"&&/^[a-z_]{1,50}$/.test(e.code)?e.code:"workspace_failed"})}}if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});await control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
@@ -136,19 +136,54 @@ async function main(){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
    const {CORE}=await import("./linkcore.js");
-   const {hasFullPowerShellGrant}=await import("./agent-permission-policy.js");
+   const {hasFullPowerShellGrant,normalizePath}=await import("./agent-permission-policy.js");
    let bound=null,rootBinding=null;
    control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
+   // Browser workspace gateway: existing authenticated control channel and live policy only.
+   const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
+   const {createWorkspaceTerminals,loadNativePty}=await import("./tools/workspace-terminal.mjs");
+   const terminals=createWorkspaceTerminals({pty:await loadNativePty(),ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
+   const wsError=code=>Object.assign(Error(code),{code});
+   async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId)})();try{await r.closing}finally{r.closing=null}}
+   const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){void stopRoot(id).catch(()=>{})}},WS.watchLeaseMs);watchLease.unref?.();
+   const disconnectControl=control.disconnect;control.disconnect=async()=>{disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();await terminals.closeAll()};
+   function monitor(r){try{const watcher=watch(r.path,{recursive:true,persistent:false},()=>{r.revision++;r.events++});r.watcher=watcher;watcher.on("error",()=>{watcher.close();r.watcher=null;r.revision++})}catch{r.watcher=null}}
+   function rootInfo(rootId,r){return {rootId,absolutePath:r.path,deviceId,revision:r.revision,watching:!!r.watcher}}
+   function rootStatus(actor){return [...workspaceRoots].filter(([,r])=>r.actor===actor).map(([rootId,r])=>{if(r.events){record({event:"workspace_watch_batch",count:r.events,ok:true});r.events=0}return {rootId,revision:r.revision,watching:!!r.watcher}})}
+   control.workspace=async value=>{
+    const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
+    if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
+    const {operation,args}=value;
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
+    guard();
+    if(operation==="root.list"){const roots=[];for(const [rootId,r] of workspaceRoots){if(r.actor!==actor||r.closing)continue;try{const m=await coreAPI.call("fs_stat",{path:r.path},guard);if(m.kind==="directory")roots.push(rootInfo(rootId,r))}catch{}}guard();return {roots}}
+    if(operation==="root.open"){
+      const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
+      const meta=await coreAPI.call("fs_stat",{path:target},guard);guard();if(meta.kind!=="directory")throw wsError("not_directory");
+      for(const [rootId,r] of workspaceRoots)if(r.actor===actor&&r.path.toLowerCase()===meta.path.toLowerCase())return rootInfo(rootId,r);
+      if(workspaceRoots.size>=WS.rootMax)throw wsError("root_limit");
+      const rootId=randomUUID(),r={actor,path:meta.path,revision:0,events:0,watcher:null};workspaceRoots.set(rootId,r);monitor(r);return rootInfo(rootId,r);
+    }
+    const r=workspaceRoots.get(args.rootId);if(!r||r.actor!==actor)throw wsError("invalid_root");
+    if(operation==="root.close"){await stopRoot(args.rootId);return {ok:true}}if(r.closing)throw wsError("root_closing");
+    if(operation.startsWith("terminal.")&&Object.values(WS.methods).includes(operation)){if(operation==="terminal.create")await coreAPI.call("fs_stat",{path:r.path},guard);guard();if(workspaceRoots.get(args.rootId)!==r||r.closing)throw wsError("invalid_root");return terminals.call(operation,args,actor,r)}
+    if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_")&&!operation.startsWith("workspace."))throw wsError("invalid_operation");
+    const {rootId,...payload}=args;const target=normalizePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
+    if(k!==base&&!k.startsWith(prefix)||k===base&&!["fs_list","fs_stat"].includes(operation))throw wsError("outside_root");
+    if(operation==="fs_read"&&(!Number.isSafeInteger(payload.length)||payload.length>WS.chunkBytes))throw wsError("invalid_range");
+    const valid=()=>{guard();if(workspaceRoots.get(rootId)!==r||r.closing)throw wsError("invalid_root")};
+    let result;if(operation==="workspace.patch")result=await coreAPI.patch({...payload,path:target},valid);else if(operation.startsWith("workspace.")){const dest=workspaceRoots.get(args.destinationRootId);if(!dest||dest.actor!==actor)throw wsError("invalid_root");const destination=normalizePath(args.destination),d=destination.toLowerCase(),b=dest.path.toLowerCase();if(d===b||!d.startsWith(b.endsWith("\\")?b:b+"\\"))throw wsError("outside_root");const both=()=>{valid();if(workspaceRoots.get(args.destinationRootId)!==dest||dest.closing)throw wsError("invalid_root")};result=await coreAPI.transfer(operation,{path:target,destination,version:args.version},both);both()}else result=await coreAPI.call(operation,{...payload,path:target},valid);valid();return result;
+   };
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
    const repositoryAgent=createRepositoryAgent({fs:coreAPI,resolveRoot:async(c,{guard})=>{if(!hasFullPowerShellGrant(bound?.loadPolicy()))return [];const result=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $_.DeviceID }"],{encoding:"utf8",timeout:CORE.agentAPI.permissionPolicy.timeoutMs,windowsHide:true});const drives=(result.status===0?result.stdout:"").split(/\r?\n/).map(s=>s.trim()).filter(s=>/^[A-Z]:$/i.test(s)).map(s=>s+"\\");return discoverNamedRepositoryRoots(c.rootName,{seeds:[process.env.USERPROFILE,...drives].filter(Boolean),guard,authorized:()=>hasFullPowerShellGrant(bound?.loadPolicy()),maxDepth:CORE.agentAPI.ai.depthMax,maxVisits:CORE.agentAPI.ai.scanMax,timeoutMs:CORE.agentAPI.permissionPolicy.timeoutMs})},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
-   const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
+   const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"workspace_roots",description:"List currently open, verified Agent Workspace roots on this device (requires current full operation authorization). Returns absolute local paths.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
    const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,onFinish:async(log,audit)=>{if(!audit)return;if(!audit.valid())throw Error("scope_expired");await repositoryAgent.call("repo_ps_record",{record:JSON.stringify(log),root:audit.root,path:audit.path},audit.actor);record({event:"ps_record_saved",trace:log.id,ok:true})},outputEncoding:(()=>{try{const r=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding.CodePage"],{encoding:"utf8",windowsHide:true,timeout:3000});const cp=Number(r.stdout?.trim());return ({65001:"utf-8",950:"big5",936:"gbk",932:"shift_jis",949:"euc-kr",1252:"windows-1252",1200:"utf-16le",1201:"utf-16be"})[cp]||"windows-1252"}catch{return "windows-1252"}})(),enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
-   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
-   api={...coreAPI,tools,call,async close(){psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
+   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});if(name==="workspace_roots")return control.workspace({operation:"root.list",args:{}});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
+   api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();await terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
    const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");

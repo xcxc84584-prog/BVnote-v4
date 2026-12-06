@@ -1,4 +1,4 @@
-import {ResourcePool} from "./resource-pool.js?v=0111";
+import {ResourcePool} from "./resource-pool.js?v=0112";
 export class WorkspaceImageCache {
  constructor(config,clock=()=>performance.now()){this.owner=null;this.scope=null;this.config=config;this.pool=new ResourcePool({clock});this.configure(config)}
  get cache(){return this.pool.cache}

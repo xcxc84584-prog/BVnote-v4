@@ -37,7 +37,11 @@ jobs:
           node-version: '22'
       - run: node scripts/release.mjs --check
       - name: Windows authorized path CRUD regression
-        run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs
+        run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs test/workspace-disk.test.mjs test/workspace-terminal.test.mjs
+      - name: Install pinned ConPTY package without lifecycle scripts
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund node-pty@1.1.0
+      - name: Native Windows PowerShell interactive smoke test
+        run: node --test test/workspace-terminal-native.test.mjs
       - name: Generate actual CMD and PS1 downloads
         shell: pwsh
         run: node test-support/generate-ps-setup.mjs

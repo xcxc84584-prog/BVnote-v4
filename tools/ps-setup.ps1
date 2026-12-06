@@ -146,7 +146,7 @@ try {
     # Assign first, then enumerate its contents to avoid a nested array.
     $decodedModules = ConvertFrom-Json -InputObject $moduleJson -ErrorAction Stop
     $moduleEntries = @($decodedModules | Where-Object { $null -ne $_ })
-    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','agent-rag.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','package.json')
+    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-autonomy.js','agent-binary.js','agent-rag.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','tools/workspace-terminal.mjs','package.json')
     if ($C.managedModules) {
       if ($moduleEntries.Count -ne $moduleNames.Count) { throw ('invalid_module_manifest: expected=' + $moduleNames.Count + ', actual=' + $moduleEntries.Count) }
       $seen = @{}
@@ -285,6 +285,19 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
     if ($C.managedModules -eq $true -and $T.psConsent) {
       $psAnswer = Read-Host ($T.psConsent + ' [Y/N]')
       if ($psAnswer -match '^[Yy]$') { $agentArgs += '--enable-ps-diagnostics' }
+    }
+    if ($C.managedModules -eq $true -and $T.terminalConsent -and $C.nativeTerminalPackage) {
+      $terminalAnswer = Read-Host ($T.terminalConsent + ' [Y/N]')
+      if ($terminalAnswer -match '^[Yy]$') {
+        try {
+          $npm = Get-Command npm.cmd -CommandType Application -ErrorAction Stop | Select-Object -First 1
+          # Prebuilt native N-API binaries; do not run package lifecycle scripts.
+          & $npm.Source install --prefix $root --no-save --package-lock=false --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ $C.nativeTerminalPackage
+          if ($LASTEXITCODE -ne 0) { throw 'native_terminal_install_failed' }
+          $nativeModule = Join-Path $root 'node_modules\node-pty'
+          if (-not (Test-Path -LiteralPath $nativeModule)) { throw 'native_terminal_install_failed' }
+        } catch { Write-Warning $T.terminalUnavailable }
+      }
     }
     & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs') @agentArgs
     if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
