@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0110";
+import {CORE} from "./linkcore.js?v=0111";
 const C=CORE.workspace;
 export function positionKey(owner,id,mode){return C.positionKey+":"+encodeURIComponent(owner)+":"+encodeURIComponent(id)+":"+mode}
 export function readPosition(storage,key){try{const p=JSON.parse(storage.getItem(key));return p?.schema===C.positionSchema&&typeof p.anchorId==="string"&&Number.isFinite(p.offset)&&Number.isInteger(p.index)?p:null}catch{return null}}
