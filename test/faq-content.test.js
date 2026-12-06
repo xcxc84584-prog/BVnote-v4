@@ -28,3 +28,12 @@ test("Claude uses a distinct six-step tutorial and a shared MCP guide",()=>{
   assert.equal(g.steps,6);
   assert.deepEqual(faqImages(g,"zh-TW").map(i=>i.src),Array.from({length:6},(_,i)=>"./faq-assets/claude-"+String(i+1).padStart(2,"0")+".webp"));
 });
+
+import { readFileSync } from "node:fs";
+test("all FAQ image resources exist",()=>{
+ for(const group of FAQ_GROUPS)for(const item of faqImages(group,"zh-TW")){
+  const b=readFileSync(new URL("."+item.src,import.meta.url));
+  assert.equal(b.toString("ascii",0,4),"RIFF");
+  assert.equal(b.toString("ascii",8,12),"WEBP");
+ }
+});

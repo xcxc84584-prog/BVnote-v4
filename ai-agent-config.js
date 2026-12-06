@@ -1,13 +1,13 @@
-import {initPluginMcp} from "./plugin-mcp-ui.js?v=019";
-import {agentError,runAgentTurn,createMcpChannel} from "./agent-channel.js?v=019";
-import {runtimeToolsForChat,createAgentRuntime} from "./agent-runtime-tools.js?v=019";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=019";
-import {aiDiagnostic,diagnosticText,withAgentLogin,isVerifiedAiResponse,releaseMatch,releaseDiagnostic} from "./agent-diagnostics.js?v=019";
-import {CORE} from "./linkcore.js?v=019";
-import {createLocalAgentAPI,browserLocalAdapter} from "./local-agent-api.js?v=019";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=019";
-import {loggedFetch} from "./journal.js?v=019";
-import {createAgentKeyVault} from "./agent-key-vault.js?v=019";
+import {initPluginMcp} from "./plugin-mcp-ui.js?v=0110";
+import {agentError,runAgentTurn,createMcpChannel} from "./agent-channel.js?v=0110";
+import {runtimeToolsForChat,createAgentRuntime} from "./agent-runtime-tools.js?v=0110";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0110";
+import {aiDiagnostic,diagnosticText,withAgentLogin,isVerifiedAiResponse,releaseMatch,releaseDiagnostic} from "./agent-diagnostics.js?v=0110";
+import {CORE} from "./linkcore.js?v=0110";
+import {createLocalAgentAPI,browserLocalAdapter} from "./local-agent-api.js?v=0110";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0110";
+import {loggedFetch} from "./journal.js?v=0110";
+import {createAgentKeyVault} from "./agent-key-vault.js?v=0110";
 const C=CORE.agentAPI.ai;
 export function initAiAgentConfig({t,record,context,loginCredential,recoverLogin,invalidateLogin=()=>{},trigger}){
  const $=id=>document.getElementById(id),dialog=$("aiAgentConfigDialog"),form=$("aiAgentConfigForm"),choose=$("aiAgentChoose"),setup=$("aiAgentSetup"),key=$("aiAgentKey"),verify=$("aiAgentVerify"),testRead=$("aiAgentReadTest"),status=$("aiAgentStatus"),readStatus=$("aiAgentReadStatus"),probe=$("aiAgentProbe"),diagnostic=$("aiAgentDiagnostic");
