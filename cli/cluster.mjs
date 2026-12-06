@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {CORE} from "../linkcore.js";
 const scripts={mcp:"../tools/plugin-mcp.mjs",storage:"./agent-storage.mjs",permission:"./agent-permissions.mjs",local:"../tools/local-agent.mjs"};
-const help="cluster --version | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
+const help="cluster --version | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
 const need=(v)=>{if(!v)throw Error("missing_argument");return v};
 const obj=v=>{const x=JSON.parse(v||"{}");if(!x||typeof x!=="object"||Array.isArray(x))throw Error("invalid_json");return x};
 export function planCommand(argv){
@@ -18,6 +18,7 @@ export function planCommand(argv){
  if(group==="devices")return call("remote_devices");
  const [action,device,...rest]=args;
  const deviceId=need(device);
+ if(group==="workspace"&&action==="roots"){if(rest.length)throw Error("invalid_arguments");return call("workspace_roots",{deviceId})}
  if(group==="device"&&action==="status")return call("remote_status",{deviceId});
  if(group==="rag"){const names={read:"repo_rag_read",search:"repo_rag_search",summary:"repo_rag_json_summary"};if(!Object.hasOwn(names,action))throw Error("unknown_rag_command");return call(names[action],{...obj(rest[0]),deviceId})}
  if(group==="repo"){
