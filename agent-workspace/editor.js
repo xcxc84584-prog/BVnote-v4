@@ -49,7 +49,7 @@ export function mountEditor(area,path,{record=()=>{},onEdit=()=>{}}={}){
  const shell=document.createElement("div"),code=document.createElement("div"),gutter=document.createElement("div"),content=document.createElement("div");shell.className="awCodeShell";code.className="awCode";gutter.className="awGutter";content.className="awCodeContent";code.append(content);area.before(shell);shell.append(code,gutter,area);
  area.wrap="off";area.classList.add("awCodeInput");area.spellcheck=false;
  let language=languageFor(path),initialState="",model=createLineModel(language),raf=0,disposed=false,composing=false,lineOffset=0;
- shell.style.setProperty("--aw-line-height",String(C.lineHeight));shell.style.setProperty("--aw-gutter",C.gutterChars+"ch");
+ shell.style.setProperty("--aw-tab-size",String(C.tabSize));shell.style.setProperty("--aw-line-height",String(C.lineHeight));shell.style.setProperty("--aw-gutter",C.gutterChars+"ch");
  function paint(){
   raf=0;if(disposed||composing||!shell.isConnected||shell.offsetHeight===0)return;
   const start=performance.now(),style=getComputedStyle(area),lineHeight=parseFloat(style.lineHeight)||parseFloat(style.fontSize)*C.lineHeight,top=area.scrollTop,left=area.scrollLeft;
