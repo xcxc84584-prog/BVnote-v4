@@ -140,8 +140,8 @@ async function main(){
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
    const {CORE}=await import("./linkcore.js");
    const {hasFullPowerShellGrant,normalizePath}=await import("./agent-permission-policy.js");
-   let bound=null,rootBinding=null;
-   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null}};
+   let bound=null,rootBinding=null,boundOwner=null;
+   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;boundOwner=b.owner;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null;boundOwner=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    // Browser workspace gateway: existing authenticated control channel and live policy only.
    const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
@@ -234,6 +234,8 @@ async function main(){
     const owned=new Set(),running=new Set();let generation=0;
     const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
+     if(name==="workspace_roots"){const current=generation,actor=bound,guard=()=>{if(current!==generation||!actor||actor!==bound||boundOwner!==owner||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw wsError("invalid_arguments");const started=performance.now();let ok=false;try{guard();const result=await control.workspace({operation:"root.list",args:{}});guard();ok=true;return result}finally{record({event:WS.events.action,operation:"workspace_roots",ok,durationMs:Math.round(performance.now()-started)})}}
+
      if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;const current=generation;return repositoryAgent.call(name,parameters,{owner,valid:()=>current===generation,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}
      if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,{agentIdentity,recordAllowed,recordRequired,chatRepoId,...parameters}=args;let audit=null;
      if(recordRequired&&recordAllowed!==true)throw wsError("ps_record_required");
