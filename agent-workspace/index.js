@@ -1,10 +1,10 @@
-import {CORE} from "../linkcore.js?v=0111";
-import {createLinker} from "../linker/index.js?v=0111";
-import {words} from "./i18n.js?v=0111";
-import {keyFor,joinPath,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0111";
-import {mountEditor} from "./editor.js?v=0111";
-import {openTerminal} from "./terminal.js?v=0111";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0111";
+import {CORE} from "../linkcore.js?v=0112";
+import {createLinker} from "../linker/index.js?v=0112";
+import {words} from "./i18n.js?v=0112";
+import {keyFor,joinPath,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0112";
+import {mountEditor} from "./editor.js?v=0112";
+import {openTerminal} from "./terminal.js?v=0112";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0112";
 const C=CORE.agentAPI.workspaceUI;
 export function createWorkspace({record,context,configure,permissions,paired,restore,request,closeMenus,glyph}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];

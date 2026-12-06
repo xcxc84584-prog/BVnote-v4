@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0111";
+import {CORE} from "../linkcore.js?v=0112";
 const keys="title config offline permission explanation cancel configure authorize retry loading root rootPath refresh close save newFile newFolder delete copyPath tools terminal terminalUnavailable empty synced unsynced error reading next large confirmDiscard confirmDelete sync syncWarning more confirmTerminal terminalExited outputLost rename copy cut paste move destination previous".split(" ");
 const rows={
 "zh-TW":["工作區","Local Agent 配置","Local Agent 尚未連線","需要完整操作授權","工作區需要透過 Local Agent 存取本機文件及 PowerShell。請先完成配置與授權。","取消","前往配置","前往授權","重試","正在載入工作區","開啟資料夾","輸入完整本機絕對路徑","重新整理","關閉","儲存","新增文件","新增資料夾","刪除","複製路徑","原生終端不可用，請確認 Local Agent 的 PTY 元件","PowerShell 視窗","原生終端尚未實作","請開啟資料夾或文件","已同步","非同步","錯誤","大型文本分塊編輯","下一區塊","大型文件：分塊唯讀","捨棄未儲存內容？","確定刪除此項目？","即時同步","啟用後外部修改將以磁碟版本為準。","更多","關閉 PowerShell 並結束程序？","PowerShell 已結束","部分終端輸出已超過緩衝上限","重新命名","複製","剪下","貼上","移動","輸入目的地完整路徑","上一區塊"],
