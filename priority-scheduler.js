@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=018";
+import {CORE} from "./linkcore.js?v=019";
 const P=CORE.performance,Q=P.priority;
 // Each bucket is an insertion-ordered Map. New jobs append in O(1); promotions
 // preserve original submission order by inserting before newer sequence numbers.

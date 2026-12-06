@@ -1,27 +1,27 @@
-import {readAgentPdf} from "./agent-pdf-read.js?v=018";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=018";
-import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=018";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=018";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=018";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=018";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=018";
-import {performanceController} from "./performance-controller.js?v=018";
-import {perf} from "./performance-monitor.js?v=018";
-import {createTextViewer} from "./text-viewer.js?v=018";
-import {isTextFile} from "./text-index.js?v=018";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=018";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=018";
-import {transferEntries} from "./workspace-transfer.js?v=018";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=018";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=018";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=018";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=018";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=018";
-import {CORE} from "./linkcore.js?v=018";
-import {sameValue} from "./sync-conflicts.js?v=018";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=018";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=018";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=018";
+import {readAgentPdf} from "./agent-pdf-read.js?v=019";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=019";
+import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=019";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=019";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=019";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=019";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=019";
+import {performanceController} from "./performance-controller.js?v=019";
+import {perf} from "./performance-monitor.js?v=019";
+import {createTextViewer} from "./text-viewer.js?v=019";
+import {isTextFile} from "./text-index.js?v=019";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=019";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=019";
+import {transferEntries} from "./workspace-transfer.js?v=019";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=019";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=019";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=019";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=019";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=019";
+import {CORE} from "./linkcore.js?v=019";
+import {sameValue} from "./sync-conflicts.js?v=019";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=019";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=019";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=019";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -181,7 +181,7 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=018");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=019");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -226,8 +226,10 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  function previewMarkdown(r){if(busy)return;const token=generation;void mdViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
  function previewPpt(r){if(busy)return;const token=generation;void pptViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
  function previewPdf(r){if(busy)return;const token=generation;void pdfViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
- function preview(r){current=cachedView().filter(image);idx=current.findIndex(x=>x.id===r.id);if(idx<0)return;showImage();if(!viewer.open)viewer.showModal();record("ui","workspace_image_view")}
- function showImage(){viewerResize?.disconnect();viewerResize=null;clearUrls(previewUrls);zoom=1;const r=current[idx];if(!r)return;const stage=el("div","wsStage"),rail=el("div","wsRail"),actions=el("div","wsViewerHead"),close=el("button","","×");close.type="button";close.title=t("close");close.setAttribute("aria-label",t("close"));close.onclick=()=>viewer.close();const fitButton=el("button","wsImageFit");fitButton.type="button";fitButton.textContent=t("imageFit");actions.append(close,el("span","",String(idx+1)+"/"+current.length),fitButton,button("actions","⋮",()=>showContext(r,actions.getBoundingClientRect().right,actions.getBoundingClientRect().bottom,viewer)));for(const i of [idx-1,idx,idx+1]){const slide=el("div","wsSlide");if(current[i]){const im=el("img");im.alt=current[i].name;im.draggable=false;slide.append(im);queueMicrotask(()=>loadImage(current[i],im,previewUrls))}rail.append(slide)}stage.append(rail);viewer.replaceChildren(actions,stage);const transform=(x,animate=false)=>{rail.style.transition=animate?"transform .18s ease":"none";rail.style.transform="translateX(calc(-100% / 3 + "+x+"px))"};transform(0);
+ let helpGallery=null;
+ function openHelpImages(items,options){if(viewer.open||!items.length)return false;helpGallery=options;current=items;idx=0;showImage();viewer.showModal();record("ui","faq_image_view",{count:items.length});return true}
+ function preview(r){helpGallery=null;current=cachedView().filter(image);idx=current.findIndex(x=>x.id===r.id);if(idx<0)return;showImage();if(!viewer.open)viewer.showModal();record("ui","workspace_image_view")}
+ function showImage(){viewerResize?.disconnect();viewerResize=null;clearUrls(previewUrls);zoom=1;const r=current[idx];if(!r)return;const stage=el("div","wsStage"),rail=el("div","wsRail"),actions=el("div","wsViewerHead"),close=el("button","","×");close.type="button";close.title=t("close");close.setAttribute("aria-label",t("close"));close.onclick=()=>viewer.close();const fitButton=el("button","wsImageFit");fitButton.type="button";fitButton.textContent=t("imageFit");actions.append(close,el("span","",String(idx+1)+"/"+current.length),fitButton);if(!helpGallery)actions.append(button("actions","⋮",()=>showContext(r,actions.getBoundingClientRect().right,actions.getBoundingClientRect().bottom,viewer)));for(const i of [idx-1,idx,idx+1]){const slide=el("div","wsSlide");if(current[i]){const im=el("img");im.alt=current[i].name;im.draggable=false;slide.append(im);if(helpGallery){const entry=current[i],started=performance.now();im.addEventListener("load",()=>record("ui","faq_image_load",{ok:true,durationMs:Math.round(performance.now()-started)}),{once:true});im.addEventListener("error",()=>{im.alt=t("failed");record("error","faq_image_load",{ok:false})},{once:true});im.src=entry.src}else queueMicrotask(()=>loadImage(current[i],im,previewUrls))}rail.append(slide)}stage.append(rail);viewer.replaceChildren(actions,stage);if(helpGallery){const caption=el("div","faqCaption",r.description),nav=el("div","faqNav"),prev=el("button","",helpGallery.previous),next=el("button","",helpGallery.next);prev.type=next.type="button";prev.disabled=idx===0;next.disabled=idx===current.length-1;prev.onclick=()=>step(-1);next.onclick=()=>step(1);nav.append(prev,next);viewer.append(caption,nav)}const transform=(x,animate=false)=>{rail.style.transition=animate?"transform .18s ease":"none";rail.style.transform="translateX(calc(-100% / 3 + "+x+"px))"};transform(0);
  const im=rail.children[1]?.firstChild,points=new Map();let px=0,py=0,pinch=null,swipe=null,lastTap=null,sliding=false;
  const clamp=(v,m)=>Math.max(-m,Math.min(m,v));
  function paint(){const w=stage.clientWidth,h=stage.clientHeight,fit=fitImageSize(w,h,im?.naturalWidth,im?.naturalHeight);px=clamp(px,Math.max(0,(fit.width*zoom-w)/2));py=clamp(py,Math.max(0,(fit.height*zoom-h)/2));if(im)im.style.transform="translate("+px+"px,"+py+"px) scale("+zoom+")";stage.style.cursor=zoom>1?"move":"grab"}
@@ -244,8 +246,8 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  stage.onwheel=e=>{e.preventDefault();if(sliding||points.size)return;if(!e.ctrlKey&&Math.abs(e.deltaX)>Math.abs(e.deltaY)&&Math.abs(e.deltaX)>8){if(zoom>1){px-=e.deltaX;paint()}else if(Date.now()-wheelAt>C.wheelCooldownMs){wheelAt=Date.now();step(e.deltaX>0?1:-1)}}else if(e.ctrlKey&&e.deltaY){const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);zoomAt(zoom*Math.exp(-dy*.002),local(e.clientX,e.clientY))}};
 
  }
- function step(n){if(idx+n>=0&&idx+n<current.length){idx+=n;dismissContext();showImage();record("ui","workspace_image_swipe")}}
- viewer.onkeydown=e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();step(e.key==="ArrowLeft"?-1:1)}};viewer.addEventListener("close",()=>{viewerResize?.disconnect();viewerResize=null;dismissContext();clearUrls(previewUrls);viewer.replaceChildren();trimImages();pump()});
+ function step(n){if(idx+n>=0&&idx+n<current.length){idx+=n;dismissContext();showImage();record("ui",helpGallery?"faq_image_step":"workspace_image_swipe",{index:idx+1})}}
+ viewer.onkeydown=e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();step(e.key==="ArrowLeft"?-1:1)}};viewer.addEventListener("close",()=>{viewerResize?.disconnect();viewerResize=null;dismissContext();clearUrls(previewUrls);viewer.replaceChildren();const help=helpGallery;helpGallery=null;if(help){current=[];help.onClose?.();return}trimImages();pump()});
  function paintBatch(id=null){if(!batchMode)return;batchTitle.textContent=tr(batchMode==="delete"?"delete":"pack");batchCancel.title=tr("cancel");batchAll.textContent=tr(virtualRows.length&&visibleSelectionCount===virtualRows.length?"clearSelection":"selectAll");batchApply.textContent=tr(batchMode==="delete"?"delete":"packConfirm")+" ("+batchIds.size+")";batchApply.className=batchMode==="delete"?"wsDelete":"";batchApply.disabled=busy||packChoosing||!batchIds.size;for(const mark of id===null?list.querySelectorAll(".wsBatchCheck"):list.querySelectorAll(`.wsBatchCheck[data-entry-id="${id}"]`)){const checked=batchIds.has(mark.dataset.entryId);mark.setAttribute("aria-checked",String(checked));mark.textContent=checked?"✓":"";mark.disabled=busy||packChoosing}}
  function enterBatch(kind,r){clearTimeout(searchTimer);if(agentTurn)cancelAgent("mutation");if(busy||mirrorPush||kind==="pack"&&!canEnterChildren())return;const p=capturePosition();if(viewer.open)viewer.close();batchMode=kind;batchIds=new Set([r.id]);record("ui","workspace_batch_"+kind);render();restorePosition(p)}
  function exitBatch(){if(busy||packChoosing)return;const p=capturePosition();batchMode="";batchIds.clear();render();restorePosition(p)}
@@ -376,5 +378,5 @@ export function initWorkspace({t,record,aiConfig,onHome,onRoot,onChildren,canEnt
  const token=generation,position=capturePosition(),base=baseDir,entries=dir;setBusy(true);dismissContext();const valid=()=>token===generation&&repo!==null&&baseDir===base;
   return {valid,async release({refresh=false}={}){if(!valid())return;try{if(refresh){const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});if(!valid())return;if(next.failed)throw Error("invalid_workspace_manifest");invalidate();cloudImageEpoch++;pendingImages.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear();rows=next.rows;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";indexState=null;indexWritable=true;render();restorePosition(position)}}finally{if(valid())setBusy(false)}}}
  }
- return {open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
+ return {openHelpImages,open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
 }
