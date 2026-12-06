@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0110";
-import {applyPalette} from "./palette.js?v=0110";
-import {LEGAL} from "./legal-content.js?v=0110";
+import {CORE} from "./linkcore.js?v=0111";
+import {applyPalette} from "./palette.js?v=0111";
+import {LEGAL} from "./legal-content.js?v=0111";
 const select=document.querySelector("#legalLanguage"),type=document.body.dataset.legal;
 function render(locale){const d=LEGAL[locale]||LEGAL.en;document.documentElement.lang=LEGAL[locale]?locale:"en";select.value=document.documentElement.lang;document.title=d.titles[type==="p"?0:1]+" | "+CORE.name;document.querySelector("#legalTitle").textContent=d.titles[type==="p"?0:1];document.querySelector("#legalPrivacy").textContent=d.titles[0];document.querySelector("#legalTerms").textContent=d.titles[1];document.querySelector("#legalBack").textContent=d.titles[2];const sections=d[type].map(([h,p])=>{const s=document.createElement("section"),title=document.createElement("h2"),body=document.createElement("p");title.textContent=h;body.textContent=p;s.append(title,body);return s});document.querySelector("#legalSections").replaceChildren(...sections)}
 let locale="en";try{locale=localStorage.getItem(CORE.keys.locale)||navigator.language}catch{}render(LEGAL[locale]?locale:locale.startsWith("zh")?"zh-TW":locale.split("-")[0]);applyPalette();select.addEventListener("change",()=>{try{localStorage.setItem(CORE.keys.locale,select.value)}catch{}render(select.value)});window.addEventListener("storage",e=>{if(e.key===CORE.keys.palette)applyPalette();if(e.key===CORE.keys.locale)render(e.newValue)});
