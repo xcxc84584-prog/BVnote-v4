@@ -84,6 +84,7 @@ const rows=Object.freeze({
     "chatDock": "倉庫與聊天室",
     "showChat": "展開聊天室側欄",
     "hideChat": "收合聊天室側欄",
+    "resizeChat": "調整聊天室側欄寬度",
     "chatBack": "返回上一層",
     "chatHome": "回到倉庫首頁"
   },
@@ -170,6 +171,7 @@ const rows=Object.freeze({
     "chatDock": "Repositories and chat",
     "showChat": "Show chat sidebar",
     "hideChat": "Hide chat sidebar",
+    "resizeChat": "Resize chat sidebar",
     "chatBack": "Back",
     "chatHome": "Repository home"
   },
@@ -256,6 +258,7 @@ const rows=Object.freeze({
     "chatDock": "Dépôts et chat",
     "showChat": "Afficher le chat",
     "hideChat": "Masquer le chat",
+    "resizeChat": "Redimensionner le volet de chat",
     "chatBack": "Retour",
     "chatHome": "Accueil des dépôts"
   },
@@ -342,6 +345,7 @@ const rows=Object.freeze({
     "chatDock": "リポジトリとチャット",
     "showChat": "チャットを表示",
     "hideChat": "チャットを隠す",
+    "resizeChat": "チャットの幅を調整",
     "chatBack": "戻る",
     "chatHome": "リポジトリのホーム"
   },
@@ -428,6 +432,7 @@ const rows=Object.freeze({
     "chatDock": "Repositorios y chat",
     "showChat": "Mostrar chat",
     "hideChat": "Ocultar chat",
+    "resizeChat": "Cambiar ancho del chat",
     "chatBack": "Volver",
     "chatHome": "Inicio de repositorios"
   },
@@ -514,6 +519,7 @@ const rows=Object.freeze({
     "chatDock": "रिपॉजिटरी और चैट",
     "showChat": "चैट दिखाएँ",
     "hideChat": "चैट छिपाएँ",
+    "resizeChat": "चैट साइडबार की चौड़ाई बदलें",
     "chatBack": "वापस",
     "chatHome": "रिपॉजिटरी होम"
   }
