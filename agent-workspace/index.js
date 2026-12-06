@@ -42,9 +42,9 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
  function remember(){if(!valid()||!device)return;try{localStorage.setItem(C.rememberKey+":"+owner+":"+device,JSON.stringify([...roots.values()].map(x=>x.absolutePath)))}catch{}}
  function remembered(){try{const a=JSON.parse(localStorage.getItem(C.rememberKey+":"+owner+":"+device)||"[]");return Array.isArray(a)?a.filter(v=>typeof v==="string").slice(0,C.rootMax):[]}catch{return []}}
  let gateReasonKey="config",gateAction="configure",gateState="main",gateGrantStatus=null,gateSaving=false,gateCheck=false,gateFailure="",gateSerial=0;
- const gateChecks=el("div","awGateChecks"),grantRow=el("div","awGateCheck"),localRow=el("div","awGateCheck"),gateNotice=el("p","awGateNotice");
+ const gateChecks=el("div","awGateChecks"),grantRow=el("div","awGateCheck"),localRow=el("div","awGateCheck"),gateNotice=el("p","awGateNotice"),gateManage=el("button","awGateGrantLink");gateManage.type="button";gateManage.onclick=()=>{gateSerial++;gateConfirmation.cancel();gate.close();permissions()};
  gateNotice.setAttribute("role","status");gateNotice.setAttribute("aria-live","polite");
- gateChecks.append(grantRow,localRow);gateActions.before(gateChecks,gateNotice);
+ gateChecks.append(grantRow,localRow);gateActions.before(gateChecks,gateNotice,gateManage);
  const gateConfirmation=createAgentConfirmation({t:k=>w(k==="agentBack"?"cancel":"quickConfirm"),record,active:()=>gate.open&&valid()&&!gateSaving});
  function renderGate(){
   const success=gateState==="success",showQuick=typeof workspaceGrant==="function"&&gateReasonKey!=="error";
@@ -59,7 +59,7 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
   row(grantRow,"quickPS",gateGrantStatus===true?"quickConfigured":gateGrantStatus===false?"quickNotConfigured":"quickUnknown");
   row(localRow,"config",paired()?"quickConfigured":"quickNotConfigured");gateChecks.hidden=!showQuick;
   gateNotice.hidden=!gateFailure&&!gateSaving&&!gateCheck;gateNotice.textContent=w(gateSaving?"quickBusy":gateCheck?"quickChecking":gateFailure||"quickUnknown");gateNotice.dataset.error=String(!!gateFailure);
-  gateClose.disabled=cancel.disabled=go.disabled=gateSaving;
+  gateManage.hidden=!gateFailure||gateSaving||gateCheck;gateManage.textContent=w("quickManage");gateClose.disabled=cancel.disabled=go.disabled=gateSaving;
   label(cancel,success?"quickLater":"cancel");
   const action=success?(paired()?"retry":"configure"):gateAction;label(go,action);
   cancel.onclick=()=>{if(success){gateState="main";renderGate()}else clear()};
@@ -73,8 +73,14 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
  async function quickGrant(){
   if(gateSaving||gateCheck||!gate.open||!valid())return;
   const serial=gateSerial,live=()=>gate.open&&valid()&&serial===gateSerial;
-  if(gateGrantStatus===true){gateState="success";gateFailure="";renderGate();return}
-  if(!await gateConfirmation.ask(w("quickWarning"))||!live())return;
+  if(gateGrantStatus===true){
+   gateCheck=true;gateFailure="";renderGate();
+   try{const result=await workspaceGrant({active:live});if(live()){gateGrantStatus=result.enabled;if(result.enabled)gateState="success"}}
+   catch{if(live()){gateGrantStatus=null;gateFailure="quickCheckFailed"}}
+   finally{if(live()){gateCheck=false;renderGate()}}
+   return;
+  }
+  if(!await gateConfirmation.ask(w("quickWarning").replace("{{minutes}}",String(CORE.agentAPI.permissionPolicy.defaultMinutes)))||!live())return;
   gateSaving=true;gateFailure="";renderGate();
   try{const result=await workspaceGrant({apply:true,active:live});if(live()&&result.enabled){gateGrantStatus=true;gateState="success"}else if(live())gateFailure="quickFailed"}
   catch(e){if(live())gateFailure=e.message==="restricted_paths"?"quickRestricted":e.message==="expired_grant"?"quickExpired":e.message==="revision_conflict"?"quickConflict":"quickFailed"}
