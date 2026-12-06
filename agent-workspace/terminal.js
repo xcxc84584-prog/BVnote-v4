@@ -25,6 +25,6 @@ export async function openTerminal({link,rootId,host,valid,visible,record,onStat
  function dispose(){if(disposed)return;disposed=true;clearTimeout(pollTimer);cancelAnimationFrame(raf);inputSub?.dispose();observer?.disconnect();themeObserver?.disconnect();term.dispose()}
  try{if(visible())fit.fit();const result=await link.request("terminal.create",{rootId,...size()});id=result.sessionId;if(!valid()){await link.request("terminal.close",args()).catch(()=>{});throw Error("cancelled")}
  inputSub=term.onData(data=>{for(let i=0;i<data.length;i+=C.inputChars)void send("terminal.input",{data:data.slice(i,i+C.inputChars)})});
- observer=new ResizeObserver(resize);observer.observe(host);themeObserver=new MutationObserver(theme);themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["style"]});schedule();resize();return {resize,focus:()=>term.focus(),async close(){await link.request("terminal.close",args());dispose()},dispose};
+ observer=new ResizeObserver(resize);observer.observe(host);themeObserver=new MutationObserver(theme);themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["style"]});schedule();resize();return {resize,focus:()=>term.focus(),suspend:error,async close(){try{await link.request("terminal.close",args())}catch(e){if(e.message!=="terminal_not_found")throw e}dispose()},dispose};
  }catch(e){dispose();throw e}
 }

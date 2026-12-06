@@ -7,3 +7,5 @@ npm install --prefix "$env:LOCALAPPDATA\ClusterNote\LocalAgent" --no-save --no-a
 ```
 
 Native compilation may require Visual Studio C++ build tools if no matching prebuilt binary exists. The browser does not send credentials or command output to telemetry. A live full-operation grant is required. Session buffers are bounded, revoked/idle sessions are killed, and closing a root or disconnecting closes its sessions. The automated session tests use an injected PTY; an actual Windows interactive smoke test is still required.
+
+The managed installer now offers an opt-in PTY package installation when npm is available. It pins the package and disables lifecycle scripts. If the machine has no npm, installation of the base Local Agent still succeeds; the native terminal remains unavailable until its dependency is installed. Windows CI runs a real interactive PowerShell smoke test with the pinned prebuilt package.

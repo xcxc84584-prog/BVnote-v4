@@ -286,6 +286,25 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
       $psAnswer = Read-Host ($T.psConsent + ' [Y/N]')
       if ($psAnswer -match '^[Yy]$') { $agentArgs += '--enable-ps-diagnostics' }
     }
+    if ($C.managedModules -eq $true -and $T.terminalConsent -and $C.nativeTerminalPackage) {
+      $terminalAnswer = Read-Host ($T.terminalConsent + ' [Y/N]')
+      if ($terminalAnswer -match '^[Yy]
+    if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
+  } finally {
+    if (-not $preserveStage -and (Test-Path -LiteralPath $stage)) { try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } catch { Write-Warning ('Temporary setup cleanup deferred: ' + $stage) } }
+  }
+} catch { if ($T) { Write-Host $T.setupFailed } else { Write-Host 'Local Agent setup failed.' }; Write-Host $_.Exception.Message; exit 1 } finally { if ($setupLock) { $setupLock.Dispose() } }
+) {
+        try {
+          $npm = Get-Command npm.cmd -CommandType Application -ErrorAction Stop | Select-Object -First 1
+          # Prebuilt native N-API binaries; do not run package lifecycle scripts.
+          & $npm.Source install --prefix $root --no-save --package-lock=false --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ $C.nativeTerminalPackage
+          if ($LASTEXITCODE -ne 0) { throw 'native_terminal_install_failed' }
+          $nativeModule = Join-Path $root 'node_modules\node-pty'
+          if (-not (Test-Path -LiteralPath $nativeModule)) { throw 'native_terminal_install_failed' }
+        } catch { Write-Warning $T.terminalUnavailable }
+      }
+    }
     & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs') @agentArgs
     if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
   } finally {

@@ -1,4 +1,5 @@
 import {CORE} from "../linkcore.js?v=0111";
+import {languageFor,tokensFor} from "../syntax-tokenizer.js?v=0111";
 const C=CORE.agentAPI.workspaceUI;
 export const keyFor=(device,path)=>device+":"+path.toLowerCase();
 export const joinPath=(parent,name)=>{if(typeof name!=="string"||!name||/[\\/:]/.test(name)||name==="."||name==="..")throw Error("invalid_path");return parent.replace(/\\$/,"")+"\\"+name};
@@ -17,8 +18,8 @@ export async function readDocument(link,rootId,path,valid=()=>true){
  const meta=await link.request("file.stat",{rootId,path});if(meta.kind!=="file")throw Error("not_file");
  const large=meta.size>C.editBytes;let p=await readPage(link,rootId,path,meta,0);if(!valid())throw Error("cancelled");
  if(!large){let text=p.text;while(p.next!==null){p=await readPage(link,rootId,path,meta,p.next);if(!valid())throw Error("cancelled");text+=p.text}p={text,start:0,end:meta.size,next:null,lineStyle:lineStyle(text)}}
- return {...meta,...p,large,editable:meta.size<=C.patchMaxBytes&&p.lineStyle!=="mixed",history:[],dirty:false};
+ return {...meta,...p,lineOffset:0,syntaxState:"",large,editable:meta.size<=C.patchMaxBytes&&p.lineStyle!=="mixed",history:[],dirty:false};
 }
-export async function nextChunk(link,doc){if(!doc.large||doc.next===null)return;const p=await readPage(link,doc.rootId,doc.path,doc,doc.next);doc.history.push(doc.start);Object.assign(doc,p,{dirty:false,editable:doc.size<=C.patchMaxBytes&&p.lineStyle!=="mixed"})}
-export async function previousChunk(link,doc){if(!doc.large||!doc.history.length)return;const offset=doc.history.at(-1),p=await readPage(link,doc.rootId,doc.path,doc,offset);doc.history.pop();Object.assign(doc,p,{dirty:false,editable:doc.size<=C.patchMaxBytes&&p.lineStyle!=="mixed"})}
+export async function nextChunk(link,doc){if(!doc.large||doc.next===null)return;const p=await readPage(link,doc.rootId,doc.path,doc,doc.next);const lines=doc.text.split("\n"),language=languageFor(doc.path);let syntaxState=doc.syntaxState||"";for(const line of lines)syntaxState=tokensFor(line,language,syntaxState).state;const lineOffset=(doc.lineOffset||0)+lines.length-1;doc.history.push({start:doc.start,lineOffset:doc.lineOffset||0,syntaxState:doc.syntaxState||""});Object.assign(doc,p,{lineOffset,syntaxState,dirty:false,editable:doc.size<=C.patchMaxBytes&&p.lineStyle!=="mixed"})}
+export async function previousChunk(link,doc){if(!doc.large||!doc.history.length)return;const old=doc.history.at(-1),p=await readPage(link,doc.rootId,doc.path,doc,old.start);doc.history.pop();Object.assign(doc,p,{lineOffset:old.lineOffset,syntaxState:old.syntaxState,dirty:false,editable:doc.size<=C.patchMaxBytes&&p.lineStyle!=="mixed"})}
 export function encodeText(text,style="lf"){if(style==="mixed")throw Error("mixed_line_endings");const data=new TextEncoder().encode(style==="crlf"?text.replace(/\r?\n/g,"\r\n"):text);if(data.length>C.editBytes)throw Error("too_large");let s="";for(const v of data)s+=String.fromCharCode(v);return btoa(s)}
