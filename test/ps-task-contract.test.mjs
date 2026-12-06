@@ -43,7 +43,7 @@ test("full grant accepts a raw script without diagnostic consent; ungranted raw 
  const command="Get-Date | Select-Object -ExpandProperty Year";
  assert.equal((await f.api.call("ps_status")).fullCommandAuthorized,true);
  const t=await f.api.call("ps_execute",{command});
- assert.equal(f.invocation()[1].at(-1),command);
+ assert.equal(Buffer.from(f.invocation()[1].at(-1),"base64").toString("utf16le"),command);
  await f.api.call("ps_cancel",{id:t.id});
  await new Promise(resolve=>setImmediate(resolve));
  full=false;await assert.rejects(f.api.call("ps_execute",{command}),/execution_not_authorized/);
@@ -54,7 +54,7 @@ test("verified remote full grant is independent of the local diagnostics timer",
  const command="Write-Output 'hello'";
  await assert.rejects(f.api.call("ps_execute",{command},{remote:true}),/execution_not_authorized/);
  const t=await f.api.call("ps_execute",{command},{remote:true,remoteGrant:true});
- assert.equal(f.invocation()[1].at(-1),command);
+ assert.equal(Buffer.from(f.invocation()[1].at(-1),"base64").toString("utf16le"),command);
  assert.equal((await f.api.call("ps_task_status",{id:t.id},{remote:true,owned:true})).id,t.id);
  }finally{f.api.close()}
 });
@@ -64,3 +64,5 @@ test("chat audit is persisted before launch and terminal result waits for final 
  try{const t=await api.call("ps_execute",{command:"Write-Output 42"},{audit:{required:true,valid:()=>true}});assert.equal(spawned,1);assert.equal(t.logState,"pending");child.emit("close",0);const end=await api.call("ps_task_status",{id:t.id});assert.equal(end.logState,"saved");assert.deepEqual(events,[["start","running"],["finish","completed"]])}finally{api.close()}
 });
 test("audit failure blocks actual PowerShell launch",async()=>{let spawned=false;const api=createPsTasks({policy,ps:"powershell.exe",fullAccess:()=>true,onStart:async()=>{throw Error("disk unavailable")},launch:()=>{spawned=true;throw Error("unexpected")}});try{await assert.rejects(api.call("ps_execute",{command:"Write-Output 42"},{audit:{required:true,valid:()=>true}}),/ps_record_required/);assert.equal(spawned,false)}finally{api.close()}});
+
+test("exit drains stdout and completes without waiting forever for close",async()=>{const f=fixture();try{const t=await f.api.call("ps_execute",{command:"date"});f.child().stdout.write("ok");f.child().emit("exit",0);await new Promise(resolve=>setTimeout(resolve,1600));const end=await f.api.call("ps_task_output",{id:t.id});assert.equal(end.state,"completed");assert.equal(end.exitCode,0);assert.equal(end.contentBase64,"b2s=");const next=await f.api.call("ps_execute",{command:"date"});assert.notEqual(next.id,t.id)}finally{f.api.close()}});
