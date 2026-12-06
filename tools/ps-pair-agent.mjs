@@ -19,8 +19,8 @@ export function decodePsBytes(bytes,preferred="windows-1252"){
  return {encoding,uncertain,text};
 }
 const maskSecrets=s=>String(s).replace(/((?:api[_ -]?key|token|password|authorization|secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s;]+)/gi,"$1[REDACTED]").replace(/Bearer\s+[^\s]+/gi,"Bearer [REDACTED]").replace(/\bsk-[A-Za-z0-9_-]+/g,"[REDACTED]");
-export function makePsRecord(t,encoding){
- const streams=["stdout","stderr"].map(stream=>{const raw=Buffer.concat(t.output.filter(x=>x.stream===stream).map(x=>x.data)),decoded=decodePsBytes(raw,encoding);return {stream,encoding:decoded.encoding,uncertain:decoded.uncertain,text:maskSecrets(decoded.text),bytes:raw.length,...(decoded.uncertain&&maskSecrets(decoded.text)===decoded.text?{rawBase64:raw.toString("base64")}: {})}});
+export function makePsRecord(t,encoding,limit=8192){
+ const streams=["stdout","stderr"].map(stream=>{const all=Buffer.concat(t.output.filter(x=>x.stream===stream).map(x=>x.data)),raw=all.subarray(0,Math.floor(limit/2)),decoded=decodePsBytes(raw,encoding);return {stream,encoding:decoded.encoding,uncertain:decoded.uncertain,text:maskSecrets(decoded.text),bytes:all.length,truncated:raw.length<all.length,...(decoded.uncertain&&maskSecrets(decoded.text)===decoded.text?{rawBase64:raw.toString("base64")}: {})}});
  return {type:"powershell",id:t.id,command:maskSecrets(t.command),state:t.state,started:t.started,ended:t.ended,exitCode:t.exitCode,truncated:t.truncated,streams};
 }
 // Diagnostic aliases remain restricted; raw scripts require the explicit full grant.
@@ -31,7 +31,7 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  const localFull=()=>fullAccess()===true;
  const active=()=>diagnosticActive()||localFull();
  const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,error:t.error??null,bytes:t.bytes,truncated:t.truncated,...(t.audit?{logState:t.logState??"pending"}:{})});
- const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);clearTimeout(t.drainTimer);clearTimeout(t.killTimer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});t.logPromise=Promise.resolve().then(()=>onFinish(makePsRecord(t,outputEncoding),t.audit)).then(()=>{if(t.audit)t.logState="saved"}).catch(e=>{if(t.audit)t.logState="failed";record({event:"ps_record_failed",trace:t.id,ok:false,reason:e.code||"record_failed"})});};
+ const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);clearTimeout(t.drainTimer);clearTimeout(t.killTimer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});t.logPromise=Promise.resolve().then(()=>onFinish(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit)).then(()=>{if(t.audit)t.logState="saved"}).catch(e=>{if(t.audit)t.logState="failed";record({event:"ps_record_failed",trace:t.id,ok:false,reason:e.code||"record_failed"})});};
  const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;t.state="stopping";t.reason=state;clearTimeout(t.timer);if(!t.child)return;try{t.child.kill()}catch{t.error="termination_unconfirmed"}if(t.ended!==undefined)return;t.killTimer=setTimeout(()=>{if(t.ended!==undefined)return;if(t.exited){finish(t,state,t.exitCode);return}t.error="termination_unconfirmed";t.child.stdout?.destroy();t.child.stderr?.destroy();finish(t,state)},P.killGraceMs??3000);};
  const revoke=()=>{expires=0;for(const t of tasks.values())stop(t,"revoked")};
  const timer=setInterval(()=>{if(expires&&!diagnosticActive()){expires=0;for(const t of tasks.values())if(t.authorization==="diagnostic")stop(t,"revoked")}for(const t of tasks.values())if(t.authorization==="local-full"&&!localFull())stop(t,"revoked")},250);timer.unref?.();
@@ -49,19 +49,19 @@ export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.n
  while(tasks.size>=P.maxTasks){const first=[...tasks.values()].find(t=>t.ended!==undefined&&(t.error!=="termination_unconfirmed"||t.exited));if(!first)throw fail("task_busy");tasks.delete(first.id)}
  const t={id:randomUUID(),command:args.command,authorization:access.remoteGrant?"remote-full":full?"local-full":"diagnostic",state:"running",started:clock(),bytes:0,truncated:false,output:[],audit:access.audit};
  tasks.set(t.id,t);
- if(t.audit?.required){try{await onStart(makePsRecord(t,outputEncoding),t.audit);t.logState="pending";if(t.reason||!t.audit.valid()||(!access.remoteGrant&&!localFull()&&!diagnosticActive()))throw fail("scope_expired")}catch(e){if(t.logState==="pending"){finish(t,t.reason||"failed");await t.logPromise}else tasks.delete(t.id);throw fail(e.code||"ps_record_required")}}
+ if(t.audit?.required){try{await onStart(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit);t.logState="pending";if(t.reason||!t.audit.valid()||(!access.remoteGrant&&!localFull()&&!diagnosticActive()))throw fail("scope_expired")}catch(e){if(t.logState==="pending"){finish(t,t.reason||"failed");await t.logPromise}else tasks.delete(t.id);throw fail(e.code||"ps_record_required")}}
  let child;try{child=launch(ps,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(Object.hasOwn(P.commands,args.command)?P.commands[args.command]:args.command,"utf16le").toString("base64")],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]})}catch(e){finish(t,"failed");await t.logPromise;throw fail("spawn_failed")}t.child=child;
- const append=(stream,chunk)=>{if(t.ended!==undefined)return;const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;stop(t,"output_limit")}};
+ const append=(stream,chunk)=>{if(t.ended!==undefined)return;const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;if(!full)stop(t,"output_limit")}};
  child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
  child.once("error",e=>{t.error=typeof e?.code==="string"&&/^[A-Z0-9_]+$/.test(e.code)?e.code:"spawn_failed";finish(t,"failed")});child.once("exit",code=>{t.exited=true;t.exitCode=code;clearTimeout(t.timer);clearTimeout(t.killTimer);if(t.ended!==undefined)return;t.drainTimer=setTimeout(()=>{t.child.stdout?.destroy();t.child.stderr?.destroy();finish(t,t.reason||(code===0?"completed":"failed"),code)},P.drainMs??1500)});child.once("close",code=>{t.exited=true;finish(t,t.reason||(code===0?"completed":"failed"),code)});
- if(t.ended===undefined&&!t.exited)t.timer=setTimeout(()=>stop(t,"timeout"),P.timeoutMs);return view(t);
+ if(t.ended===undefined&&!t.exited&&P.timeoutMs!==null)t.timer=setTimeout(()=>stop(t,"timeout"),P.timeoutMs);return view(t);
  }
  const t=tasks.get(args.id);if(!t)throw fail("task_not_found");
  if(name==="ps_cancel"){stop(t,"cancelled");return view(t)}
  if(t.ended!==undefined&&t.audit?.required)await t.logPromise;
  if(name==="ps_task_status")return view(t);
  const offset=args.offset??0;if(!Number.isSafeInteger(offset)||offset<0||offset>t.bytes)throw fail("invalid_offset");
- const data=Buffer.concat(t.output.map(x=>x.data)).subarray(offset);return {...view(t),offset,nextOffset:offset+data.length,encoding:"base64",contentBase64:data.toString("base64")};
+ const end=Math.min(t.bytes,offset+(P.outputPageBytes??P.maxOutputBytes)),parts=[];let at=0;for(const part of t.output){const next=at+part.data.length;if(next>offset&&at<end)parts.push(part.data.subarray(Math.max(0,offset-at),Math.min(part.data.length,end-at)));at=next;if(at>=end)break}const data=Buffer.concat(parts);return {...view(t),offset,nextOffset:offset+data.length,hasMore:offset+data.length<t.bytes,encoding:"base64",contentBase64:data.toString("base64")};
  }
  return {tools,call,revoke,active,close(){clearInterval(timer);revoke()}};
 }
