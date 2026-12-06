@@ -217,3 +217,10 @@ body[data-agent-workspace] .awChatHead #repoAdd:not([hidden]){display:inline-gri
 .awShellBody[data-chat-compact=true][data-chat-visible=true]{grid-template-columns:minmax(0,1fr)}
 .awDockOpening{position:absolute!important;inset:var(--aw-heading) 0 0!important;z-index:6!important}
 .awChatDock[hidden],.awChatRail[hidden]{display:none!important}
+
+body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #repoBack{display:none!important}
+.awChatScroll #workspace .wsComposer{position:sticky;bottom:0}
+.awChatScroll #repoList{width:100%;min-width:0;padding-inline:8px}
+.awChatScroll .repoTime{display:none}
+.awChatScroll .repoCard .repoInfo{flex:1}
+.awChatScroll .wsMessageLine .wsCard{max-width:var(--ws-message-width)}

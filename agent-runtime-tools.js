@@ -25,7 +25,7 @@ export function createAgentRuntime({api,fileActions=false,extended=true,repoId,w
  async function task(deviceId,operation,args={},confirm=false){if(workspaceAccess&&operation.startsWith("ps_")){guard();if(!workspaceAccess.valid()||deviceId!==workspaceAccess.deviceId)throw agentError("scope_expired");const value=await workspaceAccess.ps(operation,args);guard();return value}return request(P.task,{deviceId,operation,arguments:args,confirm,...(operation==="ps_execute"&&repoId?{chatRepoId:repoId}:{})})}
  async function remoteCall(name,args){
   validate(specs.find(t=>t.name===name),args);
-  if(name==="remote_devices"){if(workspaceAccess?.valid())return {devices:[{deviceId:workspaceAccess.deviceId,local:true}]};const v=await request(P.device,{action:"list"});return {devices:(v.devices??[]).filter(x=>validRemoteId(x.device_id)&&!x.revoked_at&&(!x.expires_at||Date.parse(x.expires_at)>Date.now())).map(x=>({deviceId:x.device_id,expiresAt:x.expires_at}))}}
+  if(name==="remote_devices"){if(workspaceAccess){if(!workspaceAccess.valid())throw agentError("scope_expired");return {devices:[{deviceId:workspaceAccess.deviceId,local:true}]}}const v=await request(P.device,{action:"list"});return {devices:(v.devices??[]).filter(x=>validRemoteId(x.device_id)&&!x.revoked_at&&(!x.expires_at||Date.parse(x.expires_at)>Date.now())).map(x=>({deviceId:x.device_id,expiresAt:x.expires_at}))}}
   const {deviceId,...params}=args;if(!validRemoteId(deviceId))throw agentError("invalid_device");
   if(name==="remote_status"){if(workspaceAccess?.valid()&&deviceId===workspaceAccess.deviceId)return {online:true,local:true};return request(P.status,{deviceId})}
   if(name==="ps_execute"){
@@ -35,7 +35,7 @@ export function createAgentRuntime({api,fileActions=false,extended=true,repoId,w
    if(raw){write();if(!status.fullCommandAuthorized)throw agentError("full_permission_required");const key=deviceId+"\n"+params.command;if(denied.has(key))throw agentError("user_denied");if(!await confirmCommand(params.command)){denied.add(key);throw agentError("user_denied")}guard()}
    const v=await task(deviceId,name,params,true);if(v?.id)tasks.add(deviceId+":"+v.id);return v;
   }
-  if(["ps_cancel","ps_task_status","ps_task_output"].includes(name)){if(name==="ps_cancel")write();if(workspaceAccess&&!tasks.has(deviceId+":"+params.id))throw agentError("invalid_task")}
+  if(["ps_cancel","ps_task_status","ps_task_output"].includes(name)){if(name==="ps_cancel")write();if((name==="ps_cancel"||workspaceAccess)&&!tasks.has(deviceId+":"+params.id))throw agentError("invalid_task")}
   if(name.startsWith("repo_")){
    const context=await task(deviceId,"repo_context"),matched=!!repoId&&typeof context?.root==="string"&&!!context.root&&typeof context.path==="string"&&context.path.split(/[\\/]/).filter(Boolean).at(-1)===String(repoId);
    if(name==="repo_context")return {matched};

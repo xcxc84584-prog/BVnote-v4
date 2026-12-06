@@ -6,7 +6,7 @@ import {resolve,extname,sep} from "node:path";
 import {chromium} from "playwright";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const types={".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",".html":"text/html"};
-const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body data-page="home"><header><button class="brand" id="repoBrandHome"><svg class="brand-logo" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="22"/><path d="M50 20 80 50 50 80 20 50Z"/></svg><span data-brand>Cluster Note</span></button><div class="headerActions"><button id="settings">Settings</button></div></header><main id="home">Home</main></body></html>';
+const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body data-page="home"><header><button class="brand" id="repoBrandHome"><svg class="brand-logo" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="22"/><path d="M50 20 80 50 50 80 20 50Z"/></svg><span data-brand>Cluster Note</span></button><div class="headerActions"><button id="settings">Settings</button></div></header><main><section id="home">Home<button id="fixtureRepository">Repository</button></section><section id="workspace" hidden>Chat<textarea id="fixtureChat"></textarea></section></main></body></html>';
 const server=createServer(async(req,res)=>{try{const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname);if(pathname==="/fixture"){res.writeHead(200,{"Content-Type":"text/html"});res.end(html);return}const file=resolve(root,"."+pathname);if(!file.startsWith(root.endsWith(sep)?root:root+sep))throw Error("invalid");const data=await readFile(file);res.writeHead(200,{"Content-Type":types[extname(file)]||"application/octet-stream"});res.end(data)}catch{res.writeHead(404);res.end()}});
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 let browser;
@@ -31,11 +31,13 @@ try{
    case "file.read":return {content:btoa(data),next:null,version:"fixture-version"};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
    default:throw Error("unexpected_operation");
   }};
-  window.workspace=createWorkspace({record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
+  window.workspace=createWorkspace({chatNavigation:{home:()=>{document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.workspace.route()},back:()=>false},record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
   await window.workspace.open();
  });
  await page.locator(".aw").waitFor({state:"visible"});
  assert.ok(await page.locator("#repoBrandHome span").isVisible());
+ if(viewport.width<760)await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();
+ await page.locator(".awChatDock #home").waitFor();await page.evaluate(()=>{document.getElementById("home").hidden=true;document.getElementById("workspace").hidden=false;window.workspace.route()});await page.locator(".awChatDock #workspace").waitFor();await page.locator("#fixtureChat").fill("preserve chat draft");await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();assert.equal(await page.locator("#fixtureChat").inputValue(),"preserve chat draft");await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();
  const h=await page.locator("header").boundingBox(),pane=await page.locator(".aw").boundingBox();assert.ok(pane.y>=h.y+h.height-1,"header must not overlap workspace");
  await page.getByRole("button",{name:"Open folder",exact:true}).first().click();
  await page.locator(".awPickerRow").getByText("C:\\Project",{exact:true}).click();
@@ -62,7 +64,7 @@ try{
  await page.getByRole("button",{name:"Reconfigure Local Agent",exact:true}).waitFor();
  await page.getByRole("button",{name:"Cancel",exact:true}).click();
  assert.equal(await page.locator(".awPicker").isVisible(),false);
- assert.equal(errors.length,0,errors.join("\n"));console.log("workspace browser smoke passed",viewport);
+ await page.evaluate(()=>window.workspace.clear());assert.ok(await page.locator("main>#workspace").isVisible());assert.equal(await page.locator(".awChatScroll[data-mounted]").count(),0);assert.equal(errors.length,0,errors.join("\n"));console.log("workspace browser smoke passed",viewport);
  await page.close();
  }
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
