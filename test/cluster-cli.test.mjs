@@ -1,2 +1,4 @@
 import test from "node:test";import assert from "node:assert/strict";import {planCommand} from "../cli/cluster.mjs";
 test("unified CLI delegates without shell or implicit authorization",()=>{assert.equal(planCommand(["tools"]).args[0],"tools/list");assert.deepEqual(JSON.parse(planCommand(["repo","list","device"]).args[1]),{deviceId:"device"});assert.throws(()=>planCommand(["ps","run","device","Get-Date"]));assert.equal(JSON.parse(planCommand(["ps","run","device","Get-Date","--confirm"]).args[1]).confirm,true);assert.equal(planCommand(["storage","status"]).script,"./agent-storage.mjs")});
+
+test("workspace roots CLI uses the read-only remote tool",()=>{const p=planCommand(["workspace","roots","device"]);assert.equal(p.args[0],"workspace_roots");assert.deepEqual(JSON.parse(p.args[1]),{deviceId:"device"});assert.throws(()=>planCommand(["workspace","roots","device","C:\\Other"]))});
