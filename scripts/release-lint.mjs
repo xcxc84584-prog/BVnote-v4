@@ -13,6 +13,8 @@ function literals(path,line){
  if(path==="linkcore.js")line=line.replace(/\bversion:"\d+\.\d+\.\d+"/,"");
  if(path==="index.html")line=line.replace(/id="version">v\d+\.\d+\.\d+<\/footer>/,"");
  if(path==="package.json")line=line.replace(/^\s*"version"\s*:\s*"\d+\.\d+\.\d+"\s*,?\s*$/,"");
+ // Pinned third-party package URLs are dependency versions, not application releases.
+ if(path==="core/agent.js")line=line.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@xterm\/(?:xterm|addon-fit)@\d+\.\d+\.\d+\//g,"");
  const found=[];
  // Generated cache references are permitted only on local resource paths.
  line=line.replace(/(?:\.{1,2}\/|\/)?[\w./-]+\.(?:js|mjs|css|html)\?v=\d{3,}(?!\d)/g,match=>{return "";});

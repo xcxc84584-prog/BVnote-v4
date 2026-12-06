@@ -32,3 +32,30 @@ body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,
 .awTerminal{height:100%;min-width:0;min-height:0;overflow:hidden;padding:4px;box-sizing:border-box}.awTerminal .xterm{height:100%}
 
 .awContext{position:absolute;z-index:15;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px;max-height:100%;overflow:auto;min-width:140px;box-shadow:0 3px 12px color-mix(in srgb,var(--text) 12%,transparent)}.awContext button{display:flex;width:100%;align-items:center;gap:8px;text-align:start;white-space:nowrap}.awContext button:last-child{color:var(--aw-danger,#d45b5b)}.awPage{display:flex;align-items:center;justify-content:space-between;gap:4px;height:36px;overflow:auto;font-size:.75rem;white-space:nowrap}
+
+body[data-agent-workspace] header{z-index:20}
+.aw{max-width:none;justify-items:stretch;gap:0;width:auto}
+.awTools{z-index:22}.awTools button{display:flex;align-items:center;gap:8px}
+body[data-page="home"] .awContext{right:auto;bottom:auto;min-width:140px;max-width:calc(100% - 8px)}
+.awCodeShell{position:relative;height:100%;min-height:0;overflow:hidden;font:13px/var(--aw-line-height) ui-monospace,monospace;--aw-gutter:6ch;--aw-pad:8px}
+.awPaged{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.awCodeShell .awCodeInput,.awCode,.awGutter{font:inherit;line-height:var(--aw-line-height);letter-spacing:normal;tab-size:4}
+.awCodeShell .awCodeInput{position:absolute;inset:0 0 0 var(--aw-gutter);width:calc(100% - var(--aw-gutter));height:100%;margin:0;padding:var(--aw-pad);border:0;outline-offset:-2px;white-space:pre;overflow:auto;overflow-wrap:normal;resize:none;caret-color:var(--text);background:transparent;color:var(--text)}
+.awCodeShell[data-ready=true] .awCodeInput{color:transparent;-webkit-text-fill-color:transparent}
+.awCodeShell[data-ready=true] .awCodeInput::selection{background:var(--hover);color:var(--text);-webkit-text-fill-color:var(--text)}
+.awCode{position:absolute;inset:0 0 0 var(--aw-gutter);overflow:hidden;padding:var(--aw-pad);pointer-events:none}
+.awCodeContent{width:max-content;min-width:100%;white-space:pre}
+.awCodeLine,.awLineNumber{height:calc(1em * var(--aw-line-height));line-height:var(--aw-line-height);white-space:pre}
+.awGutter{position:absolute;inset:0 auto 0 0;width:var(--aw-gutter);overflow:hidden;padding:var(--aw-pad) 5px;background:var(--surface);border-inline-end:1px solid var(--border);color:var(--muted);text-align:end;user-select:none;pointer-events:none}
+.awCodeShell:not([data-ready=true]) .awCode,.awCodeShell[data-composing=true] .awCode{visibility:hidden}
+.awCodeShell[data-composing=true] .awCodeInput{color:var(--text);-webkit-text-fill-color:var(--text)}
+.awCode [data-token=keyword]{color:var(--syntax-keyword,var(--text))}
+.awCode [data-token=type]{color:var(--syntax-type,var(--text))}
+.awCode [data-token=function]{color:var(--syntax-function,var(--text))}
+.awCode [data-token=string]{color:var(--syntax-string,var(--text))}
+.awCode [data-token=number]{color:var(--syntax-number,var(--text))}
+.awCode [data-token=comment]{color:var(--syntax-comment,var(--text))}
+.awCode [data-token=operator]{color:var(--syntax-operator,var(--text))}
+.awCode [data-token=property]{color:var(--syntax-property,var(--text))}
+.awCode [data-token=meta]{color:var(--syntax-meta,var(--text))}
+@media(max-width:480px){.awCodeShell{font-size:16px}}

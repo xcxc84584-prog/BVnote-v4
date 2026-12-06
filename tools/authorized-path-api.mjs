@@ -182,7 +182,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
   const start=performance.now();let ok=false,bytes=0,source=null,output=null,tmp=null,identity=null;
   try{
    const p=normalizePath(args.path),{version:expected,offset,length,content}=args;
-   if(typeof expected!=="string"||!Number.isSafeInteger(offset)||!Number.isSafeInteger(length)||offset<0||length<0||length>W.chunkBytes||typeof content!=="string"||content.length>Math.ceil(W.editBytes/3)*4||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(content))throw deny("invalid_patch");
+   if(typeof expected!=="string"||!Number.isSafeInteger(offset)||!Number.isSafeInteger(length)||offset<0||length<0||length>W.editBytes||typeof content!=="string"||content.length>Math.ceil(W.editBytes/3)*4||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(content))throw deny("invalid_patch");
    const replacement=Buffer.from(content,"base64");if(replacement.length>W.editBytes)throw deny("too_large");
    const meta=await verified(p,expected,guard,12);if(meta.kind!=="file"||meta.size>W.patchMaxBytes||offset+length>meta.size)throw deny("invalid_patch_range");
    const target=await snapshot(p,expected);tmp=path.win32.join(path.win32.dirname(p),".cluster-"+randomUUID()+".tmp");

@@ -1,7 +1,7 @@
 // Single-port Windows pairing, user control and scoped file gateway.
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
-import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync} from "node:fs";
+import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,watch} from "node:fs";
 import {readdir} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
@@ -145,22 +145,27 @@ async function main(){
    const {createWorkspaceTerminals,loadNativePty}=await import("./tools/workspace-terminal.mjs");
    const terminals=createWorkspaceTerminals({pty:await loadNativePty(),ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
-   const disconnectControl=control.disconnect;control.disconnect=()=>{terminals.closeAll();workspaceRoots.clear();disconnectControl()};
+   function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;try{terminals.closeRoot(rootId)}finally{r.watcher?.close();workspaceRoots.delete(rootId)}}
+   const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){try{stopRoot(id)}catch{}}},WS.watchLeaseMs);watchLease.unref?.();
+   const disconnectControl=control.disconnect;control.disconnect=()=>{terminals.closeAll();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();disconnectControl()};
+   function monitor(r){try{const watcher=watch(r.path,{recursive:true,persistent:false},()=>{r.revision++;r.events++});r.watcher=watcher;watcher.on("error",()=>{watcher.close();r.watcher=null;r.revision++})}catch{r.watcher=null}}
+   function rootInfo(rootId,r){return {rootId,absolutePath:r.path,deviceId,revision:r.revision,watching:!!r.watcher}}
+   function rootStatus(actor){return [...workspaceRoots].filter(([,r])=>r.actor===actor).map(([rootId,r])=>{if(r.events){record({event:"workspace_watch_batch",count:r.events,ok:true});r.events=0}return {rootId,revision:r.revision,watching:!!r.watcher}})}
    control.workspace=async value=>{
     const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
     if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
     const {operation,args}=value;
-    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available};
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
     if(operation==="root.open"){
       const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
       const meta=await coreAPI.call("fs_stat",{path:target},guard);guard();if(meta.kind!=="directory")throw wsError("not_directory");
-      for(const [rootId,r] of workspaceRoots)if(r.actor===actor&&r.path.toLowerCase()===meta.path.toLowerCase())return {rootId,absolutePath:r.path,deviceId};
+      for(const [rootId,r] of workspaceRoots)if(r.actor===actor&&r.path.toLowerCase()===meta.path.toLowerCase())return rootInfo(rootId,r);
       if(workspaceRoots.size>=WS.rootMax)throw wsError("root_limit");
-      const rootId=randomUUID();workspaceRoots.set(rootId,{actor,path:meta.path});return {rootId,absolutePath:meta.path,deviceId};
+      const rootId=randomUUID(),r={actor,path:meta.path,revision:0,events:0,watcher:null};workspaceRoots.set(rootId,r);monitor(r);return rootInfo(rootId,r);
     }
     const r=workspaceRoots.get(args.rootId);if(!r||r.actor!==actor)throw wsError("invalid_root");
-    if(operation==="root.close"){terminals.closeRoot(args.rootId);workspaceRoots.delete(args.rootId);return {ok:true}}
+    if(operation==="root.close"){stopRoot(args.rootId);return {ok:true}}
     if(operation.startsWith("terminal.")&&Object.values(WS.methods).includes(operation)){if(operation==="terminal.create")await coreAPI.call("fs_stat",{path:r.path},guard);guard();if(workspaceRoots.get(args.rootId)!==r)throw wsError("invalid_root");return terminals.call(operation,args,actor,r)}
     if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_")&&!operation.startsWith("workspace."))throw wsError("invalid_operation");
     const {rootId,...payload}=args;const target=normalizePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
@@ -177,7 +182,7 @@ async function main(){
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
    const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name))return psTasks.call(name,args);if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
-   api={...coreAPI,tools,call,async close(){terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
+   api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
    const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");

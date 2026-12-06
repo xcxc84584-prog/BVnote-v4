@@ -37,7 +37,7 @@ jobs:
           node-version: '22'
       - run: node scripts/release.mjs --check
       - name: Windows authorized path CRUD regression
-        run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs
+        run: node --test test/authorized-path-api.test.mjs test/path-control.test.mjs test/workspace-disk.test.mjs test/workspace-terminal.test.mjs
       - name: Generate actual CMD and PS1 downloads
         shell: pwsh
         run: node test-support/generate-ps-setup.mjs
