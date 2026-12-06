@@ -87,7 +87,7 @@ export function createWorkspace({record,context,configure,permissions,paired,res
    const changed=new Set(),affected=new Map(),fullScan=new Set(),ack=[];
    for(const root of [...roots.values()]){
     if(!live()||naming||batchBusy)return;if(!requested.some(x=>x.rootId===root.rootId))continue;
-    const update=info.roots?.find(r=>r.rootId===root.rootId);let full=forceReconcile||!watchSupported||!root.watching||!update?.watching||Date.now()-(root.reconcileAt||0)>=C.watchSync.reconcileMs;
+    const update=info.roots?.find(r=>r.rootId===root.rootId);let full=forceReconcile||!root.watching||!update?.watching||Date.now()-(root.reconcileAt||0)>=C.watchSync.reconcileMs;
     if(!update){try{if(!await recoverRoot(root,id))return;full=true}catch(e){failed=true;for(const d of docs.values())if(d.rootId===root.rootId&&!d.isTerminal){d.conflict=true;d.area.readOnly=true}operationError("root.recover",e);continue}}
     const revision=update?.revision??root.revision;
     const dirty=revision!==root.revision;root.watching=update?.watching??root.watching;
@@ -108,7 +108,7 @@ export function createWorkspace({record,context,configure,permissions,paired,res
    }
    if(!live()||naming||batchBusy)return;
    for(const {root,revision,full} of ack){if(retryDocs.has(root.rootId)){failed=true;continue}root.revision=revision;if(full)root.reconcileAt=Date.now()}
-   if(changed.size)record("storage",C.events.action,{operation:"disk.sync",ok:!failed,count:changed.size,full:fullScan.size,durationMs:Math.round(performance.now()-started)});
+   for(const [key,node] of fileRows)if(!node.isConnected)fileRows.delete(key);if(changed.size)record("storage",C.events.action,{operation:"disk.sync",ok:!failed,count:changed.size,full:fullScan.size,durationMs:Math.round(performance.now()-started)});
    forceReconcile=failed;
   }catch(e){if(live()){failed=true;forceReconcile=true;setState("error");for(const d of docs.values()){if(d.isTerminal){d.terminalState="error";d.terminal?.suspend?.()}else{d.conflict=true;d.area.readOnly=true}}record("error",C.events.action,{operation:"disk.sync",ok:false,reason:safeCode(e)})}}
   finally{polling=false;if(id===epoch)lastPollFailed=failed;else if(opened)schedule(0)}
@@ -127,37 +127,33 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  }
  function safeCode(e){return typeof e?.message==="string"&&/^[a-z_]{1,64}$/.test(e.message)?e.message:"workspace_failed"}
  function operationError(operation,e){const reason=safeCode(e);record("error",C.events.action,{operation,reason,ok:false});setState("error",w("error")+" ("+reason+")")}
- async function fill(root,path,target,offset=0){
-  const generation=treeGeneration;if(target.dataset.loading===String(generation))return false;target.dataset.loading=String(generation);const id=epoch;
+ async function fill(root,path,target,offset=0,preserveLoaded=false){
+  const generation=treeGeneration;if(target.dataset.loading===String(generation))return false;target.dataset.loading=String(generation);const id=epoch,rootId=root.rootId;const current=()=>id===epoch&&generation===treeGeneration&&roots.get(rootId)===root&&target.isConnected&&!(naming&&target.contains(naming.input));
   try{let state=directories.get(target);if(!state){state={items:new Map(),loaded:0,next:null};directories.set(target,state)}
-   const result=await link.request("file.list",{rootId:root.rootId,path,offset});if(id!==epoch||generation!==treeGeneration||!roots.has(root.rootId)||!target.isConnected||naming&&target.contains(naming.input))return false;
-   const rows=offset?new Map(state.items):new Map(),frag=document.createDocumentFragment();for(const item of result.items){
+   let result=await link.request("file.list",{rootId,path,offset});if(!current())return false;let items=[...result.items],nextPage=result.next;while(preserveLoaded&&items.length<state.loaded&&nextPage!==null&&nextPage!==undefined){const page=await link.request("file.list",{rootId,path,offset:nextPage});if(!current())return false;if(page.next===nextPage)throw Error("invalid_page");items.push(...page.items);nextPage=page.next}result={items,next:nextPage};
+   const rows=offset?new Map(state.items):new Map();for(const item of result.items){
     const key=item.kind+":"+item.name,p=joinPath(path,item.name);let node=state.items.get(key);
     if(!node){if(item.kind==="directory"){const sub=el("details"),s=el("summary"),inner=el("div"),actions=el("div","awRow");actions.append(menuButton(root,p,"directory"));s.append(glyph("folder"),el("span","awTreeName",item.name),actions);s.title=item.name;actions.onclick=e=>{e.preventDefault();e.stopPropagation()};sub.append(s,inner);sub.ontoggle=()=>{if(sub.open)void fill(root,p,inner)};node=sub;node.awChildren=inner;node.awPath=p}else{const row=el("div","awRow"),n=el("button");n.append(typeMark(p),el("span","awTreeName",item.name));n.title=item.name;n.onclick=()=>{selectedRoot=root.rootId;void openFile(root,p)};const menu=menuButton(root,p,"file");row.oncontextmenu=e=>{e.preventDefault();showContext(root,p,"file",false,menu)};row.append(n,menu);node=row}}
     if(item.kind==="file"){const fileKey=keyFor(device,p);fileRows.set(fileKey,node);if(active===fileKey){if(selectedFileRow&&selectedFileRow!==node)selectedFileRow.removeAttribute("aria-current");selectedFileRow=node;node.setAttribute("aria-current","true")}}rows.set(key,node)
    }
    // Preserve DOM identity when a listing has not changed.
    const previous=[...state.items.keys()],next=[...rows.keys()],same=previous.length===next.length&&previous.every((v,i)=>v===next[i])&&state.next===result.next;
-   if(!same||!target.childNodes.length){for(const node of rows.values())frag.append(node);if(result.next!==null)frag.append(btn("more",()=>void fill(root,path,target,result.next)));target.replaceChildren(frag)}
+   if(!same||!target.childNodes.length){const desired=[...rows.values()];if(result.next!==null){if(!state.more||state.next!==result.next)state.more=btn("more",()=>void fill(root,path,target,result.next));desired.push(state.more)}else state.more=null;const keep=new Set(desired);for(const child of [...target.children])if(!keep.has(child))child.remove();for(let i=0;i<desired.length;i++)if(target.children[i]!==desired[i])target.insertBefore(desired[i],target.children[i]||null)}
    for(const [key,old] of state.items)if(!rows.has(key)&&key.startsWith("file:")){const fileKey=keyFor(device,joinPath(path,key.slice(5)));if(fileRows.get(fileKey)===old)fileRows.delete(fileKey)}state.items=rows;state.next=result.next;state.loaded=rows.size;return true;
   }catch(e){if(id===epoch&&generation===treeGeneration)operationError("file.list",e);return false}finally{if(target.dataset.loading===String(generation))delete target.dataset.loading}
  }
- async function refreshDirectory(root,path,target){
-  const generation=treeGeneration,previous=directories.get(target),loaded=previous?.loaded||0;if(!await fill(root,path,target)||generation!==treeGeneration)return false;let state=directories.get(target);
-  while(state?.next!==null&&state?.next!==undefined&&state.loaded<loaded){const before=state.loaded;if(!await fill(root,path,target,state.next)||generation!==treeGeneration)return false;state=directories.get(target);if(!state||state.loaded<=before)break}
-  return true;
- }
+ async function refreshDirectory(root,path,target){return fill(root,path,target,0,true)}
  async function refreshTree(root,path,target){
   if(!await refreshDirectory(root,path,target))return false;
   for(const node of directories.get(target)?.items.values()||[])if(node.open&&node.awChildren&&!await refreshTree(root,node.awPath,node.awChildren))return false;
   return true;
  }
  async function refreshChanged(root,paths){
-  const parents=new Set([...paths].map(p=>p.slice(0,p.lastIndexOf("\\")).toLowerCase().replace(/\\$/,"")));
+  const changedPaths=new Set([...paths].map(p=>p.toLowerCase()));const parents=new Set([...paths].map(p=>p.slice(0,p.lastIndexOf("\\")).toLowerCase().replace(/\\$/,"")));
   const walk=async(path,target)=>{
    const key=path.toLowerCase().replace(/\\$/,"");
    if(parents.has(key)&&!await refreshDirectory(root,path,target))return false;
-   for(const node of directories.get(target)?.items.values()||[])if(node.open&&node.awChildren){const k=node.awPath.toLowerCase();if([...parents].some(p=>p===k||p.startsWith(k+"\\"))&&!await walk(node.awPath,node.awChildren))return false}
+   for(const node of directories.get(target)?.items.values()||[])if(node.open&&node.awChildren){const k=node.awPath.toLowerCase();if(changedPaths.has(k)){if(!await refreshTree(root,node.awPath,node.awChildren))return false}else if([...parents].some(p=>p===k||p.startsWith(k+"\\"))&&!await walk(node.awPath,node.awChildren))return false}
    return true;
   };
   return walk(root.absolutePath,root.children);
