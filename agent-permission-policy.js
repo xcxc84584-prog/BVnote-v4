@@ -32,7 +32,7 @@ export function prepareWorkspaceFullGrant(policy,now=Date.now()){
  if(!policy||typeof policy.enabled!=="boolean"||!Array.isArray(policy.rules))throw fail("invalid_policy");
  if(hasFullPowerShellGrant(policy,now))return null;
  const all=policy.rules.find(r=>r.path===C.allPath),other=policy.rules.filter(r=>r.path!==C.allPath);
- const candidate={path:C.allPath,mask:C.maxMask,mode:"auto",enabled:true,durationMinutes:all&&!all.deleted&&!ruleExpired(all,now)?all.durationMinutes:C.defaultMinutes,expiresAt:null};
+ const candidate={path:C.allPath,mask:C.maxMask,mode:"auto",enabled:true,durationMinutes:all&&!all.deleted&&all.mask===C.maxMask&&all.mode==="auto"&&!ruleExpired(all,now)?all.durationMinutes:C.workspaceQuickGrantMinutes,expiresAt:null};
  if(!hasFullPowerShellGrant({enabled:true,rules:[candidate,...other]},now))throw fail("restricted_paths");
  const rules=all?policy.rules.map(r=>r===all?candidate:r):[...policy.rules,candidate];
  const next=validatePolicy({enabled:true,rules},policy,now);
