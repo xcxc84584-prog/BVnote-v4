@@ -18,10 +18,11 @@ try{
  await page.evaluate(async()=>{
   const {createWorkspace}=await import("/agent-workspace/index.js");const root="C:\\Project",file=root+"\\main.js",file2=root+"\\main.cpp";
   const items=[{kind:"directory",name:"src"},{kind:"file",name:"main.cpp"},{kind:"file",name:"main.js"}],data="const answer = 42;\n",events=[];
-  window.workspaceEvents=events;window.writes=[];
+  window.workspaceEvents=events;window.writes=[];window.watchRevision=0;window.watchEvents=[];window.watchLists=[];window.watchRequests=0;window.externalChange=(name,kind="rename")=>{window.watchEvents.push({revision:++window.watchRevision,kind,relative:name})};
   const glyph=()=>{const node=document.createElement("span");node.className="agentGlyph";node.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor"/></svg>';return node};
   const request=async(method,args)=>{switch(method){
-   case "local.status":return {deviceId:"fixture-device",authorized:true,terminalReady:false,roots:[{rootId:"root1",revision:0,watching:true}]}; // old optional flag deliberately omitted
+   case "local.status":return {deviceId:"fixture-device",authorized:true,terminalReady:false,workspaceCapabilities:["root.changes"],roots:[{rootId:"root1",revision:window.watchRevision,watching:true}]}; // old optional flag deliberately omitted
+   case "root.changes":{window.watchRequests++;await new Promise(resolve=>setTimeout(resolve,100));const cursor=args.cursors.find(x=>x.rootId==="root1")?.revision??0;return {deviceId:"fixture-device",authorized:true,terminalReady:false,roots:[{rootId:"root1",revision:window.watchRevision,watching:true,full:false,changes:window.watchEvents.filter(e=>e.revision>cursor)}]}}
    case "root.locations":if(window.failLocations)throw Error("invalid_operation");return {locations:[{path:root,kind:"directory"}]};
    case "root.browse":return {path:root,parent:"C:\\",items,next:null};
    case "root.open":return {rootId:"root1",absolutePath:root,deviceId:"fixture-device",revision:0,watching:true};
@@ -29,9 +30,9 @@ try{
    case "root.list":return {roots:[{rootId:"root1",absolutePath:root,deviceId:"fixture-device",revision:0,watching:true}]};
    case "file.create":case "folder.create":items.push({kind:method==="file.create"?"file":"directory",name:args.path.split("\\").at(-1)});return {ok:true};
    case "file.rename":{const item=items.find(i=>i.name===args.path.split("\\").at(-1));if(!item)throw Error("not_found");item.name=args.destination.split("\\").at(-1);return {ok:true}}
-   case "file.list":return {items:args.path===root?items:args.path===root+"\\src"?[{kind:"directory",name:"deep"}]:args.path===root+"\\src\\deep"?[{kind:"file",name:"nested.js"}]:[],next:null};
-   case "file.stat":return {kind:"file",path:args.path,size:data.length,version:"fixture-version"};
-   case "file.read":return {content:btoa(data),next:null,version:"fixture-version"};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
+   case "file.list":{window.watchLists.push(args.path);return {items:args.path===root?items:args.path===root+"\\src"?[{kind:"directory",name:"deep"}]:args.path===root+"\\src\\deep"?[{kind:"file",name:"nested.js"},...(window.externalFile?[{kind:"file",name:window.externalFile}]:[])]:[],next:null}};
+   case "file.stat":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;return {kind:"file",path:args.path,size:changed?window.externalText.length:data.length,version:changed?"external-version":"fixture-version"}};
+   case "file.read":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;return {content:btoa(changed?window.externalText:data),next:null,version:changed?"external-version":"fixture-version"}};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
    default:throw Error("unexpected_operation");
   }};
   window.workspace=createWorkspace({chatNavigation:{home:()=>{document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.workspace.route()},back:()=>false},record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
@@ -62,6 +63,13 @@ try{
  const result=await page.evaluate(async()=>{const access=window.workspace.agentContext(),list=await access.call("workspace_list_files");const target=list.files.find(d=>d.path.endsWith("nested.js"));const data=await access.call("workspace_read_file",{id:target.id,offset:0});let denied=false;try{await access.call("workspace_read_file",{id:"not-open",offset:0})}catch{denied=true}return {data,denied}});assert.equal(result.data.text,"const answer = 42;\n");assert.equal(result.denied,true);
  const smart=page.locator(".awEditor textarea:visible");await smart.fill("");await smart.press("{");assert.equal(await smart.inputValue(),"{}");await smart.press("Enter");assert.equal(await smart.inputValue(),"{\n    \n}");await smart.press("Backspace");assert.equal(await smart.inputValue(),"{\n\n}");await smart.fill("const n = 2;");const buffer=await page.evaluate(async()=>{const access=window.workspace.agentContext(),list=await access.call("workspace_list_files"),d=list.files.find(x=>x.path.endsWith("nested.js"));return access.call("workspace_read_buffer",{id:d.id,offset:0})});assert.equal(buffer.text,"const n = 2;");assert.equal(buffer.dirty,true);
  await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Save all",exact:true}).click();await page.waitForFunction(()=>window.writes.some(p=>p.endsWith("nested.js")));
+ await page.waitForFunction(()=>window.watchRequests>0);
+ await page.evaluate(()=>{window.watchLists.length=0;window.externalFile="outside.js";window.externalChange("src\\deep\\outside.js")});
+ await page.locator(".awTree .awTreeName").getByText("outside.js",{exact:true}).waitFor();
+ const lists=await page.evaluate(()=>window.watchLists.slice());assert.ok(lists.some(p=>p.endsWith("\\src\\deep")));assert.ok(!lists.includes("C:\\Project"),"a nested change must not refresh the root listing");
+ await smart.fill("unsaved local draft");await page.evaluate(()=>{window.externalText="const external = true;\n";window.externalChange("src\\deep\\nested.js","modify")});
+ await page.waitForFunction(()=>window.workspaceEvents.some(e=>e[2]?.operation==="disk.sync"&&e[2]?.ok===true));assert.equal(await smart.inputValue(),"unsaved local draft");
+ await smart.fill("const n = 2;");await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Save all",exact:true}).click();
  await page.getByRole("button",{name:"Refresh",exact:true}).first().click();assert.equal(await page.locator(".awTree details[open]").count(),0);
  assert.equal(await page.locator(".awTab").count(),3);
  const palette=await page.locator(".awTabs").evaluate(e=>getComputedStyle(e).scrollbarColor);assert.notEqual(palette,"auto");
