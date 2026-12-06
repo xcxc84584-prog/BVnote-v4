@@ -28,7 +28,7 @@ import {createCloudSelection} from "./cloud-storage-selection.js?v=019";
 import {createStorageProgress} from "./storage-progress.js?v=019";
 import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=019";
 import {initRepositories} from "./repository-ui.js?v=019";
-import {initFaq} from "./faq-ui.js";
+import {initFaq} from "./faq-ui.js?v=019";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
