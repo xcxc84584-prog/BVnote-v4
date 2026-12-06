@@ -174,3 +174,17 @@ body[data-agent-workspace]>header .awTools{top:100%;right:46px}
 
 .awHead .awIconButton:focus-visible,.awTab button:focus-visible,.awSidebarToggle:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
 .awTab [role=tab]{flex:1;overflow:hidden}
+
+/* Palette-driven scrolling in Explorer, tabs, editor, dialogs and terminal. */
+.aw,.aw *,.awPicker,.awPicker *,.awTools,.awTools *{scrollbar-color:var(--border) var(--surface);scrollbar-width:thin}
+.aw,.awPicker,.awTools{color-scheme:inherit}
+.aw ::-webkit-scrollbar,.awPicker ::-webkit-scrollbar,.awTools ::-webkit-scrollbar{width:var(--aw-scrollbar,9px);height:var(--aw-scrollbar,9px)}
+.aw ::-webkit-scrollbar-track,.awPicker ::-webkit-scrollbar-track,.awTools ::-webkit-scrollbar-track{background:var(--surface)}
+.aw ::-webkit-scrollbar-thumb,.awPicker ::-webkit-scrollbar-thumb,.awTools ::-webkit-scrollbar-thumb{background:var(--border);border-radius:999px;border:2px solid var(--surface)}
+.aw ::-webkit-scrollbar-thumb:hover,.awPicker ::-webkit-scrollbar-thumb:hover,.awTools ::-webkit-scrollbar-thumb:hover{background:var(--text)}
+.aw ::-webkit-scrollbar-corner,.awPicker ::-webkit-scrollbar-corner{background:var(--surface)}
+.awExplorerRail{display:flex;align-items:flex-start;justify-content:center;background:var(--surface);border-inline-end:1px solid var(--border);min-width:0;padding-block:5px}
+.awBody[data-explorer-collapsed=true]{grid-template-columns:var(--aw-rail) minmax(0,1fr)}
+.awHead .awSidebarToggle{margin-inline-start:auto}
+.aw .awExplorerRail .awSidebarToggle{width:28px;height:30px;min-width:28px;min-height:30px}
+.awTools button:disabled{opacity:.45;cursor:default}

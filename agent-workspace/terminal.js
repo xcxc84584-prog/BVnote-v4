@@ -11,7 +11,7 @@ export async function openTerminal({link,rootId,host,valid,visible,record,onStat
  const {Terminal,FitAddon}=await loadEngine();if(!valid())throw Error("cancelled");
  if(typeof Terminal!=="function"||typeof FitAddon!=="function")throw Error("terminal_renderer_unavailable");
  const term=new Terminal({scrollback:C.scrollback,cursorBlink:false,allowProposedApi:false,convertEol:false,disableStdin:true}),fit=new FitAddon();
- const theme=()=>{const s=getComputedStyle(document.documentElement);term.options.theme={background:s.getPropertyValue("--bg").trim(),foreground:s.getPropertyValue("--text").trim(),cursor:s.getPropertyValue("--text").trim(),selectionBackground:s.getPropertyValue("--hover").trim()}};
+ const theme=()=>{const s=getComputedStyle(document.documentElement);term.options.theme={background:s.getPropertyValue("--bg").trim(),foreground:s.getPropertyValue("--text").trim(),cursor:s.getPropertyValue("--text").trim(),selectionBackground:s.getPropertyValue("--hover").trim(),scrollbarSliderBackground:s.getPropertyValue("--border").trim(),scrollbarSliderHoverBackground:s.getPropertyValue("--muted").trim(),scrollbarSliderActiveBackground:s.getPropertyValue("--text").trim()}};
  term.loadAddon(fit);theme();term.open(host);
  const size=()=>({cols:Math.max(C.minCols,Math.min(C.maxCols,term.cols||C.defaultCols)),rows:Math.max(C.minRows,Math.min(C.maxRows,term.rows||C.defaultRows))});
  let id,firstOutput=true,createdAt=performance.now(),disposed=false,stopped=false,pollTimer=0,raf=0,offset=0,queue=Promise.resolve(),inputSub,observer,themeObserver,lastSize="",polling=false,wantPoll=false;
