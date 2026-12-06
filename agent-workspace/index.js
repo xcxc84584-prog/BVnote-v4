@@ -4,6 +4,7 @@ import {words} from "./i18n.js?v=0112";
 import {keyFor,joinPath,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0112";
 import {mountEditor} from "./editor.js?v=0112";
 import {openTerminal} from "./terminal.js?v=0112";
+import {createWorkspaceLoadingScreen} from "./loading.js?v=0112";
 import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0112";
 const C=CORE.agentAPI.workspaceUI;
 export function createWorkspace({record,context,configure,permissions,paired,restore,request,closeMenus,glyph}){
@@ -17,21 +18,36 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  const rootButton=btn("root",()=>void addRoot(),"folderOpen"),refresh=btn("refresh",()=>void refreshAll(),"refresh");head.append(el("strong",null,"EXPLORER"),rootButton,refresh);explorer.append(head,tree);main.append(tabs,crumb,editor);body.append(explorer,main);pane.append(body,foot);document.body.append(pane);
  const tool=btn("tools",()=>{closeMenus();tools.hidden=!tools.hidden;tool.setAttribute("aria-expanded",String(!tools.hidden));record("ui",C.events.action,{operation:"tools.toggle",ok:true,opened:!tools.hidden})},"wrench");tool.className="iconButton";tool.hidden=true;tool.setAttribute("aria-expanded","false");const settings=document.getElementById("settings");settings.before(tool);
  const tools=el("nav","headerMenu awTools");tools.hidden=true;const ps=btn("terminal",()=>{tools.hidden=true;tool.setAttribute("aria-expanded","false");void createTerminal()},"terminal");ps.append(label(el("span"),"terminal"));tools.append(ps);settings.closest("header").append(tools);
- const gate=el("dialog","awGate"),gateHead=el("div","dialogHead"),gateTitle=el("h2"),gateClose=btn("close",()=>{requested=false;gate.close()}),gateMessage=el("p"),gateActions=el("div","repoActions"),cancel=btn("cancel",()=>{requested=false;gate.close()}),go=btn("configure",()=>{});gateHead.append(gateTitle,gateClose);gate.append(gateHead,gateMessage,gateActions);gateActions.append(cancel,go);document.body.append(gate);gate.addEventListener("cancel",()=>{requested=false});
- const loading=el("dialog","awLoading"),logo=document.querySelector(".brand-logo").cloneNode(true),progress=el("progress");loading.append(logo,el("strong",null,CORE.name),progress,label(el("p"),"loading"));document.body.append(loading);
+ const gate=el("dialog","awGate"),gateHead=el("div","dialogHead"),gateTitle=el("h2"),gateClose=btn("close",()=>clear(),"close"),gateMessage=el("p"),gateActions=el("div","repoActions"),cancel=btn("cancel",()=>clear()),go=btn("configure",()=>{});gateHead.append(gateTitle,gateClose);gate.append(gateHead,gateMessage,gateActions);gateActions.append(cancel,go);document.body.append(gate);gate.addEventListener("cancel",e=>{e.preventDefault();clear()});
+ const loading=el("dialog","awLoading"),logo=document.querySelector(".brand-logo").cloneNode(true),progress=el("progress"),loadingContent=el("div","awLoadingContent"),loadingText=label(el("p"),"loading");
+ loadingText.id="awLoadingText";loading.setAttribute("aria-labelledby",loadingText.id);progress.setAttribute("aria-labelledby",loadingText.id);loadingContent.append(logo,el("strong",null,CORE.name),progress,loadingText);loading.append(loadingContent);
+ const loadingScreen=createWorkspaceLoadingScreen(loading,progress,()=>clear());document.body.append(loading);
  function setState(s,detail=""){state=s;foot.dataset.state=s;const text=detail||w(s);if(status.textContent!==text)status.textContent=text}
  function paintActive(){const d=docs.get(active);setState(d?.isTerminal?d.terminalState||"synced":d?.dirty||d?.conflict?"unsynced":"synced");crumb.textContent=d?d.path:w("empty");for(const [k,v] of docs){v.panel.hidden=k!==active;v.tab.dataset.active=String(k===active);v.select.setAttribute("aria-selected",String(k===active))}d?.terminal?.resize?.();d?.view?.schedule()}
  function remember(){if(!valid()||!device)return;try{localStorage.setItem(C.rememberKey+":"+owner+":"+device,JSON.stringify([...roots.values()].map(x=>x.absolutePath)))}catch{}}
  function remembered(){try{const a=JSON.parse(localStorage.getItem(C.rememberKey+":"+owner+":"+device)||"[]");return Array.isArray(a)?a.filter(v=>typeof v==="string").slice(0,C.rootMax):[]}catch{return []}}
- function showGate(reason,action){label(gateTitle,reason);label(gateMessage,"explanation");label(go,action);go.onclick=()=>{gate.close();if(action==="configure")configure();else if(action==="authorize")permissions();else void open()};if(!gate.open)gate.showModal()}
+ function showGate(reason,action){loadingScreen.hide();label(gateTitle,reason);label(gateMessage,"explanation");label(go,action);go.onclick=()=>{loadingScreen.hide();gate.close();if(action==="configure")configure();else if(action==="authorize")permissions();else void open()};if(!gate.open)gate.showModal()}
  async function open(){
-  if(busy||opened||!context().user?.sub)return;busy=true;requested=true;owner=context().user.sub;scopeAtOpen=context().pathScope?.id;const id=++epoch,chain=beginInteraction(record,C.events.open);let ok=false;progress.removeAttribute("value");const delay=setTimeout(()=>{if(id===epoch&&busy&&!gate.open&&!loading.open)loading.showModal()},C.loadingDelayMs);
-  try{await stylesheetReady;await restore();if(id!==epoch||!valid()||!requested)return;if(!paired()){clearTimeout(delay);if(loading.open)loading.close();showGate("config","configure");return}
-   let info;try{info=await link.request("local.status")}catch{clearTimeout(delay);if(loading.open)loading.close();showGate("offline","configure");return}
-   if(!info.authorized){clearTimeout(delay);if(loading.open)loading.close();showGate("permission","authorize");return}
-   device=info.deviceId;terminalReady=info.terminalReady===true;const restorePaths=remembered();progress.max=2+restorePaths.length;progress.value=1;record("ui",C.events.stage,{chainId:chain.chainId,operation:"authorized",durationMs:Math.round(performance.now()-chain.start),ok:true});for(const path of restorePaths){if(id!==epoch||!valid())return;try{await openRoot(path,false)}catch{record("error",C.events.action,{operation:"root.restore",ok:false})}progress.value++}progress.value=progress.max;
-   if(id!==epoch||!valid())return;closeMenus();document.body.dataset.agentWorkspace="";layout();pane.hidden=false;tool.hidden=false;opened=true;requested=false;paintActive();schedule();ok=true;observeFrame(record,chain,()=>opened&&valid())
-  }catch{if(id===epoch&&requested&&valid()){if(loading.open)loading.close();showGate("error","retry")}record("error",C.events.open,{chainId:chain.chainId,ok:false})}finally{clearTimeout(delay);if(loading.open)loading.close();busy=false;finishInteraction(record,chain,ok?"complete":"cancelled")}
+  if(busy||opened||!context().user?.sub)return;
+  busy=true;requested=true;owner=context().user.sub;scopeAtOpen=context().pathScope?.id;
+  const id=++epoch,chain=beginInteraction(record,C.events.open),current=()=>id===epoch&&valid()&&requested;let ok=false;
+  function stage(operation,extra={}){record("ui",C.events.stage,{chainId:chain.chainId,operation,durationMs:Math.round(performance.now()-chain.start),ok:true,...extra})}
+  try{
+   closeMenus();loadingScreen.show();stage("loading.show");observeFrame(record,chain,()=>current()&&loadingScreen.visible());
+   await stylesheetReady;if(!current())return;
+   await restore();if(!current())return;
+   if(!paired()){showGate("config","configure");stage("loading.configuration");return}
+   let info;
+   try{info=await link.request("local.status")}catch{if(current()){showGate("offline","configure");stage("loading.offline")}return}
+   if(!current())return;
+   if(!info.authorized){showGate("permission","authorize");stage("loading.permission");return}
+   device=info.deviceId;terminalReady=info.terminalReady===true;const restorePaths=remembered();
+   loadingScreen.setProgress(1,2+restorePaths.length);stage("authorized");
+   for(let i=0;i<restorePaths.length;i++){if(!current())return;try{await openRoot(restorePaths[i],false)}catch{if(current())record("error",C.events.action,{operation:"root.restore",ok:false})}if(!current())return;loadingScreen.setProgress(i+2,2+restorePaths.length)}
+   if(!current())return;
+   loadingScreen.setProgress(2+restorePaths.length,2+restorePaths.length);closeMenus();document.body.dataset.agentWorkspace="";layout();pane.hidden=false;tool.hidden=false;opened=true;requested=false;paintActive();schedule();ok=true;stage("loading.complete");loadingScreen.hide();observeFrame(record,chain,()=>opened&&valid());
+  }catch{if(current()){showGate("error","retry");record("error",C.events.open,{chainId:chain.chainId,ok:false})}}
+  finally{loadingScreen.hide();busy=false;finishInteraction(record,chain,ok?"complete":"cancelled")}
  }
  function layout(){if(opened||busy)pane.style.setProperty("--aw-top",document.querySelector("header").getBoundingClientRect().bottom+"px")}
  function schedule(){clearTimeout(timer);if(opened&&document.visibilityState==="visible")timer=setTimeout(async()=>{try{await poll()}finally{schedule()}},C.refreshMs)}
@@ -90,14 +106,14 @@ export function createWorkspace({record,context,configure,permissions,paired,res
  async function reload(d){const id=epoch;const value=await readDocument(link,d.rootId,d.path,()=>id===epoch&&docs.has(d.key));if(id!==epoch||!docs.has(d.key))return;if(value.large!==d.large){d.conflict=true;setState("unsynced");return}Object.assign(d,value,{conflict:false});d.area.value=d.text;d.view?.setPage(d.syntaxState,d.lineOffset);d.area.readOnly=!d.editable;d.updatePage?.();paintActive()}
  async function save(){const d=docs.get(active);if(!d||d.isTerminal||!d.editable||d.area.readOnly||!d.dirty||d.pending||d.loadingChunk)return;const value=d.area.value;d.pending=true;setState("reading");try{const content=encodeText(value,d.lineStyle);const result=await link.request(d.large?"file.patch":"file.write",{rootId:d.rootId,path:d.path,version:d.version,content,...(d.large?{offset:d.start,length:d.end-d.start}:{encoding:"base64"})});d.version=result.version;d.size=result.size;if(d.large){d.end=d.start+result.replacementBytes;d.next=d.end<d.size?d.end:null;d.updatePage?.()}d.text=value;d.dirty=d.area.value!==value;d.conflict=false;paintActive()}catch{d.conflict=true;setState("error")}finally{d.pending=false}}
  sync.onchange=()=>{if(sync.checked&&!confirm(w("syncWarning")))sync.checked=false;record("ui",C.events.action,{operation:"sync.toggle",ok:true,enabled:sync.checked});if(sync.checked)void poll()};
- function clear(force=true){if(!force&&[...docs.values()].some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return false;if(!force&&[...docs.values()].some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return false;epoch++;requested=false;opened=false;clearTimeout(timer);if(gate.open)gate.close();if(loading.open)loading.close();for(const root of roots.values()){void link.request("root.close",{rootId:root.rootId}).catch(()=>{});root.node.remove()}roots.clear();for(const d of docs.values()){d.terminal?.dispose?.();d.view?.dispose();d.tab.remove();d.panel.remove()}docs.clear();clipboard=null;contextMenu.hidden=true;openingFiles.clear();active=null;owner=null;scopeAtOpen=null;pane.hidden=true;tool.hidden=true;tools.hidden=true;delete document.body.dataset.agentWorkspace;record("ui",C.events.close,{ok:true});return true}
+ function clear(force=true){if(!force&&[...docs.values()].some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return false;if(!force&&[...docs.values()].some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return false;epoch++;requested=false;opened=false;clearTimeout(timer);loadingScreen.hide();if(gate.open)gate.close();for(const root of roots.values()){void link.request("root.close",{rootId:root.rootId}).catch(()=>{});root.node.remove()}roots.clear();for(const d of docs.values()){d.terminal?.dispose?.();d.view?.dispose();d.tab.remove();d.panel.remove()}docs.clear();clipboard=null;contextMenu.hidden=true;openingFiles.clear();active=null;owner=null;scopeAtOpen=null;pane.hidden=true;tool.hidden=true;tools.hidden=true;delete document.body.dataset.agentWorkspace;record("ui",C.events.close,{ok:true});return true}
  document.getElementById("repoBrandHome").addEventListener("click",e=>{if(opened){e.preventDefault();e.stopImmediatePropagation();clear(false)}},true);
  document.addEventListener("keydown",e=>{if(!opened)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();void save()}if(e.key==="Escape")tools.hidden=true});
  foot.append(btn("save",()=>void save(),"write"));
  document.addEventListener("click",e=>{if(!contextMenu.contains(e.target))contextMenu.hidden=true;if(!tools.contains(e.target)&&!tool.contains(e.target)){tools.hidden=true;tool.setAttribute("aria-expanded","false")}});
  document.addEventListener("localechange",()=>{for(const [n,k] of labels)if(n.isConnected)n.textContent=w(k);else labels.delete(n);for(const n of document.querySelectorAll("[data-aw-label]")){n.title=w(n.dataset.awLabel);n.setAttribute("aria-label",n.title)}if(opened){const d=docs.get(active);crumb.textContent=d?d.path:w("empty");setState(state)}});
- document.addEventListener("agentrepositorysync",()=>{if(opened&&!valid()){clear();return}if(requested&&!busy&&!opened&&!gate.open&&!document.querySelector("dialog[open]"))void open()});
+ document.addEventListener("agentrepositorysync",()=>{if((opened||requested)&&!valid()){clear();return}if(requested&&!busy&&!opened&&!gate.open&&!document.querySelector("dialog[open]"))void open()});
  const routeObserver=new MutationObserver(()=>{if(document.body.dataset.page!==CORE.routes.home&&(opened||requested))clear()});routeObserver.observe(document.body,{attributes:true,attributeFilter:["data-page"]});
  document.addEventListener("visibilitychange",()=>{if(opened)schedule()});window.addEventListener("resize",layout,{passive:true});
- return {open,clear,back(){if(!opened)return false;if(!contextMenu.hidden){contextMenu.hidden=true;return true}if(!tools.hidden){tools.hidden=true;tool.setAttribute("aria-expanded","false");return true}clear(false);return true}};
+ return {open,clear,back(){if(loadingScreen.visible()||gate.open){clear();return true}if(!opened)return false;if(!contextMenu.hidden){contextMenu.hidden=true;return true}if(!tools.hidden){tools.hidden=true;tool.setAttribute("aria-expanded","false");return true}clear(false);return true}};
 }
