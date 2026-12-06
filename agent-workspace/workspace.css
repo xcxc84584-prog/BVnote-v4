@@ -25,7 +25,6 @@ body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,
 .awFooter[data-state=error]{--aw-state:#d45b5b}.awFooter[data-state=reading]{--aw-state:#629ee8}.awFooter[data-state=synced]{--aw-state:#4ca877}.awFooter[data-state=unsynced]{--aw-state:#d3a849}.awBar{background:var(--aw-state,var(--text))}
 .awFooter label{display:flex;align-items:center;gap:4px}.awFooter label input{width:auto}
 .awTools{position:absolute;right:48px;top:100%;z-index:50}
-.awLoading{text-align:center;display:grid;justify-items:center;gap:12px;padding:24px}.awLoading svg{width:72px;height:72px;fill:none;stroke:currentColor;stroke-width:3}.awLoading progress{width:100%}
 .awGate p{line-height:1.6}.awGate .repoActions{display:flex;gap:8px;justify-content:flex-end}
 @media(max-width:480px){.awBody{grid-template-columns:minmax(90px,32%) minmax(0,1fr)}.awHead{font-size:.75rem;gap:2px}.awHead button{padding:3px}.awRow{gap:1px}.awEditor textarea{font-size:16px}.awFooter{gap:4px}}
 
