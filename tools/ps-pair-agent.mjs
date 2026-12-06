@@ -142,6 +142,7 @@ async function main(){
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    // Browser workspace gateway: existing authenticated control channel and live policy only.
    const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
+   const {win32:winPath}=await import("node:path");let pickerActive=false;
    const {createWorkspaceTerminals,loadNativePty}=await import("./tools/workspace-terminal.mjs");
    const terminals=createWorkspaceTerminals({pty:await loadNativePty(),ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
@@ -157,6 +158,21 @@ async function main(){
     const {operation,args}=value;
     if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
+    if(operation==="root.pick"){
+     if(!["file","directory"].includes(args.kind)||pickerActive)throw wsError("picker_unavailable");
+     pickerActive=true;
+     // Fixed native dialogs. No caller-controlled script or shell arguments.
+     const script=args.kind==="file"?'$d=New-Object System.Windows.Forms.OpenFileDialog; $d.CheckFileExists=$true; $d.Multiselect=$false; if($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK){[Console]::WriteLine($d.FileName)}; $d.Dispose()':'$d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.ShowNewFolderButton=$false; if($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK){[Console]::WriteLine($d.SelectedPath)}; $d.Dispose()';
+     try{
+      const result=await new Promise((resolve,reject)=>{const child=spawn(ps,["-NoProfile","-STA","-Command","[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; "+script],{windowsHide:true,stdio:["ignore","pipe","ignore"]});let data="",done=false;
+       const end=(e,value)=>{if(done)return;done=true;clearTimeout(timeout);clearInterval(check);if(e){try{child.kill()}catch{}reject(e)}else resolve(value)};
+       const timeout=setTimeout(()=>end(wsError("picker_timeout")),WS.explorer.pickerTimeoutMs),check=setInterval(()=>{try{guard()}catch(e){end(e)}},WS.explorer.pickerGuardMs);
+       child.stdout.setEncoding("utf8");child.stdout.on("data",s=>{data+=s;if(data.length>CORE.agentAPI.permissionPolicy.maxPath*2)end(wsError("invalid_path"))});child.on("error",()=>end(wsError("picker_unavailable")));child.on("close",code=>code===0?end(null,data.trim()):end(wsError("picker_unavailable")));
+      });
+      guard();if(!result)return {cancelled:true};const target=normalizePath(result),m=await coreAPI.call("fs_stat",{path:target},guard);if(m.kind!==args.kind)throw wsError("invalid_path");
+      const folder=m.kind==="file"?winPath.dirname(m.path):m.path;const root=await control.workspace({operation:"root.open",args:{path:folder}});guard();return {root,filePath:m.kind==="file"?m.path:null};
+     }finally{pickerActive=false}
+    }
     if(operation==="root.list"){const roots=[];for(const [rootId,r] of workspaceRoots){if(r.actor!==actor||r.closing)continue;try{const m=await coreAPI.call("fs_stat",{path:r.path},guard);if(m.kind==="directory")roots.push(rootInfo(rootId,r))}catch{}}guard();return {roots}}
     if(operation==="root.open"){
       const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");

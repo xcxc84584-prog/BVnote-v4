@@ -58,3 +58,32 @@ body[data-page="home"] .awContext{right:auto;bottom:auto;min-width:140px;max-wid
 .awCode [data-token=property]{color:var(--syntax-property,var(--text))}
 .awCode [data-token=meta]{color:var(--syntax-meta,var(--text))}
 @media(max-width:480px){.awCodeShell{font-size:16px}}
+
+/* Workspace owns compact, visible SVG buttons, independent of Agent dialog scoping. */
+.aw .agentGlyph,.awGate .agentGlyph,.awTools .agentGlyph{display:inline-flex;align-items:center;justify-content:center;flex:none;width:1.15rem;height:1.15rem;color:inherit}
+.aw .agentGlyph svg,.awGate .agentGlyph svg,.awTools .agentGlyph svg{display:block;width:100%;height:100%;flex:none;overflow:visible}
+.aw .awIconButton,.awGate .awIconButton{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;min-width:30px;min-height:30px;padding:4px;border:0;background:transparent;color:var(--text);border-radius:6px}
+.aw .awIconButton:hover,.awGate .awIconButton:hover{background:var(--hover)}
+.awBody{grid-template-columns:var(--aw-explorer-width,28%) var(--aw-splitter-width,6px) minmax(0,1fr)}
+.awSplitter{background:var(--border);cursor:col-resize;touch-action:none;position:relative;outline-offset:-2px}
+.awSplitter:before{content:"";position:absolute;inset:0 -5px;z-index:2}
+.awSplitter:hover,.awBody[data-resizing=true] .awSplitter{background:var(--text)}
+.awBody[data-resizing=true]{user-select:none}
+.awExplorer{border-inline-end:0}.awHead{gap:2px;padding:4px}.awHead strong{font-size:.78rem}
+.awTree details>summary{display:flex;align-items:center;gap:4px;min-height:30px;list-style:none;padding-inline:2px}
+.awTree details>summary::-webkit-details-marker{display:none}
+.awTree details>summary:before{content:"›";flex:none;width:.65em;color:var(--muted)}
+.awTree details[open]>summary:before{transform:rotate(90deg)}
+.awTree summary .awRow{margin-inline-start:auto;flex:none;gap:0}
+.awTree .awRow>button:first-child{display:flex;align-items:center;gap:5px}
+.awTree .awRow>button:first-child .agentGlyph{flex:none}
+.awEmpty{display:grid;gap:5px;padding:8px;justify-items:stretch}
+.awEmpty button{border:1px solid var(--border);text-align:start;white-space:normal;overflow-wrap:anywhere}
+.awGate{width:min(420px,calc(100vw - 32px));color:var(--text);background:var(--bg)}
+.awGate[open]{display:grid;gap:16px}.awGate .dialogHead{display:flex;align-items:center;gap:8px}.awGate .dialogHead h2{flex:1;font-size:1.1rem;margin:0}
+.awGate .awGateClose{margin-inline-start:auto}.awGateIcon{display:grid;place-items:center}.awGateIcon .agentGlyph{width:42px;height:42px}
+.awGateReason,.awGate p{text-align:center}.awGate .repoActions button{flex:1;border-radius:999px;min-width:0;padding:8px 10px}
+.awGate .awPrimary{background:var(--text);color:var(--bg)}
+.awContext hr{width:100%;border:0;border-top:1px solid var(--border);margin:4px 0}
+.awTools button.awIconButton{width:auto;height:auto;min-height:36px;display:flex}
+@media(max-width:480px){.awHead{flex-wrap:wrap}.awHead strong{flex-basis:100%}.aw .awIconButton{width:27px;height:27px;min-width:27px;min-height:27px}}
