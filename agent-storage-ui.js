@@ -3,6 +3,7 @@ import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0115";
 import {createPathControlClient} from "./path-control-client.js?v=0115";
 import {initLocalPS} from "./local-ps-ui.js?v=0115";
 import {initPermissionManager} from "./permission-manager-ui.js?v=0115";
+import {hasFullPowerShellGrant,prepareWorkspaceFullGrant} from "./agent-permission-policy.js?v=0115";
 import {initAiAgentConfig} from "./ai-agent-config.js?v=0115";
 import {CORE} from "./linkcore.js?v=0115";
 import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0115";
@@ -21,10 +22,42 @@ export function initAgentStorage({t,record,context,chatNavigation=null,loginCred
  const pathControl=createPathControlClient({context:workspaceContext,loginCredential,recoverLogin,record,glyph:name=>glyph(name)});
  const localPS=initLocalPS({t,record,context:workspaceContext,glyph:name=>glyph(name),pathControl,loginCredential,recoverLogin,openPermissions:()=>permissions.open("ps")});
  const permissions=initPermissionManager({t,record,context,loginCredential,recoverLogin,invalidateLogin,openLegacy:()=>openStorage("grants"),openAI:()=>aiConfig.open(),driveVerified:()=>{const c=context();return !!(c.user&&c.scope&&memory.get(c.user.sub,c.scope.id))},serviceGlyph:name=>glyph(name),openLocalPS:()=>localPS.open(),localPSPaired:()=>localPS.paired(),onPolicyChanged:()=>pathControl.changed()});
+ let quickGrantBusy=false;
+ async function workspaceGrant({apply=false,active=()=>false}={}){
+  const c=workspaceContext(),sub=c.user?.sub,scope=c.pathScope?.id,root=c.storageRoot,C=CORE.agentAPI.permissionPolicy,E=C.events;
+  const current=()=>{const v=workspaceContext();return active()&&v.user?.sub===sub&&v.pathScope?.id===scope&&v.storageRoot===root};
+  if(!sub||!scope||!current()||quickGrantBusy)throw Error("grant_unavailable");
+  quickGrantBusy=true;
+  const chain=beginInteraction(record,"permission_workspace_quick");let completed=false;
+  try{
+   let credential=await loginCredential(sub);if(!credential?.token)credential=await recoverLogin(sub);
+   if(!current()||!credential?.token)throw Error("unauthorized");
+   async function call(action,extra={}){
+    let status=null,ok=false,outcome="network_error";const start=performance.now();
+    try{
+     if(!current())throw Error("context_changed");
+     const res=await fetch(CORE.apiOrigin+C.path,{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(C.timeoutMs),headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},body:JSON.stringify({scope,action,...extra})});
+     status=res.status;const data=await res.json();
+     if(typeof data.trace==="string")record("http",E.trace,{chainId:chain.chainId,trace:data.trace,status,ok:res.ok});
+     if(!res.ok){if(status===401)invalidateLogin(credential.token);outcome=data.error==="revision_conflict"?"revision_conflict":"http_error";throw Error(outcome)}
+     outcome="invalid_response";if(!Number.isSafeInteger(data.revision)||typeof data.policy?.enabled!=="boolean"||!Array.isArray(data.policy.rules))throw Error(outcome);
+     ok=true;if(!current())throw Error("context_changed");return data;
+    }finally{record("http",E.http,{chainId:chain.chainId,operation:action,status,ok,outcome:ok?undefined:outcome,durationMs:Math.round(performance.now()-start)})}
+   }
+   const existing=await call("list");
+   if(hasFullPowerShellGrant(existing.policy)){completed=true;return {enabled:true,existing:true}}
+   if(!apply){completed=true;return {enabled:false,existing:false}}
+   const next=prepareWorkspaceFullGrant(existing.policy);
+   const saved=await call("save",{revision:existing.revision,policy:next});
+   if(!hasFullPowerShellGrant(saved.policy))throw Error("grant_not_verified");
+   pathControl.changed();completed=true;return {enabled:true,existing:false};
+  }catch(e){record("error",E.error,{chainId:chain.chainId,ok:false,outcome:["restricted_paths","expired_grant","revision_conflict","context_changed","unauthorized","grant_not_verified"].includes(e.message)?e.message:"http_error"});throw e}
+  finally{quickGrantBusy=false;finishInteraction(record,chain,completed?"complete":"error")}
+ }
  let agentWorkspace=null,workspaceOpening=false;
  async function openWorkspace(){
   if(workspaceOpening||agentWorkspace?.opened())return;workspaceOpening=true;const c=context();workspaceBinding={owner:c.user?.sub,root:c.storageRoot,scope:c.pathScope};
-  try{if(!agentWorkspace){const {createWorkspace}=await import("./agent-workspace/index.js?v="+CORE.version.replaceAll(".",""));agentWorkspace=createWorkspace({record,context:workspaceContext,chatNavigation,onClose:()=>{workspaceBinding=null;pathControl.changed();void localPS.restore()},configure:()=>localPS.open(),permissions:()=>permissions.open("ps"),paired:()=>localPS.paired(),restore:()=>localPS.restore(true),request:(...args)=>pathControl.workspaceRequest(...args),closeMenus:closeOtherMenus,glyph})}await agentWorkspace.open()}catch{workspaceBinding=null;record("error","agent_workspace_open",{ok:false})}finally{workspaceOpening=false}
+  try{if(!agentWorkspace){const {createWorkspace}=await import("./agent-workspace/index.js?v="+CORE.version.replaceAll(".",""));agentWorkspace=createWorkspace({record,context:workspaceContext,chatNavigation,onClose:()=>{workspaceBinding=null;pathControl.changed();void localPS.restore()},configure:()=>localPS.open(),permissions:()=>permissions.open("ps"),workspaceGrant,paired:()=>localPS.paired(),restore:()=>localPS.restore(true),request:(...args)=>pathControl.workspaceRequest(...args),closeMenus:closeOtherMenus,glyph})}await agentWorkspace.open()}catch{workspaceBinding=null;record("error","agent_workspace_open",{ok:false})}finally{workspaceOpening=false}
  }
  const toastConfig=CORE.workspace.agentToast;
  const matchWords={
