@@ -171,3 +171,6 @@ body[data-agent-workspace]>header .awTools{top:100%;right:46px}
 .awTab[data-dirty=true]>.awIconButton:not(:hover):after{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;background:currentColor}
 .awFileInfo{margin-inline-start:auto;color:var(--muted);white-space:nowrap}
 @media(max-width:480px){body[data-agent-workspace]>header{padding-inline:8px}body[data-agent-workspace]>header #repoBrandHome span[data-brand]{font-size:14px}.awHead{height:auto;min-height:var(--aw-heading);flex-wrap:wrap}.awHead strong{flex-basis:100%}.awTab{max-width:65vw}.awFileType{font-size:10px}.awTree details{padding-inline-start:calc(var(--aw-indent)*.75)}}
+
+.awHead .awIconButton:focus-visible,.awTab button:focus-visible,.awSidebarToggle:focus-visible{outline:1px solid var(--text);outline-offset:-2px}
+.awTab [role=tab]{flex:1;overflow:hidden}

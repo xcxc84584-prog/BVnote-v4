@@ -107,7 +107,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(!x.s.isDirectory())throw deny("not_directory");const offset=args.offset??0;if(offset<0||offset>C.ai.scanMax)throw deny("invalid_range");
  const rows=await readdir(x.p,{withFileTypes:true});if(rows.length>C.ai.scanMax)throw deny("scan_limit");
  const visible=[];for(const e of rows){if(!e.isFile()&&!e.isDirectory())continue;try{const child=normalizePath(path.win32.join(target,e.name));if(!protectedPaths.some(p=>child.toLowerCase()===normalizePath(p).toLowerCase())&&previewPermission(await loadPolicy(),[{path:child,mask:8}]).decision==="auto")visible.push({name:e.name,kind:e.isDirectory()?"directory":"file"})}catch{}}
- await recheck(x);const latest=await loadPolicy();const filtered=visible.filter(e=>previewPermission(latest,[{path:path.win32.join(target,e.name),mask:8}]).decision==="auto");filtered.sort((a,b)=>a.name.localeCompare(b.name));result={items:filtered.slice(offset,offset+C.maxList),next:offset+C.maxList<filtered.length?offset+C.maxList:null};
+ await recheck(x);const latest=await loadPolicy();const filtered=visible.filter(e=>previewPermission(latest,[{path:path.win32.join(target,e.name),mask:8}]).decision==="auto");filtered.sort((a,b)=>Number(b.kind==="directory")-Number(a.kind==="directory")||a.name.localeCompare(b.name));result={items:filtered.slice(offset,offset+C.maxList),next:offset+C.maxList<filtered.length?offset+C.maxList:null};
  }else if(name==="fs_read"){
  if(!x.s.isFile())throw deny("not_file");const offset=args.offset??0,length=args.length??C.ai.readBytes;
  if(offset<0||length<1||length>C.ai.readBytes)throw deny("invalid_range");

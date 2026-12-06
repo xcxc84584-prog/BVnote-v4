@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {resolve,extname,sep} from "node:path";
+import {chromium} from "playwright";
+const root=fileURLToPath(new URL("../",import.meta.url));
+const types={".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",".html":"text/html"};
+const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body data-page="home"><header><button class="brand" id="repoBrandHome"><svg class="brand-logo" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="22"/><path d="M50 20 80 50 50 80 20 50Z"/></svg><span data-brand>Cluster Note</span></button><div class="headerActions"><button id="settings">Settings</button></div></header><main id="home">Home</main></body></html>';
+const server=createServer(async(req,res)=>{try{const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname);if(pathname==="/fixture"){res.writeHead(200,{"Content-Type":"text/html"});res.end(html);return}const file=resolve(root,"."+pathname);if(!file.startsWith(root.endsWith(sep)?root:root+sep))throw Error("invalid");const data=await readFile(file);res.writeHead(200,{"Content-Type":types[extname(file)]||"application/octet-stream"});res.end(data)}catch{res.writeHead(404);res.end()}});
+await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+let browser;
+try{
+ browser=await chromium.launch({headless:true});
+ for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+ const page=await browser.newPage({viewport});const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("unexpected browser dialog: "+d.type());await d.dismiss()});
+ await page.goto("http://127.0.0.1:"+server.address().port+"/fixture");
+ await page.evaluate(async()=>{
+  const {createWorkspace}=await import("/agent-workspace/index.js");const root="C:\\Project",file=root+"\\main.js",file2=root+"\\main.cpp";
+  const items=[{kind:"directory",name:"src"},{kind:"file",name:"main.cpp"},{kind:"file",name:"main.js"}],data="const answer = 42;\n",events=[];
+  window.workspaceEvents=events;
+  const glyph=()=>{const node=document.createElement("span");node.className="agentGlyph";node.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor"/></svg>';return node};
+  const request=async(method,args)=>{switch(method){
+   case "local.status":return {deviceId:"fixture-device",authorized:true,terminalReady:false,roots:[{rootId:"root1",revision:0,watching:true}]}; // old optional flag deliberately omitted
+   case "root.locations":if(window.failLocations)throw Error("invalid_operation");return {locations:[{path:root,kind:"directory"}]};
+   case "root.browse":return {path:root,parent:"C:\\",items,next:null};
+   case "root.open":return {rootId:"root1",absolutePath:root,deviceId:"fixture-device",revision:0,watching:true};
+   case "root.close":return {ok:true};
+   case "file.list":return {items:args.path===root?items:[],next:null};
+   case "file.stat":return {kind:"file",path:args.path,size:data.length,version:"fixture-version"};
+   case "file.read":return {content:btoa(data),next:null,version:"fixture-version"};
+   default:throw Error("unexpected_operation");
+  }};
+  window.workspace=createWorkspace({record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
+  await window.workspace.open();
+ });
+ await page.locator(".aw").waitFor({state:"visible"});
+ assert.ok(await page.locator("#repoBrandHome span").isVisible());
+ const h=await page.locator("header").boundingBox(),pane=await page.locator(".aw").boundingBox();assert.ok(pane.y>=h.y+h.height-1,"header must not overlap workspace");
+ await page.getByRole("button",{name:"Open folder",exact:true}).first().click();
+ await page.locator(".awPickerRow").getByText("C:\\Project",{exact:true}).click();
+ await page.getByRole("button",{name:"Select folder",exact:true}).click();
+ await page.locator(".awTree .awFileType").filter({hasText:"CPP"}).waitFor();
+ await page.locator(".awTree .awTreeName").getByText("main.js",{exact:true}).click();
+ await page.locator(".awTab [role=tab]").filter({hasText:"main.js"}).waitFor();
+ await page.locator(".awTree .awTreeName").getByText("main.cpp",{exact:true}).click();
+ await page.locator(".awTab [role=tab]").filter({hasText:"main.cpp"}).waitFor();
+ assert.equal(await page.locator(".awTab").count(),2);
+ await page.getByRole("button",{name:"Hide Explorer",exact:true}).click();assert.equal(await page.locator(".awExplorer").isVisible(),false);
+ assert.ok(await page.locator(".awTab [role=tab]").filter({hasText:"main.cpp"}).isVisible());
+ await page.getByRole("button",{name:"Show Explorer",exact:true}).click();assert.ok(await page.locator(".awExplorer").isVisible());
+ await page.evaluate(()=>{window.failLocations=true});
+ await page.getByRole("button",{name:"Open file",exact:true}).first().click();
+ await page.getByRole("button",{name:"Reconfigure Local Agent",exact:true}).waitFor();
+ await page.getByRole("button",{name:"Cancel",exact:true}).click();
+ assert.equal(await page.locator(".awPicker").isVisible(),false);
+ assert.equal(errors.length,0,errors.join("\n"));console.log("workspace browser smoke passed",viewport);
+ await page.close();
+ }
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
