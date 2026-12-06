@@ -1,7 +1,7 @@
 // Workspace calls use only injected capabilities; credentials remain in the provider.
-import {CORE} from "../linkcore.js?v=0112";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0112";
-import {perf} from "../performance-monitor.js?v=0112";
+import {CORE} from "../linkcore.js?v=0113";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0113";
+import {perf} from "../performance-monitor.js?v=0113";
 const C=CORE.agentAPI.workspaceUI;
 export function createLinker({request,record,valid}){
  return Object.freeze({async request(method,args={}){
