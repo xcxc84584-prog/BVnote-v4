@@ -1,5 +1,5 @@
 /* Global theme variables are inherited; no independent palette. */
-body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,body[data-agent-workspace] #repoAdd,body[data-agent-workspace] #repoBack,body[data-agent-workspace] #agentMenu,body[data-agent-workspace] #version,body[data-agent-workspace] #status{display:none!important}
+body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,body[data-agent-workspace] #repoAgent,body[data-agent-workspace] #repoAdd,body[data-agent-workspace] #repoBack,body[data-agent-workspace] #agentMenu,body[data-agent-workspace] #version,body[data-agent-workspace] #status{display:none!important}
 .aw{position:fixed;inset:var(--aw-top,64px) 0 0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--text);z-index:10;min-width:0;overflow:hidden}
 .aw[hidden],.aw [hidden],.awTools[hidden]{display:none!important}
 .awBody{display:grid;grid-template-columns:minmax(112px,28%) minmax(0,1fr);min-height:0;min-width:0}
