@@ -20,7 +20,7 @@ export function createWorkspaceTerminals({pty,ps,authorized,record=()=>{},clock=
     if(!pty)throw fail("terminal_dependency_missing");
     if(sessions.size>=C.maxSessions)throw fail("terminal_limit");
     dims(args);
-    const process=pty.spawn(ps,["-NoLogo"],{name:"xterm-256color",cwd:root.path,cols:args.cols,rows:args.rows,useConpty:true});
+    let process;try{process=pty.spawn(ps,["-NoLogo"],{name:"xterm-256color",cwd:root.path,cols:args.cols,rows:args.rows,useConpty:true})}catch{throw fail("terminal_spawn_failed")}
     const id=randomUUID(),s={id,actor,rootId:args.rootId,process,running:true,exitCode:null,base:0,text:"",last:clock()};
     let resolveExit;s.exitWait=new Promise(resolve=>{resolveExit=resolve});sessions.set(id,s);
     s.outputSub=process.onData(data=>{if(!sessions.has(id))return;s.text+=data;if(s.text.length>C.bufferChars){let cut=s.text.length-C.bufferChars;const c=s.text.charCodeAt(cut);if(c>=0xdc00&&c<=0xdfff)cut++;s.base+=cut;s.text=s.text.slice(cut)}});

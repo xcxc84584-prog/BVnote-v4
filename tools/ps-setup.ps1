@@ -289,14 +289,46 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
     if ($C.managedModules -eq $true -and $T.terminalConsent -and $C.nativeTerminalPackage) {
       $terminalAnswer = Read-Host ($T.terminalConsent + ' [Y/N]')
       if ($terminalAnswer -match '^[Yy]$') {
+        $ptyStage = $null
         try {
-          $npm = Get-Command npm.cmd -CommandType Application -ErrorAction Stop | Select-Object -First 1
-          # Prebuilt native N-API binaries; do not run package lifecycle scripts.
-          & $npm.Source install --prefix $root --no-save --package-lock=false --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ $C.nativeTerminalPackage
+          # Prefer the installed managed Node runtime and an explicitly located npm CLI.
+          $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+          $npmCli = $null
+          if ($npm) {
+            $candidate = Join-Path (Split-Path -Parent $npm.Source) 'node_modules\npm\bin\npm-cli.js'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $npmCli = $candidate }
+          }
+          if (-not $npmCli) {
+            # Obtain the matching official portable Node distribution (contains npm).
+            # Verify the archive against the official checksum and verify its node.exe against the pinned runtime hash.
+            $ptyStage = Join-Path $parent ('.pty-setup-' + [Guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $ptyStage -ErrorAction Stop | Out-Null
+            $baseUrl = $C.nodeOrigin + '/v' + $C.nodeVersion
+            $zipName = 'node-v' + $C.nodeVersion + '-win-' + $arch + '.zip'
+            $zipPath = Join-Path $ptyStage $zipName
+            $sums = Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + '/SHASUMS256.txt') -MaximumRedirection 0 -TimeoutSec $C.nativeTerminalTimeoutSec
+            $pattern = '^([0-9a-fA-F]{64})\s+' + [regex]::Escape($zipName) + '$'
+            $matchesForArchive = @($sums.Content -split '\r?\n' | Where-Object { $_ -match $pattern })
+            if ($matchesForArchive.Count -ne 1) { throw 'native_terminal_archive_checksum_missing' }
+            $zipHash = ($matchesForArchive[0] -split '\s+')[0].ToLowerInvariant()
+            Invoke-WebRequest -UseBasicParsing -Uri ($baseUrl + '/' + $zipName) -OutFile $zipPath -MaximumRedirection 0 -TimeoutSec $C.nativeTerminalTimeoutSec
+            if ((Get-Item -LiteralPath $zipPath).Length -gt $C.nativeTerminalMaxBytes -or (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $zipHash) { throw 'native_terminal_archive_integrity_failed' }
+            Expand-Archive -LiteralPath $zipPath -DestinationPath $ptyStage -ErrorAction Stop
+            $nodeFolder = Join-Path $ptyStage ([IO.Path]::GetFileNameWithoutExtension($zipName))
+            if ((Get-FileHash -LiteralPath (Join-Path $nodeFolder 'node.exe') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'native_terminal_runtime_integrity_failed' }
+            $npmCli = Join-Path $nodeFolder 'node_modules\npm\bin\npm-cli.js'
+          }
+          if (-not (Test-Path -LiteralPath $npmCli -PathType Leaf)) { throw 'native_terminal_npm_missing' }
+          & (Join-Path $root 'node.exe') $npmCli install --prefix $root --no-save --package-lock=false --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ $C.nativeTerminalPackage
           if ($LASTEXITCODE -ne 0) { throw 'native_terminal_install_failed' }
-          $nativeModule = Join-Path $root 'node_modules\node-pty'
-          if (-not (Test-Path -LiteralPath $nativeModule)) { throw 'native_terminal_install_failed' }
-        } catch { Write-Warning $T.terminalUnavailable }
+          # Loading the actual native binding is mandatory; folder existence alone is insufficient.
+          Push-Location -LiteralPath $root
+          try {
+            & (Join-Path $root 'node.exe') -e "const p=require('node-pty'); if(typeof p.spawn!=='function')process.exit(1)"
+            if ($LASTEXITCODE -ne 0) { throw 'native_terminal_probe_failed' }
+          } finally { Pop-Location }
+        } catch { Write-Warning ($T.terminalUnavailable + ' (' + $_.Exception.Message + ')') }
+        finally { if ($ptyStage -and (Test-Path -LiteralPath $ptyStage)) { Remove-Item -LiteralPath $ptyStage -Recurse -Force -ErrorAction SilentlyContinue } }
       }
     }
     & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs') @agentArgs
