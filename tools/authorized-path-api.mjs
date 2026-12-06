@@ -1,5 +1,7 @@
-import {lstat,realpath,open,readdir,unlink,mkdir,rmdir,rename,link} from "node:fs/promises";
+import {lstat,realpath,open,readdir,unlink,mkdir,rmdir,rename,link,copyFile} from "node:fs/promises";
 import {constants} from "node:fs";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import {CORE} from "../linkcore.js";
@@ -128,5 +130,75 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  };
  const p=queue.then(run);queue=p.catch(()=>{});return p;
  }
- return {tools:[...tools,...uploadTools],call,close:()=>uploads.close()};
+ // Workspace-only operations: independent, serial staging and explicit auto permission.
+ const W=C.workspaceUI,exec=promisify(execFile);let workspaceQueue=Promise.resolve();
+ function serial(fn){const result=workspaceQueue.then(fn);workspaceQueue=result.catch(()=>{});return result}
+ function protectedTarget(p){const key=p.toLowerCase();return protectedPaths.some(v=>{const k=normalizePath(v).toLowerCase();return key===k||key.startsWith(k+"\\")||k.startsWith(key+(key.endsWith("\\")?"":"\\"))})}
+ async function auto(p,mask,guard){guard();if(platform!=="win32"||process.platform!=="win32")throw deny("windows_required");if(protectedTarget(p)||p===path.win32.parse(p).root||p==="ALL")throw deny("protected_path");if(previewPermission(await loadPolicy(),[{path:p,mask}]).decision!=="auto")throw deny("file_permission_denied");guard()}
+ async function verified(p,v,guard,mask=8){await auto(p,mask,guard);const m=await call("fs_stat",{path:p},guard);if(v!==undefined&&m.version!==v)throw deny("file_conflict");return m}
+ async function checkStage(p,v,previous,tmp,guard){await auto(p,4,guard);await snapshot(p,v,previous);await auto(tmp,4,guard)}
+ async function cleanTemp(tmp,identity){try{const current=await stat(tmp);if(identity&&same(identity,current))await unlink(tmp)}catch{}}
+ async function stagedCopy(src,dest,meta,guard){
+  const target=await snapshot(dest,undefined);const tmp=path.win32.join(path.win32.dirname(dest),".cluster-"+randomUUID()+".tmp");
+  let identity=null;
+  try{await checkStage(dest,undefined,target,tmp,guard);await verified(src,meta.version,guard);await copyFile(src,tmp,constants.COPYFILE_EXCL);identity=await stat(tmp);
+   await verified(src,meta.version,guard);await checkStage(dest,undefined,target,tmp,guard);
+   if(!same(identity,await stat(tmp))||!identity.isFile()||identity.nlink!==1n||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
+   await link(tmp,dest);await unlink(tmp);return metadata(dest,await stat(dest))
+  }finally{await cleanTemp(tmp,identity)}
+ }
+ async function transfer(operation,args,guard=()=>{}){return serial(async()=>{
+  const start=performance.now();let ok=false,bytes=0,count=0;
+  try{
+   if(!["workspace.copy","workspace.move","workspace.rename"].includes(operation)||typeof args.version!=="string")throw deny("invalid_arguments");
+   const src=normalizePath(args.path),dest=normalizePath(args.destination),a=src.toLowerCase(),b=dest.toLowerCase();
+   if(a===b||b.startsWith(a+"\\"))throw deny("invalid_destination");
+   const moving=operation!=="workspace.copy";
+   const meta=await verified(src,args.version,guard,moving?9:8);await auto(dest,4,guard);
+   // All destination parents are validated, and the destination must not exist.
+   const target=await snapshot(dest,undefined);
+   if(moving){
+    await verified(src,meta.version,guard,9);await auto(dest,4,guard);await snapshot(dest,undefined,target);
+    const ps=path.win32.join(process.env.SystemRoot||"C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
+    // .NET Move does not overwrite an existing destination; user paths travel via environment, never script interpolation.
+    const script=meta.kind==="directory"?"[IO.Directory]::Move($env:CLUSTER_WS_SRC,$env:CLUSTER_WS_DST)":"[IO.File]::Move($env:CLUSTER_WS_SRC,$env:CLUSTER_WS_DST)";
+    try{guard();await exec(ps,["-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop'; "+script],{windowsHide:true,timeout:C.permissionPolicy.timeoutMs,env:{...process.env,CLUSTER_WS_SRC:src,CLUSTER_WS_DST:dest}})}catch{throw deny("move_failed")}
+    guard();const result=await verified(dest,undefined,guard);ok=true;return result;
+   }
+   async function copyNode(from,to,info,depth){
+    if(++count>W.copyEntryMax||depth>W.copyDepthMax)throw deny("copy_limit");
+    await auto(from,8,guard);await auto(to,4,guard);
+    if(info.kind==="file"){const r=await stagedCopy(from,to,info,guard);bytes+=info.size;return r}
+    // No recursive traversal through reparse points or unsafe aliases.
+    const rows=await readdir(from,{withFileTypes:true});if(rows.some(e=>!e.isFile()&&!e.isDirectory())||count+rows.length>W.copyEntryMax)throw deny("unsafe_or_large_tree");
+    await verified(from,info.version,guard);await call("fs_mkdir",{path:to},guard);
+    for(const row of rows){const child=path.win32.join(from,row.name),out=path.win32.join(to,row.name),m=await verified(child,undefined,guard);await copyNode(child,out,m,depth+1)}
+    await verified(from,info.version,guard);return verified(to,undefined,guard);
+   }
+   let result;try{result=await copyNode(src,dest,meta,0)}catch(e){if(meta.kind==="directory"&&count>1)throw deny("copy_incomplete");throw e}ok=true;return result;
+  }finally{const durationMs=performance.now()-start;record({event:"workspace_transfer",operation,ok,bytes,count,durationMs:Math.round(durationMs),KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
+ })}
+ async function patch(args,guard=()=>{}){return serial(async()=>{
+  const start=performance.now();let ok=false,bytes=0,source=null,output=null,tmp=null,identity=null;
+  try{
+   const p=normalizePath(args.path),{version:expected,offset,length,content}=args;
+   if(typeof expected!=="string"||!Number.isSafeInteger(offset)||!Number.isSafeInteger(length)||offset<0||length<0||length>W.chunkBytes||typeof content!=="string"||content.length>Math.ceil(W.editBytes/3)*4||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(content))throw deny("invalid_patch");
+   const replacement=Buffer.from(content,"base64");if(replacement.length>W.editBytes)throw deny("too_large");
+   const meta=await verified(p,expected,guard,12);if(meta.kind!=="file"||meta.size>W.patchMaxBytes||offset+length>meta.size)throw deny("invalid_patch_range");
+   const target=await snapshot(p,expected);tmp=path.win32.join(path.win32.dirname(p),".cluster-"+randomUUID()+".tmp");
+   await checkStage(p,expected,target,tmp,guard);source=await open(p,constants.O_RDONLY|(constants.O_NOFOLLOW||0));const original=await source.stat({bigint:true});
+   if(version(original)!==expected||!original.isFile()||original.nlink!==1n)throw deny("file_changed");
+   output=await open(tmp,"wx",0o600);identity=await output.stat({bigint:true});
+   const buf=Buffer.alloc(W.patchBufferBytes);let written=0;
+   async function write(data){let i=0;while(i<data.length){const n=(await output.write(data,i,data.length-i,written+i)).bytesWritten;if(!n)throw deny("write_failed");i+=n}written+=data.length}
+   async function range(from,to){for(let pos=from;pos<to;){guard();await checkStage(p,expected,target,tmp,guard);const n=(await source.read(buf,0,Math.min(buf.length,to-pos),pos)).bytesRead;if(!n)throw deny("file_changed");await write(buf.subarray(0,n));pos+=n}}
+   await range(0,offset);await write(replacement);await range(offset+length,meta.size);
+   if(version(await source.stat({bigint:true}))!==expected)throw deny("file_changed");
+   await output.sync();identity=await output.stat({bigint:true});await source.close();source=null;await output.close();output=null;
+   await checkStage(p,expected,target,tmp,guard);
+   if(!same(identity,await stat(tmp))||!identity.isFile()||identity.nlink!==1n||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
+   guard();await rename(tmp,p);bytes=written;ok=true;return {...metadata(p,await stat(p)),replacementBytes:replacement.length};
+  }finally{await source?.close().catch(()=>{});await output?.close().catch(()=>{});if(tmp)await cleanTemp(tmp,identity);const durationMs=performance.now()-start;record({event:"workspace_patch",ok,bytes,durationMs:Math.round(durationMs),KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
+ })}
+ return {tools:[...tools,...uploadTools],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
 }

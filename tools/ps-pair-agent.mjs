@@ -162,12 +162,12 @@ async function main(){
     const r=workspaceRoots.get(args.rootId);if(!r||r.actor!==actor)throw wsError("invalid_root");
     if(operation==="root.close"){terminals.closeRoot(args.rootId);workspaceRoots.delete(args.rootId);return {ok:true}}
     if(operation.startsWith("terminal.")&&Object.values(WS.methods).includes(operation)){if(operation==="terminal.create")await coreAPI.call("fs_stat",{path:r.path},guard);guard();if(workspaceRoots.get(args.rootId)!==r)throw wsError("invalid_root");return terminals.call(operation,args,actor,r)}
-    if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_"))throw wsError("invalid_operation");
+    if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_")&&!operation.startsWith("workspace."))throw wsError("invalid_operation");
     const {rootId,...payload}=args;const target=normalizePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
     if(k!==base&&!k.startsWith(prefix)||k===base&&!["fs_list","fs_stat"].includes(operation))throw wsError("outside_root");
     if(operation==="fs_read"&&(!Number.isSafeInteger(payload.length)||payload.length>WS.chunkBytes))throw wsError("invalid_range");
     const valid=()=>{guard();if(workspaceRoots.get(rootId)!==r)throw wsError("invalid_root")};
-    const result=await coreAPI.call(operation,{...payload,path:target},valid);valid();return result;
+    let result;if(operation==="workspace.patch")result=await coreAPI.patch({...payload,path:target},valid);else if(operation.startsWith("workspace.")){const dest=workspaceRoots.get(args.destinationRootId);if(!dest||dest.actor!==actor)throw wsError("invalid_root");const destination=normalizePath(args.destination),d=destination.toLowerCase(),b=dest.path.toLowerCase();if(d===b||!d.startsWith(b.endsWith("\\")?b:b+"\\"))throw wsError("outside_root");const both=()=>{valid();if(workspaceRoots.get(args.destinationRootId)!==dest)throw wsError("invalid_root")};result=await coreAPI.transfer(operation,{path:target,destination,version:args.version},both);both()}else result=await coreAPI.call(operation,{...payload,path:target},valid);valid();return result;
    };
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");

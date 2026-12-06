@@ -30,3 +30,5 @@ body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,
 @media(max-width:480px){.awBody{grid-template-columns:minmax(90px,32%) minmax(0,1fr)}.awHead{font-size:.75rem;gap:2px}.awHead button{padding:3px}.awRow{gap:1px}.awEditor textarea{font-size:16px}.awFooter{gap:4px}}
 
 .awTerminal{height:100%;min-width:0;min-height:0;overflow:hidden;padding:4px;box-sizing:border-box}.awTerminal .xterm{height:100%}
+
+.awContext{position:absolute;z-index:15;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:4px;max-height:100%;overflow:auto;min-width:140px;box-shadow:0 3px 12px color-mix(in srgb,var(--text) 12%,transparent)}.awContext button{display:flex;width:100%;align-items:center;gap:8px;text-align:start;white-space:nowrap}.awContext button:last-child{color:var(--aw-danger,#d45b5b)}.awPage{display:flex;align-items:center;justify-content:space-between;gap:4px;height:36px;overflow:auto;font-size:.75rem;white-space:nowrap}
