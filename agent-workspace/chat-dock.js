@@ -1,4 +1,4 @@
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0113";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0114";
 export function clampChatWidth(width,preferred,c,compact=false){const available=Math.max(1,compact?width:Math.min(width-c.minEditorPx-c.splitterPx,width*c.maxRatio)),min=Math.min(c.minWidthPx,available);return Math.max(min,Math.min(available,preferred))}
 // Reparent the actual repository/chat nodes; no duplicate application, credentials or storage.
 export function createChatDock({shell,config:c,w,glyph,navigation,record,onResize}){

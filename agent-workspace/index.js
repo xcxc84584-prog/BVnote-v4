@@ -1,15 +1,15 @@
-import {CORE} from "../linkcore.js?v=0113";
-import {createLinker} from "../linker/index.js?v=0113";
-import {words} from "./i18n.js?v=0113";
-import {createChatDock} from "./chat-dock.js?v=0113";
-import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0113";
-import {mountEditor} from "./editor.js?v=0113";
-import {openTerminal} from "./terminal.js?v=0113";
-import {fileTypeFor} from "./file-types.js?v=0113";
-import {createWorkspacePicker} from "./picker.js?v=0113";
-import {createExplorerSplitter} from "./splitter.js?v=0113";
-import {createWorkspaceLoadingScreen} from "./loading.js?v=0113";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0113";
+import {CORE} from "../linkcore.js?v=0114";
+import {createLinker} from "../linker/index.js?v=0114";
+import {words} from "./i18n.js?v=0114";
+import {createChatDock} from "./chat-dock.js?v=0114";
+import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0114";
+import {mountEditor} from "./editor.js?v=0114";
+import {openTerminal} from "./terminal.js?v=0114";
+import {fileTypeFor} from "./file-types.js?v=0114";
+import {createWorkspacePicker} from "./picker.js?v=0114";
+import {createExplorerSplitter} from "./splitter.js?v=0114";
+import {createWorkspaceLoadingScreen} from "./loading.js?v=0114";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0114";
 const C=CORE.agentAPI.workspaceUI;
 export function createWorkspace({record,context,configure,permissions,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];

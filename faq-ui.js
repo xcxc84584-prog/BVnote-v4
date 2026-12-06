@@ -1,6 +1,6 @@
-import {FAQ_QUESTIONS,faqWords,faqImages} from "./faq-content.js?v=0113";
-import {CORE} from "./linkcore.js?v=0113";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0113";
+import {FAQ_QUESTIONS,faqWords,faqImages} from "./faq-content.js?v=0114";
+import {CORE} from "./linkcore.js?v=0114";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0114";
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e};
 export function initFaq({t,record,closeMenu,openImages}){
  const trigger=el("button");trigger.type="button";trigger.id="faq";trigger.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.1 2c-1 .8-1.6 1.2-1.6 3M12 17h.01"/></svg>';const label=el("span");trigger.append(label);document.getElementById("feedback").after(trigger);
