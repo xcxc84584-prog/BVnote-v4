@@ -253,4 +253,4 @@ body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #rep
 .awTree .awNameInput[readonly]{opacity:.65}
 .awInlineCreate{padding-inline-start:var(--aw-indent);min-height:var(--aw-row)}
 
-.awCodeInput,.awCodeContent{tab-size:4}
+.awCodeInput,.awCodeContent{tab-size:var(--aw-tab-size)}
