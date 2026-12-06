@@ -80,7 +80,7 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
    finally{if(live()){gateCheck=false;renderGate()}}
    return;
   }
-  if(!await gateConfirmation.ask(w("quickWarning").replace("{{minutes}}",String(CORE.agentAPI.permissionPolicy.defaultMinutes)))||!live())return;
+  if(!await gateConfirmation.ask(w("quickWarning").replace("{{minutes}}",String(CORE.agentAPI.permissionPolicy.workspaceQuickGrantMinutes)))||!live())return;
   gateSaving=true;gateFailure="";renderGate();
   try{const result=await workspaceGrant({apply:true,active:live});if(live()&&result.enabled){gateGrantStatus=true;gateState="success"}else if(live())gateFailure="quickFailed"}
   catch(e){if(live())gateFailure=e.message==="restricted_paths"?"quickRestricted":e.message==="expired_grant"?"quickExpired":e.message==="revision_conflict"?"quickConflict":"quickFailed"}
