@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0110";
+import {CORE} from "./linkcore.js?v=0111";
 const C=CORE.agentStorage;
 const scopeOK=s=>typeof s==="string"&&/^(root|repo_[0-9a-f-]{36})$/i.test(s);
 export function parseGrantResponse(d,now=Date.now()){if(!d||typeof d.token!=="string"||!d.token||!(d.expiresIn===null||Number.isSafeInteger(d.expiresIn)&&d.expiresIn>0))throw Error("invalid_grant");return {token:d.token,expires:d.expiresIn===null?null:now+d.expiresIn*1000}}
