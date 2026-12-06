@@ -8,11 +8,11 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  const scopeOf=c=>Object.hasOwn(c,"pathScope")?c.pathScope:c.scope;
  const active=s=>{const c=context();return session===s&&c.user?.sub===s.owner&&scopeOf(c)?.id===s.scope&&c.localRoot===s.root};
  const dialog=createPathApprovalDialog({record,glyph,active:()=>!!session&&active(session)&&!!approval&&document.visibilityState==="visible"});
- async function post(s,action,body={}){
+ async function post(s,action,body={},chainId){
  const start=performance.now();let status=null,bytesIn=0,bytesOut=0,ok=false;
  try{const payload=JSON.stringify(body);bytesIn=new TextEncoder().encode(payload).length;
- const res=await fetcher("http://127.0.0.1:"+s.port+"/v1/control/"+action,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",targetAddressSpace:"loopback",headers:{Authorization:"Bearer "+s.token,"Content-Type":"application/json"},body:payload,signal:AbortSignal.timeout(C.timeoutMs)});status=res.status;const raw=await res.text();bytesOut=new TextEncoder().encode(raw).length;if(!res.ok)throw Error("control_http");ok=true;return JSON.parse(raw);
- }finally{const durationMs=Math.round(performance.now()-start);record("http","path_control_http",{operation:action,status,ok,durationMs,bytesIn,bytesOut,KBps:durationMs>0?(bytesIn+bytesOut)*1000/1024/durationMs:undefined})}
+ const res=await fetcher("http://127.0.0.1:"+s.port+"/v1/control/"+action,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",targetAddressSpace:"loopback",headers:{Authorization:"Bearer "+s.token,"Content-Type":"application/json"},body:payload,signal:AbortSignal.timeout(C.timeoutMs)});status=res.status;const raw=await res.text();bytesOut=new TextEncoder().encode(raw).length;if(!res.ok){let code="control_http";try{const v=JSON.parse(raw).error;if(typeof v==="string"&&/^[a-z_]{1,50}$/.test(v))code=v}catch{}throw Error(code)}ok=true;return JSON.parse(raw);
+ }finally{const durationMs=Math.round(performance.now()-start);record("http",action===A.workspaceUI.endpoint?A.workspaceUI.events.http:"path_control_http",{chainId,operation:action,status,ok,durationMs,bytesIn,bytesOut,KBps:durationMs>0?(bytesIn+bytesOut)*1000/1024/durationMs:undefined})}
  }
  async function disconnect(){const s=session;session=null;epoch++;clearTimeout(timer);timer=null;approval=null;dialog.cancel();dirty=false;if(s)try{await post(s,"disconnect")}catch{}}
  async function refresh(s){
@@ -34,5 +34,6 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  function changed(){if(!session)return;dirty=true;approval=null;dialog.cancel();clearTimeout(timer);if(!running)void poll()}
  document.addEventListener("agentmainrepochange",changed);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){approval=null;dialog.cancel()}if(session)changed()});window.addEventListener("pagehide",()=>{void disconnect()});
- return {connect,disconnect,changed,matched:path=>!!session&&active(session)&&session.revision>=0&&session.mainRepository===path,connected:()=>!!session&&session.revision>=0&&active(session)};
+ async function workspaceRequest(method,args={},chainId){const s=session;if(!s||!active(s)||s.revision<0)throw Error("local_unavailable");const operation=A.workspaceUI.methods[method];if(!Object.hasOwn(A.workspaceUI.methods,method))throw Error("invalid_operation");const result=await post(s,A.workspaceUI.endpoint,{operation,args},chainId);if(!active(s))throw Error("context_changed");return result}
+ return {connect,disconnect,changed,workspaceRequest,matched:path=>!!session&&active(session)&&session.revision>=0&&session.mainRepository===path,connected:()=>!!session&&session.revision>=0&&active(session)};
 }

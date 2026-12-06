@@ -1,0 +1,30 @@
+/* Global theme variables are inherited; no independent palette. */
+body[data-agent-workspace] #home,body[data-agent-workspace] #repoBrandHome span,body[data-agent-workspace] #repoAdd,body[data-agent-workspace] #repoBack,body[data-agent-workspace] #agentMenu,body[data-agent-workspace] #version,body[data-agent-workspace] #status{display:none!important}
+.aw{position:fixed;inset:var(--aw-top,64px) 0 0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--text);z-index:10;min-width:0;overflow:hidden}
+.aw[hidden],.aw [hidden],.awTools[hidden]{display:none!important}
+.awBody{display:grid;grid-template-columns:minmax(112px,28%) minmax(0,1fr);min-height:0;min-width:0}
+.awExplorer{background:var(--surface);border-inline-end:1px solid var(--border);display:flex;flex-direction:column;min-width:0;min-height:0}
+.awHead,.awFooter,.awRow,.awTabs,.awCrumb{display:flex;align-items:center;gap:6px;min-width:0}
+.awHead,.awFooter,.awCrumb{padding:6px;border-bottom:1px solid var(--border)}
+.awHead strong,.awCrumb,.awRow>button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:start}
+.aw button,.awTools button{min-width:0;min-height:28px;padding:4px 6px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.aw button:hover,.aw button[aria-selected=true]{background:var(--hover)}
+.aw button:disabled{opacity:.5;cursor:default}
+.awTree,.awEditor{overflow:auto;min-height:0;min-width:0;overscroll-behavior:contain}
+.awTree{flex:1}
+.awTree details{padding-inline-start:8px}
+.awTree summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.awMain{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-width:0;min-height:0}
+.awTabs{overflow:auto;background:var(--surface);border-bottom:1px solid var(--border);white-space:nowrap}
+.awTab{display:flex;flex:none;border-inline-end:1px solid var(--border)}
+.awTab[data-active=true]{background:var(--bg);box-shadow:inset 0 2px var(--text)}
+.awEditor{position:relative}
+.awEditor textarea{box-sizing:border-box;width:100%;height:100%;min-height:0;resize:none;display:block;border:0;background:var(--bg);color:var(--text);font:inherit;font-family:monospace;line-height:1.55;padding:8px;white-space:pre;overflow:auto;tab-size:4;border-radius:0}
+.awFooter{border-top:1px solid var(--border);border-bottom:0;background:var(--surface);flex-wrap:wrap;font-size:.8rem}
+.awBar{height:5px;width:42px;background:currentColor;border-radius:5px}
+.awFooter[data-state=error]{--aw-state:#d45b5b}.awFooter[data-state=reading]{--aw-state:#629ee8}.awFooter[data-state=synced]{--aw-state:#4ca877}.awFooter[data-state=unsynced]{--aw-state:#d3a849}.awBar{background:var(--aw-state,var(--text))}
+.awFooter label{display:flex;align-items:center;gap:4px}.awFooter label input{width:auto}
+.awTools{position:absolute;right:48px;top:100%;z-index:50}
+.awLoading{text-align:center;display:grid;justify-items:center;gap:12px;padding:24px}.awLoading svg{width:72px;height:72px;fill:none;stroke:currentColor;stroke-width:3}.awLoading progress{width:100%}
+.awGate p{line-height:1.6}.awGate .repoActions{display:flex;gap:8px;justify-content:flex-end}
+@media(max-width:480px){.awBody{grid-template-columns:minmax(90px,32%) minmax(0,1fr)}.awHead{font-size:.75rem;gap:2px}.awHead button{padding:3px}.awRow{gap:1px}.awEditor textarea{font-size:16px}.awFooter{gap:4px}}

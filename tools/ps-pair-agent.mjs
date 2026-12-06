@@ -73,7 +73,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
   const reply=(s,obj)=>{status=s;const text=obj===undefined?"":JSON.stringify(obj);bytesOut=Buffer.byteLength(text);res.writeHead(s,{"Content-Type":"application/json","Cache-Control":"no-store","Content-Length":bytesOut,"X-Content-Type-Options":"nosniff"});res.end(text)};
   try{
    if(!allowed&&!operation)return reply(403,{error:"forbidden"});
-   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
+   const action=req.url?.startsWith("/v1/control/")?req.url.slice("/v1/control/".length):null;if(!operation&&req.url!==C.path&&(!control||!["sync","list","decide","disconnect","workspace"].includes(action))&&(!remoteControl||!["remote-connect","remote-disconnect"].includes(action)))return reply(404,{error:"not_found"});
    if(req.method==="OPTIONS")return reply(204);
    if(req.method!=="POST"||!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return reply(405,{error:"method_not_allowed"});
    const limit=operation?api.maxBodyBytes:action?(control?.maxBodyBytes??C.maxBodyBytes):C.maxBodyBytes;if(action||operation){const a=Buffer.from(req.headers.authorization||""),want=operation?operationExpected:expected;if(a.length!==want.length||!timingSafeEqual(a,want))return reply(403,{error:"forbidden"})}
@@ -81,7 +81,7 @@ export function createPairServer({config,token,deviceId,psVersion,control=null,a
    const chunks=[];for await(const chunk of req){bytesIn+=chunk.length;if(bytesIn>limit){reply(413,{error:"too_large"});return}chunks.push(chunk)}
    let value;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"))}catch{return reply(400,{error:"invalid_json"})}
    if(operation){try{if(req.url==="/mcp"){const result=await api.dispatch(value);return result===null?reply(202):reply(200,result)}const tool=api.tools.find(t=>t.name===value.operation);if(!tool||req.url==="/v1/read"&&tool.annotations?.readOnlyHint!==true)return reply(403,{error:"forbidden"});return reply(200,await api.call(value.operation,value.arguments))}catch(e){return reply(400,{error:typeof e.code==="string"&&/^[a-zA-Z0-9_]+$/.test(e.code)?e.code:"operation_failed"})}}
-   if(action){try{if(action==="remote-connect"||action==="remote-disconnect"){if(!remoteControl)return reply(404,{error:"not_found"});return reply(200,await remoteControl(action,value))}if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
+   if(action){try{if(action==="remote-connect"||action==="remote-disconnect"){if(!remoteControl)return reply(404,{error:"not_found"});return reply(200,await remoteControl(action,value))}if(action==="workspace"){if(!control?.workspace)return reply(404,{error:"workspace_unavailable"});try{return reply(200,await control.workspace(value))}catch(e){return reply(400,{error:typeof e.code==="string"&&/^[a-z_]{1,50}$/.test(e.code)?e.code:"workspace_failed"})}}if(action==="sync")return reply(200,control.sync(value));if(action==="list")return reply(200,{requests:control.list()});if(action==="decide")return reply(control.decide(value.id,value.approved)?200:409,{});control.disconnect();return reply(200,{ok:true})}catch{return reply(400,{error:"control_failed"})}}
    if(!value||Object.keys(value).length!==1||!hex(value.nonce,C.nonceBytes))return reply(400,{error:"invalid_nonce"});
    const meta={protocol:C.protocol,nonce:value.nonce,deviceId,version:C.version,psVersion,port:server.address().port};
    const proof=createHmac("sha256",Buffer.from(token,"hex")).update(JSON.stringify(Object.values(meta))).digest("hex");
@@ -136,10 +136,36 @@ async function main(){
    const {createPathControl}=await import("./tools/path-control.mjs");
    const {createAuthorizedPathAPI}=await import("./tools/authorized-path-api.mjs");
    const {CORE}=await import("./linkcore.js");
-   const {hasFullPowerShellGrant}=await import("./agent-permission-policy.js");
+   const {hasFullPowerShellGrant,normalizePath}=await import("./agent-permission-policy.js");
    let bound=null,rootBinding=null;
    control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null}};
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
+   // Browser workspace gateway: existing authenticated control channel and live policy only.
+   const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
+   const wsError=code=>Object.assign(Error(code),{code});
+   const disconnectControl=control.disconnect;control.disconnect=()=>{workspaceRoots.clear();disconnectControl()};
+   control.workspace=async value=>{
+    const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
+    if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
+    const {operation,args}=value;
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:false};
+    guard();
+    if(operation==="root.open"){
+      const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
+      const meta=await coreAPI.call("fs_stat",{path:target},guard);guard();if(meta.kind!=="directory")throw wsError("not_directory");
+      for(const [rootId,r] of workspaceRoots)if(r.actor===actor&&r.path.toLowerCase()===meta.path.toLowerCase())return {rootId,absolutePath:r.path,deviceId};
+      if(workspaceRoots.size>=WS.rootMax)throw wsError("root_limit");
+      const rootId=randomUUID();workspaceRoots.set(rootId,{actor,path:meta.path});return {rootId,absolutePath:meta.path,deviceId};
+    }
+    const r=workspaceRoots.get(args.rootId);if(!r||r.actor!==actor)throw wsError("invalid_root");
+    if(operation==="root.close"){workspaceRoots.delete(args.rootId);return {ok:true}}
+    if(!Object.values(WS.methods).includes(operation)||!operation.startsWith("fs_"))throw wsError("invalid_operation");
+    const {rootId,...payload}=args;const target=normalizePath(payload.path),k=target.toLowerCase(),base=r.path.toLowerCase(),prefix=base.endsWith("\\")?base:base+"\\";
+    if(k!==base&&!k.startsWith(prefix)||k===base&&!["fs_list","fs_stat"].includes(operation))throw wsError("outside_root");
+    if(operation==="fs_read"&&(!Number.isSafeInteger(payload.length)||payload.length>WS.chunkBytes))throw wsError("invalid_range");
+    const valid=()=>{guard();if(workspaceRoots.get(rootId)!==r)throw wsError("invalid_root")};
+    const result=await coreAPI.call(operation,{...payload,path:target},valid);valid();return result;
+   };
    const {createMcpChannel}=await import("./agent-channel.js");
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
    const repositoryAgent=createRepositoryAgent({fs:coreAPI,resolveRoot:async(c,{guard})=>{if(!hasFullPowerShellGrant(bound?.loadPolicy()))return [];const result=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $_.DeviceID }"],{encoding:"utf8",timeout:CORE.agentAPI.permissionPolicy.timeoutMs,windowsHide:true});const drives=(result.status===0?result.stdout:"").split(/\r?\n/).map(s=>s.trim()).filter(s=>/^[A-Z]:$/i.test(s)).map(s=>s+"\\");return discoverNamedRepositoryRoots(c.rootName,{seeds:[process.env.USERPROFILE,...drives].filter(Boolean),guard,authorized:()=>hasFullPowerShellGrant(bound?.loadPolicy()),maxDepth:CORE.agentAPI.ai.depthMax,maxVisits:CORE.agentAPI.ai.scanMax,timeoutMs:CORE.agentAPI.permissionPolicy.timeoutMs})},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
