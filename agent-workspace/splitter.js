@@ -1,5 +1,5 @@
 export function clampExplorerWidth(width,ratio,c){
- const min=Math.min(c.minExplorerPx,width*c.minRatio),max=Math.max(min,Math.min(width*c.maxRatio,width-c.minEditorPx-c.splitterPx));
+ const available=Math.max(1,width-c.minEditorPx-c.splitterPx),min=Math.min(available,Math.max(c.minExplorerPx,width*c.minRatio)),max=Math.max(min,Math.min(width*c.maxRatio,available));
  return Math.max(min,Math.min(max,width*ratio));
 }
 export function createExplorerSplitter(body,handle,{config:c,record,onResize}){

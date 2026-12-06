@@ -49,7 +49,8 @@ try{
  await page.locator(".awTab [role=tab]").filter({hasText:"main.cpp"}).waitFor();
  assert.equal(await page.locator(".awTab").count(),2);
  await page.locator(".awTree summary").filter({hasText:"src"}).last().click();await page.locator(".awTree .awTreeName").getByText("deep",{exact:true}).click();await page.locator(".awTree .awTreeName").getByText("nested.js",{exact:true}).click();await page.locator(".awTab [role=tab]").filter({hasText:"nested.js"}).waitFor();
- await page.locator(".awEditor textarea:visible").fill("const n = 2;");
+ const result=await page.evaluate(async()=>{const access=window.workspace.agentContext(),list=await access.call("workspace_list_files");const target=list.files.find(d=>d.path.endsWith("nested.js"));const data=await access.call("workspace_read_file",{id:target.id,offset:0});let denied=false;try{await access.call("workspace_read_file",{id:"not-open",offset:0})}catch{denied=true}return {data,denied}});assert.equal(result.data.text,"const answer = 42;\n");assert.equal(result.denied,true);
+ await page.locator(".awEditor textarea:visible").fill("const n = 2;");const buffer=await page.evaluate(async()=>{const access=window.workspace.agentContext(),list=await access.call("workspace_list_files"),d=list.files.find(x=>x.path.endsWith("nested.js"));return access.call("workspace_read_buffer",{id:d.id,offset:0})});assert.equal(buffer.text,"const n = 2;");assert.equal(buffer.dirty,true);
  await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Save all",exact:true}).click();await page.waitForFunction(()=>window.writes.some(p=>p.endsWith("nested.js")));
  await page.getByRole("button",{name:"Refresh",exact:true}).first().click();assert.equal(await page.locator(".awTree details[open]").count(),0);
  assert.equal(await page.locator(".awTab").count(),3);

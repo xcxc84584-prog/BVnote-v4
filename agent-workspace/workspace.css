@@ -224,3 +224,7 @@ body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #rep
 .awChatScroll .repoTime{display:none}
 .awChatScroll .repoCard .repoInfo{flex:1}
 .awChatScroll .wsMessageLine .wsCard{max-width:var(--ws-message-width)}
+
+/* Keep deeply nested items selectable at the reduced width when the right rail is present. */
+.awTreeName{min-inline-size:1ch}.awTree details>summary{min-inline-size:calc(var(--aw-icon)*4);overflow:hidden}.awTree details>summary .awTreeName{min-inline-size:1ch;max-inline-size:100%}.awTree details>summary .awRow{flex:none}.awTree .awRow>button:first-child{min-inline-size:3ch}.awTree{overflow-x:auto}
+@media(max-width:480px){.awTree details>summary{padding-inline:2px;gap:2px}.awTree summary .awIconButton{width:22px;min-width:22px}.awTree .awRow>button[data-aw-menu]{padding-inline:4px}}
