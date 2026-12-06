@@ -95,3 +95,32 @@ body[data-page="home"] .awContext{right:auto;bottom:auto;min-width:140px;max-wid
 .awTree summary .awIconButton{width:25px;height:25px;min-width:25px;min-height:25px}
 .awTree .awRow>button[data-aw-menu]{flex:none}
 .awTree .awRow>button:first-child{min-width:0}
+
+/* Compact IDE explorer: one header, one empty-state action, tree rows without boxed buttons. */
+.awHead{min-height:34px;padding:0 6px;gap:3px;flex-wrap:nowrap}
+.awHead strong{font-size:.8rem;font-weight:600;flex:1;letter-spacing:.01em}
+.awHead .awIconButton{width:24px;height:28px;min-width:24px;min-height:28px;padding:4px}
+.awHead .agentGlyph{width:16px;height:16px}
+.awEmpty{padding:14px 12px;gap:10px;display:flex;flex-direction:column;align-items:stretch;font-size:.85rem}
+.awEmpty strong{font-weight:600}.awEmpty p{margin:0;color:var(--muted);line-height:1.5}
+.awEmpty .awOpenAction{border:0;border-radius:5px;background:var(--text);color:var(--bg);text-align:center;font-weight:500;min-height:30px}
+.awTree details{padding-inline-start:14px}.awTree>details{padding-inline-start:0}
+.awTree details>summary,.awTree .awRow{min-height:26px;gap:4px}
+.awTree details>summary:hover,.awTree .awRow:hover{background:var(--hover)}
+.awTree .awRow>button:first-child{min-height:26px;padding:2px 4px;text-align:start}
+.awTree .awRow>button[data-aw-menu]{padding:0 6px;min-height:26px}
+.awTabs{min-height:34px}.awCrumb{min-height:30px;font-size:.85rem;color:var(--muted)}
+.awPicker{box-sizing:border-box;width:min(600px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:14px}
+.awPicker[open]{display:grid;grid-template-rows:auto auto auto minmax(80px,1fr) auto;gap:8px}
+.awPickerHead,.awPickerNav,.awPickerFoot{display:flex;align-items:center;gap:6px;min-width:0}
+.awPickerHead strong{flex:1}.awPickerNav input{flex:1;min-width:0;font:inherit;padding:7px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:5px}
+.awPicker button{font:inherit;color:var(--text);background:transparent;border:0;border-radius:5px;padding:6px;cursor:pointer;min-width:0}
+.awPicker button:hover,.awPickerRow[aria-selected=true]{background:var(--hover)}
+.awPicker button:disabled{opacity:.4;cursor:default}
+.awPicker .awPickerIcon{width:28px;height:28px;padding:5px;flex:none;display:grid;place-items:center}
+.awPicker .agentGlyph{display:inline-flex;flex:none;width:16px;height:16px}.awPicker .agentGlyph svg{display:block;width:100%;height:100%}
+.awPickerList{overflow:auto;min-height:80px;height:min(45dvh,320px);border:1px solid var(--border);border-radius:6px}
+.awPickerRow{display:flex;align-items:center;gap:7px;width:100%;text-align:start;min-height:30px}.awPickerRow span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.awPickerNotice{min-height:1.2em;margin:0;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.awPickerFoot{justify-content:flex-end}.awPickerFoot button{border:1px solid var(--border);padding:7px 12px}.awPickerFoot .awPrimary{background:var(--text);color:var(--bg)}
+@media(max-width:480px){.awHead{flex-wrap:wrap}.awHead strong{flex-basis:100%}.awEmpty{padding:8px 5px}.awPicker{padding:10px}}

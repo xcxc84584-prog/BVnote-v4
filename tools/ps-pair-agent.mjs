@@ -142,9 +142,9 @@ async function main(){
    const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    // Browser workspace gateway: existing authenticated control channel and live policy only.
    const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
-   const {win32:winPath}=await import("node:path");let pickerActive=false;
-   const {createWorkspaceTerminals,loadNativePty}=await import("./tools/workspace-terminal.mjs");
-   const terminals=createWorkspaceTerminals({pty:await loadNativePty(),ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
+   const {win32:winPath}=await import("node:path");const {homedir}=await import("node:os");let pickerActive=false;
+   const {createWorkspaceTerminals,loadNativePty,inspectNativePty}=await import("./tools/workspace-terminal.mjs");
+   const nativePty=await inspectNativePty();record({event:"workspace_pty_probe",ok:!!nativePty.pty,reason:nativePty.reason});const terminals=createWorkspaceTerminals({pty:nativePty.pty,ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
    async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId)})();try{await r.closing}finally{r.closing=null}}
    const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){void stopRoot(id).catch(()=>{})}},WS.watchLeaseMs);watchLease.unref?.();
@@ -156,8 +156,19 @@ async function main(){
     const actor=bound,guard=()=>{if(!actor||bound!==actor||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};
     if(!value||typeof value!=="object"||Array.isArray(value)||!value.args||typeof value.args!=="object"||Array.isArray(value.args))throw wsError("invalid_arguments");
     const {operation,args}=value;
-    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
+    if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
+    if(operation==="root.locations"){
+     const candidates=[homedir(),...WS.explorer.driveLetters.split("").map(c=>c+":\\")],locations=[];
+     for(const path of candidates){guard();try{const m=await coreAPI.call("fs_stat",{path},guard);if(m.kind==="directory"&&!locations.some(v=>v.path.toLowerCase()===m.path.toLowerCase()))locations.push({path:m.path,kind:"directory"})}catch{}}
+     guard();return {locations};
+    }
+    if(operation==="root.browse"){
+     const target=normalizePath(args.path);if(target==="ALL")throw wsError("invalid_path");
+     const m=await coreAPI.call("fs_stat",{path:target},guard);if(m.kind!=="directory")throw wsError("not_directory");
+     const list=await coreAPI.call("fs_list",{path:target,offset:args.offset??0},guard);guard();
+     return {path:m.path,parent:winPath.dirname(m.path)===m.path?null:winPath.dirname(m.path),items:list.items,next:list.next};
+    }
     if(operation==="root.pick"){
      if(!["file","directory"].includes(args.kind)||pickerActive)throw wsError("picker_unavailable");
      pickerActive=true;

@@ -1,0 +1,22 @@
+import {joinPath} from "./document.js?v=0112";
+export function createWorkspacePicker({link,words:w,glyph,record}){
+ const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n};
+ const dialog=el("dialog","awPicker"),head=el("div","awPickerHead"),title=el("strong"),close=el("button","awPickerIcon"),path=el("input"),nav=el("div","awPickerNav"),up=el("button","awPickerIcon"),locations=el("button","awPickerIcon"),go=el("button"),list=el("div","awPickerList"),notice=el("p","awPickerNotice"),footer=el("div","awPickerFoot"),cancelButton=el("button"),selectButton=el("button","awPrimary");
+ close.append(glyph("close"));up.append(glyph("chevron"));locations.append(glyph("folderOpen"));path.type="text";path.autocomplete="off";path.spellcheck=false;head.append(title,close);nav.append(locations,up,path,go);footer.append(cancelButton,selectButton);dialog.append(head,nav,notice,list,footer);document.body.append(dialog);
+ let request=null,seq=0,kind="directory",folder=null,chosen=null,parent=null,guard=()=>false;
+ function localize(){title.textContent=w(kind==="file"?"openFile":"root");close.title=close.ariaLabel=w("close");up.title=up.ariaLabel=w("up");locations.title=locations.ariaLabel=w("locations");path.placeholder=w("rootPath");go.textContent=w("goPath");cancelButton.textContent=w("cancel");selectButton.textContent=w(kind==="file"?"selectFile":"selectFolder")}
+ function complete(value){const done=request;request=null;seq++;if(dialog.open)dialog.close();list.replaceChildren();if(done)done(value)}
+ function cancel(){complete(null)}
+ close.onclick=cancel;cancelButton.onclick=cancel;dialog.addEventListener("cancel",e=>{e.preventDefault();cancel()});dialog.addEventListener("close",()=>{if(!dialog.open&&request)cancel()});
+ const current=id=>id===seq&&!!request&&guard();
+ function selected(){selectButton.disabled=kind==="file"?!chosen:!folder;up.disabled=!parent}
+ function row(label,p,isDir){const b=el("button","awPickerRow"),name=el("span");b.type="button";name.textContent=label;b.append(glyph(isDir?"folder":"write"),name);b.title=p;b.onclick=()=>{if(isDir)void browse(p);else{chosen=p;for(const n of list.querySelectorAll("[aria-selected=true]"))n.setAttribute("aria-selected","false");b.setAttribute("aria-selected","true");selected()}};b.ondblclick=()=>{if(!isDir&&kind==="file"&&chosen===p)complete({folder,file:p})};return b}
+ function failure(e,id){if(!current(id))return;const code=typeof e?.message==="string"&&/^[a-z_]{1,64}$/.test(e.message)?e.message:"workspace_failed";notice.textContent=w("pickerFailed")+" ("+code+")";record({operation:"picker.browse",ok:false,reason:code})}
+ async function showLocations(){const id=++seq;folder=chosen=parent=null;path.value="";list.replaceChildren();selected();notice.textContent=w("reading");try{const r=await link.request("root.locations");if(!current(id))return;for(const item of r.locations)list.append(row(item.path,item.path,true));notice.textContent=r.locations.length?"":w("emptyFolder")}catch(e){failure(e,id)}}
+ async function browse(target,offset=0){const id=++seq;chosen=null;if(!offset){folder=null;parent=null;list.replaceChildren()}selected();notice.textContent=w("reading");const started=performance.now();
+ try{const r=await link.request("root.browse",{path:target,offset});if(!current(id))return;folder=r.path;parent=r.parent;path.value=r.path;const frag=document.createDocumentFragment();for(const item of r.items){if(kind==="directory"&&item.kind!=="directory")continue;frag.append(row(item.name,joinPath(r.path,item.name),item.kind==="directory"))}
+ if(r.next!==null){const more=el("button");more.textContent=w("more");more.onclick=()=>{more.remove();void browse(r.path,r.next)};frag.append(more)}list.append(frag);notice.textContent=list.childElementCount?"":w("emptyFolder");selected();record({operation:"picker.browse",ok:true,durationMs:Math.round(performance.now()-started),count:r.items.length})}catch(e){failure(e,id)}}
+ locations.onclick=()=>void showLocations();up.onclick=()=>{if(parent)void browse(parent)};go.onclick=()=>{const p=path.value.trim();if(p)void browse(p)};path.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();go.click()}};
+ selectButton.onclick=()=>{if(guard()&&folder&&(kind==="directory"||chosen))complete({folder,file:kind==="file"?chosen:null})};
+ return {open(type,valid){if(request)return Promise.resolve(null);kind=type;guard=valid;localize();dialog.showModal();return new Promise(resolve=>{request=resolve;void showLocations()})},cancel,visible:()=>dialog.open,localize};
+}
