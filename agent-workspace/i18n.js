@@ -80,7 +80,12 @@ const rows=Object.freeze({
     "batchCloseFailed": "部分分頁未關閉",
     "batchPending": "仍有操作進行中，請稍後重試",
     "saveBeforeCloseAll": "關閉全部前先儲存所有未儲存文件？",
-    "confirmCloseAllTerminal": "關閉全部 PowerShell 並結束其程序？"
+    "confirmCloseAllTerminal": "關閉全部 PowerShell 並結束其程序？",
+    "chatDock": "倉庫與聊天室",
+    "showChat": "展開聊天室側欄",
+    "hideChat": "收合聊天室側欄",
+    "chatBack": "返回上一層",
+    "chatHome": "回到倉庫首頁"
   },
   "en": {
     "title": "Workspace",
@@ -161,7 +166,12 @@ const rows=Object.freeze({
     "batchCloseFailed": "Some tabs could not be closed",
     "batchPending": "An operation is still running",
     "saveBeforeCloseAll": "Save all unsaved files before closing all tabs?",
-    "confirmCloseAllTerminal": "Close all PowerShell sessions and end their processes?"
+    "confirmCloseAllTerminal": "Close all PowerShell sessions and end their processes?",
+    "chatDock": "Repositories and chat",
+    "showChat": "Show chat sidebar",
+    "hideChat": "Hide chat sidebar",
+    "chatBack": "Back",
+    "chatHome": "Repository home"
   },
   "fr": {
     "title": "Espace de travail",
@@ -242,7 +252,12 @@ const rows=Object.freeze({
     "batchCloseFailed": "Certains onglets restent ouverts",
     "batchPending": "Une opération est en cours",
     "saveBeforeCloseAll": "Enregistrer les modifications avant de tout fermer ?",
-    "confirmCloseAllTerminal": "Fermer toutes les sessions PowerShell et leurs processus ?"
+    "confirmCloseAllTerminal": "Fermer toutes les sessions PowerShell et leurs processus ?",
+    "chatDock": "Dépôts et chat",
+    "showChat": "Afficher le chat",
+    "hideChat": "Masquer le chat",
+    "chatBack": "Retour",
+    "chatHome": "Accueil des dépôts"
   },
   "ja": {
     "title": "ワークスペース",
@@ -323,7 +338,12 @@ const rows=Object.freeze({
     "batchCloseFailed": "一部のタブを閉じられません",
     "batchPending": "操作が進行中です",
     "saveBeforeCloseAll": "すべて閉じる前に未保存ファイルを保存しますか？",
-    "confirmCloseAllTerminal": "すべての PowerShell セッションを終了しますか？"
+    "confirmCloseAllTerminal": "すべての PowerShell セッションを終了しますか？",
+    "chatDock": "リポジトリとチャット",
+    "showChat": "チャットを表示",
+    "hideChat": "チャットを隠す",
+    "chatBack": "戻る",
+    "chatHome": "リポジトリのホーム"
   },
   "es": {
     "title": "Espacio de trabajo",
@@ -404,7 +424,12 @@ const rows=Object.freeze({
     "batchCloseFailed": "No se pudieron cerrar algunas pestañas",
     "batchPending": "Hay una operación en curso",
     "saveBeforeCloseAll": "¿Guardar los cambios antes de cerrar todo?",
-    "confirmCloseAllTerminal": "¿Cerrar todas las sesiones de PowerShell y sus procesos?"
+    "confirmCloseAllTerminal": "¿Cerrar todas las sesiones de PowerShell y sus procesos?",
+    "chatDock": "Repositorios y chat",
+    "showChat": "Mostrar chat",
+    "hideChat": "Ocultar chat",
+    "chatBack": "Volver",
+    "chatHome": "Inicio de repositorios"
   },
   "hi": {
     "title": "कार्यस्थान",
@@ -485,7 +510,12 @@ const rows=Object.freeze({
     "batchCloseFailed": "कुछ टैब बंद नहीं हुए",
     "batchPending": "एक कार्रवाई चल रही है",
     "saveBeforeCloseAll": "सभी टैब बंद करने से पहले बदलाव सहेजें?",
-    "confirmCloseAllTerminal": "सभी PowerShell सत्र और प्रक्रियाएँ बंद करें?"
+    "confirmCloseAllTerminal": "सभी PowerShell सत्र और प्रक्रियाएँ बंद करें?",
+    "chatDock": "रिपॉजिटरी और चैट",
+    "showChat": "चैट दिखाएँ",
+    "hideChat": "चैट छिपाएँ",
+    "chatBack": "वापस",
+    "chatHome": "रिपॉजिटरी होम"
   }
 });
 export function words(locale){return rows[locale]||rows[CORE.fallback]}

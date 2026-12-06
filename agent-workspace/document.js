@@ -4,11 +4,11 @@ const C=CORE.agentAPI.workspaceUI;
 export const keyFor=(device,path)=>device+":"+path.toLowerCase();
 export const joinPath=(parent,name)=>{if(typeof name!=="string"||!name||/[\\/:]/.test(name)||name==="."||name==="..")throw Error("invalid_path");return parent.replace(/\\$/,"")+"\\"+name};
 const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
-const decode=b=>new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(b);
+const decode=b=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(b)}catch{throw Error("invalid_utf8")}};
 function lineStyle(text){const crlf=(text.match(/\r\n/g)||[]).length,rest=text.replace(/\r\n/g,"");return /\r/.test(rest)||crlf&&/\n/.test(rest)?"mixed":crlf?"crlf":"lf"}
 // Read a bounded UTF-8 range. The next offset excludes incomplete characters and split CRLF.
-export async function readPage(link,rootId,path,meta,offset){
- const chunk=await link.request("file.read",{rootId,path,offset,length:C.chunkBytes,encoding:"base64"});if(chunk.version!==meta.version)throw Error("file_conflict");
+export async function readPage(link,rootId,path,meta,offset,length=C.chunkBytes){
+ const chunk=await link.request("file.read",{rootId,path,offset,length,encoding:"base64"});if(chunk.version!==meta.version)throw Error("file_conflict");
  const data=bytes(chunk.content);let end=data.length;
  if(chunk.next!==null&&end){let start=end-1;while(start>=0&&(data[start]&0xc0)===0x80)start--;if(start<0)throw Error("invalid_utf8");const lead=data[start],need=lead<0x80?1:lead>=0xc2&&lead<=0xdf?2:lead>=0xe0&&lead<=0xef?3:lead>=0xf0&&lead<=0xf4?4:0;if(!need)throw Error("invalid_utf8");if(end-start<need)end=start;if(end&&data[end-1]===13)end--}
  if(!end&&chunk.next!==null)throw Error("invalid_chunk");const text=decode(data.subarray(0,end));if(text.includes("\0"))throw Error("binary_file");

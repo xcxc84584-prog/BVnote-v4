@@ -58,3 +58,9 @@ test("verified remote full grant is independent of the local diagnostics timer",
  assert.equal((await f.api.call("ps_task_status",{id:t.id},{remote:true,owned:true})).id,t.id);
  }finally{f.api.close()}
 });
+
+test("chat audit is persisted before launch and terminal result waits for final record",async()=>{
+ let spawned=0,child,events=[];const api=createPsTasks({policy,ps:"powershell.exe",fullAccess:()=>true,onStart:async(log)=>events.push(["start",log.state]),onFinish:async(log)=>events.push(["finish",log.state]),launch:()=>{spawned++;assert.deepEqual(events,[["start","running"]]);child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>queueMicrotask(()=>child.emit("close",null));return child}});
+ try{const t=await api.call("ps_execute",{command:"Write-Output 42"},{audit:{required:true,valid:()=>true}});assert.equal(spawned,1);assert.equal(t.logState,"pending");child.emit("close",0);const end=await api.call("ps_task_status",{id:t.id});assert.equal(end.logState,"saved");assert.deepEqual(events,[["start","running"],["finish","completed"]])}finally{api.close()}
+});
+test("audit failure blocks actual PowerShell launch",async()=>{let spawned=false;const api=createPsTasks({policy,ps:"powershell.exe",fullAccess:()=>true,onStart:async()=>{throw Error("disk unavailable")},launch:()=>{spawned=true;throw Error("unexpected")}});try{await assert.rejects(api.call("ps_execute",{command:"Write-Output 42"},{audit:{required:true,valid:()=>true}}),/ps_record_required/);assert.equal(spawned,false)}finally{api.close()}});
