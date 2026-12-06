@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=018";
+import {CORE} from "./linkcore.js?v=019";
 let sdkPending=null;
 export function googleReady(){return typeof globalThis.google?.accounts?.oauth2?.initTokenClient==="function"}
 export function prepareGoogle(){if(googleReady())return Promise.resolve();if(sdkPending)return sdkPending;const C=CORE.auth;function attempt(){return new Promise((resolve,reject)=>{const script=document.createElement("script");let timer;const finish=(ok)=>{clearTimeout(timer);script.onload=null;script.onerror=null;if(ok)resolve();else{script.remove();reject(new Error("authSdkFailed"))}};script.src=C.sdkUrl;script.async=true;script.onload=()=>finish(googleReady());script.onerror=()=>finish(false);timer=setTimeout(()=>finish(false),C.sdkTimeoutMs);document.head.append(script)})}sdkPending=(async()=>{for(let n=0;n<C.sdkMaxAttempts;n++){try{await attempt();return}catch(e){if(n+1===C.sdkMaxAttempts)throw e;await new Promise(r=>setTimeout(r,C.sdkRetryDelayMs))}}})().finally(()=>{sdkPending=null});return sdkPending}

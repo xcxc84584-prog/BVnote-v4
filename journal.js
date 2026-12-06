@@ -1,6 +1,6 @@
-import {observeSyncEvent} from "./sync-metrics.js?v=018";
-import {perf} from "./performance-monitor.js?v=018";
-import {CORE} from "./linkcore.js?v=018";
+import {observeSyncEvent} from "./sync-metrics.js?v=019";
+import {perf} from "./performance-monitor.js?v=019";
+import {CORE} from "./linkcore.js?v=019";
 // The active identity is supplied by the authenticated app. No remote transfer by default.
 let identity=null,session=null,last=null,timer=null,queue=Promise.resolve(),clearing=false;
 const J=CORE.performance.foreground;let buffered=[],flushTimer=null;

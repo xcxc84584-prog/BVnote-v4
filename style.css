@@ -569,3 +569,22 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .wsPsLog[open]{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:min(100%,900px);max-width:100vw;height:min(90dvh,850px);max-height:100dvh;padding:clamp(8px,2vw,16px);background:var(--bg);color:var(--text)}
 .wsPsLogHead{display:flex;align-items:center;gap:8px}.wsPsLogHead h2{flex:1;min-width:0;font-size:1rem;margin:0;overflow-wrap:anywhere}.wsPsLogSearch{width:100%;box-sizing:border-box;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);padding:8px;border-radius:8px}.wsPsLogScroll{min-height:0;overflow:auto;flex:1}.wsPsLogTable{border-collapse:collapse;table-layout:fixed;width:100%;min-width:300px;font-size:clamp(.7rem,2.8vw,.9rem);text-align:left}.wsPsLogTable th,.wsPsLogTable td{border:1px solid var(--border);padding:clamp(4px,1.2vw,8px);vertical-align:middle;overflow-wrap:anywhere}.wsPsLogTable th{background:var(--surface);text-align:center;position:sticky;top:0;z-index:1}.wsPsLogTable td{background:var(--bg)}.wsPsLogTable tr[data-alt=true] td,.wsPsLogTable tr[data-detail=true] td{background:var(--surface)}.wsPsLogTable .wsPsLogCommand{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wsPsLogTable .wsPsLogToggle{width:100%;border:0;border-radius:0;background:transparent;color:inherit;padding:4px;min-height:32px}.wsPsLogTable .wsPsLogDetailValue{white-space:pre-wrap;overflow-wrap:anywhere}.wsPsLogTable .wsPsLogDetailLabel{text-align:center;color:var(--muted)}.wsPsLogFooter{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--muted)}
 @media(max-width:600px){.wsPsLog[open]{width:100vw;height:100dvh;margin:0;border:0;border-radius:0}.wsViewer[open] .wsStage{height:auto;max-height:none;flex:1 1 0}}
+
+/* FAQ uses the shared palette and native modal layout. */
+.faqDialog{width:min(92vw,460px);max-height:90dvh;overflow:auto}
+.faqBody{display:grid;gap:0}
+.faqQuestion{border-bottom:1px solid var(--border)}
+.faqQuestion:last-child{border-bottom:0}
+.faqToggle{display:flex;justify-content:space-between;align-items:center;text-align:left;width:100%;gap:8px;border:0;background:transparent;padding:12px 0;font:inherit;color:inherit}
+.faqArrow{flex:none}
+.faqAnswer{padding:0 0 12px;min-width:0}
+.faqAnswer p{font-size:.9em;line-height:1.55;white-space:normal;margin:8px 0;overflow-wrap:anywhere}
+.faqGallery{display:grid;width:100%;overflow:hidden;padding:8px;text-align:left;gap:8px}
+.faqGallery img{display:block;width:100%;max-height:200px;object-fit:contain;border-radius:4px}
+.faqGalleryFoot{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.faqNote{opacity:.8}
+.faqURL{display:block;overflow-wrap:anywhere;user-select:all;font-size:.85em;margin:8px 0}
+.faqCopy{width:auto}
+.wsViewer .faqCaption{flex:none;text-align:center;overflow:auto;max-height:24dvh;padding:6px 4px;line-height:1.5;overflow-wrap:anywhere}
+.wsViewer .faqNav{flex:none;display:flex;justify-content:center;gap:8px}
+.wsViewer .faqNav button{padding:4px 12px}
