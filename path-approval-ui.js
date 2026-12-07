@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0115";
-import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0115";
-import {perf} from "./performance-monitor.js?v=0115";
+import {CORE} from "./linkcore.js?v=0116";
+import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0116";
+import {perf} from "./performance-monitor.js?v=0116";
 const words={
 "zh-TW":["Agent 權限確認","讀取文件","修改文件","執行指令","刪除文件","目標路徑","詳細資訊","請求有效時間","拒絕","允許本次","僅授權本次操作","新增文件","建立資料夾","列出資料夾","文件資訊"],
 en:["Agent approval","Read file","Modify file","Execute command","Delete file","Target path","Details","Time remaining","Deny","Allow once","Only this operation is authorized","Create file","Create folder","List folder","File information"],

@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0115";
+import {CORE} from "../linkcore.js?v=0116";
 // Named keys prevent accidental shifts when a translation changes.
 const rows=Object.freeze({
   "zh-TW": {

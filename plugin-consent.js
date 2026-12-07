@@ -1,6 +1,6 @@
-import {applyPalette} from "./palette.js?v=0115";
-import {record,startJournal,loggedFetch} from "./journal.js?v=0115";
-import {CORE} from "./linkcore.js?v=0115";
+import {applyPalette} from "./palette.js?v=0116";
+import {record,startJournal,loggedFetch} from "./journal.js?v=0116";
+import {CORE} from "./linkcore.js?v=0116";
 const P=CORE.agentAPI.pluginMCP,O=P.oauth,$=id=>document.getElementById(id);
 for(const [k,v] of Object.entries(P.layout))document.documentElement.style.setProperty("--plugin-"+k,v+"px");
 const labels={"zh-TW":["允許 AI Agent 讀取已綁定的 Google Drive 根倉庫，包含其下的文件。不可寫入或刪除。","登入 Google","拒絕","允許讀取","登入或授權失敗，請確認雲端庫已綁定。","已登入："],en:["Allow AI Agent to read your bound Google Drive root and its files. No write or delete access.","Sign in with Google","Deny","Allow read access","Sign-in or authorization failed. Check your storage binding.","Signed in: "],fr:["Autoriser la lecture du dossier Google Drive associé, sans écriture ni suppression.","Connexion Google","Refuser","Autoriser la lecture","Échec de connexion ou d’autorisation.","Compte : "],ja:["連携済み Google Drive のルートとファイルの読み取りを許可します。書き込み・削除はできません。","Google ログイン","拒否","読み取りを許可","ログインまたは認可に失敗しました。","ログイン済み："],es:["Permite leer la carpeta vinculada de Google Drive, sin escritura ni eliminación.","Iniciar sesión con Google","Denegar","Permitir lectura","Error de inicio de sesión o autorización.","Sesión: "],hi:["लिंक किए Google Drive फ़ोल्डर को पढ़ने दें। लिखने या हटाने की अनुमति नहीं है।","Google से साइन इन","अस्वीकार","पढ़ने दें","साइन इन या अनुमति विफल।","साइन इन: "]};

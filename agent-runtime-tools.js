@@ -1,9 +1,9 @@
-import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0115";
-import {CORE} from "./linkcore.js?v=0115";
-import {agentError,checkAbort} from "./agent-channel.js?v=0115";
-import {toolsForChat} from "./chat-agent-tools.js?v=0115";
-import {safeFilename} from "./agent-artifacts.js?v=0115";
-import {REMOTE_AGENT,REPOSITORY_AGENT,PATH_AGENT,validRemoteId} from "./remote-agent-protocol.js?v=0115";
+import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0116";
+import {CORE} from "./linkcore.js?v=0116";
+import {agentError,checkAbort} from "./agent-channel.js?v=0116";
+import {toolsForChat} from "./chat-agent-tools.js?v=0116";
+import {safeFilename} from "./agent-artifacts.js?v=0116";
+import {REMOTE_AGENT,REPOSITORY_AGENT,PATH_AGENT,validRemoteId} from "./remote-agent-protocol.js?v=0116";
 const C=CORE.agentAPI.ai,P=REMOTE_AGENT.paths,str={type:"string"},num={type:"integer"};
 const tool=(name,description,properties,required=[],readOnlyHint=true)=>({name,description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint,destructiveHint:!readOnlyHint,openWorldHint:true}});
 const d={deviceId:str};

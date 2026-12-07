@@ -1,7 +1,7 @@
-import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0115";
-import {CORE} from "./linkcore.js?v=0115";
-import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=0115";
-import {binaryContent} from "./agent-binary.js?v=0115";
+import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0116";
+import {CORE} from "./linkcore.js?v=0116";
+import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=0116";
+import {binaryContent} from "./agent-binary.js?v=0116";
 const C=CORE.agentAPI.ai;
 export const agentError=code=>Object.assign(new Error(code),{code});
 export const safeAgentCode=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]{1,64}$/.test(e.code)?e.code:"operation_failed";

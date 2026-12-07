@@ -8,7 +8,7 @@
     "release:lint": "node scripts/release-lint.mjs",
     "cluster": "node cli/cluster.mjs"
   },
-  "version": "0.1.15",
+  "version": "0.1.16",
   "devDependencies": {
     "fake-indexeddb": "6.0.0"
   },
