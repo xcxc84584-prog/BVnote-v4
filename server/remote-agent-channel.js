@@ -36,7 +36,7 @@ export async function routeRemote(req,env,sql,claims){
  if(Object.hasOwn(PATH_AGENT.schemas,operation)){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(PATH_AGENT.permissions[operation])))return fail("forbidden",403);
   const schema=PATH_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||PATH_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="fs_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);
-  taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+String(claims.jti||""):"user:"+claims.sub};
+  taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+claims.sub+":"+String(claims.jti||""):"user:"+claims.sub};
  }
  if(repository){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(REPOSITORY_AGENT.permissions[operation])))return fail("forbidden",403);
@@ -44,6 +44,7 @@ export async function routeRemote(req,env,sql,claims){
   let name="Local Agent";if(claims.role==="plugin_mcp"){name="Agent "+String(claims.jti||"").slice(0,8);try{const [client]=await sql`SELECT c.redirect_uri FROM cn_plugin_oauth_refresh r JOIN cn_plugin_oauth_clients c ON c.id=r.client_id WHERE r.grant_id=${claims.jti}::uuid LIMIT 1`;const oauth=CORE.agentAPI.pluginMCP.oauth;const provider=client?.redirect_uri===oauth.callback?"ChatGPT":client?.redirect_uri===oauth.claudeCallback?"Claude":null;if(provider)name=provider+" · "+String(claims.jti||"").slice(0,8)}catch{}}
   taskArguments={...taskArguments,agentIdentity:name};
  }
+ if(operation.startsWith("ps_")){if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)))return fail("forbidden",403);if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments))return fail("invalid_arguments",400);const allowed=operation==="ps_execute"?["command","parallel","cwd"]:["ps_status","ps_history"].includes(operation)?[]:operation==="ps_task_output"?["id","offset"]:["id"];if(Object.keys(taskArguments).some(k=>!allowed.includes(k)))return fail("invalid_arguments",400)}
  const rawCommand=operation==="ps_execute"&&!Object.hasOwn(CORE.agentAPI.powershellExecution.commands,b.arguments?.command);
  if(operation==="ps_execute"&&(b.confirm!==true||typeof b.arguments?.command!=="string"||!b.arguments.command.trim()||Object.keys(taskArguments).some(k=>!["command","parallel","cwd"].includes(k))||taskArguments.parallel!==undefined&&typeof taskArguments.parallel!=="boolean"||taskArguments.cwd!==undefined&&typeof taskArguments.cwd!=="string"))return fail("confirmation_required",409);
  if(operation==="ps_execute"||operation==="ps_status"){
@@ -51,6 +52,7 @@ export async function routeRemote(req,env,sql,claims){
   if(rawCommand&&!full)return fail("full_permission_required",403);
   if(operation==="ps_execute"){const chatRepoId=b.chatRepoId;if(chatRepoId!==undefined&&(typeof chatRepoId!=="string"||!/^repo_[a-f0-9-]{36}$/i.test(chatRepoId)))return fail("invalid_repository",400);taskArguments={...taskArguments,recordRequired:chatRepoId!==undefined||claims.role==="plugin_mcp",...(chatRepoId?{chatRepoId}:{}),recordAllowed:claims.role==="user"||claims.role==="plugin_mcp"&&claims.permissions?.includes("write")&&claims.permissions.includes("read"),agentIdentity:claims.role==="plugin_mcp"?"Agent · "+String(claims.jti||"").slice(0,8):"Local Agent"};if(full)operation="ps_execute_full"}
  }
+ if(operation.startsWith("ps_"))taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+claims.sub+":"+String(claims.jti||""):"user:"+claims.sub};
  let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:taskArguments}))}catch{return fail("invalid_operation",400)}
  const response=await target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
  if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported;value.value={...value.value,fullCommandAuthorized:ready,executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)}};return json(value,response.status)}
