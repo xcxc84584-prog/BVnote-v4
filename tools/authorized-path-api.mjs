@@ -5,7 +5,7 @@ import {promisify} from "node:util";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import {CORE} from "../linkcore.js";
-import {normalizePath,previewPermission} from "../agent-permission-policy.js";
+import {normalizePath,previewPermission,ruleExpired} from "../agent-permission-policy.js";
 import {createPathUploads} from "./path-upload.mjs";
 const C=CORE.agentAPI;
 const deny=code=>Object.assign(Error(code),{code});
@@ -58,6 +58,13 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  let queue=Promise.resolve();
  async function call(name,args={},checkScope=()=>{}){
  checkScope();
+ if(name==="env_list"){
+  if(!args||Object.keys(args).length)throw deny("invalid_arguments");
+  const policy=await loadPolicy();if(!policy.enabled)return {environments:[]};
+  const candidates=policy.rules.filter(r=>r.enabled&&!r.deleted&&!ruleExpired(r)&&r.mask).flatMap(r=>r.path==="ALL"?Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ",c=>c+":\\"): [r.path]),environments=[];
+  for(const p of new Set(candidates)){checkScope();try{const path=normalizePath(p);if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=path.toLowerCase();return k===q||k.startsWith(q+"\\")}))continue;const latest=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)continue;const st=await stat(path);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||path.toLowerCase()!==(await realpath(path)).toLowerCase())continue;checkScope();environments.push({path,mask,kind:st.isDirectory()?"directory":"file"})}catch(e){checkScope()}}
+  checkScope();record({event:"ctl_environment_list",ok:true,count:environments.length});return {environments};
+ }
  if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return uploads.call(name.slice("fs_upload_".length),args)}
  const run=async()=>{
  checkScope();
@@ -200,5 +207,5 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
    guard();await rename(tmp,p);bytes=written;ok=true;return {...metadata(p,await stat(p)),replacementBytes:replacement.length};
   }finally{await source?.close().catch(()=>{});await output?.close().catch(()=>{});if(tmp)await cleanTemp(tmp,identity);const durationMs=performance.now()-start;record({event:"workspace_patch",ok,bytes,durationMs:Math.round(durationMs),KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  })}
- return {tools:[...tools,...uploadTools],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
+ return {tools:[...tools,...uploadTools,{name:"env_list",description:"Discover currently authorized absolute paths; does not grant access",inputSchema:{type:"object",properties:{},required:[],additionalProperties:false},annotations:{readOnlyHint:true}}],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
 }

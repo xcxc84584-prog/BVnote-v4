@@ -1,7 +1,7 @@
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
 import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
-import {REMOTE_AGENT as C,REPOSITORY_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
+import {REMOTE_AGENT as C,REPOSITORY_AGENT,PATH_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
 import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
 export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
 const protocol="cluster-remote-v1";
@@ -33,6 +33,10 @@ export async function routeRemote(req,env,sql,claims){
  let operation=b.operation,full=false;
  const repository=Object.hasOwn(REPOSITORY_AGENT.schemas,operation);let taskArguments=b.arguments??{};
  if(operation==="workspace_roots"){if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes("read")||!claims.permissions.includes(CORE.agentAPI.pluginMCP.executePermission)))return fail("forbidden",403);if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).length)return fail("invalid_arguments",400);try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;if(!hasFullPowerShellGrant(row?.policy))return fail("full_permission_required",403)}catch{return fail("permission_service_unavailable",503)}}
+ if(Object.hasOwn(PATH_AGENT.schemas,operation)){
+  if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(PATH_AGENT.permissions[operation])))return fail("forbidden",403);
+  const schema=PATH_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||PATH_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="fs_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);
+ }
  if(repository){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(REPOSITORY_AGENT.permissions[operation])))return fail("forbidden",403);
   const schema=REPOSITORY_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||REPOSITORY_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="repo_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);

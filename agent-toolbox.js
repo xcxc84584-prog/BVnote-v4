@@ -101,7 +101,7 @@ export function createCTL({tools,call,signal,valid=()=>true,record=()=>{},defaul
   async function resolvePath(path,args){if(typeof path!=="string"||!path.startsWith("@"))return path;const m=/^@([A-Za-z_][A-Za-z0-9_]*)(?:\/(.*))?$/.exec(path);if(!m||m[1]==="all")throw fail("environment_reference");let root=aliases.get(m[1]);if(!root){const entries=await environments(args);const matches=entries.filter(x=>x.alias===m[1]||/^[A-Za-z]:\/?$/.test(x.path)&&x.path[0].toLowerCase()===m[1].toLowerCase());if(matches.length!==1)throw fail("environment_reference");root=matches[0].path}return root.replace(/\/+$/,"")+(m[2]?"/"+m[2]:"/")}
   async function route(node,args){
    const key=node.action+"<"+node.type+">",s=registry.get(key);if(node.action==="env")return env(node.type,args);
-   const provider=args.provider;delete args.provider;
+   const provider=args.provider;delete args.provider;if(provider!==undefined&&!["local","cloud","repository","chat","workspace"].includes(provider))throw fail("ctl_provider");
    if(args.path===undefined&&current&&["file","folder"].includes(node.type))args.path=aliases.get(current);
    if(typeof args.path==="string")args.path=await resolvePath(args.path,args);
    const absolute=typeof args.path==="string"&&/^[A-Za-z]:[\\/]/.test(args.path);

@@ -249,12 +249,13 @@ async function main(){
    api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
-   const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");
+   const {REMOTE_AGENT,PATH_AGENT}=await import("./remote-agent-protocol.js");
    const connectRemote=(owner,credential)=>{
     const endpoint=new URL(CORE.apiOrigin);endpoint.protocol="wss:";endpoint.pathname=REMOTE_AGENT.paths.connect;
     const owned=new Set(),running=new Set();let generation=0;
     const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
+     if(Object.hasOwn(PATH_AGENT.schemas,name)){const actor=bound,current=generation;const guard=()=>{if(!actor||bound!==actor||boundOwner!==owner||current!==generation)throw wsError("scope_expired")};guard();const result=await coreAPI.call(name,args,guard);guard();return result}
      if(name==="workspace_roots"){const current=generation,actor=bound,guard=()=>{if(current!==generation||!actor||actor!==bound||boundOwner!==owner||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw wsError("invalid_arguments");const started=performance.now();let ok=false;try{guard();const result=await control.workspace({operation:"root.list",args:{}});guard();ok=true;return result}finally{record({event:WS.events.action,operation:"workspace_roots",ok,durationMs:Math.round(performance.now()-started)})}}
 
      if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;const current=generation;return repositoryAgent.call(name,parameters,{owner,valid:()=>current===generation,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}

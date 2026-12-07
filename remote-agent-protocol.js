@@ -5,12 +5,18 @@ export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-roo
  required:Object.freeze({repo_context:[],repo_list:[],repo_entries:[],repo_read:["id"],repo_read_attachment:["id"],repo_rag_read:["id"],repo_rag_search:["id","query"],repo_rag_json_summary:["id"],repo_comment:["text"],repo_upload:["name","mime","content"],repo_upload_start:["name","mime","total","sha256"],repo_upload_chunk:["session","offset","content","sha256"],repo_upload_status:["session"],repo_upload_finish:["session"],repo_upload_abort:["session"],repo_delete:["id","version","confirm"]}),
  permissions:Object.freeze({repo_context:"read",repo_list:"read",repo_entries:"read",repo_read:"read",repo_read_attachment:"read",repo_rag_read:"read",repo_rag_search:"read",repo_rag_json_summary:"read",repo_comment:"write",repo_upload:"write",repo_upload_start:"write",repo_upload_chunk:"write",repo_upload_status:"write",repo_upload_finish:"write",repo_upload_abort:"write",repo_delete:"trash"})
 });
+// Shared path gateway schemas: every operation still uses Local Agent VU.
+export const PATH_AGENT=Object.freeze({
+ schemas:Object.freeze({env_list:{},fs_list:{path:str,offset:num},fs_stat:{path:str},fs_read:{path:str,offset:num,length:num,encoding:str},fs_create:{path:str,content:str,encoding:str},fs_write:{path:str,content:str,encoding:str,version:str},fs_mkdir:{path:str},fs_delete:{path:str,version:str,confirm:bool}}),
+ required:Object.freeze({env_list:[],fs_list:["path"],fs_stat:["path"],fs_read:["path"],fs_create:["path","content"],fs_write:["path","content","version"],fs_mkdir:["path"],fs_delete:["path","version","confirm"]}),
+ permissions:Object.freeze({env_list:"read",fs_list:"read",fs_stat:"read",fs_read:"read",fs_create:"write",fs_write:"write",fs_mkdir:"write",fs_delete:"trash"})
+});
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.
 export const REMOTE_AGENT=Object.freeze({
  version:1, paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:65536, heartbeatMs:20000, reconnectMinMs:1000,
  reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:16,
  credentialBytes:32, maxGrantMinutes:1440,
- operations:Object.freeze(["workspace_roots","ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history",...Object.keys(REPOSITORY_AGENT.schemas)])
+ operations:Object.freeze(["workspace_roots","ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history",...Object.keys(REPOSITORY_AGENT.schemas),...Object.keys(PATH_AGENT.schemas)])
 });
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validRemoteId=v=>typeof v==="string"&&uuid.test(v);
