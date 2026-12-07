@@ -4,6 +4,9 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
+import {createRagSource,callRag,isRagText} from "../agent-rag.js";
+import {PATH_AGENT} from "../remote-agent-protocol.js";
+import {createReadWriteQueue} from "../agent-toolbox.js";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission,ruleExpired} from "../agent-permission-policy.js";
 import {createPathUploads} from "./path-upload.mjs";
@@ -55,9 +58,29 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(target.version===undefined){await link(tmp,target.path);await unlink(tmp)}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
- let queue=Promise.resolve();
+ const queue=createReadWriteQueue(4);
  async function call(name,args={},checkScope=()=>{}){
  checkScope();
+ if(name.startsWith("fs_rag_")&&Object.hasOwn(PATH_AGENT.schemas,name)){
+  const schema=PATH_AGENT.schemas[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type))||PATH_AGENT.required[name].some(k=>!Object.hasOwn(args,k)))throw deny("invalid_arguments");
+  const target=normalizePath(args.path),operation=name.slice(3);const guard=()=>checkScope();
+  const sourceFor=async p=>{const m=await call("fs_stat",{path:p},guard);if(m.kind!=="file"||!isRagText({name:p})||m.size>C.ai.ragMaxFileBytes)throw deny("unsupported_attachment");return createRagSource({size:m.size,version:m.version,guard,read:async(offset,length)=>{const v=await call("fs_read",{path:p,offset,length,encoding:"base64"},guard);return {size:v.size,version:v.version,bytes:Buffer.from(v.content,"base64")}}})};
+  const m=await call("fs_stat",{path:target},guard);
+  if(m.kind==="file")return {path:target,...await callRag(operation,await sourceFor(target),args)};
+  if(operation!=="rag_search")throw deny("not_file");
+  if(!args.query.trim()||args.query.length>C.ai.searchChars)throw deny("invalid_query");
+  if(args.version!==undefined)throw deny("invalid_arguments");
+  const offset=args.offset??0,limit=args.limit??C.ai.ragTopK;if(offset<0||offset>C.ai.scanMax||limit<1||limit>C.ai.ragTopK)throw deny("invalid_range");
+  const dirs=[target],seen=new Set(),hits=[];let discovered=0,scanned=0,visits=0,partial=false,skipped=0,bytes=0,more=false;
+  while(dirs.length&&visits<C.ai.scanMax&&scanned<16&&bytes<C.ai.ragScanBytes*4){
+   guard();const dir=dirs.shift();if(seen.has(dir.toLowerCase()))continue;seen.add(dir.toLowerCase());let pageOffset=0;
+   do{let page;try{page=await call("fs_list",{path:dir,offset:pageOffset},guard)}catch{skipped++;partial=true;break}
+    for(const entry of page.items){guard();if(++visits>C.ai.scanMax){more=true;break}const child=path.win32.join(dir,entry.name);if(entry.kind==="directory"){dirs.push(child);continue}if(!isRagText({name:child}))continue;if(discovered++<offset)continue;if(scanned>=16||bytes>=C.ai.ragScanBytes*4){more=true;break}scanned++;try{const result=await callRag("rag_search",await sourceFor(child),{query:args.query,limit});bytes+=result.scannedEnd;for(const hit of result.hits)hits.push({path:child,...hit,version:result.version});if(!result.complete)partial=true}catch{skipped++;partial=true}}
+    if(scanned>=16||visits>=C.ai.scanMax||bytes>=C.ai.ragScanBytes*4){more=true;break}pageOffset=page.next;
+   }while(pageOffset!==null)
+  }
+  guard();if(dirs.length)more=true;hits.sort((a,b)=>b.score-a.score);return {path:target,method:"bm25_per_file",hits:hits.slice(0,limit),scannedFiles:scanned,scannedBytes:bytes,skipped,complete:!partial&&!more,next:more&&scanned?offset+scanned:null,note:"Directory scans are bounded; use file-level byte offsets for incomplete files. Scores are per file."}
+ }
  if(name==="env_list"){
   if(!args||Object.keys(args).length)throw deny("invalid_arguments");
   const policy=await loadPolicy();if(!policy.enabled)return {environments:[]};
@@ -135,7 +158,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  ok=true;return result;
  }finally{const durationMs=Math.round(performance.now()-start);record({event:"authorized_path_crud",trace,operation:Object.hasOwn(specs,name)?name:"unknown",ok,durationMs,bytes,KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  };
- const p=queue.then(run);queue=p.catch(()=>{});return p;
+ return queue.run(specs[name]?.[0]===8,run);
  }
  // Workspace-only operations: independent, serial staging and explicit auto permission.
  const W=C.workspaceUI,exec=promisify(execFile);let workspaceQueue=Promise.resolve();
@@ -207,5 +230,5 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
    guard();await rename(tmp,p);bytes=written;ok=true;return {...metadata(p,await stat(p)),replacementBytes:replacement.length};
   }finally{await source?.close().catch(()=>{});await output?.close().catch(()=>{});if(tmp)await cleanTemp(tmp,identity);const durationMs=performance.now()-start;record({event:"workspace_patch",ok,bytes,durationMs:Math.round(durationMs),KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  })}
- return {tools:[...tools,...uploadTools,{name:"env_list",description:"Discover currently authorized absolute paths; does not grant access",inputSchema:{type:"object",properties:{},required:[],additionalProperties:false},annotations:{readOnlyHint:true}}],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
+ return {tools:[...tools,...uploadTools,...Object.keys(PATH_AGENT.schemas).filter(n=>n.startsWith("fs_rag_")).map(name=>({name,description:"Authorized path RAG: "+name,inputSchema:{type:"object",properties:PATH_AGENT.schemas[name],required:PATH_AGENT.required[name],additionalProperties:false},annotations:{readOnlyHint:true}})),{name:"env_list",description:"Discover currently authorized absolute paths; does not grant access",inputSchema:{type:"object",properties:{},required:[],additionalProperties:false},annotations:{readOnlyHint:true}}],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
 }

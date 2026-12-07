@@ -1,5 +1,6 @@
 import path from "node:path";
 import {randomUUID} from "node:crypto";
+import {createReadWriteQueue} from "../agent-toolbox.js";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission} from "../agent-permission-policy.js";
 import {REPOSITORY_AGENT as S} from "../remote-agent-protocol.js";
@@ -9,7 +10,7 @@ const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
 export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
- let queue=Promise.resolve(),rootCache=null;const transfers=new Map();
+ const queue=createReadWriteQueue(4);let rootCache=null;const transfers=new Map();
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
@@ -117,5 +118,5 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    guard();ok=true;return result;
   }finally{const durationMs=Math.round(performance.now()-start);record({event:"authorized_repository_operation",trace,operation:name,ok,durationMs,bytes,KBps:durationMs>0?bytes*1000/1024/durationMs:0})}
  }
- return {tools,call(name,args,actor){const p=queue.then(()=>execute(name,args,actor));queue=p.catch(()=>{});return p}};
+ return {tools,call(name,args,actor){return queue.run(S.permissions[name]==="read",()=>execute(name,args,actor))}};
 }

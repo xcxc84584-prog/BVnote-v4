@@ -57,7 +57,7 @@ export async function pluginMcp(req,env,sql,claims){
  if(!Object.hasOwn(b,"id")){status=202;return new Response(null,{status:202,headers:{"Cache-Control":"no-store"}})}
  if(b.method==="initialize")return rpc(id,{protocolVersion:P.supportedProtocols.includes(b.params?.protocolVersion)?b.params.protocolVersion:P.protocol,capabilities:{tools:{}},serverInfo:{name:CORE.name,version:CORE.version}});
  if(b.method==="ping")return rpc(id,{});
- if(b.method==="tools/list"){const tools=[...available,...(available.length?CTL_TOOLS:[])];console.info(P.events.http,{trace,operation:"tools/list",toolCount:tools.length,tools:tools.map(t=>t.name),executionAuthorized:allowed(claims,"ps_execute")});return rpc(id,{tools})}
+ if(b.method==="tools/list"){const tools=b.params?.catalog==="ctl"?(available.length?CTL_TOOLS:[]):[...available,...(available.length?CTL_TOOLS:[])];console.info(P.events.http,{trace,operation:"tools/list",toolCount:tools.length,tools:tools.map(t=>t.name),executionAuthorized:allowed(claims,"ps_execute")});return rpc(id,{tools})}
  if(b.method==="tools/call"){const result=await dispatch(b.params?.name,b.params?.arguments??{});const data=result.data??result;const isError=!result.status||result.status>=400;const structuredContent=!isError&&typeof data?.content==="string"?{...data,contentBase64:data.content}:data;return rpc(id,{content:[{type:"text",text:JSON.stringify(structuredContent)}],structuredContent,isError})}
  return error(id,-32601,"Method not found");
  }finally{console.info(P.events.http,{trace,status,durationMs:Date.now()-start})}

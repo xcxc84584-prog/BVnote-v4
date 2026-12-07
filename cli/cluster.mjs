@@ -14,7 +14,7 @@ export function planCommand(argv){
  if(Object.hasOwn(scripts,group))return {script:scripts[group],args};
  const call=(tool,data={},flags=[])=>({script:scripts.mcp,args:[tool,JSON.stringify(data),...flags]});
  if(/^[A-Za-z_][A-Za-z0-9_]*\s*(?:<|=)/.test(group)||group.startsWith("(")){if(args.length)throw Error("quote_ctl_expression");return call("invoke",{command:group})}
- if(group==="manual")return call("manual");
+ if(group==="manual"){if(args.length>1)throw Error("invalid_arguments");return call("manual",args[0]?{key:args[0]}:{})}
  if(group==="invoke"||group==="invoke_batch"){if(args.length!==1)throw Error("quote_ctl_expression");return call(group,{command:args[0]})}
  if(group==="tools")return call("tools/list");
  if(group==="status")return call("status");
