@@ -63,8 +63,9 @@ export function createPsSessionPool({ps,launch=spawn,clock=Date.now,maxSessions=
   record({event:"ps_session_closed",ok:reason==="closed",reason});
  }
  function terminate(s,reason,remove=false){
-  s.removeOnExit=remove||s.removeOnExit;s.reason=reason;
+  s.removeOnExit=remove||s.removeOnExit;
   if(s.exited){if(s.removeOnExit)sessions.delete(s.key);return true}
+  if(s.state==="closing")return false;s.reason=reason;
   s.state="closing";try{s.proc.kill();return false}catch{return false}
  }
  function consume(s,stream,chunk){
@@ -77,7 +78,8 @@ export function createPsSessionPool({ps,launch=spawn,clock=Date.now,maxSessions=
   if(!/^-?\d{1,10}$/.test(code)||!Number.isSafeInteger(Number(code))){terminate(s,"invalid_frame");return}
   if(i)a.job[stream].write(b.subarray(0,i));a.buffers[stream]=Buffer.alloc(0);a.done[stream]=true;a.codes[stream]=Number(code);
   if(a.done.stdout&&a.done.stderr){
-   s.active=null;s.last=clock();if(s.state==="closing"){a.job.stdout.end();a.job.stderr.end();a.job.emit("close",null);return}
+   if(s.state==="closing")return; // Keep the scheduler slot until the real process closes.
+   s.active=null;s.last=clock();
    s.state="idle";const result=a.codes.stdout===a.codes.stderr?a.codes.stdout:1;a.job.stdout.end();a.job.stderr.end();a.job.emit("close",result);
   }
  }
@@ -270,6 +272,7 @@ async function main(){
     const {operation,args}=value;
     if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,workspaceCapabilities:["root.locations","root.browse","root.changes"],roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
+    if(operation==="chat.path"){const {name,parameters,chatPath}=args;if(Object.keys(args).length!==3||typeof name!=="string"||!Object.hasOwn(PATH_AGENT.schemas,name)||!parameters||typeof parameters!=="object"||Array.isArray(parameters)||typeof chatPath!=="string"||!chatPath||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched");const owner=boundOwner,chatGuard=()=>{guard();if(boundOwner!==owner||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched")};chatGuard();const result=await coreAPI.call(name,parameters,chatGuard,"user:"+owner);chatGuard();return result}
     if(operation==="ps.scheduler.status"){if(Object.keys(args).length)throw wsError("invalid_arguments");return psTasks.stats()}
     if(operation==="ps.scheduler.configure"){if(Object.keys(args).length!==1)throw wsError("invalid_arguments");return psTasks.configure(args.capacity)}
     if(operation==="root.changes"){
