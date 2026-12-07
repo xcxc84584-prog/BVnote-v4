@@ -256,13 +256,13 @@ async function main(){
    const {createWorkspaceTerminals,inspectNativePty}=await import("./tools/workspace-terminal.mjs");
    const nativePty=await inspectNativePty();record({event:"workspace_pty_probe",ok:!!nativePty.pty,reason:nativePty.reason});const terminals=createWorkspaceTerminals({pty:nativePty.pty,ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
-   const chatTasks=new Map(),watchWaiters=new Set();const notifyWatch=()=>{for(const fn of [...watchWaiters])fn()};
+   const watchWaiters=new Set();const notifyWatch=()=>{for(const fn of [...watchWaiters])fn()};
    async function createChatAudit(expected,agentName,guard,required=true){const initial=rootBinding,controller=bound;if(!initial?.mainRepository||expected&&initial.mainRepository!==expected)throw wsError("chat_not_matched");const valid=()=>{try{guard();return bound===controller&&rootBinding?.marker===initial.marker&&rootBinding?.owner===initial.owner&&rootBinding?.scope===initial.scope}catch{return false}};const actor={owner:initial.owner,name:agentName,internal:true,auditPath:initial.mainRepository,valid};const ctx=await repositoryAgent.call("repo_context",{},actor);if(!ctx.root||ctx.path!==initial.mainRepository||!valid())throw wsError("chat_not_matched");return {root:ctx.root,path:ctx.path,actor,valid,required}}
 
    const privatePath=normalizePath(dir).toLowerCase();function checkedWorkspacePath(input){const p=normalizePath(input),k=p.toLowerCase();if(k===privatePath||k.startsWith(privatePath+"\\")||p==="ALL")throw wsError("protected_path");return p}
    async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId);notifyWatch()})();try{await r.closing}finally{r.closing=null}}
    const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){void stopRoot(id).catch(()=>{})}},WS.watchLeaseMs);watchLease.unref?.();
-   const disconnectControl=control.disconnect;control.disconnect=async()=>{chatTasks.clear();disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.closeAll()};
+   const disconnectControl=control.disconnect;control.disconnect=async()=>{disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.closeAll()};
    function monitor(r){r.lastWatchAttempt=Date.now();try{const watcher=watch(r.path,{recursive:true,persistent:false},(event,filename)=>{if(r.watcher!==watcher)return;appendWorkspaceChange(r,event,filename,WS.watchSync.historyMax);r.events++;notifyWatch()});r.watcher=watcher;watcher.on("error",()=>{watcher.close();if(r.watcher!==watcher)return;r.watcher=null;appendWorkspaceChange(r,"unknown",null,WS.watchSync.historyMax);notifyWatch()})}catch{r.watcher=null}}
    function rootInfo(rootId,r){return {rootId,absolutePath:r.path,deviceId,revision:r.revision,watching:!!r.watcher}}
    function rootStatus(actor){return [...workspaceRoots].filter(([,r])=>r.actor===actor&&!r.closing).map(([rootId,r])=>{if(!r.watcher&&!r.closing&&Date.now()-r.lastWatchAttempt>=WS.watchSync.watchRetryMs){monitor(r);if(r.watcher)appendWorkspaceChange(r,"unknown",null,WS.watchSync.historyMax)}if(r.events){record({event:"workspace_watch_batch",count:r.events,ok:true});r.events=0}return {rootId,revision:r.revision,watching:!!r.watcher}})}
@@ -285,8 +285,9 @@ async function main(){
      const {chatPath,...params}=args;if(typeof chatPath!=="string"||!chatPath||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched");const name=operation.slice(5);
      if(name==="ps_status")return psTasks.call(name,params);
      if(["ps_session_list","ps_session_close","ps_history"].includes(name))return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
-     if(name==="ps_execute"){const audit=await createChatAudit(chatPath,CORE.agentAPI.ai.model,guard);guard();const result=await psTasks.call(name,params,{audit,actor:"chat:"+boundOwner+":"+chatPath});chatTasks.set(result.id,{actor,chatPath});while(chatTasks.size>CORE.agentAPI.powershellExecution.maxTasks)chatTasks.delete(chatTasks.keys().next().value);return result}
-     const task=chatTasks.get(params.id);if(!task||task.actor!==actor||task.chatPath!==chatPath)throw wsError("invalid_task");return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
+     if(name==="ps_execute"){const audit=await createChatAudit(chatPath,CORE.agentAPI.ai.model,guard);guard();return psTasks.call(name,params,{audit,actor:"chat:"+boundOwner+":"+chatPath})}
+     // The scheduler owns the actor binding, including checkpointed history. Do not depend on a volatile per-chat task map.
+     return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
     }
     if(operation==="root.locations"){
      const candidates=[homedir(),...WS.explorer.driveLetters.split("").map(c=>c+":\\")],locations=[];

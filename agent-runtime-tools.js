@@ -56,7 +56,8 @@ export function createAgentRuntime({api,fileActions=false,extended=true,repoId,w
    if(raw){write();if(!status.fullCommandAuthorized)throw agentError("full_permission_required");const key=deviceId+"\n"+params.command;if(denied.has(key))throw agentError("user_denied");if(!await confirmSerial(confirmationText||(params.cwd?"Working directory: "+params.cwd+"\n":"")+(params.parallel?"Independent parallel execution requested\n":"")+(params.session?"Persistent session: "+params.session+"\n":"")+params.command)){denied.add(key);throw agentError("user_denied")}guard()}
    const v=await task(deviceId,name,params,true);if(v?.id)tasks.add(deviceId+":"+v.id);return v;
   }
-  if(["ps_cancel","ps_task_status","ps_task_output"].includes(name)){if(name==="ps_cancel")write();if((name==="ps_cancel"||workspaceAccess)&&!tasks.has(deviceId+":"+params.id))throw agentError("invalid_task")}
+  if(name==="ps_history"){const v=await task(deviceId,name,params);if(workspaceAccess&&Array.isArray(v?.tasks))for(const row of v.tasks)if(typeof row.id==="string")tasks.add(deviceId+":"+row.id);return v}
+  if(["ps_cancel","ps_task_status","ps_task_output"].includes(name)){if(name==="ps_cancel")write();const key=deviceId+":"+params.id;if((name==="ps_cancel"||workspaceAccess)&&!tasks.has(key)){if(!workspaceAccess)throw agentError("invalid_task");let owned;try{owned=await task(deviceId,"ps_task_status",{id:params.id})}catch{throw agentError("invalid_task")}if(owned?.id!==params.id)throw agentError("invalid_task");tasks.add(key);if(name==="ps_task_status")return owned}}
   if(name.startsWith("repo_")){
    const context=await task(deviceId,"repo_context"),matched=!!repoId&&typeof context?.root==="string"&&!!context.root&&typeof context.path==="string"&&context.path.split(/[\\/]/).filter(Boolean).at(-1)===String(repoId);
    if(name==="repo_context")return {matched};

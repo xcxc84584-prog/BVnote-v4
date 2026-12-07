@@ -1,7 +1,6 @@
 import {createCTL,CTL_TOOLS} from "../agent-toolbox.js";
 import {checkAgentGrant} from "./agent-grants.js";
 import {CORE} from "../linkcore.js";
-import {REPOSITORY_AGENT,PATH_AGENT} from "../remote-agent-protocol.js";
 import {bounded,handleAgentStorage} from "./agent-storage.js";
 import {handleTransfer} from "./agent-transfer.js";
 import {REMOTE_PATHS,routeRemote} from "./remote-agent-channel.js";

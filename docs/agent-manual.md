@@ -20,7 +20,7 @@ action<type>(key:value, other:value) // comment
 |---|---|
 | `;` | 前一組完成或失敗後，依序執行下一組 |
 | `&&` | 前一組成功才執行下一組；失敗或等待超時則跳過 |
-| `||` | 提交並行意圖，不是邏輯 OR；不安全的操作仍串行 |
+| `\|\|` | 提交並行意圖，不是邏輯 OR；不安全的操作仍串行 |
 | `(...)` | 任務分組；優先序：並行、成功依賴、串行 |
 | `A =` / `$A.content` | 同一次調用內命名及引用結果欄位 |
 | `@P` / `@all` | 已授權別名／受限跨環境 RAG 搜尋 |
@@ -36,7 +36,7 @@ read<file>(path:"@P/main.cpp",encoding:"utf8")
 search<rag>(path:"@all",query:"Scheduler")
 ```
 
-env<list> 自動發現有效授權路徑。env<add> 只註冊已存在的授權路徑，並不新增權限；別名按裝置及授權者隔離。env<remove>(alias:"P") 只移除別名，並不撤銷底層授權。env<use> 選擇預設路徑僅限此次表達式。多個裝置有相同路徑時需指定 deviceId。跨裝置列表支援 offset；@all 搜尋支援 deviceOffset，結果可能不完整，查看 complete、scopes、nextDeviceOffset 和 omittedRoots。路徑必須由底層安全驗證，禁止 traversal 或未授權連結。
+`env<list>` 自動發現有效授權路徑。`env<add>` 只註冊已存在的授權路徑，並不新增權限；別名按裝置及授權者隔離。`env<remove>(alias:"P")` 只移除別名，並不撤銷底層授權。`env<use>` 選擇預設路徑僅限此次表達式。多個裝置有相同路徑時需指定 deviceId。跨裝置列表支援 offset；@all 搜尋支援 deviceOffset，結果可能不完整，查看 complete、scopes、nextDeviceOffset 和 omittedRoots。路徑必須由底層安全驗證，禁止 traversal 或未授權連結。
 
 provider 可為 local、cloud、repository、chat、workspace；不明確時指定 provider、deviceId 與對應後端的 path/id。現行 API KEY Agent 與遠端 MCP 支援的後端參數不同，請以 manual 的實際 Schema 為準。
 
@@ -51,9 +51,9 @@ session<list>()
 session<close>(session:"build")
 ```
 
-以上 confirm 是遠端 MCP 路由的必要參數；API KEY Agent 由自己的確認流程處理，不接受未列入 Schema 的 confirm。原生命令必須具有有效完全執行授權。cwd 或 path 可指定已授權工作目錄。parallel:true 是呼叫者宣告獨立性，不是作業系統沙箱；未知副作用命令預設獨佔。同名 Session 依序運行；不同 Session 不共享變數。重啟不自動重播命令，Session 程序記憶體不恢復。
+以上 confirm 是遠端 MCP 路由的必要參數；API KEY Agent 由自己的確認流程處理，不接受未列入 Schema 的 confirm。原生命令必須具有有效完全執行授權。cwd 或 path 可指定已授權工作目錄。parallel:true 是呼叫者宣告獨立性，不是作業系統沙箱；未知副作用命令預設獨佔。同名 Session 依序運行；不同 Session 不共享變數。重啟不自動重播命令，Session 程序記憶體不恢復。同一授權聊天室可查詢已恢復的任務狀態；其他聊天室或授權者不得存取。
 
-執行回傳 task id。task<status> 查詢，task<output> 用 offset 分頁取得 base64，task<list> 支援 offset/limit，task<cancel> 取消，task<cancel_batch> 接收 ids 陣列。task<wait> 可選 timeoutMs（250 至 25000 毫秒，預設 10000）；超時不代表已取消，必須查詢原 Task ID；依賴鏈不會自動恢復。降並行數不終止正在執行的任務。取消僅代表請求終止，不能保證外部子程序已終止。
+執行回傳 task id。`task<status>` 查詢，`task<output>` 用 offset 分頁取得 base64（API KEY Agent 可能解碼為 text），`task<list>` 支援 offset/limit，`task<cancel>` 取消，`task<cancel_batch>` 接收 ids 陣列。`task<wait>` 可選 timeoutMs（250 至 25000 毫秒，預設 10000）；超時不代表已取消，必須查詢原 Task ID；依賴鏈不會自動恢復。降並行數不終止正在執行的任務。取消僅代表請求終止，不能保證外部子程序已終止。
 
 ## 5. 文件操作與傳輸
 
@@ -62,7 +62,7 @@ A = read<file>(path:"F:/a.txt",encoding:"base64")
 && create<file>(path:"F:/b.txt",encoding:"base64",content:$A.content)
 ```
 
-上述只複製讀出的分塊；先確認完整性及 next/size，否則不要使用該範例複製整個檔案。修改或刪除前讀 metadata/version；不可盲目覆蓋。local 傳輸須在每次調用明確指定 provider:"local"，並使用 start、write、status、finish 或 cancel；傳輸參數包含 session、offset、content、sha256，依後端返回 chunkBytes 分塊。雲端 upload_chunk 與本地 transfer_finish 不同，請按 Schema 操作。
+上述只複製讀出的分塊；先確認完整性及 next/size，否則不要使用該範例複製整個檔案。修改或刪除前讀 metadata/version；不可盲目覆蓋。local 傳輸須在每次調用明確指定 provider:"local"，並使用 start、write、status、finish 或 cancel；傳輸參數包含 session、offset、content、sha256，依後端返回 chunkBytes 分塊。雲端 `upload_chunk` 與本地 `transfer<finish>` 不同，請按 Schema 操作。
 
 PDF、Office、ZIP、圖片專用解析目前主要由當前聊天室附件 ID 提供，並非所有絕對路徑格式均有解析後端。RAG 目錄搜尋有掃描上限與部分覆蓋；不能將沒有命中解讀為不存在。
 
