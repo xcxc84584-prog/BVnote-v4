@@ -49,12 +49,12 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(previous&&JSON.stringify(previous.ancestors)!==JSON.stringify(ancestors))throw deny("file_changed");
  return {path:target,version:v,signature,ancestors};
  }
- const uploads=createPathUploads({record,authorize:snapshot,commit:async(target,source,total,sha256)=>{
+ const uploads=createPathUploads({record,authorize:snapshot,commit:async(target,source,total,sha256,guard=()=>{})=>{guard();
  const tmp=path.win32.join(path.win32.dirname(target.path),".cluster-"+randomUUID()+".tmp");
- const checkTemp=async()=>{await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
+ const checkTemp=async()=>{guard();await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
  await checkTemp();const h=await open(tmp,"wx",0o600);let published=false;
  try{const data=Buffer.alloc(C.ai.readBytes),hash=createHash("sha256");let offset=0;while(offset<total){await checkTemp();const n=(await source.read(data,0,Math.min(data.length,total-offset),offset)).bytesRead;if(!n)throw deny("incomplete_upload");hash.update(data.subarray(0,n));let w=0;while(w<n){const k=(await h.write(data,w,n-w,offset+w)).bytesWritten;if(!k)throw deny("write_failed");w+=k}offset+=n}if(hash.digest("hex")!==sha256)throw deny("checksum_mismatch");await h.sync();const identity=await h.stat({bigint:true});await h.close();
- await checkTemp();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
+ await checkTemp();guard();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
  if(target.version===undefined){await link(tmp,target.path);await unlink(tmp)}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
@@ -101,7 +101,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
   for(const p of new Set(candidates)){checkScope();try{const path=normalizePath(p);if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=path.toLowerCase();return k===q||k.startsWith(q+"\\")}))continue;const latest=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)continue;const st=await stat(path);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||path.toLowerCase()!==(await realpath(path)).toLowerCase())continue;checkScope();environments.push({path,mask,kind:st.isDirectory()?"directory":"file",aliases:[...aliases].filter(([,p])=>p.toLowerCase()===path.toLowerCase()).map(([a])=>a)})}catch(e){checkScope()}}
   checkScope();record({event:"ctl_environment_list",ok:true,count:environments.length});return {environments};
  }
- if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return uploads.call(name.slice("fs_upload_".length),args)}
+ if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return queue.run(false,()=>uploads.call(name.slice("fs_upload_".length),args,{actor,guard:checkScope}))}
  const run=async()=>{
  checkScope();
  const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;

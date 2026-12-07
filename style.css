@@ -622,3 +622,5 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .awLoadingContent p{color:var(--muted);font-size:clamp(12px,3.5vw,16px);overflow-wrap:anywhere}
 
 .wsTokenUsage{display:block;flex:none;font-size:.72rem;color:var(--muted);text-align:end;font-variant-numeric:tabular-nums;padding:2px 4px;overflow-wrap:anywhere}.wsTokenUsage[hidden]{display:none}
+
+.wsPsLogState{display:block;text-align:center;font-size:.82em;color:var(--muted);overflow-wrap:anywhere}.wsPsLogState[data-state="running"],.wsPsLogState[data-state="queued"]{color:var(--text);font-weight:600}.wsPsLogTable .wsPsLogToggle{min-height:24px;padding:0}

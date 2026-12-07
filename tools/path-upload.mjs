@@ -11,35 +11,35 @@ export function createPathUploads({authorize,commit,now=Date.now,record=()=>{}})
  const maxChunk=Math.min(A.chunkBytes,A.ai.readBytes);
  const info=s=>({session:s.id,total:s.total,nextOffset:s.offset,chunkBytes:maxChunk,expiresAt:s.expiresAt,done:false});
  async function drop(s){sessions.delete(s.id);clearTimeout(s.timer);await s.handle.close().catch(()=>{});await rm(s.dir,{recursive:true,force:true})}
- async function run(op,b){
+ async function run(op,b,{actor="local",guard=()=>{}}={}){guard();
  const started=performance.now();let ok=false,bytes=0;
  try{
  if(op==="start"){
  if(!Number.isSafeInteger(b.total)||b.total<1||b.total>A.transferMaxBytes||!/^[a-f0-9]{64}$/.test(b.sha256||""))throw fail("invalid_upload");
  if(sessions.size>=A.maxActiveGrants||[...sessions.values()].reduce((n,s)=>n+s.total,0)+b.total>A.transferMaxBytes)throw fail("upload_limit");
- const target=await authorize(b.path,b.version);
+ const target=await authorize(b.path,b.version);guard();
  const dir=await mkdtemp(path.join(tmpdir(),"cluster-upload-"));let handle;
  try{handle=await open(path.join(dir,"payload"),"wx+",0o600)}catch(e){await rm(dir,{recursive:true,force:true});throw e}
- const s={id:randomUUID(),dir,handle,target,total:b.total,sha256:b.sha256,offset:0,hash:createHash("sha256"),expiresAt:now()+A.uploadSessionSeconds*1000};sessions.set(s.id,s);
+ guard();const s={id:randomUUID(),dir,handle,target,actor,total:b.total,sha256:b.sha256,offset:0,hash:createHash("sha256"),expiresAt:now()+A.uploadSessionSeconds*1000};sessions.set(s.id,s);
  s.timer=setTimeout(()=>{const p=queue.then(()=>sessions.has(s.id)?drop(s):undefined);queue=p.catch(()=>{})},A.uploadSessionSeconds*1000);s.timer.unref?.();ok=true;return info(s)
  }
- const s=sessions.get(b.session);if(!s)throw fail("upload_not_found");if(now()>=s.expiresAt){await drop(s);throw fail("upload_expired")}
+ const s=sessions.get(b.session);if(!s||s.actor!==actor)throw fail("upload_not_found");if(now()>=s.expiresAt){await drop(s);throw fail("upload_expired")}
  if(op==="abort"){await drop(s);ok=true;return {aborted:true}}
- try{await authorize(s.target.path,s.target.version,s.target)}catch(e){await drop(s);throw e}
+ try{await authorize(s.target.path,s.target.version,s.target);guard()}catch(e){await drop(s);throw e}
  if(op==="status"){ok=true;return info(s)}
  if(op==="chunk"){
  if(b.offset!==s.offset||typeof b.content!=="string"||b.content.length>Math.ceil(maxChunk/3)*4||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.content))throw fail("invalid_chunk");
  const data=Buffer.from(b.content,"base64");if(!data.length||data.length>maxChunk||s.offset+data.length>s.total||digest(data)!==b.sha256)throw fail("checksum_or_size_mismatch");
- try{let pos=0;while(pos<data.length){const w=await s.handle.write(data,pos,data.length-pos,s.offset+pos);if(!w.bytesWritten)throw fail("write_failed");pos+=w.bytesWritten}await s.handle.sync()}catch(e){await drop(s);throw e}
+ try{let pos=0;while(pos<data.length){guard();const w=await s.handle.write(data,pos,data.length-pos,s.offset+pos);if(!w.bytesWritten)throw fail("write_failed");pos+=w.bytesWritten}await s.handle.sync();guard()}catch(e){await drop(s);throw e}
  s.hash.update(data);s.offset+=data.length;bytes=data.length;ok=true;return info(s)
  }
  if(op==="finish"){
  if(s.offset!==s.total)throw fail("upload_incomplete");
  if(s.hash.digest("hex")!==s.sha256){await drop(s);throw fail("checksum_mismatch")}
- try{const result=await commit(s.target,s.handle,s.total,s.sha256);ok=true;return {...result,done:true}}finally{await drop(s)}
+ try{const result=await commit(s.target,s.handle,s.total,s.sha256,guard);ok=true;return {...result,done:true}}finally{await drop(s)}
  }
  throw fail("invalid_operation")
  }finally{const durationMs=performance.now()-started;record({event:"path_upload",operation:op,ok,bytes,durationMs,KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  }
- return {call(op,b){const p=queue.then(()=>run(op,b));queue=p.catch(()=>{});return p},close(){const p=queue.then(async()=>{for(const s of sessions.values())await drop(s)});queue=p.catch(()=>{});return p}};
+ return {call(op,b,context){const p=queue.then(()=>run(op,b,context));queue=p.catch(()=>{});return p},close(){const p=queue.then(async()=>{for(const s of sessions.values())await drop(s)});queue=p.catch(()=>{});return p}};
 }
