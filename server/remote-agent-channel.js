@@ -44,7 +44,7 @@ export async function routeRemote(req,env,sql,claims){
   taskArguments={...taskArguments,agentIdentity:name};
  }
  const rawCommand=operation==="ps_execute"&&!Object.hasOwn(CORE.agentAPI.powershellExecution.commands,b.arguments?.command);
- if(operation==="ps_execute"&&(b.confirm!==true||typeof b.arguments?.command!=="string"||!b.arguments.command.trim()))return fail("confirmation_required",409);
+ if(operation==="ps_execute"&&(b.confirm!==true||typeof b.arguments?.command!=="string"||!b.arguments.command.trim()||Object.keys(taskArguments).some(k=>!["command","parallel","cwd"].includes(k))||taskArguments.parallel!==undefined&&typeof taskArguments.parallel!=="boolean"||taskArguments.cwd!==undefined&&typeof taskArguments.cwd!=="string"))return fail("confirmation_required",409);
  if(operation==="ps_execute"||operation==="ps_status"){
   try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;full=hasFullPowerShellGrant(row?.policy)}catch{if(rawCommand)return fail("permission_service_unavailable",503)}
   if(rawCommand&&!full)return fail("full_permission_required",403);

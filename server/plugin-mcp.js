@@ -9,12 +9,12 @@ const P=CORE.agentAPI.pluginMCP,A=CORE.agentAPI;
 const str={type:"string"},bool={type:"boolean"};
 const schemas={status:{},list:{parentId:str,pageSize:{type:"integer"},pageToken:str},metadata:{id:str},read:{id:str},create:{parentId:str,name:str,content:str},write:{id:str,content:str},mkdir:{parentId:str,name:str},trash:{id:str,confirm:bool},download_chunk:{id:str,offset:{type:"integer"},length:{type:"integer"},version:str},upload_start:{parentId:str,name:str,total:{type:"integer"}},upload_status:{session:str},upload_chunk:{session:str,offset:{type:"integer"},content:str}};
 const required={metadata:["id"],read:["id"],create:["name","content"],write:["id","content"],mkdir:["name"],trash:["id","confirm"],download_chunk:["id","offset"],upload_start:["name","total"],upload_status:["session"],upload_chunk:["session","offset","content"]};
-const remoteSchemas={workspace_roots:{deviceId:str},remote_devices:{},remote_status:{deviceId:str},ps_status:{deviceId:str},ps_execute:{deviceId:str,command:{type:"string"},confirm:bool},ps_task_status:{deviceId:str,id:str},ps_task_output:{deviceId:str,id:str,offset:{type:"integer"}},ps_cancel:{deviceId:str,id:str},ps_history:{deviceId:str}};
+const remoteSchemas={workspace_roots:{deviceId:str},remote_devices:{},remote_status:{deviceId:str},ps_status:{deviceId:str},ps_execute:{deviceId:str,command:{type:"string"},confirm:bool,parallel:bool,cwd:str},ps_task_status:{deviceId:str,id:str},ps_task_output:{deviceId:str,id:str,offset:{type:"integer"}},ps_cancel:{deviceId:str,id:str},ps_history:{deviceId:str}};
 const repoSchemas=Object.fromEntries(Object.entries(REPOSITORY_AGENT.schemas).map(([name,props])=>[name,{deviceId:str,...props}]));
 const pathSchemas=Object.fromEntries(Object.entries(PATH_AGENT.schemas).map(([name,props])=>[name,{deviceId:str,...props}]));
 Object.assign(remoteSchemas,repoSchemas,pathSchemas);
 Object.assign(schemas,remoteSchemas);
-for(const [name,props] of Object.entries(remoteSchemas))required[name]=Object.keys(props).filter(k=>k!=="offset");
+for(const [name,props] of Object.entries(remoteSchemas))required[name]=Object.keys(props).filter(k=>!["offset","parallel","cwd"].includes(k));
 for(const [name,keys] of Object.entries(REPOSITORY_AGENT.required))required[name]=["deviceId",...keys];
 for(const [name,keys] of Object.entries(PATH_AGENT.required))required[name]=["deviceId",...keys];
 const pathTool=name=>Object.hasOwn(pathSchemas,name);
@@ -47,7 +47,7 @@ export async function pluginMcp(req,env,sql,claims){
   return {status:response.status,data:await response.json()};
  }
  const request=new Request(new URL(A.basePath+"/"+name,req.url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(args)});
- const r=A.transferOperations.includes(name)?await handleTransfer(request,env,sql,claims,name):await handleAgentStorage(request,env,sql,claims);const data=await r.json();if(name==="status"&&r.ok){const tools=permittedTools(claims).map(t=>t.name);return {status:r.status,data:{...data,version:CORE.version,mcp:{tools,toolCount:tools.length,executionAuthorized:allowed(claims,"ps_execute"),remoteConfigured:!!env.REMOTE_AGENT}}}}return {status:r.status,data};
+ const r=A.transferOperations.includes(name)?await handleTransfer(request,env,sql,claims,name):await handleAgentStorage(request,env,sql,claims);const data=await r.json();if(name==="status"&&r.ok){const tools=[...permittedTools(claims),...CTL_TOOLS].map(t=>t.name);return {status:r.status,data:{...data,version:CORE.version,mcp:{tools,toolCount:tools.length,executionAuthorized:allowed(claims,"ps_execute"),remoteConfigured:!!env.REMOTE_AGENT}}}}return {status:r.status,data};
  };
  const available=permittedTools(claims);const ctl=createCTL({tools:available,call:async(name,args)=>{const r=await invoke(name,args);if(!r.status||r.status>=400||r.data?.ok===false)throw Object.assign(Error("operation_failed"),{code:r.data?.error||r.error||"operation_failed"});return r.data},record:details=>console.info("ctl_task",{trace,...details})});
  const dispatch=async(name,args)=>{if(CTL_TOOLS.some(t=>t.name===name)){try{if(!available.length)return {status:403,data:{error:"forbidden"}};const data=await ctl.call(name,args);return {status:200,data}}catch(e){return {status:400,data:{error:e.code||"ctl_failed"}}}}return invoke(name,args)};
