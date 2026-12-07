@@ -11,7 +11,7 @@ test("remote diagnostics require explicit plugin execution permission",async()=>
  const allowed={...claims,permissions:["read","execute"]};
  assert.ok(validateGrant(allowed));
  assert.equal(validateGrant({...allowed,role:"agent_storage"}),null);
- assert.equal(permittedTools(allowed).filter(t=>t.name.startsWith("ps_")).length,6);
+ assert.equal(permittedTools(allowed).filter(t=>t.name.startsWith("ps_")).length,8);
  assert.equal((await pluginMcp(request("ps_execute",{}),{},null,claims)).status,403);
  const deviceId="00000000-0000-4000-8000-000000000001";
  for(const args of [{deviceId,command:"version",confirm:false},{deviceId,command:"",confirm:true}]){

@@ -76,6 +76,8 @@ export const CTL_REGISTRY=Object.freeze([
  spec("task<list>",["ps_history"],"List owned tasks",true),
  spec("task<cancel>",["ps_cancel"],"Cancel task"),
  spec("task<cancel_batch>",["ps_cancel"],"Cancel an array of owned task IDs"),
+ spec("session<list>",["ps_session_list"],"List owned persistent PowerShell sessions",true),
+ spec("session<close>",["ps_session_close"],"Close a named session; running tasks may be interrupted"),
  spec("context<repository>",["repo_context"],"Current repository context",true),
  ...[["start","upload_start"],["write","upload_chunk"],["status","upload_status"],["finish","upload_finish"],["cancel","upload_abort"]].map(([x,y])=>spec("transfer<"+x+">",["fs_"+y,"repo_"+y,y], "Staged upload; provider selects backend",x==="status")),
  spec("transfer<read>",["download_chunk","repo_read_attachment","fs_read"],"Read bounded transfer",true),

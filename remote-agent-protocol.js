@@ -16,7 +16,7 @@ export const REMOTE_AGENT=Object.freeze({
  version:1, paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:65536,pathChunkBytes:32768, heartbeatMs:20000, reconnectMinMs:1000,
  reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:16,
  credentialBytes:32, maxGrantMinutes:1440,
- operations:Object.freeze(["workspace_roots","ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history",...Object.keys(REPOSITORY_AGENT.schemas),...Object.keys(PATH_AGENT.schemas)])
+ operations:Object.freeze(["workspace_roots","ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history","ps_session_list","ps_session_close",...Object.keys(REPOSITORY_AGENT.schemas),...Object.keys(PATH_AGENT.schemas)])
 });
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validRemoteId=v=>typeof v==="string"&&uuid.test(v);
