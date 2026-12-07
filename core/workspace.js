@@ -8,7 +8,7 @@ export const workspace = Object.freeze({
     widthPercent:78,widthPx:720,imageWidthPercent:68,imageWidthPx:480,
     iconPx:28,gapPx:8,labelGapPx:4,labelHeightPx:20
   }),
-  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"panelColumns":5,"panelPaddingPx":6,"panelGapPx":4,"panelTouchPx":44,"panelLabelPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160}),
+  composerActions: Object.freeze({"animationMs":150,"gapPx":8,"insetPx":4,"menuWidthPx":240,"menuRowPx":48,"iconPx":20,"menuRadiusPx":12,"panelColumns":5,"panelPaddingPx":6,"panelGapPx":4,"panelTouchPx":44,"panelLabelPx":12,"rotateDeg":45,"dialogWidthPx":420,"dialogBodyPx":160,chatMenuIcons:Object.freeze({chat:"M3 3h14v11H8l-5 4V3 M7 7h6m-6 3h4 M20 7h1v12h-4l-4 3v-4",back:"M19 12H5m7-7-7 7 7 7",import:"M3 7V5h6l3 3h9v12H3z M7 14h10m-4-4 4 4-4 4",export:"M3 7V5h6l3 3h9v12H3z M17 14H7m4-4-4 4 4 4"})}),
   agentToast:Object.freeze({durationMs:5000,widthPx:216,insetPx:12,bottomGapPx:8,badgePx:12,paddingPx:8}),
   enterMode: Object.freeze({
     send:"send",newline:"newline",defaultMode:"send",storagePrefix:"cluster-note.workspace-enter-mode.",
