@@ -1,3 +1,4 @@
+import {renderAgentManual} from "./agent-manual.mjs";
 import {readFileSync,writeFileSync,readdirSync,renameSync} from "node:fs";
 import {join,relative} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -38,6 +39,7 @@ function walk(dir){
  }
 }
 walk(root);
+plan(join(root,"docs/agent-manual.md"),()=>renderAgentManual(version));
 plan(join(root,"package.json"),s=>{const p=JSON.parse(s);if(p.version===version)return s;p.version=version;return JSON.stringify(p,null,2)+"\n";});
 if(check&&changes.length){for(const c of changes)console.error("Release drift: "+relative(root,c.path));process.exitCode=1;}
 else if(!check){for(const c of changes){const tmp=c.path+".release-tmp";writeFileSync(tmp,c.after,{flag:"wx"});renameSync(tmp,c.path);}}
