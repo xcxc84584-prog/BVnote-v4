@@ -36,6 +36,7 @@ export async function routeRemote(req,env,sql,claims){
  if(Object.hasOwn(PATH_AGENT.schemas,operation)){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(PATH_AGENT.permissions[operation])))return fail("forbidden",403);
   const schema=PATH_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||PATH_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="fs_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);
+  taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+String(claims.jti||""):"user:"+claims.sub};
  }
  if(repository){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(REPOSITORY_AGENT.permissions[operation])))return fail("forbidden",403);

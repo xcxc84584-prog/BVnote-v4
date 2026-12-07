@@ -7,9 +7,9 @@ export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-roo
 });
 // Shared path gateway schemas: every operation still uses Local Agent VU.
 export const PATH_AGENT=Object.freeze({
- schemas:Object.freeze({env_list:{},fs_rag_read:{path:str,offset:num,version:str},fs_rag_search:{path:str,query:str,offset:num,limit:num,version:str},fs_rag_json_summary:{path:str,pointer:str,groupBy:str,version:str},fs_list:{path:str,offset:num},fs_stat:{path:str},fs_read:{path:str,offset:num,length:num,encoding:str},fs_create:{path:str,content:str,encoding:str},fs_write:{path:str,content:str,encoding:str,version:str},fs_mkdir:{path:str},fs_delete:{path:str,version:str,confirm:bool}}),
- required:Object.freeze({env_list:[],fs_rag_read:["path"],fs_rag_search:["path","query"],fs_rag_json_summary:["path"],fs_list:["path"],fs_stat:["path"],fs_read:["path"],fs_create:["path","content"],fs_write:["path","content","version"],fs_mkdir:["path"],fs_delete:["path","version","confirm"]}),
- permissions:Object.freeze({env_list:"read",fs_rag_read:"read",fs_rag_search:"read",fs_rag_json_summary:"read",fs_list:"read",fs_stat:"read",fs_read:"read",fs_create:"write",fs_write:"write",fs_mkdir:"write",fs_delete:"trash"})
+ schemas:Object.freeze({env_list:{},env_add:{path:str,alias:str},env_remove:{alias:str},fs_rag_read:{path:str,offset:num,version:str},fs_rag_search:{path:str,query:str,offset:num,limit:num,version:str},fs_rag_json_summary:{path:str,pointer:str,groupBy:str,version:str},fs_list:{path:str,offset:num},fs_stat:{path:str},fs_read:{path:str,offset:num,length:num,encoding:str},fs_create:{path:str,content:str,encoding:str},fs_write:{path:str,content:str,encoding:str,version:str},fs_mkdir:{path:str},fs_delete:{path:str,version:str,confirm:bool}}),
+ required:Object.freeze({env_list:[],env_add:["path"],env_remove:["alias"],fs_rag_read:["path"],fs_rag_search:["path","query"],fs_rag_json_summary:["path"],fs_list:["path"],fs_stat:["path"],fs_read:["path"],fs_create:["path","content"],fs_write:["path","content","version"],fs_mkdir:["path"],fs_delete:["path","version","confirm"]}),
+ permissions:Object.freeze({env_list:"read",env_add:"read",env_remove:"read",fs_rag_read:"read",fs_rag_search:"read",fs_rag_json_summary:"read",fs_list:"read",fs_stat:"read",fs_read:"read",fs_create:"write",fs_write:"write",fs_mkdir:"write",fs_delete:"trash"})
 });
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.
 export const REMOTE_AGENT=Object.freeze({

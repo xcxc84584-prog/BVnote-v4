@@ -58,8 +58,8 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(target.version===undefined){await link(tmp,target.path);await unlink(tmp)}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
- const queue=createReadWriteQueue(4);
- async function call(name,args={},checkScope=()=>{}){
+ const queue=createReadWriteQueue(4),envAliases=new Map();
+ async function call(name,args={},checkScope=()=>{},actor="local"){
  checkScope();
  if(name.startsWith("fs_rag_")&&Object.hasOwn(PATH_AGENT.schemas,name)){
   const schema=PATH_AGENT.schemas[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type))||PATH_AGENT.required[name].some(k=>!Object.hasOwn(args,k)))throw deny("invalid_arguments");
@@ -81,11 +81,24 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
   }
   guard();if(dirs.length)more=true;hits.sort((a,b)=>b.score-a.score);return {path:target,method:"bm25_per_file",hits:hits.slice(0,limit),scannedFiles:scanned,scannedBytes:bytes,skipped,complete:!partial&&!more,next:more&&scanned?offset+scanned:null,note:"Directory scans are bounded; use file-level byte offsets for incomplete files. Scores are per file."}
  }
+ if(name==="env_add"||name==="env_remove"){
+  if(typeof actor!=="string"||actor.length>256||!args||typeof args!=="object"||Array.isArray(args))throw deny("invalid_arguments");
+  let entries=envAliases.get(actor);if(!entries){if(envAliases.size>=128)throw deny("environment_registry_full");entries=new Map();envAliases.set(actor,entries)}
+  if(name==="env_remove"){if(Object.keys(args).length!==1||typeof args.alias!=="string")throw deny("invalid_arguments");return {removed:entries.delete(args.alias)}}
+  if(Object.keys(args).some(k=>!["path","alias"].includes(k))||typeof args.path!=="string"||args.alias!==undefined&&(typeof args.alias!=="string"||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(args.alias)||["all","chat","workspace"].includes(args.alias)))throw deny("invalid_arguments");
+  const p=normalizePath(args.path);if(p==="ALL")throw deny("invalid_path");
+  if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=p.toLowerCase();return k===q||k.startsWith(q+"\\")}))throw deny("protected_path");
+  const policy=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(policy,[{path:p,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)throw deny("environment_not_authorized");
+  const st=await stat(p);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||(await realpath(p)).toLowerCase()!==p.toLowerCase())throw deny("unsafe_path");
+  checkScope();const latest=await loadPolicy();mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path:p,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)throw deny("environment_not_authorized");
+  const alias=args.alias??p;if(!entries.has(alias)&&entries.size>=64)throw deny("environment_registry_full");if(entries.has(alias)&&entries.get(alias)!==p)throw deny("environment_alias_conflict");
+  entries.set(alias,p);record({event:"ctl_environment_registered",ok:true});return {path:p,alias,mask,registered:true};
+ }
  if(name==="env_list"){
   if(!args||Object.keys(args).length)throw deny("invalid_arguments");
   const policy=await loadPolicy();if(!policy.enabled)return {environments:[]};
-  const candidates=policy.rules.filter(r=>r.enabled&&!r.deleted&&!ruleExpired(r)&&r.mask).flatMap(r=>r.path==="ALL"?Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ",c=>c+":\\"): [r.path]),environments=[];
-  for(const p of new Set(candidates)){checkScope();try{const path=normalizePath(p);if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=path.toLowerCase();return k===q||k.startsWith(q+"\\")}))continue;const latest=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)continue;const st=await stat(path);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||path.toLowerCase()!==(await realpath(path)).toLowerCase())continue;checkScope();environments.push({path,mask,kind:st.isDirectory()?"directory":"file"})}catch(e){checkScope()}}
+  const aliases=envAliases.get(actor)??new Map(),candidates=[...policy.rules.filter(r=>r.enabled&&!r.deleted&&!ruleExpired(r)&&r.mask).flatMap(r=>r.path==="ALL"?Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ",c=>c+":\\"): [r.path]),...aliases.values()],environments=[];
+  for(const p of new Set(candidates)){checkScope();try{const path=normalizePath(p);if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=path.toLowerCase();return k===q||k.startsWith(q+"\\")}))continue;const latest=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)continue;const st=await stat(path);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||path.toLowerCase()!==(await realpath(path)).toLowerCase())continue;checkScope();environments.push({path,mask,kind:st.isDirectory()?"directory":"file",aliases:[...aliases].filter(([,p])=>p.toLowerCase()===path.toLowerCase()).map(([a])=>a)})}catch(e){checkScope()}}
   checkScope();record({event:"ctl_environment_list",ok:true,count:environments.length});return {environments};
  }
  if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return uploads.call(name.slice("fs_upload_".length),args)}
@@ -230,5 +243,5 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
    guard();await rename(tmp,p);bytes=written;ok=true;return {...metadata(p,await stat(p)),replacementBytes:replacement.length};
   }finally{await source?.close().catch(()=>{});await output?.close().catch(()=>{});if(tmp)await cleanTemp(tmp,identity);const durationMs=performance.now()-start;record({event:"workspace_patch",ok,bytes,durationMs:Math.round(durationMs),KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  })}
- return {tools:[...tools,...uploadTools,...Object.keys(PATH_AGENT.schemas).filter(n=>n.startsWith("fs_rag_")).map(name=>({name,description:"Authorized path RAG: "+name,inputSchema:{type:"object",properties:PATH_AGENT.schemas[name],required:PATH_AGENT.required[name],additionalProperties:false},annotations:{readOnlyHint:true}})),{name:"env_list",description:"Discover currently authorized absolute paths; does not grant access",inputSchema:{type:"object",properties:{},required:[],additionalProperties:false},annotations:{readOnlyHint:true}}],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
+ return {tools:[...tools,...uploadTools,...Object.keys(PATH_AGENT.schemas).filter(n=>n.startsWith("fs_rag_")||["env_add","env_remove"].includes(n)).map(name=>({name,description:"Authorized path RAG: "+name,inputSchema:{type:"object",properties:PATH_AGENT.schemas[name],required:PATH_AGENT.required[name],additionalProperties:false},annotations:{readOnlyHint:name.startsWith("fs_rag_")}})),{name:"env_list",description:"Discover currently authorized absolute paths; does not grant access",inputSchema:{type:"object",properties:{},required:[],additionalProperties:false},annotations:{readOnlyHint:true}}],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
 }
