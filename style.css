@@ -237,6 +237,8 @@ html{background:var(--bg)}html[data-boot="pending"] body[data-page="login"]{visi
 .wsComposerActionTrigger[aria-expanded=true] .wsComposerPlus{transform:rotate(var(--ws-action-rotate))}
 .wsComposerActionMenu{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--ws-panel-columns),minmax(0,1fr));margin-inline:calc(-1 * clamp(12px,4vw,40px));margin-bottom:calc(-1 * max(10px,env(safe-area-inset-bottom)));padding:var(--ws-panel-padding) clamp(12px,4vw,40px) max(var(--ws-panel-padding),env(safe-area-inset-bottom));background:var(--hover);box-sizing:border-box}
 .wsComposerActionMenu[hidden]{display:none!important}
+.wsComposerActionMenu{grid-auto-rows:max(var(--ws-panel-touch),calc(var(--ws-action-icon) + var(--ws-panel-gap) + 2.4 * var(--ws-panel-label)))}
+.wsComposerActionMenu .wsComposerActionRow>span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .wsComposer .wsComposerActionRow{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:var(--ws-panel-gap);min-width:0;width:100%;min-height:var(--ws-panel-touch);padding:0 2px;text-align:center;white-space:normal;overflow-wrap:anywhere;font-size:var(--ws-panel-label);line-height:1.2;border:0;background:transparent;color:var(--text);border-radius:var(--ws-action-radius)}
 .wsComposerActionRow:hover,.wsComposerActionRow:focus-visible{background:var(--surface)}
 #workspace .wsComposerActionRow svg{width:var(--ws-action-icon);height:var(--ws-action-icon);flex:none}
