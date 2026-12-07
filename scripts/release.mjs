@@ -39,7 +39,8 @@ function walk(dir){
  }
 }
 walk(root);
-plan(join(root,"docs/agent-manual.md"),()=>renderAgentManual(version));
+// Git checkout may translate LF to CRLF on Windows; compare canonical Markdown text, not platform line endings.
+plan(join(root,"docs/agent-manual.md"),s=>{const expected=renderAgentManual(version);return s.replaceAll("\r\n","\n")===expected?s:expected});
 plan(join(root,"package.json"),s=>{const p=JSON.parse(s);if(p.version===version)return s;p.version=version;return JSON.stringify(p,null,2)+"\n";});
 if(check&&changes.length){for(const c of changes)console.error("Release drift: "+relative(root,c.path));process.exitCode=1;}
 else if(!check){for(const c of changes){const tmp=c.path+".release-tmp";writeFileSync(tmp,c.after,{flag:"wx"});renameSync(tmp,c.path);}}
