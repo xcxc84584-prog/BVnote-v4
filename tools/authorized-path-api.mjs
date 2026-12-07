@@ -27,7 +27,7 @@ const version=s=>createHash("sha256").update([s.dev,s.ino,s.size,s.mtimeNs,s.cti
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const stat=p=>lstat(p,{bigint:true});
 const metadata=(p,s)=>({path:p,kind:s.isDirectory()?"directory":"file",size:Number(s.size),version:version(s),modifiedTime:new Date(Number(s.mtimeMs)).toISOString()});
-export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],platform=process.platform}={}){
+export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],envStore=null,platform=process.platform}={}){
  if(typeof loadPolicy!=="function")throw deny("policy_required");
  const tools=Object.entries(specs).map(([name,[mask,properties,required]])=>({name,description:"Local authorized filesystem: "+name,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:mask===8,destructiveHint:["fs_write","fs_delete"].includes(name)}}));
  const uploadTools=Object.entries(uploadSpecs).map(([name,properties])=>({name,description:"Staged local file upload: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="version"),additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:name==="fs_upload_finish"}}));
@@ -59,6 +59,8 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
  const queue=createReadWriteQueue(4),envAliases=new Map();
+ try{const saved=envStore?.load();if(Array.isArray(saved)){for(const pair of saved.slice(0,128)){if(!Array.isArray(pair)||typeof pair[0]!=="string"||pair[0].length>256||!Array.isArray(pair[1]))continue;const entries=new Map();for(const row of pair[1].slice(0,64)){try{if(!Array.isArray(row)||typeof row[0]!=="string"||row[0].length>512)continue;const p=normalizePath(row[1]);if(p==="ALL"||row[0]!==p&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(row[0]))continue;entries.set(row[0],p)}catch{}}if(entries.size)envAliases.set(pair[0],entries)}}}catch{record({event:"ctl_environment_load",ok:false})}
+ const saveAliases=()=>{if(envStore&&envStore.save([...envAliases].map(([actor,entries])=>[actor,[...entries]]))===false)throw deny("environment_persist_failed")};
  async function call(name,args={},checkScope=()=>{},actor="local"){
  checkScope();
  if(name.startsWith("fs_rag_")&&Object.hasOwn(PATH_AGENT.schemas,name)){
@@ -84,7 +86,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(name==="env_add"||name==="env_remove"){
   if(typeof actor!=="string"||actor.length>256||!args||typeof args!=="object"||Array.isArray(args))throw deny("invalid_arguments");
   let entries=envAliases.get(actor);if(!entries){if(envAliases.size>=128)throw deny("environment_registry_full");entries=new Map();envAliases.set(actor,entries)}
-  if(name==="env_remove"){if(Object.keys(args).length!==1||typeof args.alias!=="string")throw deny("invalid_arguments");return {removed:entries.delete(args.alias)}}
+  if(name==="env_remove"){if(Object.keys(args).length!==1||typeof args.alias!=="string")throw deny("invalid_arguments");const key=entries.has(args.alias)?args.alias:args.alias.replaceAll("/","\\");const old=entries.get(key),removed=entries.delete(key);try{if(removed)saveAliases()}catch(e){entries.set(key,old);throw e}return {removed}}
   if(Object.keys(args).some(k=>!["path","alias"].includes(k))||typeof args.path!=="string"||args.alias!==undefined&&(typeof args.alias!=="string"||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(args.alias)||["all","chat","workspace"].includes(args.alias)))throw deny("invalid_arguments");
   const p=normalizePath(args.path);if(p==="ALL")throw deny("invalid_path");
   if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=p.toLowerCase();return k===q||k.startsWith(q+"\\")}))throw deny("protected_path");
@@ -92,7 +94,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
   const st=await stat(p);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||(await realpath(p)).toLowerCase()!==p.toLowerCase())throw deny("unsafe_path");
   checkScope();const latest=await loadPolicy();mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path:p,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)throw deny("environment_not_authorized");
   const alias=args.alias??p;if(!entries.has(alias)&&entries.size>=64)throw deny("environment_registry_full");if(entries.has(alias)&&entries.get(alias)!==p)throw deny("environment_alias_conflict");
-  entries.set(alias,p);record({event:"ctl_environment_registered",ok:true});return {path:p,alias,mask,registered:true};
+  entries.set(alias,p);try{saveAliases()}catch(e){entries.delete(alias);throw e}record({event:"ctl_environment_registered",ok:true});return {path:p,alias,mask,registered:true};
  }
  if(name==="env_list"){
   if(!args||Object.keys(args).length)throw deny("invalid_arguments");

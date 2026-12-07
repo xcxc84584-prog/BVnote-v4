@@ -650,4 +650,5 @@ const rows=Object.freeze({
     "chatHome": "रिपॉजिटरी होम"
   }
 });
-export function words(locale){return rows[locale]||rows[CORE.fallback]}
+const schedulerKeys=["scheduler","schedulerLimit","schedulerRunning","schedulerQueued","schedulerSaved","schedulerFailed"],schedulerRows={"zh-TW":["PS 並行設定","最大並行數","執行中","等待中","設定已儲存","無法讀取或儲存設定"],"en":["PS concurrency","Maximum concurrent tasks","Running","Queued","Settings saved","Could not load or save settings"],"fr":["Parallélisme PS","Tâches simultanées max.","En cours","En attente","Paramètres enregistrés","Impossible de charger ou enregistrer"],"ja":["PS 並列設定","最大同時実行数","実行中","待機中","設定を保存しました","設定を読み込めません／保存できません"],"es":["Concurrencia PS","Máximo de tareas simultáneas","En ejecución","En cola","Configuración guardada","No se pudo cargar o guardar"],"hi":["PS समानांतर सेटिंग","अधिकतम समानांतर कार्य","चल रहे","प्रतीक्षारत","सेटिंग सहेजी गई","सेटिंग पढ़ या सहेज नहीं सके"]};
+export function words(locale){const key=rows[locale]?locale:CORE.fallback;return {...rows[key],...Object.fromEntries(schedulerKeys.map((k,i)=>[k,schedulerRows[key][i]]))}}

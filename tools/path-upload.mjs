@@ -20,7 +20,7 @@ export function createPathUploads({authorize,commit,now=Date.now,record=()=>{}})
  const target=await authorize(b.path,b.version);guard();
  const dir=await mkdtemp(path.join(tmpdir(),"cluster-upload-"));let handle;
  try{handle=await open(path.join(dir,"payload"),"wx+",0o600)}catch(e){await rm(dir,{recursive:true,force:true});throw e}
- guard();const s={id:randomUUID(),dir,handle,target,actor,total:b.total,sha256:b.sha256,offset:0,hash:createHash("sha256"),expiresAt:now()+A.uploadSessionSeconds*1000};sessions.set(s.id,s);
+ try{guard()}catch(e){await handle.close().catch(()=>{});await rm(dir,{recursive:true,force:true});throw e}const s={id:randomUUID(),dir,handle,target,actor,total:b.total,sha256:b.sha256,offset:0,hash:createHash("sha256"),expiresAt:now()+A.uploadSessionSeconds*1000};sessions.set(s.id,s);
  s.timer=setTimeout(()=>{const p=queue.then(()=>sessions.has(s.id)?drop(s):undefined);queue=p.catch(()=>{})},A.uploadSessionSeconds*1000);s.timer.unref?.();ok=true;return info(s)
  }
  const s=sessions.get(b.session);if(!s||s.actor!==actor)throw fail("upload_not_found");if(now()>=s.expiresAt){await drop(s);throw fail("upload_expired")}
