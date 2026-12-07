@@ -1,20 +1,22 @@
-import {CORE} from "./linkcore.js?v=0115";
-import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=0115";
-import {binaryContent} from "./agent-binary.js?v=0115";
+import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0116";
+import {CORE} from "./linkcore.js?v=0116";
+import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=0116";
+import {binaryContent} from "./agent-binary.js?v=0116";
 const C=CORE.agentAPI.ai;
 export const agentError=code=>Object.assign(new Error(code),{code});
 export const safeAgentCode=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]{1,64}$/.test(e.code)?e.code:"operation_failed";
 export function checkAbort(signal){if(signal?.aborted)throw agentError("cancelled")}
 export function createMcpChannel(api,tools){
  let sequence=0;
+ const ctl=createCTL({tools:tools.filter(t=>!CTL_TOOLS.some(x=>x.name===t.name)),call:(n,a)=>api.call(n,a)}),publicTools=[...tools,...CTL_TOOLS.filter(t=>!tools.some(x=>x.name===t.name))];
  const dispatch=async msg=>{
  if(!msg||msg.jsonrpc!=="2.0"||typeof msg.method!=="string")return {jsonrpc:"2.0",id:msg?.id??null,error:{code:-32600,message:"Invalid Request"}};
  if(!Object.hasOwn(msg,"id"))return null;
  const ok=result=>({jsonrpc:"2.0",id:msg.id,result}),bad=(code,message)=>({jsonrpc:"2.0",id:msg.id,error:{code,message}});
  if(msg.method==="initialize")return ok({protocolVersion:["2024-11-05","2025-03-26","2025-06-18",C.protocol].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:C.protocol,capabilities:{tools:{listChanged:false}},serverInfo:{name:"cluster-note-agent",version:CORE.version}});
  if(msg.method==="ping")return ok({});
- if(msg.method==="tools/list")return ok({tools:tools.map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,...t.annotations}}))});
- if(msg.method==="tools/call"){try{if(!tools.some(t=>t.name===msg.params?.name))throw agentError("invalid_operation");const value=await api.call(msg.params.name,msg.params.arguments);const media=msg.params.name==="read_visual"?binaryContent(value):null;if(media){const meta={name:value.name,mime:value.mime};return ok({content:[{type:"text",text:JSON.stringify(meta)},media.type==="input_image"?{type:"image",mimeType:value.mime,data:value.data}:{type:"resource",resource:{uri:"urn:cluster-note:attachment",mimeType:value.mime,blob:value.data}}]})}const structuredContent=value&&typeof value==="object"&&!Array.isArray(value)?value:{value};return ok({content:[{type:"text",text:JSON.stringify(value)}],structuredContent,isError:false})}catch(e){return ok({isError:true,structuredContent:{error:safeAgentCode(e)},content:[{type:"text",text:safeAgentCode(e)}]})}}
+ if(msg.method==="tools/list")return ok({tools:(msg.params?.catalog==="ctl"?publicTools.filter(t=>CTL_TOOLS.some(x=>x.name===t.name)):publicTools).map(t=>({...t,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false,...t.annotations}}))});
+ if(msg.method==="tools/call"){try{if(!publicTools.some(t=>t.name===msg.params?.name))throw agentError("invalid_operation");const value=await (CTL_TOOLS.some(t=>t.name===msg.params.name)&&!tools.some(t=>t.name===msg.params.name)?ctl.call(msg.params.name,msg.params.arguments):api.call(msg.params.name,msg.params.arguments));const media=msg.params.name==="read_visual"?binaryContent(value):null;if(media){const meta={name:value.name,mime:value.mime};return ok({content:[{type:"text",text:JSON.stringify(meta)},media.type==="input_image"?{type:"image",mimeType:value.mime,data:value.data}:{type:"resource",resource:{uri:"urn:cluster-note:attachment",mimeType:value.mime,blob:value.data}}]})}const structuredContent=value&&typeof value==="object"&&!Array.isArray(value)?value:{value};return ok({content:[{type:"text",text:JSON.stringify(value)}],structuredContent,isError:false})}catch(e){return ok({isError:true,structuredContent:{error:safeAgentCode(e)},content:[{type:"text",text:safeAgentCode(e)}]})}}
  return bad(-32601,"Method not found");
  };
  return {dispatch,async call(name,args){const r=await dispatch({jsonrpc:"2.0",id:++sequence,method:"tools/call",params:{name,arguments:args}});if(r.error||r.result?.isError)throw agentError(r.result?.content?.[0]?.text||"tool_failed");const value=JSON.parse(r.result.content[0].text),media=r.result.content[1];return media?{...value,data:media.type==="image"?media.data:media.resource.blob}:value}};

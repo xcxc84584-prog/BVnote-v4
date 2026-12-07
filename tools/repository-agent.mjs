@@ -1,5 +1,6 @@
 import path from "node:path";
 import {randomUUID} from "node:crypto";
+import {createReadWriteQueue} from "../agent-toolbox.js";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission} from "../agent-permission-policy.js";
 import {REPOSITORY_AGENT as S} from "../remote-agent-protocol.js";
@@ -9,7 +10,7 @@ const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
 export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
- let queue=Promise.resolve(),rootCache=null;const transfers=new Map();
+ const queue=createReadWriteQueue(4);let rootCache=null;const transfers=new Map();
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
@@ -90,7 +91,7 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
      }else throw fail("invalid_operation");
     }
    }else if(name==="repo_ps_record"){
-    if(!actor.internal)throw fail("forbidden");const log=JSON.parse(args.record);if(log?.type!=="powershell"||!uuid(log.id)||typeof log.state!=="string"||typeof log.command!=="string"||!Array.isArray(log.streams)||Buffer.byteLength(args.record)>A.ai.jsonBytes/2)throw fail("invalid_ps_record");if(!Number.isFinite(log.started)||log.started<0)throw fail("invalid_ps_record");const row={id:log.id,agentName:actor.name,createdAt:new Date(log.started).toISOString(),psRecord:log};const logDir=path.win32.join(repo,W.psLog.directory);await ensure(logDir);const target=path.win32.join(logDir,String(log.started)+"-"+log.id+".json");let previous=null;try{previous=await readJson(target)}catch(e){if(!missing(e))throw e}if(previous){if(previous.value.id!==log.id||previous.value.psRecord?.started!==log.started||previous.value.psRecord?.state!=="running"||log.state==="running")throw fail("file_conflict");await call("fs_write",target,{version:previous.version,content:JSON.stringify(row),encoding:"utf8"})}else await call("fs_create",target,{content:JSON.stringify(row),encoding:"utf8"});result={id:row.id,role:W.messages.roles.agent};bytes=Buffer.byteLength(args.record);
+    if(!actor.internal)throw fail("forbidden");const log=JSON.parse(args.record);if(log?.type!=="powershell"||!uuid(log.id)||typeof log.state!=="string"||typeof log.command!=="string"||!Array.isArray(log.streams)||Buffer.byteLength(args.record)>A.ai.jsonBytes/2)throw fail("invalid_ps_record");if(!Number.isFinite(log.started)||log.started<0)throw fail("invalid_ps_record");const stamp=Number.isFinite(log.submitted)&&log.submitted>=0?log.submitted:log.started;const row={id:log.id,agentName:actor.name,createdAt:new Date(stamp).toISOString(),psRecord:log};const logDir=path.win32.join(repo,W.psLog.directory);await ensure(logDir);const target=path.win32.join(logDir,String(stamp)+"-"+log.id+".json");let previous=null;try{previous=await readJson(target)}catch(e){if(!missing(e))throw e}if(previous){if(previous.value.id!==log.id||(previous.value.psRecord?.submitted??previous.value.psRecord?.started)!==stamp||!["queued","running"].includes(previous.value.psRecord?.state)||previous.value.psRecord?.state==="running"&&["queued","running"].includes(log.state))throw fail("file_conflict");await call("fs_write",target,{version:previous.version,content:JSON.stringify(row),encoding:"utf8"})}else await call("fs_create",target,{content:JSON.stringify(row),encoding:"utf8"});result={id:row.id,role:W.messages.roles.agent};bytes=Buffer.byteLength(args.record);
    }else if(name==="repo_list"){
     const p=path.win32.join(repo,R.directory),pg=await list(p),items=[];
     for(const x of pg.items){if(x.kind!=="directory"||!repoId(x.name))continue;const m=(await readJson(path.win32.join(p,x.name,R.manifest))).value;if(m.owner!==context.owner||m.id!==x.name||m.schema!==R.schema)throw fail("owner_mismatch");items.push({id:m.id,name:String(m.name||"").slice(0,R.nameMax),path:[args.path,m.id].filter(Boolean).join("/")})}result={items,next:pg.next};
@@ -117,5 +118,5 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    guard();ok=true;return result;
   }finally{const durationMs=Math.round(performance.now()-start);record({event:"authorized_repository_operation",trace,operation:name,ok,durationMs,bytes,KBps:durationMs>0?bytes*1000/1024/durationMs:0})}
  }
- return {tools,call(name,args,actor){const p=queue.then(()=>execute(name,args,actor));queue=p.catch(()=>{});return p}};
+ return {tools,call(name,args,actor){return queue.run(S.permissions[name]==="read",()=>execute(name,args,actor))}};
 }

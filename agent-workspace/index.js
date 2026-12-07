@@ -1,18 +1,20 @@
-import {CORE} from "../linkcore.js?v=0115";
-import {createLinker} from "../linker/index.js?v=0115";
-import {words} from "./i18n.js?v=0115";
-import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0115";
-import {createChatDock} from "./chat-dock.js?v=0115";
-import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0115";
-import {mountEditor} from "./editor.js?v=0115";
-import {openTerminal} from "./terminal.js?v=0115";
-import {fileTypeFor} from "./file-types.js?v=0115";
-import {createWorkspacePicker} from "./picker.js?v=0115";
-import {createExplorerSplitter} from "./splitter.js?v=0115";
-import {createWorkspaceLoadingScreen} from "./loading.js?v=0115";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0115";
+import {createMarkdownViewer} from "../markdown-viewer.js?v=0116";
+import {createCapacityWriter} from "./tool-settings.js?v=0116";
+import {CORE} from "../linkcore.js?v=0116";
+import {createLinker} from "../linker/index.js?v=0116";
+import {words} from "./i18n.js?v=0116";
+import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0116";
+import {createChatDock} from "./chat-dock.js?v=0116";
+import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0116";
+import {mountEditor} from "./editor.js?v=0116";
+import {openTerminal} from "./terminal.js?v=0116";
+import {fileTypeFor} from "./file-types.js?v=0116";
+import {createWorkspacePicker} from "./picker.js?v=0116";
+import {createExplorerSplitter} from "./splitter.js?v=0116";
+import {createWorkspaceLoadingScreen} from "./loading.js?v=0116";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0116";
 const C=CORE.agentAPI.workspaceUI;
-export function createWorkspace({record,context,configure,permissions,workspaceGrant,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
+export function createWorkspace({t,record,context,configure,permissions,workspaceGrant,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];
  const labels=new Map(),label=(n,k)=>{labels.set(n,k);n.textContent=w(k);return n},btn=(k,fn,icon)=>{const n=el("button");n.type="button";n.onclick=fn;if(icon){n.classList.add("awIconButton");n.append(glyph(icon));n.title=w(k);n.setAttribute("aria-label",w(k));n.dataset.awLabel=k}else label(n,k);return n};
  const style=el("link");style.rel="stylesheet";style.href=new URL("./workspace.css?v="+CORE.version.replaceAll(".",""),import.meta.url).href;const stylesheetReady=new Promise((resolve,reject)=>{style.addEventListener("load",resolve,{once:true});style.addEventListener("error",()=>reject(Error("workspace_style_failed")),{once:true})});stylesheetReady.catch(()=>{});document.head.append(style);
@@ -25,9 +27,49 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
  splitter.dataset.awLabel="resizeExplorer";splitter.setAttribute("aria-label",w("resizeExplorer"));const split=createExplorerSplitter(body,splitter,{config:C.explorer,record:payload=>record("ui",C.events.action,payload),onResize:()=>{const d=docs.get(active);d?.view?.schedule();d?.terminal?.resize?.()}});
  const dock=chatNavigation?createChatDock({shell:shellBody,config:{...C.chatDock,event:C.events.action},w,glyph,navigation:chatNavigation,record,onResize:()=>split.layout()}):null;
  if(dock)document.getElementById("repoBrandHome")?.addEventListener("click",e=>{if(!opened)return;e.preventDefault();e.stopImmediatePropagation();if(clear(false))chatNavigation.home()},{capture:true});
- const tool=btn("tools",()=>{closeMenus();tools.hidden=!tools.hidden;saveAllButton.disabled=batchBusy||![...docs.values()].some(d=>!d.isTerminal&&d.dirty);closeAllButton.disabled=batchBusy||(!docs.size&&!openingFiles.size);tool.setAttribute("aria-expanded",String(!tools.hidden));record("ui",C.events.action,{operation:"tools.toggle",ok:true,opened:!tools.hidden})},"wrench");tool.className="iconButton";tool.hidden=true;tool.setAttribute("aria-expanded","false");const settings=document.getElementById("settings"),header=settings.closest("header");settings.before(tool);header.style.setProperty("--aw-brand-height",C.explorer.brandPx+"px");
- const tools=el("nav","headerMenu awTools");tools.hidden=true;const ps=btn("terminal",()=>{tools.hidden=true;tool.setAttribute("aria-expanded","false");void createTerminal()},"terminal");ps.append(label(el("span"),"terminal"));const saveAllButton=btn("saveAll",()=>{hideTools();void saveAll()},"saveAll"),closeAllButton=btn("closeAll",()=>{hideTools();void closeAll()},"closeAll");saveAllButton.append(label(el("span"),"saveAll"));closeAllButton.append(label(el("span"),"closeAll"));tools.append(ps,saveAllButton,closeAllButton);settings.closest("header").append(tools);
- function hideTools(){tools.hidden=true;tool.setAttribute("aria-expanded","false")}
+ const tool=btn("tools",()=>{const wasOpen=!tools.hidden;closeMenus();if(wasOpen){hideTools();return}showPrimary();tools.hidden=false;saveAllButton.disabled=batchBusy||![...docs.values()].some(d=>!d.isTerminal&&d.dirty);closeAllButton.disabled=batchBusy||(!docs.size&&!openingFiles.size);tool.setAttribute("aria-expanded",String(!tools.hidden));record("ui",C.events.action,{operation:"tools.toggle",ok:true,opened:!tools.hidden})},"wrench");tool.className="iconButton";tool.hidden=true;tool.setAttribute("aria-expanded","false");const settings=document.getElementById("settings"),header=settings.closest("header");settings.before(tool);header.style.setProperty("--aw-brand-height",C.explorer.brandPx+"px");
+ const tools=el("nav","headerMenu awTools");tools.hidden=true;tools.style.setProperty("--aw-tools-width",C.toolSettings.menuWidthPx+"px");
+ const primary=el("div","awToolsPage"),secondary=el("div","awToolsPage");secondary.hidden=true;
+ const ps=btn("terminal",()=>{hideTools();void createTerminal()},"terminal");ps.append(label(el("span"),"terminal"));
+ const saveAllButton=btn("saveAll",()=>{hideTools();void saveAll()},"saveAll"),closeAllButton=btn("closeAll",()=>{hideTools();void closeAll()},"closeAll");
+ saveAllButton.append(label(el("span"),"saveAll"));closeAllButton.append(label(el("span"),"closeAll"));
+ const settingsButton=btn("toolSettings",()=>void showSecondary(),"slidersHorizontal");settingsButton.append(label(el("span"),"toolSettings"),glyph("chevronRight"));settingsButton.lastChild.classList.add("awToolsArrow");
+ primary.append(ps,saveAllButton,closeAllButton,el("hr"),settingsButton);
+ const schedulerLabel=el("label","awCapacityLabel"),schedulerInput=el("input","awCapacityInput"),schedulerValue=el("output"),schedulerRange=el("div","awCapacityRange"),schedulerInfo=el("small","awCapacityStatus");
+ schedulerInput.type="range";schedulerInput.min="1";schedulerInput.max=String(CORE.agentAPI.powershellExecution.maxConcurrentLimit);schedulerInput.step="1";schedulerInput.disabled=true;schedulerInput.id="awSchedulerCapacity";schedulerLabel.htmlFor=schedulerInput.id;schedulerLabel.append(glyph("layers"),label(el("span"),"schedulerLimit"),schedulerValue);
+ schedulerRange.append(el("span",null,schedulerInput.min),el("span",null,schedulerInput.max));schedulerInfo.setAttribute("role","status");schedulerInfo.setAttribute("aria-live","polite");schedulerInfo.hidden=true;
+ const schedulerBox=el("div","awCapacityBox");schedulerBox.append(schedulerLabel,schedulerInput,schedulerRange,schedulerInfo);
+ const manualButton=btn("agentManual",()=>void openManual(),"manualFile");manualButton.append(label(el("span"),"agentManual"));secondary.append(schedulerBox,el("hr"),manualButton);tools.append(primary,secondary);header.append(tools);
+ let schedulerEpoch=0,schedulerState=null,schedulerNotice="",manualViewer=null,toastTimer=0;
+ const failureToast=el("div","awToolToast");failureToast.hidden=true;failureToast.setAttribute("role","alert");document.body.append(failureToast);
+ function showFailure(key){failureToast.textContent=w(key);failureToast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{failureToast.hidden=true},C.toolSettings.toastMs)}
+ const liveSettings=()=>opened&&valid();
+ const writer=createCapacityWriter({delay:C.toolSettings.debounceMs,valid:liveSettings,send:async capacity=>{const chain=beginInteraction(record,C.events.action);record("ui",C.events.action,{chainId:chain.chainId,operation:"ps.scheduler.configure",capacity,phase:"submit",ok:true});try{const result=await link.request("ps.scheduler.configure",{capacity},chain);if(result?.capacity!==capacity)throw Error("invalid_response");record("ui",C.events.action,{chainId:chain.chainId,operation:"ps.scheduler.configure",capacity,phase:"saved",ok:true});return result}catch(e){record("error",C.events.action,{chainId:chain.chainId,operation:"ps.scheduler.configure",ok:false,reason:safeCode(e)});throw e}},onValue:(capacity,pending)=>{schedulerInput.value=String(capacity);schedulerValue.value=String(capacity);schedulerNotice=pending?"schedulerUpdating":"";paintScheduler()},onError:()=>{schedulerNotice="schedulerFailed";paintScheduler();showFailure("schedulerFailed")}});
+ function paintScheduler(){schedulerInfo.hidden=!schedulerNotice;schedulerInfo.textContent=schedulerNotice?w(schedulerNotice):""}
+ function showPrimary(){schedulerEpoch++;primary.hidden=false;secondary.hidden=true}
+ function hideTools(){if(!tools.hidden){writer.flush();record("ui",C.events.action,{operation:"tools.toggle",ok:true,opened:false})}tools.hidden=true;showPrimary();tool.setAttribute("aria-expanded","false")}
+ async function showSecondary(){
+  if(!liveSettings())return;primary.hidden=true;secondary.hidden=false;const token=++schedulerEpoch;schedulerInput.disabled=true;schedulerNotice="reading";paintScheduler();
+  const chain=beginInteraction(record,C.events.action);record("ui",C.events.action,{chainId:chain.chainId,operation:"tools.settings.open",ok:true});
+  try{await writer.settle();if(token!==schedulerEpoch||secondary.hidden||!liveSettings()){finishInteraction(record,chain,"cancelled");return}const r=await link.request("ps.scheduler.status",{},chain);if(token!==schedulerEpoch||secondary.hidden||!liveSettings())return;
+   if(!Number.isSafeInteger(r.capacityLimit)||!Number.isSafeInteger(r.capacity)||r.capacityLimit<1||r.capacity<1||r.capacity>r.capacityLimit)throw Error("invalid_response");
+   schedulerState=r;schedulerInput.max=String(r.capacityLimit);schedulerRange.lastChild.textContent=schedulerInput.max;writer.reset(r.capacity);schedulerInput.disabled=false;
+  }catch{if(token===schedulerEpoch&&!secondary.hidden){schedulerNotice="schedulerFailed";paintScheduler();showFailure("schedulerFailed")}}
+ }
+ schedulerInput.addEventListener("input",()=>{if(!schedulerState||!liveSettings()||schedulerInput.disabled)return;writer.update(Number(schedulerInput.value))});
+ schedulerInput.addEventListener("change",()=>writer.flush());
+ async function openManual(){
+  hideTools();if(!liveSettings())return;const expectedEpoch=epoch,live=()=>opened&&valid()&&expectedEpoch===epoch;
+  manualViewer??=createMarkdownViewer({t,record});const chain=beginInteraction(record,C.events.action);
+  record("ui",C.events.action,{chainId:chain.chainId,operation:"tools.manual.open",ok:true});
+  try{await manualViewer.open({name:C.toolSettings.manualName,key:"agent-manual:"+CORE.version,download:true,getFile:async()=>{
+   const start=performance.now();let responseStatus=0,bytes=0,ok=false;
+   try{const url=new URL("../"+C.toolSettings.manualPath,import.meta.url);url.searchParams.set("v",CORE.version.replaceAll(".",""));const res=await fetch(url,{cache:"no-store",credentials:"same-origin"});responseStatus=res.status;if(!res.ok||!live())throw Error("manual_unavailable");
+    const blob=await res.blob();bytes=blob.size;if(bytes>C.toolSettings.manualMaxBytes||!live())throw Error("manual_unavailable");
+    const text=await blob.text(),version=text.match(/^Manual-Version: ([0-9]+\.[0-9]+\.[0-9]+)$/m)?.[1];if(version!==CORE.version||!live())throw Error("manual_version_mismatch");ok=true;return new Blob([text],{type:"text/markdown;charset=utf-8"});
+   }finally{record("http",C.events.http,{chainId:chain.chainId,operation:"tools.manual.fetch",status:responseStatus,ok,bytesOut:bytes,durationMs:Math.round(performance.now()-start)});finishInteraction(record,chain,ok?"complete":"error")}
+  }});}catch{if(live())showFailure("manualFailed")}
+ }
  let explorerVisible=true;try{explorerVisible=localStorage.getItem(C.explorer.sidebarKey)!=="false"}catch{}
  function applyExplorer(){explorer.hidden=!explorerVisible;splitter.hidden=!explorerVisible;rail.hidden=explorerVisible;(explorerVisible?head:rail).append(sidebarToggle);sidebarToggle.replaceChildren(glyph(explorerVisible?"panelLeft":"panelOpen"));body.dataset.explorerCollapsed=String(!explorerVisible);sidebarToggle.setAttribute("aria-expanded",String(explorerVisible));const key=explorerVisible?"hideExplorer":"showExplorer";sidebarToggle.dataset.awLabel=key;sidebarToggle.title=w(key);sidebarToggle.setAttribute("aria-label",w(key));split.layout();docs.get(active)?.view?.schedule();docs.get(active)?.terminal?.resize?.()}
  function toggleExplorer(){if(naming?.pending)return;cancelNaming();const chain=beginInteraction(record,C.events.action);explorerVisible=!explorerVisible;applyExplorer();try{localStorage.setItem(C.explorer.sidebarKey,String(explorerVisible))}catch{}record("ui",C.events.action,{chainId:chain.chainId,operation:"explorer.toggle",visible:explorerVisible,ok:true,durationMs:Math.round(performance.now()-chain.start)});observeFrame(record,chain,()=>opened&&valid());finishInteraction(record,chain)}
@@ -258,17 +300,17 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
   if(failed)setState("error",w("batchCloseFailed")+" ("+failed+")");return {closed,failed,ok:failed===0}
  })}
  sync.onchange=()=>{if(sync.checked&&!confirm(w("syncWarning")))sync.checked=false;record("ui",C.events.action,{operation:"sync.toggle",ok:true,enabled:sync.checked});if(sync.checked){forceReconcile=true;schedule(0)}};
- function clear(force=true){if(!force&&naming?.pending)return false;if(!force&&[...docs.values()].some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return false;if(!force&&[...docs.values()].some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return false;cancelNaming(true);dock?.unmount();epoch++;treeGeneration++;picker.cancel();requested=false;opened=false;clearTimeout(timer);loadingScreen.hide();gateSerial++;gateConfirmation.cancel();if(gate.open)gate.close();for(const root of roots.values()){void link.request("root.close",{rootId:root.rootId}).catch(()=>{});root.node.remove()}roots.clear();empty.hidden=false;selectedRoot=null;for(const d of docs.values()){d.terminal?.dispose?.();d.view?.dispose();d.tab.remove();d.panel.remove()}docs.clear();fileRows.clear();selectedFileRow=null;clipboard=null;contextMenu.hidden=true;openingFiles.clear();active=null;owner=null;scopeAtOpen=null;storageAtOpen=null;pane.hidden=true;tool.hidden=true;tools.hidden=true;delete document.body.dataset.agentWorkspace;record("ui",C.events.close,{ok:true});onClose();return true}
+ function clear(force=true){if(!force&&naming?.pending)return false;if(!force&&[...docs.values()].some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return false;if(!force&&[...docs.values()].some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return false;hideTools();writer.cancel();schedulerState=null;manualViewer?.close();clearTimeout(toastTimer);failureToast.hidden=true;cancelNaming(true);dock?.unmount();epoch++;treeGeneration++;picker.cancel();requested=false;opened=false;clearTimeout(timer);loadingScreen.hide();gateSerial++;gateConfirmation.cancel();if(gate.open)gate.close();for(const root of roots.values()){void link.request("root.close",{rootId:root.rootId}).catch(()=>{});root.node.remove()}roots.clear();empty.hidden=false;selectedRoot=null;for(const d of docs.values()){d.terminal?.dispose?.();d.view?.dispose();d.tab.remove();d.panel.remove()}docs.clear();fileRows.clear();selectedFileRow=null;clipboard=null;contextMenu.hidden=true;openingFiles.clear();active=null;owner=null;scopeAtOpen=null;storageAtOpen=null;pane.hidden=true;tool.hidden=true;tools.hidden=true;delete document.body.dataset.agentWorkspace;record("ui",C.events.close,{ok:true});onClose();return true}
  document.getElementById("repoBrandHome").addEventListener("click",e=>{if(opened){e.preventDefault();e.stopImmediatePropagation();clear(false)}},true);
- document.addEventListener("keydown",e=>{if(!opened||dock?.contains(e.target))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();if(!batchBusy)void (e.shiftKey?saveAll():save())}if(e.ctrlKey&&e.key==="Tab"&&docs.size>1){e.preventDefault();const keys=[...docs.keys()],i=keys.indexOf(active);active=keys[(i+(e.shiftKey?keys.length-1:1))%keys.length];paintActive()}if(e.key==="Escape")tools.hidden=true});
+ document.addEventListener("keydown",e=>{if(!opened||dock?.contains(e.target))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();if(!batchBusy)void (e.shiftKey?saveAll():save())}if(e.ctrlKey&&e.key==="Tab"&&docs.size>1){e.preventDefault();const keys=[...docs.keys()],i=keys.indexOf(active);active=keys[(i+(e.shiftKey?keys.length-1:1))%keys.length];paintActive()}if(e.key==="Escape"&&!tools.hidden)hideTools()});
  foot.append(btn("save",()=>void save(),"save"));
- document.addEventListener("click",e=>{if(!contextMenu.contains(e.target)&&!e.target.closest?.("[data-aw-menu]"))contextMenu.hidden=true;if(!tools.contains(e.target)&&!tool.contains(e.target)){tools.hidden=true;tool.setAttribute("aria-expanded","false")}});
- document.addEventListener("localechange",()=>{for(const [n,k] of labels)if(n.isConnected)n.textContent=w(k);else labels.delete(n);for(const n of document.querySelectorAll("[data-aw-label]")){n.title=w(n.dataset.awLabel);n.setAttribute("aria-label",n.title)}if(opened){const d=docs.get(active);crumb.textContent=d?d.path:w("empty");setState(state,stateDetail)}picker.localize();dock?.localize();if(gate.open)renderGate()});
+ document.addEventListener("click",e=>{if(!contextMenu.contains(e.target)&&!e.target.closest?.("[data-aw-menu]"))contextMenu.hidden=true;if(!tools.hidden&&!tools.contains(e.target)&&!tool.contains(e.target))hideTools()});
+ document.addEventListener("localechange",()=>{for(const [n,k] of labels)if(n.isConnected)n.textContent=w(k);else labels.delete(n);for(const n of document.querySelectorAll("[data-aw-label]")){n.title=w(n.dataset.awLabel);n.setAttribute("aria-label",n.title)}if(opened){const d=docs.get(active);crumb.textContent=d?d.path:w("empty");setState(state,stateDetail)}paintScheduler();picker.localize();dock?.localize();if(gate.open)renderGate()});
  document.addEventListener("agentrepositorysync",()=>{if((opened||requested)&&!valid()){clear();return}if(requested&&!busy&&!opened&&!gate.open&&!document.querySelector("dialog[open]"))void open()});
  const routeObserver=new MutationObserver(()=>{if(![CORE.routes.home,CORE.routes.workspace].includes(document.body.dataset.page)&&(opened||requested))clear()});routeObserver.observe(document.body,{attributes:true,attributeFilter:["data-page"]});
  document.addEventListener("visibilitychange",()=>{if(opened){forceReconcile=true;schedule(0)}});window.addEventListener("resize",layout,{passive:true});const headerObserver=new ResizeObserver(layout);headerObserver.observe(header);
  function agentContext(){if(!opened||!valid())return null;const id=epoch,deviceId=device;const live=()=>opened&&id===epoch&&valid();const available=()=>[...docs.values()].filter(d=>!d.isTerminal&&!d.conflict&&roots.has(d.rootId));
-  return {deviceId,valid:live,async ps(name,args={}){if(!live()||!["ps_status","ps_execute","ps_task_status","ps_task_output","ps_cancel"].includes(name))throw Error("scope_expired");return link.request("chat."+name,args)},async call(name,args={}){if(!live())throw Error("scope_expired");const start=performance.now();let bytes=0,ok=false;try{
+  return {deviceId,valid:live,async path(name,args={},chatPath){if(!live())throw Error("scope_expired");return link.request("chat.path",{name,parameters:args,chatPath})},async ps(name,args={}){if(!live()||!["ps_status","ps_execute","ps_task_status","ps_task_output","ps_cancel","ps_history","ps_session_list","ps_session_close"].includes(name))throw Error("scope_expired");return link.request("chat."+name,args)},async call(name,args={}){if(!live())throw Error("scope_expired");const start=performance.now();let bytes=0,ok=false;try{
    const info=await link.request("local.status");if(!live()||!info.authorized||info.deviceId!==deviceId)throw Error("workspace_permission_required");
    if(name==="workspace_roots"){const result=await link.request("root.list",{});if(!live())throw Error("scope_expired");ok=true;return {roots:result.roots.filter(r=>roots.has(r.rootId))}}
    if(name==="workspace_list_files"){ok=true;return {files:available().filter(d=>info.roots?.some(r=>r.rootId===d.rootId)).map(d=>({id:d.key,path:d.path,size:d.size,active:d.key===active,dirty:!!d.dirty,version:d.version}))}}
@@ -281,5 +323,5 @@ export function createWorkspace({record,context,configure,permissions,workspaceG
    const page=await readPage(link,d.rootId,d.path,meta,offset,Math.min(C.chunkBytes,C.chatDock.readChars));if(!live()||docs.get(d.key)!==d)throw Error("scope_expired");bytes=page.end-page.start;ok=true;return {id:d.key,text:page.text,offset,next:page.next,version:meta.version}
   }finally{const durationMs=Math.round(performance.now()-start);record(ok?"storage":"error",C.events.action,{operation:name,ok,bytes,durationMs,KBps:durationMs>0?bytes/1024*1000/durationMs:undefined})}}};
  }
- return {open,clear,agentContext,opened:()=>opened,route:()=>dock?.route(),back(){if(picker.visible()){picker.cancel();return true}if(loadingScreen.visible()||gate.open){clear();return true}if(!opened)return false;if(!contextMenu.hidden){contextMenu.hidden=true;return true}if(!tools.hidden){tools.hidden=true;tool.setAttribute("aria-expanded","false");return true}if(dock?.back())return true;clear(false);return true}};
+ return {open,clear,agentContext,opened:()=>opened,route:()=>dock?.route(),back(){if(manualViewer?.opened){manualViewer.back();return true}if(picker.visible()){picker.cancel();return true}if(loadingScreen.visible()||gate.open){clear();return true}if(!opened)return false;if(!contextMenu.hidden){contextMenu.hidden=true;return true}if(!tools.hidden){hideTools();return true}if(dock?.back())return true;clear(false);return true}};
 }

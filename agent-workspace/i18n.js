@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0115";
+import {CORE} from "../linkcore.js?v=0116";
 // Named keys prevent accidental shifts when a translation changes.
 const rows=Object.freeze({
   "zh-TW": {
@@ -650,4 +650,5 @@ const rows=Object.freeze({
     "chatHome": "रिपॉजिटरी होम"
   }
 });
-export function words(locale){return rows[locale]||rows[CORE.fallback]}
+const schedulerKeys=["toolSettings","schedulerLimit","schedulerRunning","schedulerQueued","schedulerSaved","schedulerFailed","agentManual","schedulerUpdating","manualFailed"],schedulerRows={"zh-TW":["工具設定","並行數","執行中","等待中","設定已儲存","無法讀取或儲存設定","Agent 工具規範","同步中…","無法開啟工具規範"],"en":["Tool settings","Concurrency","Running","Queued","Settings saved","Could not load or save settings","Agent tool specification","Syncing…","Could not open tool specification"],"fr":["Paramètres des outils","Parallélisme","En cours","En attente","Paramètres enregistrés","Impossible de charger ou enregistrer","Spécification des outils Agent","Synchronisation…","Impossible d’ouvrir la spécification"],"ja":["ツール設定","並列数","実行中","待機中","設定を保存しました","設定を読み込めません／保存できません","Agent ツール仕様","同期中…","ツール仕様を開けません"],"es":["Ajustes de herramientas","Concurrencia","En ejecución","En cola","Configuración guardada","No se pudo cargar o guardar","Especificación de herramientas Agent","Sincronizando…","No se pudo abrir la especificación"],"hi":["टूल सेटिंग","समानांतर संख्या","चल रहे","प्रतीक्षारत","सेटिंग सहेजी गई","सेटिंग पढ़ या सहेज नहीं सके","Agent टूल विनिर्देश","सिंक हो रहा है…","टूल विनिर्देश नहीं खुल सका"]};
+export function words(locale){const key=rows[locale]?locale:CORE.fallback;return {...rows[key],...Object.fromEntries(schedulerKeys.map((k,i)=>[k,schedulerRows[key][i]]))}}

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [release.json, scripts/release.mjs, .github/workflows/release-sync.yml]
+    paths: [release.json, scripts/release.mjs, scripts/agent-manual.mjs, agent-toolbox.js, agent-runtime-tools.js, chat-agent-tools.js, remote-agent-protocol.js, server/plugin-tool-schema.js, cli/cluster.mjs, .github/workflows/release-sync.yml]
 permissions:
   contents: write
 concurrency:

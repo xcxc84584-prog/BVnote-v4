@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {resolve} from "node:path";
 import {CORE} from "../linkcore.js";
 const scripts={mcp:"../tools/plugin-mcp.mjs",storage:"./agent-storage.mjs",permission:"./agent-permissions.mjs",local:"../tools/local-agent.mjs"};
-const help="cluster --version | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
+const help="cluster --version | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
 const need=(v)=>{if(!v)throw Error("missing_argument");return v};
 const obj=v=>{const x=JSON.parse(v||"{}");if(!x||typeof x!=="object"||Array.isArray(x))throw Error("invalid_json");return x};
 export function planCommand(argv){
@@ -13,6 +13,9 @@ export function planCommand(argv){
  if(["--version","version"].includes(group))return {print:CORE.version};
  if(Object.hasOwn(scripts,group))return {script:scripts[group],args};
  const call=(tool,data={},flags=[])=>({script:scripts.mcp,args:[tool,JSON.stringify(data),...flags]});
+ if(/^[A-Za-z_][A-Za-z0-9_]*\s*(?:<|=)/.test(group)||group.startsWith("(")){if(args.length)throw Error("quote_ctl_expression");return call("invoke",{command:group})}
+ if(group==="manual"){if(args.length>1)throw Error("invalid_arguments");return call("manual",args[0]?{key:args[0]}:{})}
+ if(group==="invoke"||group==="invoke_batch"){if(args.length!==1)throw Error("quote_ctl_expression");return call(group,{command:args[0]})}
  if(group==="tools")return call("tools/list");
  if(group==="status")return call("status");
  if(group==="devices")return call("remote_devices");

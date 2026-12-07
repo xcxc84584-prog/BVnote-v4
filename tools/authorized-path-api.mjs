@@ -4,8 +4,11 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
+import {createRagSource,callRag,isRagText} from "../agent-rag.js";
+import {PATH_AGENT} from "../remote-agent-protocol.js";
+import {createReadWriteQueue} from "../agent-toolbox.js";
 import {CORE} from "../linkcore.js";
-import {normalizePath,previewPermission} from "../agent-permission-policy.js";
+import {normalizePath,previewPermission,ruleExpired} from "../agent-permission-policy.js";
 import {createPathUploads} from "./path-upload.mjs";
 const C=CORE.agentAPI;
 const deny=code=>Object.assign(Error(code),{code});
@@ -24,7 +27,7 @@ const version=s=>createHash("sha256").update([s.dev,s.ino,s.size,s.mtimeNs,s.cti
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const stat=p=>lstat(p,{bigint:true});
 const metadata=(p,s)=>({path:p,kind:s.isDirectory()?"directory":"file",size:Number(s.size),version:version(s),modifiedTime:new Date(Number(s.mtimeMs)).toISOString()});
-export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],platform=process.platform}={}){
+export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],envStore=null,platform=process.platform}={}){
  if(typeof loadPolicy!=="function")throw deny("policy_required");
  const tools=Object.entries(specs).map(([name,[mask,properties,required]])=>({name,description:"Local authorized filesystem: "+name,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:mask===8,destructiveHint:["fs_write","fs_delete"].includes(name)}}));
  const uploadTools=Object.entries(uploadSpecs).map(([name,properties])=>({name,description:"Staged local file upload: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="version"),additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:name==="fs_upload_finish"}}));
@@ -46,19 +49,61 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(previous&&JSON.stringify(previous.ancestors)!==JSON.stringify(ancestors))throw deny("file_changed");
  return {path:target,version:v,signature,ancestors};
  }
- const uploads=createPathUploads({record,authorize:snapshot,commit:async(target,source,total,sha256)=>{
+ const uploads=createPathUploads({record,authorize:snapshot,commit:async(target,source,total,sha256,guard=()=>{})=>{guard();
  const tmp=path.win32.join(path.win32.dirname(target.path),".cluster-"+randomUUID()+".tmp");
- const checkTemp=async()=>{await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
+ const checkTemp=async()=>{guard();await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
  await checkTemp();const h=await open(tmp,"wx",0o600);let published=false;
  try{const data=Buffer.alloc(C.ai.readBytes),hash=createHash("sha256");let offset=0;while(offset<total){await checkTemp();const n=(await source.read(data,0,Math.min(data.length,total-offset),offset)).bytesRead;if(!n)throw deny("incomplete_upload");hash.update(data.subarray(0,n));let w=0;while(w<n){const k=(await h.write(data,w,n-w,offset+w)).bytesWritten;if(!k)throw deny("write_failed");w+=k}offset+=n}if(hash.digest("hex")!==sha256)throw deny("checksum_mismatch");await h.sync();const identity=await h.stat({bigint:true});await h.close();
- await checkTemp();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
+ await checkTemp();guard();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
  if(target.version===undefined){await link(tmp,target.path);await unlink(tmp)}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
- let queue=Promise.resolve();
- async function call(name,args={},checkScope=()=>{}){
+ const queue=createReadWriteQueue(4),envAliases=new Map();
+ try{const saved=envStore?.load();if(Array.isArray(saved)){for(const pair of saved.slice(0,128)){if(!Array.isArray(pair)||typeof pair[0]!=="string"||pair[0].length>256||!Array.isArray(pair[1]))continue;const entries=new Map();for(const row of pair[1].slice(0,64)){try{if(!Array.isArray(row)||typeof row[0]!=="string"||row[0].length>512)continue;const p=normalizePath(row[1]);if(p==="ALL"||row[0]!==p&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(row[0]))continue;entries.set(row[0],p)}catch{}}if(entries.size)envAliases.set(pair[0],entries)}}}catch{record({event:"ctl_environment_load",ok:false})}
+ const saveAliases=()=>{if(envStore&&envStore.save([...envAliases].map(([actor,entries])=>[actor,[...entries]]))===false)throw deny("environment_persist_failed")};
+ async function call(name,args={},checkScope=()=>{},actor="local"){
  checkScope();
- if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return uploads.call(name.slice("fs_upload_".length),args)}
+ if(name.startsWith("fs_rag_")&&Object.hasOwn(PATH_AGENT.schemas,name)){
+  const schema=PATH_AGENT.schemas[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type))||PATH_AGENT.required[name].some(k=>!Object.hasOwn(args,k)))throw deny("invalid_arguments");
+  const target=normalizePath(args.path),operation=name.slice(3);const guard=()=>checkScope();
+  const sourceFor=async p=>{const m=await call("fs_stat",{path:p},guard);if(m.kind!=="file"||!isRagText({name:p})||m.size>C.ai.ragMaxFileBytes)throw deny("unsupported_attachment");return createRagSource({size:m.size,version:m.version,guard,read:async(offset,length)=>{const v=await call("fs_read",{path:p,offset,length,encoding:"base64"},guard);return {size:v.size,version:v.version,bytes:Buffer.from(v.content,"base64")}}})};
+  const m=await call("fs_stat",{path:target},guard);
+  if(m.kind==="file")return {path:target,...await callRag(operation,await sourceFor(target),args)};
+  if(operation!=="rag_search")throw deny("not_file");
+  if(!args.query.trim()||args.query.length>C.ai.searchChars)throw deny("invalid_query");
+  if(args.version!==undefined)throw deny("invalid_arguments");
+  const offset=args.offset??0,limit=args.limit??C.ai.ragTopK;if(offset<0||offset>C.ai.scanMax||limit<1||limit>C.ai.ragTopK)throw deny("invalid_range");
+  const dirs=[target],seen=new Set(),hits=[];let discovered=0,scanned=0,visits=0,partial=false,skipped=0,bytes=0,more=false;
+  while(dirs.length&&visits<C.ai.scanMax&&scanned<16&&bytes<C.ai.ragScanBytes*4){
+   guard();const dir=dirs.shift();if(seen.has(dir.toLowerCase()))continue;seen.add(dir.toLowerCase());let pageOffset=0;
+   do{let page;try{page=await call("fs_list",{path:dir,offset:pageOffset},guard)}catch{skipped++;partial=true;break}
+    for(const entry of page.items){guard();if(++visits>C.ai.scanMax){more=true;break}const child=path.win32.join(dir,entry.name);if(entry.kind==="directory"){dirs.push(child);continue}if(!isRagText({name:child}))continue;if(discovered++<offset)continue;if(scanned>=16||bytes>=C.ai.ragScanBytes*4){more=true;break}scanned++;try{const result=await callRag("rag_search",await sourceFor(child),{query:args.query,limit});bytes+=result.scannedEnd;for(const hit of result.hits)hits.push({path:child,...hit,version:result.version});if(!result.complete)partial=true}catch{skipped++;partial=true}}
+    if(scanned>=16||visits>=C.ai.scanMax||bytes>=C.ai.ragScanBytes*4){more=true;break}pageOffset=page.next;
+   }while(pageOffset!==null)
+  }
+  guard();if(dirs.length)more=true;hits.sort((a,b)=>b.score-a.score);return {path:target,method:"bm25_per_file",hits:hits.slice(0,limit),scannedFiles:scanned,scannedBytes:bytes,skipped,complete:!partial&&!more,next:more&&scanned?offset+scanned:null,note:"Directory scans are bounded; use file-level byte offsets for incomplete files. Scores are per file."}
+ }
+ if(name==="env_add"||name==="env_remove"){
+  if(typeof actor!=="string"||actor.length>256||!args||typeof args!=="object"||Array.isArray(args))throw deny("invalid_arguments");
+  let entries=envAliases.get(actor);if(!entries){if(envAliases.size>=128)throw deny("environment_registry_full");entries=new Map();envAliases.set(actor,entries)}
+  if(name==="env_remove"){if(Object.keys(args).length!==1||typeof args.alias!=="string")throw deny("invalid_arguments");const key=entries.has(args.alias)?args.alias:args.alias.replaceAll("/","\\");const old=entries.get(key),removed=entries.delete(key);try{if(removed)saveAliases()}catch(e){entries.set(key,old);throw e}return {removed}}
+  if(Object.keys(args).some(k=>!["path","alias"].includes(k))||typeof args.path!=="string"||args.alias!==undefined&&(typeof args.alias!=="string"||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(args.alias)||["all","chat","workspace"].includes(args.alias)))throw deny("invalid_arguments");
+  const p=normalizePath(args.path);if(p==="ALL")throw deny("invalid_path");
+  if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=p.toLowerCase();return k===q||k.startsWith(q+"\\")}))throw deny("protected_path");
+  const policy=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(policy,[{path:p,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)throw deny("environment_not_authorized");
+  const st=await stat(p);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||(await realpath(p)).toLowerCase()!==p.toLowerCase())throw deny("unsafe_path");
+  checkScope();const latest=await loadPolicy();mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path:p,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)throw deny("environment_not_authorized");
+  const alias=args.alias??p;if(!entries.has(alias)&&entries.size>=64)throw deny("environment_registry_full");if(entries.has(alias)&&entries.get(alias)!==p)throw deny("environment_alias_conflict");
+  entries.set(alias,p);try{saveAliases()}catch(e){entries.delete(alias);throw e}record({event:"ctl_environment_registered",ok:true});return {path:p,alias,mask,registered:true};
+ }
+ if(name==="env_list"){
+  if(!args||Object.keys(args).length)throw deny("invalid_arguments");
+  const policy=await loadPolicy();if(!policy.enabled)return {environments:[]};
+  const aliases=envAliases.get(actor)??new Map(),candidates=[...policy.rules.filter(r=>r.enabled&&!r.deleted&&!ruleExpired(r)&&r.mask).flatMap(r=>r.path==="ALL"?Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ",c=>c+":\\"): [r.path]),...aliases.values()],environments=[];
+  for(const p of new Set(candidates)){checkScope();try{const path=normalizePath(p);if(protectedPaths.some(x=>{const q=normalizePath(x).toLowerCase(),k=path.toLowerCase();return k===q||k.startsWith(q+"\\")}))continue;const latest=await loadPolicy();let mask=0;for(const bit of [8,4,2,1])if(previewPermission(latest,[{path,mask:bit}]).decision!=="deny")mask|=bit;if(!mask)continue;const st=await stat(path);if(st.isSymbolicLink()||(!st.isDirectory()&&!st.isFile())||path.toLowerCase()!==(await realpath(path)).toLowerCase())continue;checkScope();environments.push({path,mask,kind:st.isDirectory()?"directory":"file",aliases:[...aliases].filter(([,p])=>p.toLowerCase()===path.toLowerCase()).map(([a])=>a)})}catch(e){checkScope()}}
+  checkScope();record({event:"ctl_environment_list",ok:true,count:environments.length});return {environments};
+ }
+ if(Object.hasOwn(uploadSpecs,name)){if(process.platform!=="win32")throw deny("windows_required");const props=uploadSpecs[name];if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(props).some(k=>k!=="version"&&!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(props,k)||(props[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==props[k].type)))throw deny("invalid_arguments");return queue.run(false,()=>uploads.call(name.slice("fs_upload_".length),args,{actor,guard:checkScope}))}
  const run=async()=>{
  checkScope();
  const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
@@ -128,7 +173,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  ok=true;return result;
  }finally{const durationMs=Math.round(performance.now()-start);record({event:"authorized_path_crud",trace,operation:Object.hasOwn(specs,name)?name:"unknown",ok,durationMs,bytes,KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  };
- const p=queue.then(run);queue=p.catch(()=>{});return p;
+ return queue.run(specs[name]?.[0]===8,run);
  }
  // Workspace-only operations: independent, serial staging and explicit auto permission.
  const W=C.workspaceUI,exec=promisify(execFile);let workspaceQueue=Promise.resolve();
@@ -200,5 +245,5 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
    guard();await rename(tmp,p);bytes=written;ok=true;return {...metadata(p,await stat(p)),replacementBytes:replacement.length};
   }finally{await source?.close().catch(()=>{});await output?.close().catch(()=>{});if(tmp)await cleanTemp(tmp,identity);const durationMs=performance.now()-start;record({event:"workspace_patch",ok,bytes,durationMs:Math.round(durationMs),KBps:durationMs>0?bytes/1024*1000/durationMs:null})}
  })}
- return {tools:[...tools,...uploadTools],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
+ return {tools:[...tools,...uploadTools,...Object.keys(PATH_AGENT.schemas).filter(n=>n.startsWith("fs_rag_")||["env_add","env_remove"].includes(n)).map(name=>({name,description:"Authorized path RAG: "+name,inputSchema:{type:"object",properties:PATH_AGENT.schemas[name],required:PATH_AGENT.required[name],additionalProperties:false},annotations:{readOnlyHint:name.startsWith("fs_rag_")}})),{name:"env_list",description:"Discover currently authorized absolute paths; does not grant access",inputSchema:{type:"object",properties:{},required:[],additionalProperties:false},annotations:{readOnlyHint:true}}],call,transfer,patch,close:async()=>{await workspaceQueue;await uploads.close()}};
 }

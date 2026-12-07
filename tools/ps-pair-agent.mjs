@@ -1,12 +1,14 @@
 // Single-port Windows pairing, user control and scoped file gateway.
 import {createServer} from "node:http";
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
-import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,watch} from "node:fs";
+import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,renameSync,watch} from "node:fs";
 import {readdir,lstat} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
 
 import {spawnSync,spawn} from "node:child_process";
+import {EventEmitter} from "node:events";
+import {PassThrough} from "node:stream";
 // A bounded cursor journal: ambiguous watcher events and dropped history require a full reconciliation.
 export function appendWorkspaceChange(root,event,filename,limit){
  let relative=typeof filename==="string"?filename.replaceAll("/","\\"):null;
@@ -36,49 +38,138 @@ export function decodePsBytes(bytes,preferred="windows-1252"){
 const maskSecrets=s=>String(s).replace(/((?:api[_ -]?key|token|password|authorization|secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s;]+)/gi,"$1[REDACTED]").replace(/Bearer\s+[^\s]+/gi,"Bearer [REDACTED]").replace(/\bsk-[A-Za-z0-9_-]+/g,"[REDACTED]");
 export function makePsRecord(t,encoding,limit=8192){
  const streams=["stdout","stderr"].map(stream=>{const all=Buffer.concat(t.output.filter(x=>x.stream===stream).map(x=>x.data)),raw=all.subarray(0,Math.floor(limit/2)),decoded=decodePsBytes(raw,encoding);return {stream,encoding:decoded.encoding,uncertain:decoded.uncertain,text:maskSecrets(decoded.text),bytes:all.length,truncated:raw.length<all.length,...(decoded.uncertain&&maskSecrets(decoded.text)===decoded.text?{rawBase64:raw.toString("base64")}: {})}});
- return {type:"powershell",id:t.id,command:maskSecrets(t.command),state:t.state,started:t.started,ended:t.ended,exitCode:t.exitCode,truncated:t.truncated||streams.some(s=>s.truncated),streams};
+ return {type:"powershell",id:t.id,command:maskSecrets(t.command),state:t.state,started:t.started,submitted:t.submitted,parallel:t.parallel,...(t.session?{session:t.session}:{}),queueMs:t.started-t.submitted,ended:t.ended,exitCode:t.exitCode,truncated:t.truncated||streams.some(s=>s.truncated),streams};
 }
+// Local state is metadata only. Never persist executable scripts, bearer tokens or captured output.
+export function localMetadataStore(dir,name,{record=()=>{},maxBytes=4194304}={}){
+ if(!/^[a-z-]+\.json$/.test(name))throw Error("invalid_metadata_name");const file=join(dir,name);
+ function inspect(){if(!existsSync(file))return false;const s=lstatSync(file);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.size>maxBytes)throw Error("invalid_metadata_file");return true}
+ return {load(){try{return inspect()?JSON.parse(readFileSync(file,"utf8")):null}catch{record({event:"local_metadata_read",ok:false});return null}},save(value){let tmp=null;try{const text=JSON.stringify(value);if(Buffer.byteLength(text)>maxBytes)throw Error("metadata_too_large");inspect();tmp=join(dir,".cluster-state-"+randomUUID()+".tmp");writeFileSync(tmp,text,{flag:"wx",mode:0o600,flush:true});renameSync(tmp,file);return true}catch{if(tmp)try{unlinkSync(tmp)}catch{}record({event:"local_metadata_write",ok:false});return false}}};
+}
+
+// Named sessions retain a single non-interactive PowerShell process. Each command gets a fresh
+// random completion frame on both streams; lost processes are never silently recreated.
+const SESSION_WORKER="$ErrorActionPreference = \"Stop\"\n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)\nwhile ($null -ne ($__ctl_line = [Console]::ReadLine())) {\n  $__ctl_msg = ConvertFrom-Json -InputObject $__ctl_line\n  $__ctl_marker = [string]$__ctl_msg.marker\n  $__ctl_exit = 0\n  try {\n    if ($__ctl_msg.cwd) { Set-Location -LiteralPath ([string]$__ctl_msg.cwd) -ErrorAction Stop }\n    $global:LASTEXITCODE = 0\n    $__ctl_script = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$__ctl_msg.command))\n    . ([ScriptBlock]::Create($__ctl_script)) | Out-Default\n    if (-not $?) { $__ctl_exit = 1 } elseif ($global:LASTEXITCODE -ne 0) { $__ctl_exit = [int]$global:LASTEXITCODE }\n  } catch { [Console]::Error.WriteLine($_.ToString()); $__ctl_exit = 1 }\n  [Console]::Out.WriteLine(\"`n\" + $__ctl_marker + \":\" + $__ctl_exit)\n  [Console]::Error.WriteLine(\"`n\" + $__ctl_marker + \":\" + $__ctl_exit)\n}";
+export function createPsSessionPool({ps,launch=spawn,clock=Date.now,maxSessions=4,idleMs=300000,record=()=>{}}){
+ const sessions=new Map(),fail=code=>Object.assign(Error(code),{code});
+ const key=(actor,name)=>JSON.stringify([actor||"local",name]);
+ const validName=name=>typeof name==="string"&&/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(name);
+ const alive=s=>{try{return s.valid()===true}catch{return false}};
+ function end(s,reason,code=null){
+  if(s.exited)return;s.exited=true;s.state="lost";s.reason=reason;
+  const a=s.active;s.active=null;
+  if(a){for(const stream of ["stdout","stderr"]){if(!a.done[stream]&&a.buffers[stream].length)a.job[stream].write(a.buffers[stream]);a.job[stream].end()}a.job.emit("close",code===0?1:code)}
+  if(s.removeOnExit)sessions.delete(s.key);
+  record({event:"ps_session_closed",ok:reason==="closed",reason});
+ }
+ function terminate(s,reason,remove=false){
+  s.removeOnExit=remove||s.removeOnExit;
+  if(s.exited){if(s.removeOnExit)sessions.delete(s.key);return true}
+  if(s.state==="closing")return false;s.reason=reason;
+  s.state="closing";try{s.proc.kill();return false}catch{return false}
+ }
+ function consume(s,stream,chunk){
+  const a=s.active;if(!a||a.done[stream]||s.exited)return;
+  let b=Buffer.concat([a.buffers[stream],Buffer.from(chunk)]),i=b.indexOf(a.prefix);
+  if(i<0){const keep=Math.min(b.length,a.prefix.length+2),n=b.length-keep;if(n)a.job[stream].write(b.subarray(0,n));a.buffers[stream]=b.subarray(n);return}
+  const next=b.indexOf(10,i+a.prefix.length);
+  if(next<0){if(i)a.job[stream].write(b.subarray(0,i));a.buffers[stream]=b.subarray(i);if(a.buffers[stream].length>a.prefix.length+24)terminate(s,"invalid_frame");return}
+  const code=b.subarray(i+a.prefix.length,next).toString("ascii").trim();
+  if(!/^-?\d{1,10}$/.test(code)||!Number.isSafeInteger(Number(code))){terminate(s,"invalid_frame");return}
+  if(i)a.job[stream].write(b.subarray(0,i));a.buffers[stream]=Buffer.alloc(0);a.done[stream]=true;a.codes[stream]=Number(code);
+  if(a.done.stdout&&a.done.stderr){
+   if(s.state==="closing")return; // Keep the scheduler slot until the real process closes.
+   s.active=null;s.last=clock();
+   s.state="idle";const result=a.codes.stdout===a.codes.stderr?a.codes.stdout:1;a.job.stdout.end();a.job.stderr.end();a.job.emit("close",result);
+  }
+ }
+ function run({actor,name,command,cwd,valid}){
+  if(!validName(name)||typeof valid!=="function"||!valid())throw fail("invalid_session");
+  const k=key(actor,name);let s=sessions.get(k);
+  if(s&&s.state!=="idle")throw fail(s.state==="busy"?"session_busy":"session_lost");
+  if(s&&!alive(s)){terminate(s,"revoked");throw fail("scope_expired")}
+  if(!s){
+   if([...sessions.values()].filter(x=>!x.exited).length>=maxSessions||sessions.size>=maxSessions*8)throw fail("session_limit");
+   const proc=launch(ps,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(SESSION_WORKER,"utf16le").toString("base64")],{windowsHide:true,shell:false,stdio:["pipe","pipe","pipe"],...(cwd?{cwd}:{})});
+   s={key:k,actor:actor||"local",name,proc,valid,state:"idle",last:clock(),active:null,exited:false};sessions.set(k,s);
+   proc.stdout.on("data",b=>consume(s,"stdout",b));proc.stderr.on("data",b=>consume(s,"stderr",b));
+   proc.stdin.on("error",()=>terminate(s,"session_input_failed"));proc.once("error",()=>end(s,"spawn_failed",1));proc.once("close",code=>end(s,s.reason||"session_lost",code));
+  }
+  s.valid=valid;s.state="busy";const job=new EventEmitter();job.stdout=new PassThrough();job.stderr=new PassThrough();job.kill=()=>terminate(s,"cancelled");
+  const marker="__CLUSTER_CTL_"+randomBytes(24).toString("hex"),prefix=Buffer.from("\n"+marker+":");
+  s.active={job,prefix,buffers:{stdout:Buffer.alloc(0),stderr:Buffer.alloc(0)},done:{stdout:false,stderr:false},codes:{}};
+  try{s.proc.stdin.write(JSON.stringify({marker,command:Buffer.from(command,"utf8").toString("base64"),cwd:cwd||null})+"\n",e=>{if(e)terminate(s,"session_input_failed")})}catch{terminate(s,"session_input_failed")}
+  record({event:"ps_session_command",ok:true});return job;
+ }
+ return {run,validName,list(actor){return [...sessions.values()].filter(s=>s.actor===(actor||"local")).map(s=>({session:s.name,state:s.state,last:s.last,reason:s.reason??null}))},close(actor,name){if(!validName(name))throw fail("invalid_session");const s=sessions.get(key(actor,name));if(!s)return {closed:true};return {closed:terminate(s,"closed",true),state:s.state}},sweep(){for(const s of sessions.values())if(!s.exited&&(!alive(s)||s.state==="idle"&&clock()-s.last>=idleMs))terminate(s,!alive(s)?"revoked":"idle_expired")},closeAll(){for(const s of sessions.values())terminate(s,"closed",true)}};
+}
+
 // Diagnostic aliases remain restricted; raw scripts require the explicit full grant.
-export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false,fullAccess=()=>false,onStart=async()=>{},onFinish=()=>{},outputEncoding="windows-1252"}){
- const P=policy,tasks=new Map();let expires=enabled?clock()+P.grantMs:0;
+export function createPsTasks({policy,ps,record=()=>{},launch=spawn,clock=Date.now,enabled=false,fullAccess=()=>false,onStart=async()=>{},onFinish=()=>{},stateStore=null,validateCwd=async()=>{throw Object.assign(Error("cwd_unavailable"),{code:"cwd_unavailable"})},outputEncoding="windows-1252"}){
+ const P=policy,tasks=new Map();let expires=enabled?clock()+P.grantMs:0,closed=false,revoking=false,capacity=P.maxConcurrent;const capacityLimit=P.maxConcurrentLimit??P.maxConcurrent;const sessionPool=createPsSessionPool({ps,launch,clock,maxSessions:P.maxSessions??4,idleMs:P.sessionIdleMs??300000,record});
+ const live=()=>[...tasks.values()].filter(t=>t.state!=="queued"&&(t.ended===undefined||t.error==="termination_unconfirmed"&&!t.exited));
+ const queued=()=>[...tasks.values()].filter(t=>t.state==="queued");
+ const canLaunch=t=>{const active=live();return active.length<capacity&&(!active.length||t.parallel&&active.every(x=>x.parallel))&&(!t.session||!active.some(x=>x.session===t.session&&(x.access.actor||"local")===(t.access.actor||"local")))};
+ const pump=()=>{if(closed||revoking)return;for(const t of queued()){if(!t.ready||!canLaunch(t))break;t.state="running";void start(t).catch(()=>{})}};
+ const schedule=()=>queueMicrotask(pump);
  const fail=code=>Object.assign(Error(code),{code});
  const diagnosticActive=()=>clock()<expires;
  const localFull=()=>fullAccess()===true;
  const active=()=>diagnosticActive()||localFull();
- const view=t=>({id:t.id,command:t.command,state:t.state,started:t.started,ended:t.ended??null,exitCode:t.exitCode??null,error:t.error??null,bytes:t.bytes,truncated:t.truncated,...(t.audit?{logState:t.logState??"pending"}:{})});
- const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);clearTimeout(t.drainTimer);clearTimeout(t.killTimer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});t.logPromise=Promise.resolve().then(()=>onFinish(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit)).then(()=>{if(t.audit)t.logState="saved"}).catch(e=>{if(t.audit)t.logState="failed";record({event:"ps_record_failed",trace:t.id,ok:false,reason:e.code||"record_failed"})});};
- const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;t.state="stopping";t.reason=state;clearTimeout(t.timer);if(!t.child)return;try{t.child.kill()}catch{t.error="termination_unconfirmed"}if(t.ended!==undefined)return;t.killTimer=setTimeout(()=>{if(t.ended!==undefined)return;if(t.exited){finish(t,state,t.exitCode);return}t.error="termination_unconfirmed";t.child.stdout?.destroy();t.child.stderr?.destroy();finish(t,state)},P.killGraceMs??3000);};
- const revoke=()=>{expires=0;for(const t of tasks.values())stop(t,"revoked")};
- const timer=setInterval(()=>{if(expires&&!diagnosticActive()){expires=0;for(const t of tasks.values())if(t.authorization==="diagnostic")stop(t,"revoked")}for(const t of tasks.values())if(t.authorization==="local-full"&&!localFull()||t.audit?.required&&!t.audit.valid())stop(t,"revoked")},250);timer.unref?.();
- const tools=Object.entries({ps_status:{},ps_execute:{command:{type:"string"}},ps_task_status:{id:{type:"string"}},ps_task_output:{id:{type:"string"},offset:{type:"integer"}},ps_cancel:{id:{type:"string"}},ps_history:{}}).map(([name,properties])=>({name,description:"PowerShell (raw commands require full grant): "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="offset"),additionalProperties:false},annotations:{readOnlyHint:!["ps_execute","ps_cancel"].includes(name),destructiveHint:name==="ps_execute"||name==="ps_cancel"}}));
+ const view=t=>({id:t.id,command:t.command,...(t.session?{session:t.session}:{}),outputAvailable:!t.recovered,recovered:!!t.recovered,state:t.state,started:t.started,submitted:t.submitted,parallel:t.parallel,queueMs:t.started-t.submitted,ended:t.ended??null,exitCode:t.exitCode??null,error:t.error??null,bytes:t.bytes,truncated:t.truncated,...(t.audit?{logState:t.logState??"pending"}:{})});
+ const checkpoint=()=>{if(!stateStore)return true;try{return stateStore.save({capacity,tasks:[...tasks.values()].slice(-P.maxTasks).filter(t=>typeof t.access?.actor==="string").map(t=>({id:t.id,actor:t.access.actor,submitted:t.submitted,started:t.started,ended:t.ended??null,state:t.state,exitCode:t.exitCode??null,error:t.error??null,parallel:!!t.parallel,truncated:!!t.truncated}))})!==false}catch{record({event:"ps_checkpoint",ok:false});return false}};
+ try{const saved=stateStore?.load();if(Number.isSafeInteger(saved?.capacity)&&saved.capacity>=1&&saved.capacity<=capacityLimit)capacity=saved.capacity;if(Array.isArray(saved?.tasks)){for(const x of saved.tasks.slice(-P.maxTasks)){if(!x||typeof x.id!=="string"||! /^[a-f0-9-]{36}$/i.test(x.id)||typeof x.actor!=="string"||!x.actor||x.actor.length>256||!Number.isFinite(x.started)||!Number.isFinite(x.submitted))continue;const terminal=["completed","failed","cancelled","revoked","timeout","output_limit","interrupted"].includes(x.state);tasks.set(x.id,{id:x.id,command:"PowerShell",authorization:"recovered",state:terminal?x.state:"interrupted",started:x.started,submitted:x.submitted,ended:terminal&&Number.isFinite(x.ended)?x.ended:clock(),exitCode:terminal&&Number.isInteger(x.exitCode)?x.exitCode:null,error:terminal?x.error??null:"agent_restarted",parallel:!!x.parallel,truncated:!!x.truncated,bytes:0,output:[],access:{actor:x.actor},recovered:true,exited:true,ready:false})}}}catch{record({event:"ps_checkpoint_read",ok:false})}
+ const stats=()=>({capacity,capacityLimit,active:live().length,queued:queued().length,maxQueued:P.maxQueued??0});
+ function configure(value){if(!Number.isSafeInteger(value)||value<1||value>capacityLimit)throw fail("invalid_arguments");const previous=capacity;capacity=value;if(!checkpoint()){capacity=previous;throw fail("scheduler_persist_failed")}record({event:"ps_scheduler_configure",ok:true,capacity});schedule();return stats()}
+ const finish=(t,state,exitCode=null)=>{if(t.ended!==undefined)return;t.state=state;t.ended=clock();t.exitCode=exitCode;clearTimeout(t.timer);clearTimeout(t.drainTimer);clearTimeout(t.killTimer);record({event:P.event,trace:t.id,operation:t.authorization==="diagnostic"?t.command:"powershell",ok:state==="completed",durationMs:t.ended-t.started,bytes:t.bytes,state});checkpoint();t.logPromise=Promise.resolve(t.auditWrite).catch(()=>{}).then(()=>onFinish(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit)).then(()=>{if(t.audit)t.logState="saved"}).catch(e=>{if(t.audit)t.logState="failed";record({event:"ps_record_failed",trace:t.id,ok:false,reason:e.code||"record_failed"})});schedule();};
+ const stop=(t,state)=>{if(t.ended!==undefined||t.state==="stopping")return;if(t.state==="queued"){t.reason=state;finish(t,state);return}t.state="stopping";t.reason=state;clearTimeout(t.timer);if(!t.child)return;try{t.child.kill()}catch{t.error="termination_unconfirmed"}if(t.ended!==undefined)return;t.killTimer=setTimeout(()=>{if(t.ended!==undefined)return;if(t.exited){finish(t,state,t.exitCode);return}t.error="termination_unconfirmed";t.child.stdout?.destroy();t.child.stderr?.destroy();finish(t,state)},P.killGraceMs??3000);};
+ const revoke=()=>{revoking=true;expires=0;for(const t of tasks.values())stop(t,"revoked");sessionPool.closeAll();revoking=false};
+ const timer=setInterval(()=>{sessionPool.sweep();if(expires&&!diagnosticActive()){expires=0;for(const t of tasks.values())if(t.authorization==="diagnostic")stop(t,"revoked")}for(const t of tasks.values())if(t.authorization==="local-full"&&!localFull()||t.audit?.required&&!t.audit.valid()||t.access?.valid&&!t.access.valid())stop(t,"revoked")},250);timer.unref?.();
+ const tools=Object.entries({ps_status:{},ps_execute:{command:{type:"string"},parallel:{type:"boolean"},cwd:{type:"string"},session:{type:"string"}},ps_session_list:{},ps_session_close:{session:{type:"string"}},ps_task_status:{id:{type:"string"}},ps_task_output:{id:{type:"string"},offset:{type:"integer"}},ps_cancel:{id:{type:"string"}},ps_history:{offset:{type:"integer"},limit:{type:"integer"}}}).map(([name,properties])=>({name,description:"PowerShell (raw commands require full grant): "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>!["offset","limit","parallel","cwd"].includes(k)&&!(name==="ps_execute"&&k==="session")),additionalProperties:false},annotations:{readOnlyHint:!["ps_execute","ps_cancel","ps_session_close"].includes(name),destructiveHint:["ps_execute","ps_cancel","ps_session_close"].includes(name)}}));
+ const authorized=t=>!closed&&(!t.access.valid||t.access.valid())&&(!t.audit?.required||t.audit.valid())&&(t.authorization==="remote-full"||t.authorization==="local-full"&&localFull()||t.authorization==="diagnostic"&&diagnosticActive());
+ async function start(t){
+ t.started=clock();checkpoint();
+ if(!authorized(t)){t.error="scope_expired";finish(t,"revoked");await t.logPromise;throw fail(t.error)}
+ if(t.audit?.required){try{t.auditWrite=Promise.resolve(t.auditWrite).then(()=>onStart(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit));await t.auditWrite;t.logState="pending";if(t.ended!==undefined||t.reason||!t.audit.valid()||(!authorized(t)))throw fail("scope_expired")}catch(e){if(t.logState==="pending"){finish(t,t.reason||"failed");await t.logPromise}else{t.error=e.code||"ps_record_required";finish(t,"failed");}throw fail(e.code||"ps_record_required")}}
+ let cwd;try{if(t.cwd)cwd=await validateCwd(t.cwd,t.access);if(t.reason||!authorized(t))throw fail("scope_expired")}catch(e){t.error=e.code||"cwd_unavailable";finish(t,t.reason||"failed");await t.logPromise;throw fail(t.error)}
+ let child;try{child=t.session?sessionPool.run({actor:t.access.actor,name:t.session,command:t.command,cwd,valid:()=>authorized(t)}):launch(ps,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(Object.hasOwn(P.commands,t.command)?P.commands[t.command]:t.command,"utf16le").toString("base64")],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"],...(cwd?{cwd}:{})})}catch(e){t.error=e.code||"spawn_failed";finish(t,"failed");await t.logPromise;throw fail(t.error)}t.child=child;
+ const append=(stream,chunk)=>{if(t.ended!==undefined)return;const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;if(t.authorization==="diagnostic")stop(t,"output_limit")}};
+ child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
+ child.once("error",e=>{t.error=typeof e?.code==="string"&&/^[A-Z0-9_]+$/.test(e.code)?e.code:"spawn_failed";finish(t,"failed")});child.once("exit",code=>{t.exited=true;t.exitCode=code;clearTimeout(t.timer);clearTimeout(t.killTimer);if(t.ended!==undefined){schedule();return}t.drainTimer=setTimeout(()=>{t.child.stdout?.destroy();t.child.stderr?.destroy();finish(t,t.reason||(code===0?"completed":"failed"),code)},P.drainMs??1500)});child.once("close",code=>{t.exited=true;finish(t,t.reason||(code===0?"completed":"failed"),code);schedule()});
+ if(t.ended===undefined&&!t.exited&&P.timeoutMs!==null)t.timer=setTimeout(()=>stop(t,"timeout"),P.timeoutMs);return view(t);
+ }
  async function call(name,args={},access={}){
  const full=access.remoteGrant===true||(!access.remote&&localFull()),ready=diagnosticActive()||full;
  const spec=tools.find(t=>t.name===name)?.inputSchema;
  if(!spec||!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!Object.hasOwn(spec.properties,k))||spec.required.some(k=>!Object.hasOwn(args,k)))throw fail("invalid_arguments");
- if(name==="ps_status")return {ok:true,executionReady:ready,expiresAt:expires||null,commands:Object.keys(P.commands),fullCommandAuthorized:full,authorizationRequired:!ready};
+ if(name==="ps_status")return {ok:true,executionReady:ready,expiresAt:expires||null,commands:Object.keys(P.commands),fullCommandAuthorized:full,authorizationRequired:!ready,...stats()};
  if(!ready&&!(access.remote&&access.owned&&name!=="ps_execute"))throw fail("execution_not_authorized");
- if(name==="ps_history")return {tasks:[...tasks.values()].map(view)};
+ if(name==="ps_session_list")return {sessions:sessionPool.list(access.actor)};
+ if(name==="ps_session_close"){if(!full&&!access.owned)throw fail("full_permission_required");for(const t of tasks.values())if(t.session===args.session&&(t.access.actor||"local")===(access.actor||"local")&&t.ended===undefined)stop(t,"cancelled");return sessionPool.close(access.actor,args.session)}
+ if(name==="ps_history"){const offset=args.offset??0,limit=args.limit??20;if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>50)throw fail("invalid_arguments");const rows=[...tasks.values()].filter(t=>!access.actor||t.access.actor===access.actor).reverse();return {tasks:rows.slice(offset,offset+limit).map(t=>({...view(t),command:maskSecrets(t.command).slice(0,256)})),next:offset+limit<rows.length?offset+limit:null,total:rows.length}}
  if(name==="ps_execute"){
  if(typeof args.command!=="string"||!args.command.trim()||(!full&&!Object.hasOwn(P.commands,args.command)))throw fail("command_not_allowed");
- if([...tasks.values()].filter(t=>t.ended===undefined||t.error==="termination_unconfirmed"&&!t.exited).length>=P.maxConcurrent)throw fail("task_busy");
+ if(closed)throw fail("agent_closed");
+ if(args.session!==undefined&&(!full||!sessionPool.validName(args.session)||Object.hasOwn(P.commands,args.command)))throw fail("invalid_session");
+ if(args.parallel!==undefined&&typeof args.parallel!=="boolean"||args.cwd!==undefined&&(typeof args.cwd!=="string"||!args.cwd.trim()||!full))throw fail("invalid_arguments");
+ const parallel=Object.hasOwn(P.commands,args.command)||args.parallel===true;
+ const submitted=clock(),t={id:randomUUID(),command:args.command,authorization:access.remoteGrant?"remote-full":full?"local-full":"diagnostic",state:"queued",started:submitted,submitted,parallel,cwd:args.cwd,session:args.session,bytes:0,truncated:false,output:[],audit:access.audit,access,ready:false};
+ const immediate=queued().length===0&&canLaunch(t);
+ if(!immediate&&queued().length>=(P.maxQueued??0))throw fail("task_busy");
  while(tasks.size>=P.maxTasks){const first=[...tasks.values()].find(t=>t.ended!==undefined&&(t.error!=="termination_unconfirmed"||t.exited));if(!first)throw fail("task_busy");tasks.delete(first.id)}
- const t={id:randomUUID(),command:args.command,authorization:access.remoteGrant?"remote-full":full?"local-full":"diagnostic",state:"running",started:clock(),bytes:0,truncated:false,output:[],audit:access.audit};
- tasks.set(t.id,t);
- if(t.audit?.required){try{await onStart(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit);t.logState="pending";if(t.reason||!t.audit.valid()||(!access.remoteGrant&&!localFull()&&!diagnosticActive()))throw fail("scope_expired")}catch(e){if(t.logState==="pending"){finish(t,t.reason||"failed");await t.logPromise}else tasks.delete(t.id);throw fail(e.code||"ps_record_required")}}
- let child;try{child=launch(ps,["-NoLogo","-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(Object.hasOwn(P.commands,args.command)?P.commands[args.command]:args.command,"utf16le").toString("base64")],{windowsHide:true,shell:false,stdio:["ignore","pipe","pipe"]})}catch(e){finish(t,"failed");await t.logPromise;throw fail("spawn_failed")}t.child=child;
- const append=(stream,chunk)=>{if(t.ended!==undefined)return;const b=Buffer.from(chunk),remaining=P.maxOutputBytes-t.bytes,n=Math.min(remaining,b.length);if(n){t.output.push({stream,data:b.subarray(0,n)});t.bytes+=n}if(n<b.length){t.truncated=true;if(!full)stop(t,"output_limit")}};
- child.stdout.on("data",b=>append("stdout",b));child.stderr.on("data",b=>append("stderr",b));
- child.once("error",e=>{t.error=typeof e?.code==="string"&&/^[A-Z0-9_]+$/.test(e.code)?e.code:"spawn_failed";finish(t,"failed")});child.once("exit",code=>{t.exited=true;t.exitCode=code;clearTimeout(t.timer);clearTimeout(t.killTimer);if(t.ended!==undefined)return;t.drainTimer=setTimeout(()=>{t.child.stdout?.destroy();t.child.stderr?.destroy();finish(t,t.reason||(code===0?"completed":"failed"),code)},P.drainMs??1500)});child.once("close",code=>{t.exited=true;finish(t,t.reason||(code===0?"completed":"failed"),code)});
- if(t.ended===undefined&&!t.exited&&P.timeoutMs!==null)t.timer=setTimeout(()=>stop(t,"timeout"),P.timeoutMs);return view(t);
+ tasks.set(t.id,t);checkpoint();
+ if(!immediate){record({event:"ps_task_queued",trace:t.id,ok:true,queued:queued().length});if(t.audit?.required){try{t.auditWrite=Promise.resolve().then(()=>onStart(makePsRecord(t,outputEncoding,P.auditOutputBytes),t.audit));await t.auditWrite;t.logState="pending"}catch(e){t.error=e.code||"ps_record_required";finish(t,"failed");throw fail(t.error)}}t.ready=true;schedule();return view(t)}
+ t.ready=true;t.state="running";return start(t);
  }
- const t=tasks.get(args.id);if(!t)throw fail("task_not_found");
- if(name==="ps_cancel"){stop(t,"cancelled");return view(t)}
+ const t=tasks.get(args.id);if(!t||access.actor&&t.access.actor!==access.actor)throw fail("task_not_found");
+ if(name==="ps_cancel"){if(t.recovered&&t.state==="interrupted")throw fail("task_interrupted");stop(t,"cancelled");return view(t)}
  if(t.ended!==undefined&&t.audit?.required)await t.logPromise;
  if(name==="ps_task_status")return view(t);
+ if(t.recovered)throw fail("output_unavailable");
  const offset=args.offset??0;if(!Number.isSafeInteger(offset)||offset<0||offset>t.bytes)throw fail("invalid_offset");
  const end=Math.min(t.bytes,offset+(P.outputPageBytes??P.maxOutputBytes)),parts=[];let at=0;for(const part of t.output){const next=at+part.data.length;if(next>offset&&at<end)parts.push(part.data.subarray(Math.max(0,offset-at),Math.min(part.data.length,end-at)));at=next;if(at>=end)break}const data=Buffer.concat(parts);return {...view(t),offset,nextOffset:offset+data.length,hasMore:offset+data.length<t.bytes,encoding:"base64",contentBase64:data.toString("base64")};
  }
- return {tools,call,revoke,active,close(){clearInterval(timer);revoke()}};
+ return {tools,call,revoke,active,stats,configure,close(){closed=true;clearInterval(timer);revoke()}};
 }
 export function createPairServer({config,token,deviceId,psVersion,control=null,api=null,operationToken=null,executionReady=()=>false,record=()=>{},remoteControl=null}){
  const C=config,expected=Buffer.from("Bearer "+token),operationExpected=operationToken?Buffer.from("Bearer "+operationToken):null,hex=(v,n)=>typeof v==="string"&&v.length===n*2&&/^[a-f0-9]+$/.test(v);
@@ -157,20 +248,21 @@ async function main(){
    const {hasFullPowerShellGrant,normalizePath}=await import("./agent-permission-policy.js");
    let bound=null,rootBinding=null,boundOwner=null;
    control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);bound=candidate;boundOwner=b.owner;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result}const result=bound.sync(b);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return result},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null;boundOwner=null}};
-   const coreAPI=createAuthorizedPathAPI({loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
+   const envStore=localMetadataStore(dir,"ctl-environments.json",{record}),psStore=localMetadataStore(dir,"ctl-ps-state.json",{record});
+   const coreAPI=createAuthorizedPathAPI({envStore,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},approve:r=>bound?.approve(r)||false,protectedPaths:[dir],record});
    // Browser workspace gateway: existing authenticated control channel and live policy only.
    const workspaceRoots=new Map(),WS=CORE.agentAPI.workspaceUI;
    const {win32:winPath}=await import("node:path");const {homedir}=await import("node:os");let pickerActive=false;
    const {createWorkspaceTerminals,inspectNativePty}=await import("./tools/workspace-terminal.mjs");
    const nativePty=await inspectNativePty();record({event:"workspace_pty_probe",ok:!!nativePty.pty,reason:nativePty.reason});const terminals=createWorkspaceTerminals({pty:nativePty.pty,ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
-   const chatTasks=new Map(),watchWaiters=new Set();const notifyWatch=()=>{for(const fn of [...watchWaiters])fn()};
+   const watchWaiters=new Set();const notifyWatch=()=>{for(const fn of [...watchWaiters])fn()};
    async function createChatAudit(expected,agentName,guard,required=true){const initial=rootBinding,controller=bound;if(!initial?.mainRepository||expected&&initial.mainRepository!==expected)throw wsError("chat_not_matched");const valid=()=>{try{guard();return bound===controller&&rootBinding?.marker===initial.marker&&rootBinding?.owner===initial.owner&&rootBinding?.scope===initial.scope}catch{return false}};const actor={owner:initial.owner,name:agentName,internal:true,auditPath:initial.mainRepository,valid};const ctx=await repositoryAgent.call("repo_context",{},actor);if(!ctx.root||ctx.path!==initial.mainRepository||!valid())throw wsError("chat_not_matched");return {root:ctx.root,path:ctx.path,actor,valid,required}}
 
    const privatePath=normalizePath(dir).toLowerCase();function checkedWorkspacePath(input){const p=normalizePath(input),k=p.toLowerCase();if(k===privatePath||k.startsWith(privatePath+"\\")||p==="ALL")throw wsError("protected_path");return p}
    async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId);notifyWatch()})();try{await r.closing}finally{r.closing=null}}
    const watchLease=setInterval(()=>{for(const [id,r] of workspaceRoots)if(bound!==r.actor||!hasFullPowerShellGrant(r.actor.loadPolicy())){void stopRoot(id).catch(()=>{})}},WS.watchLeaseMs);watchLease.unref?.();
-   const disconnectControl=control.disconnect;control.disconnect=async()=>{chatTasks.clear();disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.closeAll()};
+   const disconnectControl=control.disconnect;control.disconnect=async()=>{disconnectControl();for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.closeAll()};
    function monitor(r){r.lastWatchAttempt=Date.now();try{const watcher=watch(r.path,{recursive:true,persistent:false},(event,filename)=>{if(r.watcher!==watcher)return;appendWorkspaceChange(r,event,filename,WS.watchSync.historyMax);r.events++;notifyWatch()});r.watcher=watcher;watcher.on("error",()=>{watcher.close();if(r.watcher!==watcher)return;r.watcher=null;appendWorkspaceChange(r,"unknown",null,WS.watchSync.historyMax);notifyWatch()})}catch{r.watcher=null}}
    function rootInfo(rootId,r){return {rootId,absolutePath:r.path,deviceId,revision:r.revision,watching:!!r.watcher}}
    function rootStatus(actor){return [...workspaceRoots].filter(([,r])=>r.actor===actor&&!r.closing).map(([rootId,r])=>{if(!r.watcher&&!r.closing&&Date.now()-r.lastWatchAttempt>=WS.watchSync.watchRetryMs){monitor(r);if(r.watcher)appendWorkspaceChange(r,"unknown",null,WS.watchSync.historyMax)}if(r.events){record({event:"workspace_watch_batch",count:r.events,ok:true});r.events=0}return {rootId,revision:r.revision,watching:!!r.watcher}})}
@@ -180,6 +272,9 @@ async function main(){
     const {operation,args}=value;
     if(operation==="status")return {deviceId,authorized:!!actor&&hasFullPowerShellGrant(actor.loadPolicy()),terminalReady:terminals.available,terminalReason:nativePty.reason,workspaceBrowser:true,workspaceCapabilities:["root.locations","root.browse","root.changes"],roots:actor&&hasFullPowerShellGrant(actor.loadPolicy())?rootStatus(actor):[]};
     guard();
+    if(operation==="chat.path"){const {name,parameters,chatPath}=args;if(Object.keys(args).length!==3||typeof name!=="string"||!Object.hasOwn(PATH_AGENT.schemas,name)||!parameters||typeof parameters!=="object"||Array.isArray(parameters)||typeof chatPath!=="string"||!chatPath||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched");const owner=boundOwner,chatGuard=()=>{guard();if(boundOwner!==owner||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched")};chatGuard();const result=await coreAPI.call(name,parameters,chatGuard,"user:"+owner);chatGuard();return result}
+    if(operation==="ps.scheduler.status"){if(Object.keys(args).length)throw wsError("invalid_arguments");return psTasks.stats()}
+    if(operation==="ps.scheduler.configure"){if(Object.keys(args).length!==1)throw wsError("invalid_arguments");return psTasks.configure(args.capacity)}
     if(operation==="root.changes"){
      if(Object.keys(args).some(k=>k!=="cursors")||!Array.isArray(args.cursors)||args.cursors.length>WS.rootMax||args.cursors.some(x=>!x||Object.keys(x).length!==2||typeof x.rootId!=="string"||!Number.isSafeInteger(x.revision)||x.revision<0)||new Set(args.cursors.map(x=>x.rootId)).size!==args.cursors.length)throw wsError("invalid_arguments");
      const cursors=new Map(args.cursors.map(x=>[x.rootId,x.revision])),ready=()=>[...cursors].some(([id,rev])=>{const r=workspaceRoots.get(id);return !r||r.actor!==actor||r.closing||r.revision!==rev});
@@ -189,8 +284,10 @@ async function main(){
     if(operation.startsWith("chat.ps_")&&Object.values(WS.methods).includes(operation)){
      const {chatPath,...params}=args;if(typeof chatPath!=="string"||!chatPath||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched");const name=operation.slice(5);
      if(name==="ps_status")return psTasks.call(name,params);
-     if(name==="ps_execute"){const audit=await createChatAudit(chatPath,CORE.agentAPI.ai.model,guard);guard();const result=await psTasks.call(name,params,{audit});chatTasks.set(result.id,{actor,chatPath});while(chatTasks.size>CORE.agentAPI.powershellExecution.maxTasks)chatTasks.delete(chatTasks.keys().next().value);return result}
-     const task=chatTasks.get(params.id);if(!task||task.actor!==actor||task.chatPath!==chatPath)throw wsError("invalid_task");return psTasks.call(name,params);
+     if(["ps_session_list","ps_session_close","ps_history"].includes(name))return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
+     if(name==="ps_execute"){const audit=await createChatAudit(chatPath,CORE.agentAPI.ai.model,guard);guard();return psTasks.call(name,params,{audit,actor:"chat:"+boundOwner+":"+chatPath})}
+     // The scheduler owns the actor binding, including checkpointed history. Do not depend on a volatile per-chat task map.
+     return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
     }
     if(operation==="root.locations"){
      const candidates=[homedir(),...WS.explorer.driveLetters.split("").map(c=>c+":\\")],locations=[];
@@ -242,29 +339,29 @@ async function main(){
    const repositoryAgent=createRepositoryAgent({fs:coreAPI,resolveRoot:async(c,{guard})=>{if(!hasFullPowerShellGrant(bound?.loadPolicy()))return [];const result=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $_.DeviceID }"],{encoding:"utf8",timeout:CORE.agentAPI.permissionPolicy.timeoutMs,windowsHide:true});const drives=(result.status===0?result.stdout:"").split(/\r?\n/).map(s=>s.trim()).filter(s=>/^[A-Z]:$/i.test(s)).map(s=>s+"\\");return discoverNamedRepositoryRoots(c.rootName,{seeds:[process.env.USERPROFILE,...drives].filter(Boolean),guard,authorized:()=>hasFullPowerShellGrant(bound?.loadPolicy()),maxDepth:CORE.agentAPI.ai.depthMax,maxVisits:CORE.agentAPI.ai.scanMax,timeoutMs:CORE.agentAPI.permissionPolicy.timeoutMs})},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"workspace_roots",description:"List currently open, verified Agent Workspace roots on this device (requires current full operation authorization). Returns absolute local paths.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
    async function persistPsRecord(log,audit){if(!audit)return;if(!audit.valid())throw wsError("scope_expired");await repositoryAgent.call("repo_ps_record",{record:JSON.stringify(log),root:audit.root,path:audit.path},audit.actor);record({event:log.state==="running"?"ps_record_started":"ps_record_saved",trace:log.id,ok:true})}
-   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,onStart:persistPsRecord,onFinish:persistPsRecord,outputEncoding:(()=>{try{const r=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding.CodePage"],{encoding:"utf8",windowsHide:true,timeout:3000});const cp=Number(r.stdout?.trim());return ({65001:"utf-8",950:"big5",936:"gbk",932:"shift_jis",949:"euc-kr",1252:"windows-1252",1200:"utf-16le",1201:"utf-16be"})[cp]||"windows-1252"}catch{return "windows-1252"}})(),enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
+   const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,stateStore:psStore,onStart:persistPsRecord,onFinish:persistPsRecord,validateCwd:async(path)=>{const target=normalizePath(path.replaceAll("/","\\"));const m=await coreAPI.call("fs_stat",{path:target});if(m.kind!=="directory")throw wsError("not_directory");return target},outputEncoding:(()=>{try{const r=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding.CodePage"],{encoding:"utf8",windowsHide:true,timeout:3000});const cp=Number(r.stdout?.trim());return ({65001:"utf-8",950:"big5",936:"gbk",932:"shift_jis",949:"euc-kr",1252:"windows-1252",1200:"utf-16le",1201:"utf-16be"})[cp]||"windows-1252"}catch{return "windows-1252"}})(),enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
-   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name)){if(name==="ps_execute"){const audit=await createChatAudit(rootBinding?.mainRepository,"Local Agent",()=>{if(!bound||!hasFullPowerShellGrant(bound.loadPolicy()))throw wsError("workspace_permission_required")});return psTasks.call(name,args,{audit})}return psTasks.call(name,args)}if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});if(name==="workspace_roots")return control.workspace({operation:"root.list",args:{}});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
+   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name)){if(name==="ps_execute"){const audit=await createChatAudit(rootBinding?.mainRepository,"Local Agent",()=>{if(!bound||!hasFullPowerShellGrant(bound.loadPolicy()))throw wsError("workspace_permission_required")});return psTasks.call(name,args,{audit,actor:"user:"+boundOwner})}return psTasks.call(name,args,{actor:"user:"+boundOwner})}if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args,()=>{}, "user:"+boundOwner);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});if(name==="workspace_roots")return control.workspace({operation:"root.list",args:{}});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
    api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
-   const {REMOTE_AGENT}=await import("./remote-agent-protocol.js");
+   const {REMOTE_AGENT,PATH_AGENT}=await import("./remote-agent-protocol.js");
    const connectRemote=(owner,credential)=>{
     const endpoint=new URL(CORE.apiOrigin);endpoint.protocol="wss:";endpoint.pathname=REMOTE_AGENT.paths.connect;
-    const owned=new Set(),running=new Set();let generation=0;
+    const running=new Set();let generation=0;
     const cancelRemote=()=>{generation++;for(const id of running)void psTasks.call("ps_cancel",{id},{remote:true,owned:true}).catch(()=>{});running.clear()};
     const scopedCall=async(name,args)=>{
+     if(Object.hasOwn(PATH_AGENT.schemas,name)){const actor=bound,current=generation;const guard=()=>{if(!actor||bound!==actor||boundOwner!==owner||current!==generation)throw wsError("scope_expired")};guard();const {ctlActor,...parameters}=args;if(typeof ctlActor!=="string"||ctlActor.length>256)throw wsError("invalid_arguments");const result=await coreAPI.call(name,parameters,guard,ctlActor);guard();if(name.startsWith("fs_upload_")&&result?.chunkBytes)return {...result,chunkBytes:Math.min(result.chunkBytes,REMOTE_AGENT.pathChunkBytes)};return result}
      if(name==="workspace_roots"){const current=generation,actor=bound,guard=()=>{if(current!==generation||!actor||actor!==bound||boundOwner!==owner||!hasFullPowerShellGrant(actor.loadPolicy()))throw wsError("workspace_permission_required")};if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw wsError("invalid_arguments");const started=performance.now();let ok=false;try{guard();const result=await control.workspace({operation:"root.list",args:{}});guard();ok=true;return result}finally{record({event:WS.events.action,operation:"workspace_roots",ok,durationMs:Math.round(performance.now()-started)})}}
 
      if(repositoryAgent.tools.some(t=>t.name===name)){const {agentIdentity,...parameters}=args;const current=generation;return repositoryAgent.call(name,parameters,{owner,valid:()=>current===generation,name:typeof agentIdentity==="string"&&agentIdentity.length<=100?agentIdentity:"Agent"})}
-     if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,{agentIdentity,recordAllowed,recordRequired,chatRepoId,...parameters}=args;let audit=null;
+     if(!name.startsWith("ps_"))throw wsError("invalid_operation");const {ctlActor,...psArgs}=args;if(typeof ctlActor!=="string"||ctlActor.length>256||!bound||boundOwner!==owner)throw wsError("scope_expired");const identity=ctlActor;
+     if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,controller=bound,{agentIdentity,recordAllowed,recordRequired,chatRepoId,...parameters}=psArgs;let audit=null;
      if(recordRequired&&recordAllowed!==true)throw wsError("ps_record_required");
      if(recordAllowed!==false&&rootBinding?.mainRepository){try{const expected=rootBinding.mainRepository;if(chatRepoId&&expected.split("/").at(-1)!==chatRepoId)throw wsError("chat_not_matched");audit=await createChatAudit(expected,typeof agentIdentity==="string"?agentIdentity:"Agent",()=>{if(current!==generation||name==="ps_execute_full"&&!hasFullPowerShellGrant(bound?.loadPolicy()))throw wsError("scope_expired")},recordRequired===true)}catch(e){record({event:"ps_record_binding_failed",ok:false,reason:e.code||"binding_failed"});if(recordRequired)throw e}}
-     if(recordRequired&&!audit)throw wsError("ps_record_required");const value=await psTasks.call("ps_execute",parameters,{remote:true,remoteGrant:name==="ps_execute_full",audit});owned.add(value.id);running.add(value.id);while(owned.size>CORE.agentAPI.powershellExecution.maxTasks){const first=[...owned].find(id=>!running.has(id));if(!first)break;owned.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
-     if(name==="ps_history"){const value=await psTasks.call(name,args,{remote:true,owned:true});return {tasks:value.tasks.filter(t=>owned.has(t.id))}}
-     if(name!=="ps_status"&&!owned.has(args?.id))throw Object.assign(Error("task_not_found"),{code:"task_not_found"});
-     const value=await psTasks.call(name,args,{remote:true,owned:name!=="ps_status"});if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
+     if(recordRequired&&!audit)throw wsError("ps_record_required");const value=await psTasks.call("ps_execute",parameters,{remote:true,remoteGrant:name==="ps_execute_full",audit,actor:identity,valid:()=>current===generation&&bound===controller&&boundOwner===owner&&(name!=="ps_execute_full"||hasFullPowerShellGrant(bound.loadPolicy()))});running.add(value.id);while(running.size>CORE.agentAPI.powershellExecution.maxTasks){const first=running.values().next().value;running.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
+     const value=await psTasks.call(name,psArgs,{remote:true,owned:name!=="ps_status",actor:identity});if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
     };
     const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:scopedCall,record,onDisconnect:cancelRemote});
     remote?.close();remote=next;return {ok:true};

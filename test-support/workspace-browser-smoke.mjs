@@ -18,10 +18,12 @@ try{
  await page.evaluate(async()=>{
   const {createWorkspace}=await import("/agent-workspace/index.js");const root="C:\\Project",file=root+"\\main.js",file2=root+"\\main.cpp";
   const items=[{kind:"directory",name:"src"},{kind:"file",name:"main.cpp"},{kind:"file",name:"main.js"}],data="const answer = 42;\n",events=[];
-  window.workspaceEvents=events;window.writes=[];window.watchRevision=0;window.watchEvents=[];window.watchLists=[];window.watchRequests=0;window.externalChange=(name,kind="rename")=>{window.watchEvents.push({revision:++window.watchRevision,kind,relative:name})};
+  window.workspaceEvents=events;window.capacity=4;window.capacityWrites=[];window.writes=[];window.watchRevision=0;window.watchEvents=[];window.watchLists=[];window.watchRequests=0;window.externalChange=(name,kind="rename")=>{window.watchEvents.push({revision:++window.watchRevision,kind,relative:name})};
   const glyph=()=>{const node=document.createElement("span");node.className="agentGlyph";node.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor"/></svg>';return node};
   const request=async(method,args)=>{switch(method){
    case "local.status":return {deviceId:"fixture-device",authorized:true,terminalReady:false,workspaceCapabilities:["root.changes"],roots:[{rootId:"root1",revision:window.watchRevision,watching:true}]}; // old optional flag deliberately omitted
+   case "ps.scheduler.status":return {capacity:window.capacity,capacityLimit:16,active:0,queued:0,maxQueued:64};
+   case "ps.scheduler.configure":window.capacity=args.capacity;window.capacityWrites.push(args.capacity);return {capacity:window.capacity,capacityLimit:16,active:0,queued:0,maxQueued:64};
    case "root.changes":{window.watchRequests++;await new Promise(resolve=>setTimeout(resolve,100));const cursor=args.cursors.find(x=>x.rootId==="root1")?.revision??0;return {deviceId:"fixture-device",authorized:true,terminalReady:false,roots:[{rootId:"root1",revision:window.watchRevision,watching:true,full:false,changes:window.watchEvents.filter(e=>e.revision>cursor)}]}}
    case "root.locations":if(window.failLocations)throw Error("invalid_operation");return {locations:[{path:root,kind:"directory"}]};
    case "root.browse":return {path:root,parent:"C:\\",items,next:null};
@@ -35,7 +37,7 @@ try{
    case "file.read":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;return {content:btoa(changed?window.externalText:data),next:null,version:changed?"external-version":"fixture-version"}};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
    default:throw Error("unexpected_operation");
   }};
-  window.workspace=createWorkspace({chatNavigation:{home:()=>{document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.workspace.route()},back:()=>false},record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
+  window.workspace=createWorkspace({t:k=>k,chatNavigation:{home:()=>{document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.workspace.route()},back:()=>false},record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
   await window.workspace.open();
  });
  await page.locator(".aw").waitFor({state:"visible"});
@@ -43,6 +45,26 @@ try{
  if(viewport.width<760)await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();
  await page.locator(".awChatDock #home").waitFor();await page.evaluate(()=>{document.body.dataset.page="workspace";document.getElementById("home").hidden=true;document.getElementById("workspace").hidden=false;window.workspace.route()});await page.locator(".awChatDock #workspace").waitFor();assert.ok(await page.evaluate(()=>window.workspace.opened()),"chat route must keep workspace open");if(viewport.width>=760){const handle=page.getByRole("separator",{name:"Resize chat sidebar"});const before=await page.locator(".awChatDock").boundingBox();await handle.focus();await handle.press("ArrowLeft");const after=await page.locator(".awChatDock").boundingBox();assert.ok(after.width>before.width,"chat dock must resize");}await page.locator("#fixtureChat").fill("preserve chat draft");await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();assert.equal(await page.locator("#fixtureChat").inputValue(),"preserve chat draft");await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();
  const h=await page.locator("header").boundingBox(),pane=await page.locator(".aw").boundingBox();assert.ok(pane.y>=h.y+h.height-1,"header must not overlap workspace");
+ await page.getByRole("button",{name:"Tools",exact:true}).click();
+ const toolsMenu=page.locator(".awTools"),before=await toolsMenu.boundingBox();
+ await toolsMenu.getByRole("button",{name:"Tool settings",exact:true}).click();
+ assert.equal(await toolsMenu.getByRole("button",{name:"Save all",exact:true}).isVisible(),false);
+ await page.waitForFunction(()=>!document.querySelector("#awSchedulerCapacity").disabled);
+ const after=await toolsMenu.boundingBox();assert.equal(after.x,before.x);assert.equal(after.width,before.width);
+ await page.locator("#awSchedulerCapacity").evaluate(e=>{e.value="14";e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))});
+ await page.waitForFunction(()=>window.capacity===14);
+ assert.equal(await toolsMenu.locator("output").textContent(),"14");
+ assert.ok(await page.evaluate(()=>window.workspaceEvents.some(e=>e[2]?.operation==="ps.scheduler.configure"&&e[2]?.phase==="saved"&&e[2]?.chainId)));
+ await page.getByRole("button",{name:"Tools",exact:true}).click();
+ await page.getByRole("button",{name:"Tools",exact:true}).click();
+ assert.ok(await toolsMenu.getByRole("button",{name:"Save all",exact:true}).isVisible());
+ await toolsMenu.getByRole("button",{name:"Tool settings",exact:true}).click();
+ // Mock pinned external parser modules only; the actual viewer, fetch, version and download path remain real.
+ await page.route("https://cdn.jsdelivr.net/npm/**",route=>{const u=route.request().url(),body=u.includes("/marked@")?'export const marked={parse:s=>"<p>"+s.replaceAll("&","&amp;").replaceAll("<","&lt;")+"</p>"}':u.includes("/dompurify@")?'export default {sanitize:s=>s}':'export default null';return route.fulfill({status:200,contentType:"text/javascript",headers:{"Access-Control-Allow-Origin":"*"},body})});
+ await toolsMenu.getByRole("button",{name:"Agent tool specification",exact:true}).click();
+ const manual=page.locator(".mdViewer[open]");await manual.waitFor();await manual.getByRole("button",{name:"Download",exact:true}).waitFor();
+ const downloadPromise=page.waitForEvent("download");await manual.getByRole("button",{name:"Download",exact:true}).click();assert.equal((await downloadPromise).suggestedFilename(),"agent-manual.md");
+ await manual.getByRole("button",{name:"Close",exact:true}).first().click();assert.equal(await manual.count(),0);
  await page.getByRole("button",{name:"Open folder",exact:true}).first().click();
  await page.locator(".awPickerRow").getByText("C:\\Project",{exact:true}).click();
  await page.getByRole("button",{name:"Select folder",exact:true}).click();
