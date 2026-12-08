@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "fake-indexeddb/auto";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,directoryPage,directoryNode,applyDirectoryChange,invalidateDirectory} from "../table-directory-index.js";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,directoryPage,directoryNode,applyDirectoryChange,invalidateDirectory,directoryIds,directorySelectionIds} from "../table-directory-index.js";
 const row=(id,name=id)=>({id,name,description:"",icon:"folder",createdAt:"",updatedAt:"",hasAvatar:true,avatar:new Uint8Array([1]),messages:[1]});
 test("independent persistent index supports bounded ranges, prefix search, mutation and subtree removal",async()=>{
  const owner="account-a",other="account-b";
@@ -35,4 +35,23 @@ test("independent persistent index supports bounded ranges, prefix search, mutat
  await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("fresh")]);await finishDirectoryBuild(owner);
  assert.equal((await directoryPage(owner,"",0,1)).rows[0].id,"fresh");
  assert.equal(await directoryNode(owner,"r999"),null);
+});
+
+test("management revision rejects stale or out-of-scope selections; move only changes the affected range",async()=>{
+ const owner="management-owner";await startDirectoryBuild(owner);
+ await writeDirectoryBranch(owner,"",Array.from({length:8},(_,i)=>row("a"+i)));
+ await writeDirectoryBranch(owner,"a1",[row("b1")]);await finishDirectoryBuild(owner);
+ let {revision}=await directoryPage(owner,"",0,1);
+ assert.deepEqual(await directorySelectionIds(owner,"",{all:false,ids:["a2"]},revision),["a2"]);
+ assert.deepEqual(await directorySelectionIds(owner,"",{all:true,ids:["a2","a3"]},revision),["a0","a1","a4","a5","a6","a7"]);
+ await assert.rejects(directorySelectionIds(owner,"",{all:false,ids:["b1"]},revision),/manageOrderChanged/);
+ await applyDirectoryChange(owner,"","move",{from:2,count:2,to:5});
+ await assert.rejects(directoryIds(owner,"",revision),/manageOrderChanged/);
+ ({revision}=await directoryPage(owner,"",0,1));
+ assert.deepEqual(await directoryIds(owner,"",revision),["a0","a1","a4","a5","a6","a2","a3","a7"]);
+ assert.equal((await directoryNode(owner,"a1")).childCount,1);
+ assert.deepEqual(await directoryIds(owner,"a1",revision),["b1"]);
+ await applyDirectoryChange(owner,"","move",{from:5,count:2,to:1});
+ ({revision}=await directoryPage(owner,"",0,1));
+ assert.deepEqual(await directoryIds(owner,"",revision),["a0","a2","a3","a1","a4","a5","a6","a7"]);
 });

@@ -4,7 +4,7 @@ import {CORE} from "./linkcore.js?v=0116";
 import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0116";
 import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0116";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0116";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,applyDirectoryChange,directoryIds} from "./table-directory-index.js?v=0116";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0116";
 const cfg=CORE.repositories;
 export function ensureTableDirectory(root,owner,{force=false}={}){return structuralLock(async()=>{await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner);if(!force&&await directoryReady(identity))return false;await startDirectoryBuild(identity);async function visit(scope){const rows=await scan(scope,owner,false,{readOnly:true});await writeDirectoryBranch(identity,repositoryPath(scope),rows);for(const row of rows)await visit(await childRepositoryScope(scope,owner,row.id))}await visit(root);await finishDirectoryBuild(identity);return true})}
 
@@ -63,9 +63,7 @@ export async function workspaceDirectory(root,owner,id){const {dir}=await ownRep
 
 // Table management uses its captured index revision and the existing structural/ownership gates.
 export function deleteTableRepositories(root,owner,selection,revision){return structuralLock(async()=>{
- await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),ids=await directoryIds(identity,path,revision),chosen=new Set(selection.ids);
- const available=new Set(ids);if([...chosen].some(id=>!available.has(id)))throw Error("manageOrderChanged");
- const targets=selection.all?ids.filter(id=>!chosen.has(id)):ids.filter(id=>chosen.has(id));
+ await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),targets=await directorySelectionIds(identity,path,selection,revision);
  if(!targets.length)throw Error("repoInvalid");
  await invalidateBranchIndex(identity,path,targets);
  const result=await deleteUnlocked(root,owner,targets);
