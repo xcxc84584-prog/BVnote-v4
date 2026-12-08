@@ -10,5 +10,8 @@
   "candidateAfterBytes": 138905,
   "candidateRemovedBytes": 3295,
   "ruleGroups": 89,
-  "method": "Delete only declarations with later same-selector, same-condition, same-priority declarations; preserve source order, media conditions and comments. Candidate is subject to unchanged DDM."
+  "method": "Delete only declarations with later same-selector, same-condition, same-priority declarations; preserve source order, media conditions and comments. Candidate is subject to unchanged DDM.",
+  "finalCandidateBytes": 138998,
+  "restoredSourceContractDeclarations": 3,
+  "generalCICompatibility": "Retained three legacy source-shape declarations checked by permanent CI; no functional cascade change expected."
 }
