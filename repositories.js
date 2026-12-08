@@ -1,10 +1,10 @@
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0118";
-import {rootStorageIdentity} from "./storage-provider.js?v=0118";
-import {CORE} from "./linkcore.js?v=0118";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0118";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0118";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0118";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0118";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0120";
+import {rootStorageIdentity} from "./storage-provider.js?v=0120";
+import {CORE} from "./linkcore.js?v=0120";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0120";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0120";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0120";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0120";
 const cfg=CORE.repositories;
 const directoryBuilds=new Map();
 function directoryBuildLock(identity,fn){const previous=directoryBuilds.get(identity)||Promise.resolve();const job=previous.catch(()=>{}).then(()=>globalThis.navigator?.locks?.request?navigator.locks.request("cluster-note-table-build:"+identity,fn):fn());const tail=job.catch(()=>{});directoryBuilds.set(identity,tail);void tail.finally(()=>{if(directoryBuilds.get(identity)===tail)directoryBuilds.delete(identity)});return job}

@@ -1,30 +1,32 @@
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0118";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0118";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0118";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0118";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0118";
-import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=0118";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0118";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0118";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0118";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0118";
-import {performanceController} from "./performance-controller.js?v=0118";
-import {perf} from "./performance-monitor.js?v=0118";
-import {createTextViewer} from "./text-viewer.js?v=0118";
-import {isTextFile} from "./text-index.js?v=0118";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0118";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0118";
-import {transferEntries} from "./workspace-transfer.js?v=0118";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0118";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0118";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0118";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0118";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0118";
-import {CORE} from "./linkcore.js?v=0118";
-import {sameValue} from "./sync-conflicts.js?v=0118";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0118";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0118";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0118";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0120";
+import {lazyViewer} from "./document-viewer-core.js?v=0120";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0120";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0120";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0120";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0120";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0120";
+import {autonomyPolicy,readAutonomy,saveAutonomy} from "./agent-autonomy.js?v=0120";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0120";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0120";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0120";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0120";
+import {performanceController} from "./performance-controller.js?v=0120";
+import {perf} from "./performance-monitor.js?v=0120";
+import {createTextViewer} from "./text-viewer.js?v=0120";
+import {isTextFile} from "./text-index.js?v=0120";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0120";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0120";
+import {transferEntries} from "./workspace-transfer.js?v=0120";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0120";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0120";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0120";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0120";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0120";
+import {CORE} from "./linkcore.js?v=0120";
+import {sameValue} from "./sync-conflicts.js?v=0120";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0120";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0120";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0120";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -55,7 +57,7 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
  menu.id="wsMenu";menu.hidden=true;library.id="wsLibrary";library.hidden=true;library.type="button";library.setAttribute("aria-controls",menu.id);library.setAttribute("aria-expanded","false");library.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4h5v16H3zM10 4h5v16h-5zM17 5l4-1 3 15-4 1z"/></svg>';settings.before(library);document.querySelector("header").append(menu);document.body.append(viewer);const popup=el("div","wsContext");popup.hidden=true;popup.setAttribute("role","group");document.body.append(popup);let popupReadyAt=0,popupTimer=null,popupTarget=null,holdTimer=null,holdStart=null,suppressUntil=0,wheelAt=0,zoom=1,viewerResize=null;
  let generation=0,dir=null,files=null,rows=[],mode="chat",type="keyword",busy=false,repo=null,urls=[],previewUrls=[],draft="",current=[],idx=0,touch=0;
  let measuredRows=new Map(),imageDimensions=new Map(),restoreTarget=null;const expandedPsRecords=new Set();let flowPsChat=false;let storageOwner=null,positionOwner=null,positionTimer=null,restoring=false,restoreTicket=0;let baseDir=null,indexWritable=true,indexState=null,changes=new Map(),heightTree=null,virtualRows=[],virtualColumns=1,virtualFrame=0,virtualNodes=new Map(),measureObserver=null,virtualWidth=0;let history=[],renderEpoch=0,observer=null,activeReads=0,readQueue=[],pendingImages=new Map();
- const pptViewer=createPptViewer({config:CORE.ppt,record,createDocumentColorSwitch,paletteMatrix,paletteRGB}),pdfViewer=createPdfViewer({t,record}),mdViewer=createMarkdownViewer({t,record}),textViewer=createTextViewer({t,record});
+ const pptViewer=lazyViewer(()=>createPptViewer({config:CORE.ppt,record,createDocumentColorSwitch,paletteMatrix,paletteRGB})),pdfViewer=lazyViewer(()=>createPdfViewer({t,record})),mdViewer=lazyViewer(()=>createMarkdownViewer({t,record})),textViewer=lazyViewer(()=>createTextViewer({t,record}));
  const tr=k=>t("ws_"+k),label=(e,k)=>{e.title=tr(k);e.setAttribute("aria-label",tr(k));return e},button=(k,s,fn)=>{const b=label(el("button","",s),k);b.type="button";b.onclick=fn;return b};
  const title=el("h2","wsTitle"),search=el("div","wsSearch"),select=el("select"),query=el("input"),from=el("input"),to=el("input"),ext=el("select"),list=el("div","wsList"),notice=el("p"),composer=el("form","wsComposer"),input=el("textarea"),pick=el("input");
  notice.id="wsStatus";notice.setAttribute("role","status");query.type="search";from.type=to.type="date";pick.type="file";pick.multiple=true;pick.hidden=true;input.rows=1;
@@ -185,14 +187,11 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   if(!canCreateChatFile()||chatFileDialog?.open||textViewer.opened)return;
   const F=C.chatFile,token=generation,entryDir=dir,entryFiles=files,entryBridge=localWorkspace,chain=beginFileInteraction(record,F.events.create);
   const valid=()=>token===generation&&entryDir===dir&&entryFiles===files&&entryBridge===localWorkspace&&canCreateChatFile();
-  const d=el("dialog","wsEdit fileEditorPopup"),form=el("form"),heading=el("h2","",t("ws_panelChatFile")),field=el("input"),labelNode=el("label","",t("fileEditorFilename")),row=el("div","chatFileNameRow"),submit=el("button","",t("fileEditorEdit")),cancel=button("cancel",tr("cancel"),()=>d.close());
   let editing=false,ended=false;const end=outcome=>{if(!ended){ended=true;finishFileInteraction(record,chain,outcome)}};
-  chatFileDialog=d;field.required=true;field.maxLength=CORE.textViewer.editor.maxFilenameChars-F.extension.length;field.autocomplete="off";field.spellcheck=false;
-  const filename=()=>markdownFilename(field.value.trim().replace(/\.md$/i,""));
-  row.append(field,el("span","",F.extension));labelNode.append(row);submit.type="submit";submit.disabled=true;form.append(heading,labelNode,cancel,submit);d.append(form);document.body.append(d);
-  field.oninput=()=>{submit.disabled=!filename();field.setAttribute("aria-invalid",String(!filename()))};
+  const {dialog:d,field}=createChatFileDialog({t:k=>k==="cancel"?tr("cancel"):t(k),extension:F.extension,maxLength:CORE.textViewer.editor.maxFilenameChars-F.extension.length,onSubmit:submitChatFile});
+  chatFileDialog=d;
   d.addEventListener("close",()=>{if(chatFileDialog===d)chatFileDialog=null;d.remove();if(!editing)end("cancelled")},{once:true});
-  form.onsubmit=e=>{e.preventDefault();const name=filename();if(!name||!valid()){if(!valid())d.close();return}editing=true;record("ui",F.events.name,{chainId:chain.chainId,ok:true});d.close();
+  function submitChatFile(name){if(!valid()){d.close();return}editing=true;record("ui",F.events.name,{chainId:chain.chainId,ok:true});d.close();
    const file=new File([],name,{type:F.mime});
    void textViewer.openDraft({name,file,saveFile:async(output,original,saveChainId)=>{
     if(!valid())throw Error("file_changed");
@@ -201,7 +200,7 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
     const result=await run("upload",async()=>{if(token!==generation||entryDir!==dir||entryFiles!==files||entryBridge!==localWorkspace)throw Error("stale");await appendUploadedFile(attachment);record("storage",F.events.upload,{chainId:chain.chainId,saveChainId,ok:true,bytes:attachment.size});return tr("uploadDone")+" 1/1"});
     if(!result.ok){record("error",F.events.upload,{chainId:chain.chainId,saveChainId,ok:false});throw Error("upload_failed")}
    },onEnd:end}).catch(()=>{end("error");textViewer.close();notice.textContent=t("fileEditorFailed")})
-  };d.showModal();field.focus()
+  }d.showModal();field.focus()
  }
  function uploadSelected(selected,token,source){if(!selected.length||token!==generation||!repo||busy||mirrorPush||localWorkspace&&!localWorkspace.writable||document.body.dataset.page!=="workspace")return;record("ui","workspace_upload_source",{source,count:selected.length,ok:true});return run("upload",async()=>{let ok=0,failed=0;for(const [i,f] of selected.entries()){notice.textContent=tr("uploadProgress")+" "+(i+1)+"/"+selected.length;try{await appendUploadedFile(f);ok++}catch{failed++;record("storage","workspace_upload_item",{ok:false})}}if(failed)record("storage","workspace_upload_partial",{ok:false});return tr("uploadDone")+" "+ok+"/"+selected.length+(failed?" · "+tr("uploadFailed")+" "+failed:"")})}
  pick.onchange=()=>{const selected=Array.from(pick.files||[]);pick.value="";const token=pickerGeneration;pickerGeneration=null;void uploadSelected(selected,token,"picker")};
@@ -248,7 +247,7 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0118");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0120");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -299,8 +298,9 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   }}:{})}}
  function previewText(r){if(busy)return;void textViewer.open(textOptions(r))}
  function previewMarkdown(r){if(busy)return;if(Number(r.size)>CORE.textViewer.editor.markdownPreviewBytes){previewText(r);return}void mdViewer.open(textOptions(r))}
- function previewPpt(r){if(busy)return;const token=generation;void pptViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
- function previewPdf(r){if(busy)return;const token=generation;void pdfViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
+ function previewPaged(r,viewer){if(busy)return;const token=generation;void viewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
+ function previewPpt(r){previewPaged(r,pptViewer)}
+ function previewPdf(r){previewPaged(r,pdfViewer)}
  let helpGallery=null;
  function openHelpImages(items,options){if(viewer.open||!items.length)return false;helpGallery=options;current=items;idx=0;showImage();viewer.showModal();record("ui","faq_image_view",{count:items.length});return true}
  function preview(r){helpGallery=null;current=cachedView().filter(image);idx=current.findIndex(x=>x.id===r.id);if(idx<0)return;showImage();if(!viewer.open)viewer.showModal();record("ui","workspace_image_view")}

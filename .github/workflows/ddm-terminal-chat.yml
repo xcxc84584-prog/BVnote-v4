@@ -1,0 +1,26 @@
+name: DDM terminal and chat-file fixes
+on:
+  push:
+    branches: ["release/*-fixes-ddm"]
+  pull_request:
+    branches: [main]
+    paths: ["agent-workspace/terminal.js","workspace.js","chat-file-dialog.js","chat-file-dialog.css","core/agent.js","core/workspace.js","linker/index.js","style.css","Deployment Defense Mechanism,DDM/**"]
+permissions:
+  contents: read
+concurrency:
+  group: ddm-fixes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  targeted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test test/workspace-terminal.test.mjs test/chat-selection-editor-polish.test.js test/document-viewer-core.test.js test/chat-file-directory.test.js
+      - run: node "Deployment Defense Mechanism,DDM/DET/terminal-chat.mjs"
+      - run: node test-support/document-editor-browser-smoke.mjs

@@ -1,0 +1,8 @@
+/* Chat document naming dialog; use global palette and CORE layout tokens. */
+.chatFileDialog form{gap:var(--chat-file-gap)}
+.chatFileDialog h2{margin:0;font-size:var(--chat-file-heading)}
+.chatFileLabel{display:grid;gap:var(--chat-file-gap);min-width:0;overflow-wrap:anywhere}
+.chatFileLabel input{min-width:0;font-size:var(--chat-file-input)}
+.chatFileLabel input:focus,.chatFileLabel input:focus-visible{outline:var(--chat-file-focus) solid var(--text);outline-offset:calc(-1 * var(--chat-file-focus));box-shadow:none}
+.chatFileActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--chat-file-gap)}
+.chatFileActions button{min-width:0;min-height:var(--chat-file-button);padding:var(--chat-file-gap);white-space:normal;overflow-wrap:anywhere}

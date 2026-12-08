@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0118";
-import {createPathApprovalDialog} from "./path-approval-ui.js?v=0118";
+import {CORE} from "./linkcore.js?v=0120";
+import {createPathApprovalDialog} from "./path-approval-ui.js?v=0120";
 const {REPOSITORY_AGENT}=await import("./remote-agent-protocol.js?v="+CORE.version.replaceAll(".",""));
 const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const A=CORE.agentAPI,C=A.permissionPolicy;

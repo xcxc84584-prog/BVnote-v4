@@ -1,5 +1,6 @@
-import {createDocumentColorSwitch} from "./document-color.js?v=0118";
-import {CORE} from "./linkcore.js?v=0118";
+import {el,buttonFactory,word,pagedShell,paletteFilter,applyViewerPalette,read,write} from "./document-viewer-core.js?v=0120";
+import {createDocumentColorSwitch} from "./document-color.js?v=0120";
+import {CORE} from "./linkcore.js?v=0120";
 const C=CORE.pdf;
 const cdn="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+C.version+"/";
 let enginePromise;
@@ -8,34 +9,35 @@ export function isPdf(row){return row?.kind==="file"&&(String(row.mime||"").spli
 export function pageNumber(value,total){const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}
 export function fitScale(w,h,pw,ph,padding=C.fitPaddingPx){return Math.max(Number.EPSILON,Math.min(Math.max(1,w-2*padding)/pw,Math.max(1,h-2*padding)/ph))}
 export function rasterSize(width,height,dpr=1){if(!(width>0&&height>0&&Number.isFinite(width)&&Number.isFinite(height)))throw Error("invalid viewport");const scale=Math.min(Math.max(1,dpr||1),Math.sqrt(C.maxCanvasPixels/(width*height)),C.maxCanvasSide/width,C.maxCanvasSide/height);return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale))}}
+// Vacant positions correspond to retired controls; remaining label indexes stay stable.
 const words={
-"zh-TW":["上一頁","下一頁","頁碼","前往","縮小","放大","適應頁面","載入 PDF…","正在渲染…","無法開啟或渲染 PDF","請輸入有效頁碼","輸入 PDF 密碼","密碼錯誤，請重新輸入"],
-en:["Previous page","Next page","Page number","Go","Zoom out","Zoom in","Fit page","Loading PDF…","Rendering…","Could not open or render PDF","Enter a valid page number","Enter PDF password","Incorrect password; try again"],
-fr:["Page précédente","Page suivante","Numéro de page","Aller","Réduire","Agrandir","Ajuster à la page","Chargement du PDF…","Rendu…","Impossible d’ouvrir ou d’afficher le PDF","Numéro de page invalide","Mot de passe du PDF","Mot de passe incorrect"],
-ja:["前のページ","次のページ","ページ番号","移動","縮小","拡大","ページに合わせる","PDF を読み込み中…","描画中…","PDF を開けません","有効なページ番号を入力","PDF のパスワード","パスワードが違います"],
-es:["Página anterior","Página siguiente","Número de página","Ir","Alejar","Acercar","Ajustar a la página","Cargando PDF…","Renderizando…","No se pudo abrir o mostrar el PDF","Introduce una página válida","Contraseña del PDF","Contraseña incorrecta"],
-hi:["पिछला पृष्ठ","अगला पृष्ठ","पृष्ठ संख्या","जाएँ","छोटा करें","बड़ा करें","पृष्ठ में फिट","PDF लोड हो रहा है…","रेंडर हो रहा है…","PDF नहीं खुल सका","सही पृष्ठ संख्या डालें","PDF पासवर्ड","गलत पासवर्ड"]};
+"zh-TW":["上一頁","下一頁","頁碼",,,,"適應頁面","載入 PDF…","正在渲染…","無法開啟或渲染 PDF",,"輸入 PDF 密碼","密碼錯誤，請重新輸入"],
+en:["Previous page","Next page","Page number",,,,"Fit page","Loading PDF…","Rendering…","Could not open or render PDF",,"Enter PDF password","Incorrect password; try again"],
+fr:["Page précédente","Page suivante","Numéro de page",,,,"Ajuster à la page","Chargement du PDF…","Rendu…","Impossible d’ouvrir ou d’afficher le PDF",,"Mot de passe du PDF","Mot de passe incorrect"],
+ja:["前のページ","次のページ","ページ番号",,,,"ページに合わせる","PDF を読み込み中…","描画中…","PDF を開けません",,"PDF のパスワード","パスワードが違います"],
+es:["Página anterior","Página siguiente","Número de página",,,,"Ajustar a la página","Cargando PDF…","Renderizando…","No se pudo abrir o mostrar el PDF",,"Contraseña del PDF","Contraseña incorrecta"],
+hi:["पिछला पृष्ठ","अगला पृष्ठ","पृष्ठ संख्या",,,,"पृष्ठ में फिट","PDF लोड हो रहा है…","रेंडर हो रहा है…","PDF नहीं खुल सका",,"PDF पासवर्ड","गलत पासवर्ड"]};
 export function tapDirection(x,left,width){return x<left+width/2?-1:1}
 export function anchoredPan(p,oldScale,newScale,oldCenter,newCenter){return newCenter-(oldCenter-p)*newScale/oldScale}
 // SVG filters map original raster luminance to the app palette without PDF.js color overrides.
 export function paletteMatrix(bg,fg){const weights=[.2126,.7152,.0722];return [...bg.flatMap((b,i)=>{const d=(b-fg[i])/255;return [...weights.map((w,j)=>d*w+.35*((i===j?1:0)-w)),0,fg[i]/255]}),0,0,0,1,0]}
 export function paletteRGB(value,fallback){const match=String(value).trim().match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);if(match&&match.slice(1).every(n=>Number(n)<=255))return match.slice(1).map(Number);const hex=String(value).trim().match(/^#([0-9a-f]{6}|[0-9a-f]{3})$/i);if(hex){const h=hex[1].length===3?[...hex[1]].map(x=>x+x).join(""):hex[1];return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16))}return fallback}
-const svgNS="http://www.w3.org/2000/svg";
 
-function el(tag,cls="",value=""){const n=document.createElement(tag);if(cls)n.className=cls;if(value)n.textContent=value;return n}
+
+
 export function createPdfViewer({t,record}){
- const dialog=el("dialog","pdfViewer"),head=el("div","pdfHeader"),name=el("strong"),stage=el("div","pdfStage"),pageHost=el("div","pdfPage"),bar=el("div","pdfToolbar"),form=el("form"),input=el("input"),total=el("output"),status=el("p","pdfStatus");
- const w=i=>(words[document.documentElement.lang]||words.en)[i];
- const button=(text,fn)=>{const b=el("button","",text);b.type="button";b.onclick=fn;return b};
+ const {dialog,head,name,stage,bar,form,input,total,status}=pagedShell(),pageHost=el("div","pdfPage");
+ const w=word(words),button=buttonFactory(el);
+
  const closeButton=button("←",()=>back()),prev=button("‹",()=>go(target-1)),next=button("›",()=>go(target+1)),fit=button("⛶",()=>{fitted=true;zoom=1;px=py=0;fit.setAttribute("aria-pressed","true");record("ui","workspace_pdf_fit",{enabled:true});queue()});
- const svg=document.createElementNS(svgNS,"svg"),defs=document.createElementNS(svgNS,"defs"),filter=document.createElementNS(svgNS,"filter"),matrix=document.createElementNS(svgNS,"feColorMatrix");svg.setAttribute("aria-hidden","true");svg.setAttribute("width","0");svg.setAttribute("height","0");svg.style.position="absolute";filter.id="pdfPaletteFilter";filter.setAttribute("color-interpolation-filters","sRGB");matrix.setAttribute("type","matrix");filter.append(matrix);defs.append(filter);svg.append(defs);dialog.append(svg);dialog.style.setProperty("--pdf-control-size",C.toolbarButtonPx+"px");dialog.style.setProperty("--pdf-input-width",C.toolbarInputCh+"ch");
- input.type="text";input.inputMode="numeric";input.pattern="[0-9]+";input.autocomplete="off";input.setAttribute("aria-label",w(2));status.setAttribute("role","status");status.setAttribute("aria-live","polite");dialog.setAttribute("aria-label","PDF");
+ const {svg,matrix}=paletteFilter("pdfPaletteFilter",true);dialog.append(svg);dialog.style.setProperty("--pdf-control-size",C.toolbarButtonPx+"px");dialog.style.setProperty("--pdf-input-width",C.toolbarInputCh+"ch");
+ input.setAttribute("aria-label",w(2));dialog.setAttribute("aria-label","PDF");
  head.append(closeButton,name);form.append(prev,input,total,next,fit);const colorSwitch=createDocumentColorSwitch({dialog,format:"pdf",record});bar.append(form,colorSwitch.element);stage.append(pageHost);dialog.append(head,status,stage,bar);document.body.append(dialog);
  let session=0,revision=0,task=null,doc=null,renderTask=null,activePage=null,canvas=null,target=1,displayed=0,zoom=1,key="",rendering=false,queued=false,resizeTimer=0;
  let fitted=C.fitDefault,jumpTimer=0,savedView=null;let px=0,py=0,baseWidth=0,baseHeight=0,renderZoom=1,tapTimer=0,lastTap=null,gesture=null,pinch=null,wheelTimer=0;const points=new Map();
  function back(){close()}
  function labels(){colorSwitch.labels();closeButton.title=t("close");closeButton.setAttribute("aria-label",t("close"));for(const [b,i] of [[prev,0],[next,1],[fit,6]]){b.title=w(i);b.setAttribute("aria-label",w(i))}input.setAttribute("aria-label",w(2));pageTotal()}
- function updatePalette(){const css=getComputedStyle(document.documentElement),bg=paletteRGB(css.getPropertyValue("--bg"),[24,24,24]),fg=paletteRGB(css.getPropertyValue("--text"),[255,255,255]);matrix.setAttribute("values",paletteMatrix(bg,fg).join(" "))}
+ function updatePalette(){applyViewerPalette(matrix,paletteRGB,paletteMatrix)}
  function pageTotal(){const n=doc?.numPages||"—";total.textContent="/ "+n}
  function paint(){if(!canvas||!baseWidth)return;const w=baseWidth*zoom,h=baseHeight*zoom,sw=stage.clientWidth,sh=stage.clientHeight;px=w<=sw?(sw-w)/2:Math.max(sw-w,Math.min(0,px));py=h<=sh?(sh-h)/2:Math.max(sh-h,Math.min(0,py));canvas.style.transform="translate("+px+"px,"+py+"px) scale("+(zoom/renderZoom)+")"}
  function local(x,y){const r=stage.getBoundingClientRect();return {x:x-r.left,y:y-r.top}}
@@ -51,8 +53,8 @@ export function createPdfViewer({t,record}){
  
 
  function controls(){const n=doc?.numPages||0;input.disabled=fit.disabled=!n;prev.disabled=!n||target<=1;next.disabled=!n||target>=n;fit.setAttribute("aria-pressed",String(fitted));pageTotal();input.value=String(target)}
- function readPosition(){try{const n=JSON.parse(localStorage.getItem(C.positionKey+"."+key)||"null");savedView=n&&typeof n==="object"?n:null;return pageNumber(savedView?.page??n,doc.numPages)||1}catch{return 1}}
- function savePosition(){if(!displayed||!key||displayed!==target||rendering&&zoom!==renderZoom)return;try{localStorage.setItem(C.positionKey+"."+key,JSON.stringify({page:displayed,zoom,fitted,px,py}))}catch{}}
+ function readPosition(){const n=read(C.positionKey+"."+key);savedView=n&&typeof n==="object"?n:null;return pageNumber(savedView?.page??n,doc.numPages)||1}
+ function savePosition(){if(!displayed||!key||displayed!==target||rendering&&zoom!==renderZoom)return;write(C.positionKey+"."+key,{page:displayed,zoom,fitted,px,py})}
  function releaseCanvas(){if(canvas){canvas.width=canvas.height=0;canvas.remove();canvas=null}activePage?.cleanup();activePage=null;pageHost.replaceChildren()}
  function close(){savePosition();clearTimeout(jumpTimer);resetGesture();session++;revision++;clearTimeout(resizeTimer);queued=false;renderTask?.cancel();renderTask=null;releaseCanvas();const old=task;task=null;doc=null;displayed=0;key="";if(old)void old.destroy().catch(()=>{});if(dialog.open)dialog.close()}
  function jump(final=false){clearTimeout(jumpTimer);if(!doc)return;const raw=input.value.trim();if(!/^\d+$/.test(raw)){if(final)input.value=String(target);return}const n=Math.min(doc.numPages,Math.max(1,Number(raw)));if(!Number.isSafeInteger(n))return;if(n!==target){record("ui","workspace_pdf_jump",{page:n});go(n)}else if(final)input.value=String(n)}
