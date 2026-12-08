@@ -35,7 +35,7 @@ for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
    }}walk(style.sheet.cssRules);style.remove();const seen=new Set(),kept=[];for(let i=stream.length-1;i>=0;i--){const r=stream[i];if(r.key){if(seen.has(r.key))continue;seen.add(r.key)}kept.push(r)}return kept.reverse()
  },css);
  const a=await canonical(old),b=await canonical(next);assert.equal(sha(JSON.stringify(a)),sha(JSON.stringify(b)),name+" canonical cascade differs");
- assert.notEqual(sha(JSON.stringify(a)),sha(JSON.stringify(await canonical(old+"\nbody{color:rgb(255,0,1)!important}")))),name+" negative control");
+ const negative=await canonical(old+"\nbody{color:rgb(255,0,1)!important}");assert.notEqual(sha(JSON.stringify(a)),sha(JSON.stringify(negative)),name+" negative control");
  let cases=0,nodes=0,visualCases=0;const hashes=[];
  // All six actual translations, palette API, responsive boundaries, and dynamic UI fixtures.
  for(const [i,locale] of config.locales.entries()){
