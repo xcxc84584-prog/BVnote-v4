@@ -24,7 +24,7 @@ export function ensureTableDirectory(root,owner,{force=false,onProgress=()=>{},s
   for(const item of scanned){for(const child of item.children)queue.push(child);progress.done++}check();publish("scan");
   // Release consumed handles and metadata. Compact the queue by batch, not by copying the entire tree.
   for(let i=head-batch.length;i<head;i++)queue[i]=null;
-  if(head===queue.length){queue.length=0;head=0}
+  if(head===queue.length){queue.length=0;head=0}else if(head>=cfg.tableDirectory.buildQueueCompactAt&&head*2>=queue.length){queue.splice(0,head);head=0}
  }
  check();publish("commit");await finishDirectoryBuild(identity);publish("done");return true
 })}
