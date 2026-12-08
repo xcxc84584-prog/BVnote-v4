@@ -1,3 +1,4 @@
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0120";
 import {lazyViewer} from "./document-viewer-core.js?v=0120";
 import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0120";
 import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0120";
@@ -186,14 +187,11 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   if(!canCreateChatFile()||chatFileDialog?.open||textViewer.opened)return;
   const F=C.chatFile,token=generation,entryDir=dir,entryFiles=files,entryBridge=localWorkspace,chain=beginFileInteraction(record,F.events.create);
   const valid=()=>token===generation&&entryDir===dir&&entryFiles===files&&entryBridge===localWorkspace&&canCreateChatFile();
-  const d=el("dialog","wsEdit fileEditorPopup"),form=el("form"),heading=el("h2","",t("ws_panelChatFile")),field=el("input"),labelNode=el("label","",t("fileEditorFilename")),row=el("div","chatFileNameRow"),submit=el("button","",t("fileEditorEdit")),cancel=button("cancel",tr("cancel"),()=>d.close());
   let editing=false,ended=false;const end=outcome=>{if(!ended){ended=true;finishFileInteraction(record,chain,outcome)}};
-  chatFileDialog=d;field.required=true;field.maxLength=CORE.textViewer.editor.maxFilenameChars-F.extension.length;field.autocomplete="off";field.spellcheck=false;
-  const filename=()=>markdownFilename(field.value.trim().replace(/\.md$/i,""));
-  row.append(field,el("span","",F.extension));labelNode.append(row);submit.type="submit";submit.disabled=true;form.append(heading,labelNode,cancel,submit);d.append(form);document.body.append(d);
-  field.oninput=()=>{submit.disabled=!filename();field.setAttribute("aria-invalid",String(!filename()))};
+  const {dialog:d,field}=createChatFileDialog({t:k=>k==="cancel"?tr("cancel"):t(k),extension:F.extension,maxLength:CORE.textViewer.editor.maxFilenameChars-F.extension.length,onSubmit:submitChatFile});
+  chatFileDialog=d;
   d.addEventListener("close",()=>{if(chatFileDialog===d)chatFileDialog=null;d.remove();if(!editing)end("cancelled")},{once:true});
-  form.onsubmit=e=>{e.preventDefault();const name=filename();if(!name||!valid()){if(!valid())d.close();return}editing=true;record("ui",F.events.name,{chainId:chain.chainId,ok:true});d.close();
+  function submitChatFile(name){if(!valid()){d.close();return}editing=true;record("ui",F.events.name,{chainId:chain.chainId,ok:true});d.close();
    const file=new File([],name,{type:F.mime});
    void textViewer.openDraft({name,file,saveFile:async(output,original,saveChainId)=>{
     if(!valid())throw Error("file_changed");
@@ -202,7 +200,7 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
     const result=await run("upload",async()=>{if(token!==generation||entryDir!==dir||entryFiles!==files||entryBridge!==localWorkspace)throw Error("stale");await appendUploadedFile(attachment);record("storage",F.events.upload,{chainId:chain.chainId,saveChainId,ok:true,bytes:attachment.size});return tr("uploadDone")+" 1/1"});
     if(!result.ok){record("error",F.events.upload,{chainId:chain.chainId,saveChainId,ok:false});throw Error("upload_failed")}
    },onEnd:end}).catch(()=>{end("error");textViewer.close();notice.textContent=t("fileEditorFailed")})
-  };d.showModal();field.focus()
+  }d.showModal();field.focus()
  }
  function uploadSelected(selected,token,source){if(!selected.length||token!==generation||!repo||busy||mirrorPush||localWorkspace&&!localWorkspace.writable||document.body.dataset.page!=="workspace")return;record("ui","workspace_upload_source",{source,count:selected.length,ok:true});return run("upload",async()=>{let ok=0,failed=0;for(const [i,f] of selected.entries()){notice.textContent=tr("uploadProgress")+" "+(i+1)+"/"+selected.length;try{await appendUploadedFile(f);ok++}catch{failed++;record("storage","workspace_upload_item",{ok:false})}}if(failed)record("storage","workspace_upload_partial",{ok:false});return tr("uploadDone")+" "+ok+"/"+selected.length+(failed?" · "+tr("uploadFailed")+" "+failed:"")})}
  pick.onchange=()=>{const selected=Array.from(pick.files||[]);pick.value="";const token=pickerGeneration;pickerGeneration=null;void uploadSelected(selected,token,"picker")};
