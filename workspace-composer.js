@@ -27,7 +27,7 @@ export function bindComposerEnter(input,{getMode,submit}){
  input.addEventListener("beforeinput",e=>{if(getMode()!==E.send||bypass||composing||e.isComposing||!e.cancelable||!["insertLineBreak","insertParagraph"].includes(e.inputType))return;e.preventDefault();if(!handled)submit()});
 }
 // Composer actions are a bottom panel: do not rebuild chat rows or touch message storage.
-export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,onDownload=null,onImport=null,onPsLog=null,canDownload=()=>true,canImport=()=>true,onAgent=()=>true,measure=(event,apply)=>apply(),input=null,doc=document}){
+export function initComposerActions({trigger,dialog,t,record,config,available,onUpload,onDownload=null,onImport=null,onChatFile=null,onPsLog=null,canDownload=()=>true,canImport=()=>true,canChatFile=()=>true,onAgent=()=>true,measure=(event,apply)=>apply(),input=null,doc=document}){
  const create=(tag,cls)=>{const n=doc.createElement(tag);if(cls)n.className=cls;return n};
  const wrapper=create("div","wsComposerActions"),menu=create("div","wsComposerActionMenu");
  menu.id="wsComposerActionMenu";menu.hidden=true;menu.setAttribute("role","group");
@@ -42,12 +42,13 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  const download=onDownload?makeAction(chat?icons.export:"M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4",chat?"ws_panelChatExport":"ws_panelDownload"):null;
  const importAction=chat?makeAction(icons.import,"ws_panelChatImport"):null;
  const returnAction=chat?makeAction(icons.back,"ws_panelChatBack"):null;
+ const chatFile=chat&&onChatFile?makeAction(icons.file||CORE.workspace.composerActions.chatMenuIcons.file,"ws_panelChatFile"):null;
  let level=1;
  let owner=null,enterMode=E.defaultMode;
  const modeAction=makeAction(E.icons[enterMode],E.labels[enterMode]);
  const psLog=onPsLog?makeAction("M3 4h18v16H3zM6 8l4 4-4 4m7 0h5","ws_panelPsLog"):null;
  const actions=[upload,...(chat?[chat]:download?[download]:[]),...(psLog?[psLog]:[]),agent,modeAction];
- const secondary=chat?[returnAction,importAction,download]:[];
+ const secondary=chat?[returnAction,importAction,download,...(chatFile?[chatFile]:[])]:[];
  function paintMode(){modeAction.key=E.labels[enterMode];modeAction.button.replaceChildren(svg(E.icons[enterMode]),modeAction.label);modeAction.label.textContent=t(modeAction.key);modeAction.button.setAttribute("aria-label",t(modeAction.key));input?.setAttribute("enterkeyhint",E.hints[enterMode])}
  function restoreMode(nextOwner){if(owner===nextOwner)return;owner=nextOwner;const result=readEnterMode(owner);enterMode=result.mode;paintMode();if(owner)record(result.ok?"ui":"error",E.events.restore,{mode:enterMode,ok:result.ok})}
  modeAction.button.onclick=()=>{if(menu.hidden||!available())return;measure(E.events.change,()=>{enterMode=enterMode===E.send?E.newline:E.send;paintMode();record("ui",E.events.change,{mode:enterMode});const ok=saveEnterMode(owner,enterMode);record(ok?"ui":"error",E.events.save,{mode:enterMode,ok})})};
@@ -56,7 +57,7 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  for(const [key,value] of Object.entries({"--ws-action-ms":config.animationMs+"ms","--ws-action-gap":config.gapPx+"px","--ws-action-inset":config.insetPx+"px","--ws-action-width":config.menuWidthPx+"px","--ws-action-row":config.menuRowPx+"px","--ws-action-icon":config.iconPx+"px","--ws-action-radius":config.menuRadiusPx+"px","--ws-action-rotate":config.rotateDeg+"deg"})){wrapper.style.setProperty(key,value);menu.style.setProperty(key,value)}
  for(const [key,value] of Object.entries({"--ws-panel-columns":actions.length,"--ws-panel-padding":config.panelPaddingPx+"px","--ws-panel-gap":config.panelGapPx+"px","--ws-panel-touch":config.panelTouchPx+"px","--ws-panel-label":config.panelLabelPx+"px"}))menu.style.setProperty(key,value);
  dialog.style.setProperty("--ws-agent-management-width",config.dialogWidthPx+"px");dialog.style.setProperty("--ws-agent-management-body",config.dialogBodyPx+"px");
- function paintLevel(next,focus=false){level=next;const group=level===2?secondary:actions;menu.style.setProperty("--ws-panel-columns",group.length);menu.replaceChildren(...group.map(a=>a.button));if(chat){chat.button.setAttribute("aria-expanded",String(level===2));chat.button.setAttribute("aria-controls",menu.id);importAction.button.disabled=!canImport()}if(download)download.button.disabled=!canDownload();if(focus)group.find(a=>!a.button.disabled)?.button.focus({preventScroll:true})}
+ function paintLevel(next,focus=false){level=next;const group=level===2?secondary:actions;menu.style.setProperty("--ws-panel-columns",group.length);menu.replaceChildren(...group.map(a=>a.button));if(chat){chat.button.setAttribute("aria-expanded",String(level===2));chat.button.setAttribute("aria-controls",menu.id);importAction.button.disabled=!canImport()}if(download)download.button.disabled=!canDownload();if(chatFile)chatFile.button.disabled=!canChatFile();if(focus)group.find(a=>!a.button.disabled)?.button.focus({preventScroll:true})}
  function switchLevel(next){if(menu.hidden||!available()||!chat||next===level)return false;measure("workspace_composer_menu_level",()=>{paintLevel(next,true);record("ui","workspace_composer_menu_level",{level:next})});return true}
  function labels(){const name=t("ws_composerActions");trigger.title=name;trigger.setAttribute("aria-label",name);menu.setAttribute("aria-label",name);for(const a of [...actions,...secondary]){a.label.textContent=t(a.key);a.button.setAttribute("aria-label",t(a.key))}setAgentMatch(agentMatch,agentMatchLabel);paintMode()}
  function closeMenu(reason,focus=false){if(menu.hidden)return false;measure("workspace_composer_menu_close",()=>{menu.hidden=true;paintLevel(1);trigger.setAttribute("aria-expanded","false");record("ui","workspace_composer_menu_close",{reason});if(focus&&available())trigger.focus({preventScroll:true})});return true}
@@ -64,6 +65,7 @@ export function initComposerActions({trigger,dialog,t,record,config,available,on
  trigger.onclick=e=>{if(!closeMenu("toggle",true))openMenu(e.detail===0)};
  upload.button.onclick=()=>{if(menu.hidden||!available())return;closeMenu("upload",true);record("ui","workspace_composer_upload_select");onUpload()}; // synchronous native picker activation
  if(chat){chat.button.onclick=()=>switchLevel(2);returnAction.button.onclick=()=>switchLevel(1);importAction.button.onclick=()=>{if(menu.hidden||level!==2||!available()||!canImport())return;closeMenu("import",true);record("ui","workspace_chat_zip_import_select");onImport()}}
+ if(chatFile)chatFile.button.onclick=()=>{if(menu.hidden||level!==2||!available()||!canChatFile())return;closeMenu("chat_file",true);onChatFile()};
  if(download)download.button.onclick=()=>{
   if(menu.hidden||!available()||!canDownload()||(chat&&level!==2))return;
   closeMenu("download",true);
