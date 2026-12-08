@@ -1,7 +1,7 @@
 name: DDM terminal and chat-file fixes
 on:
   push:
-    branches: [release/v0.1.20-fixes-ddm]
+    branches: ["release/*-fixes-ddm"]
   pull_request:
     branches: [main]
     paths: ["agent-workspace/terminal.js","workspace.js","chat-file-dialog.js","chat-file-dialog.css","core/agent.js","core/workspace.js","linker/index.js","style.css","Deployment Defense Mechanism,DDM/**"]
