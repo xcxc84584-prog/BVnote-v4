@@ -6,7 +6,7 @@ import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0116";
 import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,applyDirectoryChange} from "./table-directory-index.js?v=0116";
 const cfg=CORE.repositories;
-export function ensureTableDirectory(root,owner){return structuralLock(async()=>{await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner);if(await directoryReady(identity))return false;await startDirectoryBuild(identity);async function visit(scope){const rows=await scan(scope,owner,false,{readOnly:true});await writeDirectoryBranch(identity,repositoryPath(scope),rows);for(const row of rows)await visit(await childRepositoryScope(scope,owner,row.id))}await visit(root);await finishDirectoryBuild(identity);return true})}
+export function ensureTableDirectory(root,owner,{force=false}={}){return structuralLock(async()=>{await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner);if(!force&&await directoryReady(identity))return false;await startDirectoryBuild(identity);async function visit(scope){const rows=await scan(scope,owner,false,{readOnly:true});await writeDirectoryBranch(identity,repositoryPath(scope),rows);for(const row of rows)await visit(await childRepositoryScope(scope,owner,row.id))}await visit(root);await finishDirectoryBuild(identity);return true})}
 
 const scopes=new WeakMap();
 const safeReason=e=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(e?.message||"")?e.message:e?.name==="SyntaxError"?"invalid_json":errorCode(e);
