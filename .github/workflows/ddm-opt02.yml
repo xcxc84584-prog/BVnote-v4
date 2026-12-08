@@ -1,0 +1,32 @@
+name: DDM OPT-02 specialized
+on:
+  push:
+    branches: [release/v0.1.19-opt02-ddm]
+  pull_request:
+    paths: ["style.css", "Deployment Defense Mechanism,DDM/**", ".github/workflows/ddm-opt02.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ddm-opt02-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node "Deployment Defense Mechanism,DDM/DET/opt02.mjs"
+      - run: bash "Deployment Defense Mechanism,DDM/SCI/opt02.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ddm-opt02-report
+          path: ddm-output/opt02.json
+          if-no-files-found: error
