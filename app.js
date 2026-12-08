@@ -134,6 +134,7 @@ $("journalExport").onclick=async()=>{const current=user,epoch=journalViewEpoch;i
 
 $("repoMenuCreate").onclick=()=>{repoMenu(false);repoUI?.openCreate()};
 $("repoMenuRefresh").onclick=()=>{repoMenu(false);void repoUI?.refresh()};
+$("repoMenuDirectory").onclick=()=>{repoMenu(false);void repoUI?.toggleDirectory()};
 for(const [id,mode] of [["repoMenuDelete","delete"],["repoMenuEdit","edit"],["repoMenuMove","move"]])$(id).onclick=()=>{repoMenu(false);repoUI?.enterManage(mode)};
 
 const userSessions=createSessionManager({record,exchange:async(accessToken,remember,signal)=>{const response=await loggedFetch("session.exchange",CORE.apiOrigin+"/auth/user",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accessToken,remember}),signal});if(!response.ok)throw Error("session_exchange");return response.json()}});
