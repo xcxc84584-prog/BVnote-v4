@@ -54,8 +54,12 @@ try{
     const before=Array.from(d.querySelectorAll("button,input,output"),e=>[e.className,e.getAttribute("aria-label"),e.disabled,e.textContent,getComputedStyle(e).display]);
     return {opened:d.open,rect:[r.x,r.y,r.width,r.height],controls:before,autoColor:d.dataset.autoColor,position:d.querySelector(".mdLineForm input").value}
    });
-   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
-   let shot=null,stable=0;for(let attempt=0;attempt<12;attempt++){const next=hash(await page.screenshot({animations:"disabled"}));stable=next===shot?stable+1:0;shot=next;if(stable>=2)break;await page.waitForTimeout(100)}assert.ok(stable>=2,"screenshot did not stabilize");
+   await page.evaluate(async()=>{document.activeElement?.blur();await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+   // Compare rendered text, geometry and computed styles in the scroll region separately
+   // from the screenshot of the fixed toolbar. Native scrollbar fade / raster timing is
+   // not an application output. Keep exact pixel comparison of the fixed UI.
+   const rendered=await page.evaluate(()=>{const d=document.querySelector(".textViewer");return [...d.querySelectorAll(".textRows *")].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [e.className,e.textContent,r.x,r.y,r.width,r.height,s.color,s.backgroundColor,s.fontFamily,s.fontSize,s.fontWeight]})});
+   let shot=null,stable=0;for(let attempt=0;attempt<12;attempt++){const next=hash(await page.locator(".textViewer .mdHead").screenshot({animations:"disabled"}));stable=next===shot?stable+1:0;shot=next;if(stable>=2)break;await page.waitForTimeout(100)}assert.ok(stable>=2,"toolbar screenshot did not stabilize");
    const end=await page.evaluate(async()=>{
     const {text,log,dialogs}=window.ddm;text.close();
     let resolve;const pending=text.open({name:"late.txt",key:"late",getFile:()=>new Promise(r=>resolve=r)});text.close();resolve(new File(["late"],"late.txt"));await pending;
@@ -63,7 +67,7 @@ try{
     return {opened:text.opened,dialogs:dialogs.map(d=>d.open),storage,events:log.filter(x=>!/(frame|render|paint|resize|outline)/.test(x[1]))}
    });
    assert.deepEqual(errors,[]);
-   return {...result,active,shot,end}
+   return {...result,active,rendered,shot,end}
   }finally{await page.close()}
  }
  const cases=[];
