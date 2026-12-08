@@ -87,7 +87,8 @@ export const textViewer = Object.freeze({
   positionKey: "cluster-note.text-position",
   outlineKey: "cluster-note.text-outline",
   extensions: Object.freeze("txt text log c cpp cc cxx h hpp py pyw js mjs cjs ts jsx tsx html htm css rs go asm s java kt cs ps1 sh bat json xml yaml yml toml ini sql csv conf gitignore cos".split(" ")),
-  encoding: "utf-8"
+  encoding: "utf-8",
+  editor: Object.freeze({extensions:Object.freeze(["txt","md"]),blockBytes:65536,blockLines:128,overscanBlocks:1,maxDirtyBytes:33554432,markdownPreviewBytes:16777216,rowPx:24,maxScrollPx:8000000,searchDelayMs:180,maxSearchResults:100,maxFilenameChars:240,events:Object.freeze({open:"workspace_text_editor_open",save:"workspace_text_editor_save",search:"workspace_text_editor_search",jump:"workspace_text_editor_jump",convert:"workspace_text_to_md"})})
 });
 
 export const markdown = Object.freeze({
