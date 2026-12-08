@@ -4,7 +4,10 @@ import {CORE} from "./linkcore.js?v=0116";
 import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0116";
 import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0116";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0116";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0116";
 const cfg=CORE.repositories;
+export function ensureTableDirectory(root,owner,{force=false}={}){return structuralLock(async()=>{await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner);if(!force&&await directoryReady(identity))return false;await startDirectoryBuild(identity);async function visit(scope){const rows=await scan(scope,owner,false,{readOnly:true});await writeDirectoryBranch(identity,repositoryPath(scope),rows);for(const row of rows)await visit(await childRepositoryScope(scope,owner,row.id))}await visit(root);await finishDirectoryBuild(identity);return true})}
+
 const scopes=new WeakMap();
 const safeReason=e=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(e?.message||"")?e.message:e?.name==="SyntaxError"?"invalid_json":errorCode(e);
 async function scanPhase(stage,fn){try{return await fn()}catch(e){throw Object.assign(new Error(safeReason(e)),{name:e.name||"Error",stage:e.stage||stage,diagnostic:e.diagnostic,cause:e})}}
@@ -51,9 +54,28 @@ async function removeOwnedDirectory(base,id,owned,trace){
  }
 }
 async function deleteUnlocked(root,owner,ids){await ownerCheck(root,owner);const base=await root.getDirectoryHandle(cfg.directory);const state=await readOrderState(base,owner),unique=[...new Set(ids)];if(unique.some(id=>!/^repo_[0-9a-f-]{36}$/.test(id)))throw Error("repoInvalid");const traces=new Map();const results=await pool(unique,cfg.ioConcurrency,async id=>repositoryLock(owner,id,async()=>{const trace=[];traces.set(id,trace);let owned;try{owned=await phase("resolve_handle",()=>ownRepository(root,owner,id),trace)}catch(e){e.stage=e.stage||"verify_repository";throw e}let method;try{method=await removeOwnedDirectory(base,id,owned,trace)}catch(e){e.stage=e.stage||"remove_directory";throw e}if(!await absent(base,id,trace))throw Object.assign(Error("Directory still exists"),{name:"DeleteVerificationError",stage:"verify_deleted"});return method}));const deleted=[],failed=[],errors=[],methods=[];results.forEach((r,i)=>{if(r.status==="fulfilled"){deleted.push(unique[i]);methods.push(r.value||"already_missing")}else{failed.push(unique[i]);errors.push({code:errorCode(r.reason),stage:r.reason?.stage||"delete_directory"})}});let orderSaved=true;try{if(deleted.length){const gone=new Set(deleted);await checkpointOrder(base,owner,state.order.filter(id=>!gone.has(id)),state.revision+1,state.compacted)}}catch(e){orderSaved=false;errors.push({code:errorCode(e),stage:"save_order"})}return {deleted,failed,orderSaved,errors,methods,traces:[...traces.values()]}}
-export const createRepository=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));return createUnlocked(...args)});
-export const updateRepository=(...args)=>structuralLock(()=>repositoryLock(args[1],args[2],async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));return updateUnlocked(...args)}));
-export const saveRepositoryOrder=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));return saveOrderUnlocked(...args)});
-export const deleteRepositories=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),Array.isArray(args[2])?args[2]:[]);return deleteUnlocked(...args)});
+export const createRepository=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));const result=await createUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),"create",result);return result});
+export const updateRepository=(...args)=>structuralLock(()=>repositoryLock(args[1],args[2],async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));const result=await updateUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),"update",result);return result}));
+export const saveRepositoryOrder=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));const result=await saveOrderUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),"order",args[2]);return result});
+export const deleteRepositories=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),Array.isArray(args[2])?args[2]:[]);const result=await deleteUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),"delete",result.deleted);return result});
 
 export async function workspaceDirectory(root,owner,id){const {dir}=await ownRepository(root,owner,id);return dir;}
+
+// Table management uses its captured index revision and the existing structural/ownership gates.
+export function deleteTableRepositories(root,owner,selection,revision){return structuralLock(async()=>{
+ await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),targets=await directorySelectionIds(identity,path,selection,revision);
+ if(!targets.length)throw Error("repoInvalid");
+ await invalidateBranchIndex(identity,path,targets);
+ const result=await deleteUnlocked(root,owner,targets);
+ await applyDirectoryChange(identity,path,"delete",result.deleted);
+ return result;
+})}
+export function moveTableRepositories(root,owner,selected,op,revision){return structuralLock(async()=>{
+ await ownerCheck(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),expected=await directoryIds(identity,path,revision);
+ if(selected.length!==op.count||selected.some((id,i)=>id!==expected[op.from+i]))throw Error("manageOrderChanged");
+ const order=applyMove(expected,op);
+ await invalidateBranchIndex(identity,path);
+ await saveOrderUnlocked(root,owner,order,expected,op);
+ await applyDirectoryChange(identity,path,"move",op);
+ return true;
+})}
