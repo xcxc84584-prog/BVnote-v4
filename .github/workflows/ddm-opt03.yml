@@ -1,0 +1,35 @@
+name: DDM OPT-03 specialized
+on:
+  push:
+    branches: [release/v0.1.20-opt03-ddm]
+  pull_request:
+    paths: ["**/*viewer*.js", "workspace.js", "Deployment Defense Mechanism,DDM/**", ".github/workflows/ddm-opt03.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ddm-opt03-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Pin trusted baseline
+        run: |
+          BASE=$(node -p 'require("./Deployment Defense Mechanism,DDM/opt03.json").baseline')
+          git worktree add --detach "$RUNNER_TEMP/opt03-baseline" "$BASE"
+      - run: node "Deployment Defense Mechanism,DDM/DET/opt03.mjs" "$RUNNER_TEMP/opt03-baseline"
+      - run: bash "Deployment Defense Mechanism,DDM/SCI/opt03.sh"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ddm-opt03-report
+          path: ddm-output/opt03.json
