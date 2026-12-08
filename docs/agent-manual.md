@@ -1,6 +1,6 @@
 # Cluster Note — Agent 工具規範 / Agent Tool Specification
 
-Manual-Version: 0.1.17
+Manual-Version: 0.1.18
 
 > 規範版本獨立記錄於此文件；必須與網站 CORE.version、release.json 完全一致。禁止手動改寫生成文件。此文件是完整公開能力目錄，不代表當前使用者已授權全部工具。
 
