@@ -24,15 +24,15 @@ const eraseGeneration=async(t,owner,generation)=>{const key=physical(owner,gener
 export async function startDirectoryBuild(owner){return tx(all,"readwrite",async t=>{
  const s=await stateOf(t,owner)||freshState(owner);
  // Recover abandoned staging data, never remove the published generation.
- if(s.build)await eraseGeneration(t,owner,s.build.id);
+ if(s.build)await eraseGeneration(t,owner,s.build.id);for(const retired of s.retired||[])if((s.active??null)!==retired)await eraseGeneration(t,owner,retired);delete s.retired;
  const id=crypto.randomUUID();s.mutation??=crypto.randomUUID();s.build={id,base:s.mutation};t.objectStore(C.state).put(s);return id
 })}
 export async function finishDirectoryBuild(owner,generation){const retired=await tx(all,"readwrite",async t=>{
  const s=await stateOf(t,owner),build=s?.build;if(!build||generation&&build.id!==generation||build.base!==s.mutation)throw Error("index_build_changed");
- const previous=s.active??null;s.active=build.id;s.ready=true;s.revision=crypto.randomUUID();delete s.build;t.objectStore(C.state).put(s);return {generation:previous}
+ const previous=s.active??null;s.retired=[...new Set([...(s.retired||[]),previous])];s.active=build.id;s.ready=true;s.revision=crypto.randomUUID();delete s.build;t.objectStore(C.state).put(s);return {generation:previous}
 });notify(owner);return retired}
 export async function discardDirectoryBuild(owner,generation){await tx(all,"readwrite",async t=>{const s=await stateOf(t,owner);if(s?.build?.id!==generation)return;await eraseGeneration(t,owner,generation);delete s.build;t.objectStore(C.state).put(s)})}
-export async function reclaimDirectoryGeneration(owner,generation){await tx(all,"readwrite",async t=>{const s=await stateOf(t,owner);if((s?.active??null)===generation||s?.build?.id===generation)return;await eraseGeneration(t,owner,generation)})}
+export async function reclaimDirectoryGeneration(owner,generation){await tx(all,"readwrite",async t=>{const s=await stateOf(t,owner);if((s?.active??null)===generation||s?.build?.id===generation)return;await eraseGeneration(t,owner,generation);if(s?.retired?.includes(generation)){s.retired=s.retired.filter(x=>x!==generation);t.objectStore(C.state).put(s)}})}
 async function putBranch(t,owner,path,rows){const s=t.objectStore(C.rows),b=t.objectStore(C.branches);await deleteRange(s,range(owner,path));for(let i=0;i<rows.length;i++)s.put(safeRow(owner,path,i,rows[i]));setBranch(b,owner,path,rows.length);if(path){const parent=await byId(s,owner,path.split("/").at(-1));if(parent)s.put(safeRow(owner,parent.path,parent.rank,decode(parent),rows.length))}}
 export async function writeDirectoryBranch(owner,path,rows){return writeDirectoryBuildBatch(owner,[{path,rows}])}
 export async function writeDirectoryBuildBatch(owner,branches,generation){if(!branches.length)return;await tx(all,"readwrite",async t=>{const s=await stateOf(t,owner),build=s?.build;if(!build||generation&&build.id!==generation)throw Error("index_build_changed");for(const {path,rows} of branches)await putBranch(t,physical(owner,build.id),path,rows)})}
