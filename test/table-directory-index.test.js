@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "fake-indexeddb/auto";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,directoryPage,directoryNode,applyDirectoryChange,invalidateDirectory,directoryIds,directorySelectionIds} from "../table-directory-index.js";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,directoryPage,directoryNode,applyDirectoryChange,invalidateDirectory,directoryIds,directorySelectionIds,discardDirectoryBuild,reclaimDirectoryGeneration} from "../table-directory-index.js";
 const row=(id,name=id)=>({id,name,description:"",icon:"folder",createdAt:"",updatedAt:"",hasAvatar:true,avatar:new Uint8Array([1]),messages:[1]});
 test("independent persistent index supports bounded ranges, prefix search, mutation and subtree removal",async()=>{
  const owner="account-a",other="account-b";
@@ -54,4 +54,10 @@ test("management revision rejects stale or out-of-scope selections; move only ch
  await applyDirectoryChange(owner,"","move",{from:5,count:2,to:1});
  ({revision}=await directoryPage(owner,"",0,1));
  assert.deepEqual(await directoryIds(owner,"",revision),["a0","a2","a3","a1","a4","a5","a6","a7"]);
+});
+
+test("staged generation preserves previous rows, fences concurrent edits and atomically commits",async()=>{
+ const owner="generation-owner";let gen=await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("old")]);await finishDirectoryBuild(owner,gen);
+ gen=await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("new")]);assert.equal((await directoryPage(owner,"",0,1)).rows[0].id,"old");await applyDirectoryChange(owner,"","create",row("concurrent"));await assert.rejects(finishDirectoryBuild(owner,gen),/index_build_changed/);await discardDirectoryBuild(owner,gen);assert.equal((await directoryPage(owner,"",0,10)).total,2);
+ gen=await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("new"),row("concurrent")]);const retired=await finishDirectoryBuild(owner,gen);await reclaimDirectoryGeneration(owner,retired.generation);assert.deepEqual((await directoryPage(owner,"",0,10)).rows.map(x=>x.id),["new","concurrent"]);assert.equal(await directoryNode(owner,"old"),null);
 });

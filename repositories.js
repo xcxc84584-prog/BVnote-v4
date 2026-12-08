@@ -4,29 +4,36 @@ import {CORE} from "./linkcore.js?v=0117";
 import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0117";
 import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0117";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0117";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0117";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0117";
 const cfg=CORE.repositories;
-export function ensureTableDirectory(root,owner,{force=false,onProgress=()=>{},signal}={}){return structuralLock(async()=>{
+const directoryBuilds=new Map();
+function directoryBuildLock(identity,fn){const previous=directoryBuilds.get(identity)||Promise.resolve();const job=previous.catch(()=>{}).then(()=>globalThis.navigator?.locks?.request?navigator.locks.request("cluster-note-table-build:"+identity,fn):fn());const tail=job.catch(()=>{});directoryBuilds.set(identity,tail);void tail.finally(()=>{if(directoryBuilds.get(identity)===tail)directoryBuilds.delete(identity)});return job}
+export function ensureTableDirectory(root,owner,{force=false,onProgress=()=>{},signal}={}){const identity=repositoryStorageIdentity(root,owner);return directoryBuildLock(identity,async()=>{
+ for(let attempt=0;;attempt++){
+ let generation;
+ try{
  const check=()=>signal?.throwIfAborted(),progress={done:0,discovered:1,manifests:0,nodes:0};
  const publish=stage=>{try{onProgress({...progress,stage})}catch{}};
  check();publish("verify");await ownerCheck(root,owner);check();
- const identity=repositoryStorageIdentity(root,owner);if(!force&&await directoryReady(identity)){publish("cached");return false}
- await startDirectoryBuild(identity);check();publish("scan");
+ if(!force&&attempt===0&&await directoryReady(identity)){publish("cached");return false}
+ generation=await structuralLock(()=>{check();return startDirectoryBuild(identity)});check();publish("scan");
  // Each child handle is obtained from its already validated parent enumeration. No recursive owner re-read.
  const queue=[{dir:root,path:""}];let head=0;
  while(head<queue.length){check();const batch=queue.slice(head,head+cfg.tableDirectory.buildParallel);head+=batch.length;
-  const results=await pool(batch,cfg.tableDirectory.buildParallel,async item=>{
+  const results=await structuralReadLock(()=>pool(batch,cfg.tableDirectory.buildParallel,async item=>{
    const children=[];const rows=await scan(item.dir,owner,false,{verified:true,readOnly:true,signal,onValidated:(id,dir)=>children.push({dir,path:item.path?item.path+"/"+id:id}),onManifest:()=>{progress.manifests++;publish("scan")}});
    check();progress.discovered+=children.length;progress.nodes+=rows.length;publish("scan");return {path:item.path,rows,children};
-  });
+  }));
   const failure=results.find(x=>x.status==="rejected");if(failure)throw failure.reason;check();
-  const scanned=results.map(x=>x.value);await writeDirectoryBuildBatch(identity,scanned.filter(x=>x.rows.length||!x.path));
+  const scanned=results.map(x=>x.value);await writeDirectoryBuildBatch(identity,scanned.filter(x=>x.rows.length||!x.path),generation);
   for(const item of scanned){for(const child of item.children)queue.push(child);progress.done++}check();publish("scan");
   // Release consumed handles and metadata. Compact the queue by batch, not by copying the entire tree.
   for(let i=head-batch.length;i<head;i++)queue[i]=null;
   if(head===queue.length){queue.length=0;head=0}else if(head>=cfg.tableDirectory.buildQueueCompactAt&&head*2>=queue.length){queue.splice(0,head);head=0}
  }
- check();publish("commit");await finishDirectoryBuild(identity);publish("done");return true
+ check();publish("commit");const retired=await structuralLock(()=>{check();return finishDirectoryBuild(identity,generation)});await reclaimDirectoryGeneration(identity,retired.generation).catch(()=>{});publish("done");return true
+ }catch(e){if(generation)await discardDirectoryBuild(identity,generation).catch(()=>{});if(e.message!=="index_build_changed"||signal?.aborted||attempt>=cfg.tableDirectory.buildRetries)throw e}
+ }
 })}
 
 const scopes=new WeakMap();
