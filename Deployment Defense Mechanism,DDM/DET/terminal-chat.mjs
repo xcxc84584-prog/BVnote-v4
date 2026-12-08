@@ -7,7 +7,7 @@ import {chromium} from "playwright";
 import {CORE} from "../../linkcore.js";
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const fixed=existsSync(resolve(root,"chat-file-dialog.js"));
-const server=createServer((req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname;if(p==="/fixture"){res.setHeader("Content-Type","text/html");res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body><div id="terminal" style="width:300px;height:200px"></div></body></html>');return}const f=resolve(root,"."+decodeURIComponent(p));if(!f.startsWith(root.endsWith(sep)?root:root+sep))throw Error();res.setHeader("Content-Type",extname(f)===".css"?"text/css":"text/javascript");res.end(readFileSync(f))}catch{res.statusCode=404;res.end()}});
+const server=createServer((req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname;if(p==="/fixture"){res.setHeader("Content-Type","text/html");res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/chat-file-dialog.css"></head><body><div id="terminal" style="width:300px;height:200px"></div></body></html>');return}const f=resolve(root,"."+decodeURIComponent(p));if(!f.startsWith(root.endsWith(sep)?root:root+sep))throw Error();res.setHeader("Content-Type",extname(f)===".css"?"text/css":"text/javascript");res.end(readFileSync(f))}catch{res.statusCode=404;res.end()}});
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
 const base="http://127.0.0.1:"+server.address().port,C=CORE.agentAPI.workspaceUI.terminal;
 let browser;
