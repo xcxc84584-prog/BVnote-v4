@@ -17,12 +17,12 @@
     {
       "path": "markdown-viewer.js",
       "before": 20510,
-      "after": 19549
+      "after": 18095
     },
     {
       "path": "text-viewer.js",
       "before": 14359,
-      "after": 13387
+      "after": 11965
     },
     {
       "path": "workspace.js",
@@ -32,9 +32,9 @@
     {
       "path": "document-viewer-core.js",
       "before": 0,
-      "after": 4070
+      "after": 6589
     }
   ],
-  "deltaBytes": -240,
+  "deltaBytes": 117,
   "scope": "viewer shell and shared storage, palette, controls and lifecycle; lazy instantiation, format-specific engines unchanged"
 }

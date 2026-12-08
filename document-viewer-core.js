@@ -13,9 +13,33 @@ export function textShell(md=false){
  sideHead.append(sideLabel);side.append(sideHead,sideList);scroll.append(content);
  return {dialog:e("dialog",md?"mdViewer":"mdViewer textViewer"),head:e("div","mdHead"),name:e("strong"),body:e("div","mdBody"),side,sideHead,sideLabel,sideList,scroll,content,status:e("div","mdStatus"),search:e("div","mdSearch"),query:e("input"),foot:e("div","mdFoot"),form:e("form","mdLineForm"),position:e("input"),total:e("output")};
 }
-export function mountTextShell(dialog,head,search,status,body,footer){dialog.append(head,search,status,body,footer);document.body.append(dialog);status.setAttribute("role","status");search.hidden=true}
-export function editAction(button,t,fn){const b=button(t("fileEditorEdit"),fn);b.className="fileEditorAction";b.hidden=true;return b}
-export function toggleSearch(editor,search,query){if(editor.active){editor.search();return}search.hidden=!search.hidden;if(!search.hidden)query.focus()}
+export function textControls(ui,{back,toggle,hideSearch,step,jump,editor,edit,t,md=false}){
+ const {query,search,position,form,total}=ui,b=buttonFactory(textEl),go=b("",()=>jump()),editButton=b(t("fileEditorEdit"),()=>edit());
+ editButton.className="fileEditorAction";editButton.hidden=true;
+ const controls={closeButton:b("←",()=>back()),sideButton:b("☰",()=>editor().active?editor().tools():toggle()),sideClose:b("×",()=>toggle(false)),searchButton:b("⌕",()=>{if(editor().active){editor().search();return}search.hidden=!search.hidden;if(!search.hidden)query.focus()}),searchClose:b("×",()=>hideSearch()),prev:b("↑",()=>step(-1)),next:b("↓",()=>step(1)),go,editButton};
+ query.type="search";position.type="text";position.inputMode="numeric";if(md){position.pattern="[0-9]+";position.autocomplete="off"}form.append(position,total,go);form.onsubmit=e=>{e.preventDefault();jump()};
+ Object.assign(ui,controls);return ui
+}
+export function mountTextShell(ui,color,{headExtras=[],searchExtras=[],sideExtras=[],bodyExtras=[],wrap=null}={}){
+ const {dialog,head,name,search,query,status,body,foot,form,side,sideHead,scroll,closeButton,sideButton,sideClose,searchButton,searchClose,prev,next,editButton}=ui;
+ sideHead.append(sideClose);side.append(...sideExtras);body.append(side,...bodyExtras,scroll);head.append(closeButton,name,...headExtras,searchButton,sideButton);search.append(query,...searchExtras,prev,next,searchClose);foot.append(form,editButton,color.element);
+ if(wrap)wrap.append(foot);dialog.append(head,search,status,body,wrap||foot);document.body.append(dialog);status.setAttribute("role","status");search.hidden=true
+}
+export function labelTextControls(ui,w,close,positionIndex,prevIndex,nextIndex,extra=[]){
+ const {closeButton,sideClose,searchClose,sideButton,searchButton,prev,next,sideLabel,query,position,go}=ui;
+ labelButtons([[closeButton,close],[sideClose,close],[searchClose,close],[sideButton,w(0)],[searchButton,w(1)],[prev,w(prevIndex)],[next,w(nextIndex)],...extra]);
+ sideLabel.textContent=w(0);query.placeholder=w(1);query.setAttribute("aria-label",w(1));position.setAttribute("aria-label",w(positionIndex));go.textContent=w(3)
+}
+export function editorBridge(attach,ui,callbacks){
+ const {dialog,body,position,total,go,editButton}=ui;let options=null,file=null;
+ const editor=attach({...callbacks,dialog,body,position,total,go,button:editButton});
+ const start=line=>editor.start({...options,getEditorFile:()=>file},line);
+ return {editor,prepare(o){options=o;editButton.hidden=!o},file(f){file=f},edit(line){if(editor.active)void editor.save();else if(options)void start(line)},start,reset(){editor.close();options=file=null;editButton.hidden=true}}
+}
+export function lineJump(editor,position,total,goLine,onJump){
+ if(editor.active){editor.jump();return}const n=Number(position.value);if(!total||!Number.isSafeInteger(n)||n<1||n>total){position.setAttribute("aria-invalid","true");return}
+ position.removeAttribute("aria-invalid");goLine(n);position.blur();onJump(n)
+}
 export function bindTextViewer(dialog,{back,close,active,resize,labels}){
  dialog.addEventListener("cancel",e=>{e.preventDefault();back()});dialog.addEventListener("close",()=>{if(!dialog.open&&active())close()});window.addEventListener("resize",()=>{if(dialog.open)resize()});document.addEventListener("localechange",labels)
 }
