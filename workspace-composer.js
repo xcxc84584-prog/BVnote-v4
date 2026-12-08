@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0116";
+import {CORE} from "./linkcore.js?v=0117";
 // Measure actual wrapped text rather than counting characters.
 export function resizeComposer(input){
  if(!input.clientWidth)return;

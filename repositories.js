@@ -1,10 +1,10 @@
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0116";
-import {rootStorageIdentity} from "./storage-provider.js?v=0116";
-import {CORE} from "./linkcore.js?v=0116";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0116";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0116";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0116";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0116";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0117";
+import {rootStorageIdentity} from "./storage-provider.js?v=0117";
+import {CORE} from "./linkcore.js?v=0117";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0117";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0117";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0117";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds} from "./table-directory-index.js?v=0117";
 const cfg=CORE.repositories;
 export function ensureTableDirectory(root,owner,{force=false,onProgress=()=>{},signal}={}){return structuralLock(async()=>{
  const check=()=>signal?.throwIfAborted(),progress={done:0,discovered:1,manifests:0,nodes:0};

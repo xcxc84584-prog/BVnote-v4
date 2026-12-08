@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0116";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0116";
+import {CORE} from "./linkcore.js?v=0117";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0117";
 const E=CORE.storageProvider.events;
 export const validStorageUUID=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export function storageChain(record,provider){const chain=beginInteraction(record,E.select);record("storage",E.select,{chainId:chain.chainId,operation:provider});return chain}

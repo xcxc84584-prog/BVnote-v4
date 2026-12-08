@@ -1,11 +1,11 @@
-import {attachDocumentEditor} from "./document-text-editor.js?v=0116";
-import {editableTextName} from "./text-piece-document.js?v=0116";
-import {svgRanges,protectSvg,decorateSvg} from "./markdown-svg.js?v=0116";
-import {protectMath,restoreMath,mathBoundary} from "./markdown-math.js?v=0116";
-import {createDocumentColorSwitch} from "./document-color.js?v=0116";
-import {CORE} from "./linkcore.js?v=0116";
-import {markdownTokens} from "./syntax-tokenizer.js?v=0116";
-import {HeightTree} from "./workspace-height.js?v=0116";
+import {attachDocumentEditor} from "./document-text-editor.js?v=0117";
+import {editableTextName} from "./text-piece-document.js?v=0117";
+import {svgRanges,protectSvg,decorateSvg} from "./markdown-svg.js?v=0117";
+import {protectMath,restoreMath,mathBoundary} from "./markdown-math.js?v=0117";
+import {createDocumentColorSwitch} from "./document-color.js?v=0117";
+import {CORE} from "./linkcore.js?v=0117";
+import {markdownTokens} from "./syntax-tokenizer.js?v=0117";
+import {HeightTree} from "./workspace-height.js?v=0117";
 const C=CORE.markdown;
 export function isMarkdown(r){if(r?.kind!=="file")return false;const name=String(r.name||"").normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g,"").trim();const mime=String(r.mime||"").split(";")[0].trim().toLowerCase();return /\.(md|markdown|mdown|mkd|mkdn|mdtxt)(?:\.txt)?$/i.test(name)||["text/markdown","text/x-markdown","application/markdown","application/x-markdown"].includes(mime)}
 export function canReadText(r){return r?.kind==="file"&&(/^(text\/plain|application\/octet-stream)?$/i.test(String(r.mime||"").split(";")[0].trim())&&/\.(txt|text)$/i.test(String(r.name||"").trim())||/^text\/plain(?:;|$)/i.test(String(r.mime||"").trim()))}
