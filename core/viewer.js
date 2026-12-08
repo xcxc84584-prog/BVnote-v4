@@ -94,6 +94,8 @@ export const markdown = Object.freeze({
   chunkLines: 80,
   chunkBytes: 262144,
   maxMounted: 24,
+  maxSvgChars: 2097152,
+  maxSvgNodes: 20000,
   overscan: 900,
   positionKey: "cluster-note.md-position",
   outlineKey: "cluster-note.md-outline",
