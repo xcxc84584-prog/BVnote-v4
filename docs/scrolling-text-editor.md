@@ -7,3 +7,5 @@ Reference: [VS Code piece tree](https://github.com/microsoft/vscode/tree/main/sr
 - GB-scale source reads are bounded but actual 1 GB editing, provider quota, atomic replacement durability and device performance require real-device testing.
 
 - Markdown attachments larger than the configured rendering threshold use the existing bounded text viewer instead of materializing full rendered Markdown. Existing TSAC cloud mode hides unsupported in-place mutations rather than bypassing its transaction gate.
+
+- Source scan reads each byte once (apart from BOM detection), with streaming UTF-8 validation; Fenwick sums provide logarithmic line/row prefix queries and updates. Browser smoke covers fixed footer, no-change save, editing after scroll and reading position restoration on both mobile and desktop.
