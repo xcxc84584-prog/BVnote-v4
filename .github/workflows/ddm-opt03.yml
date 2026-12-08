@@ -1,7 +1,7 @@
 name: DDM OPT-03 specialized
 on:
   push:
-    branches: [release/v0.1.20-opt03-ddm]
+    branches: ["release/*-opt03-ddm"]
   pull_request:
     paths: ["**/*viewer*.js", "workspace.js", "Deployment Defense Mechanism,DDM/**", ".github/workflows/ddm-opt03.yml"]
   workflow_dispatch:

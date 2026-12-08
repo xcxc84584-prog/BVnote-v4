@@ -36,5 +36,18 @@
     }
   ],
   "deltaBytes": 925,
-  "scope": "viewer shell and shared storage, palette, controls and lifecycle; lazy instantiation, format-specific engines unchanged; remove unused legacy localization labels and unify paged preview callback"
+  "scope": "viewer shell and shared storage, palette, controls and lifecycle; lazy instantiation, format-specific engines unchanged; remove unused legacy localization labels and unify paged preview callback",
+  "specializedRun": 48066181200,
+  "specializedResult": "success",
+  "estimatedSavingsKB": [
+    3,
+    5
+  ],
+  "actualSavingsKB": 0.9033203125,
+  "deployment": "not_deployed",
+  "limitations": [
+    "PDF/PPTX external engine successful render not exercised by differential fixture; engine-specific implementation retained",
+    "Exact fixed toolbar screenshot; virtual text rows compared via text, styles and geometry",
+    "Module bytes still load through existing imports; lazy viewer instance construction only"
+  ]
 }
