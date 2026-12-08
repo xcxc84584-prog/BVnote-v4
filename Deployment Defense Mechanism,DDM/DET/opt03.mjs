@@ -54,7 +54,8 @@ try{
     const before=Array.from(d.querySelectorAll("button,input,output"),e=>[e.className,e.getAttribute("aria-label"),e.disabled,e.textContent,getComputedStyle(e).display]);
     return {opened:d.open,rect:[r.x,r.y,r.width,r.height],controls:before,autoColor:d.dataset.autoColor,position:d.querySelector(".mdLineForm input").value}
    });
-   const shot=hash(await page.screenshot({animations:"disabled"}));
+   await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+   let shot=null,stable=0;for(let attempt=0;attempt<12;attempt++){const next=hash(await page.screenshot({animations:"disabled"}));stable=next===shot?stable+1:0;shot=next;if(stable>=2)break;await page.waitForTimeout(100)}assert.ok(stable>=2,"screenshot did not stabilize");
    const end=await page.evaluate(async()=>{
     const {text,log,dialogs}=window.ddm;text.close();
     let resolve;const pending=text.open({name:"late.txt",key:"late",getFile:()=>new Promise(r=>resolve=r)});text.close();resolve(new File(["late"],"late.txt"));await pending;
