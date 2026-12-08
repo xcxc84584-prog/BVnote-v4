@@ -1,0 +1,40 @@
+{
+  "id": "OPT-03",
+  "baseline": "fe7544cf83fc39b48b0d00e0f2b2caf0a91cb3a7",
+  "baselineRun": 48064848530,
+  "baselineResult": "success",
+  "sizes": [
+    {
+      "path": "pdf-viewer.js",
+      "before": 16000,
+      "after": 14973
+    },
+    {
+      "path": "ppt-viewer.js",
+      "before": 15324,
+      "after": 14390
+    },
+    {
+      "path": "markdown-viewer.js",
+      "before": 20510,
+      "after": 19549
+    },
+    {
+      "path": "text-viewer.js",
+      "before": 14359,
+      "after": 13387
+    },
+    {
+      "path": "workspace.js",
+      "before": 106098,
+      "after": 106162
+    },
+    {
+      "path": "document-viewer-core.js",
+      "before": 0,
+      "after": 4070
+    }
+  ],
+  "deltaBytes": -240,
+  "scope": "viewer shell and shared storage, palette, controls and lifecycle; lazy instantiation, format-specific engines unchanged"
+}

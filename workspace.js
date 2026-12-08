@@ -1,3 +1,4 @@
+import {lazyViewer,pagedOptions} from "./document-viewer-core.js?v=0118";
 import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0118";
 import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0118";
 import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0118";
@@ -55,7 +56,7 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
  menu.id="wsMenu";menu.hidden=true;library.id="wsLibrary";library.hidden=true;library.type="button";library.setAttribute("aria-controls",menu.id);library.setAttribute("aria-expanded","false");library.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4h5v16H3zM10 4h5v16h-5zM17 5l4-1 3 15-4 1z"/></svg>';settings.before(library);document.querySelector("header").append(menu);document.body.append(viewer);const popup=el("div","wsContext");popup.hidden=true;popup.setAttribute("role","group");document.body.append(popup);let popupReadyAt=0,popupTimer=null,popupTarget=null,holdTimer=null,holdStart=null,suppressUntil=0,wheelAt=0,zoom=1,viewerResize=null;
  let generation=0,dir=null,files=null,rows=[],mode="chat",type="keyword",busy=false,repo=null,urls=[],previewUrls=[],draft="",current=[],idx=0,touch=0;
  let measuredRows=new Map(),imageDimensions=new Map(),restoreTarget=null;const expandedPsRecords=new Set();let flowPsChat=false;let storageOwner=null,positionOwner=null,positionTimer=null,restoring=false,restoreTicket=0;let baseDir=null,indexWritable=true,indexState=null,changes=new Map(),heightTree=null,virtualRows=[],virtualColumns=1,virtualFrame=0,virtualNodes=new Map(),measureObserver=null,virtualWidth=0;let history=[],renderEpoch=0,observer=null,activeReads=0,readQueue=[],pendingImages=new Map();
- const pptViewer=createPptViewer({config:CORE.ppt,record,createDocumentColorSwitch,paletteMatrix,paletteRGB}),pdfViewer=createPdfViewer({t,record}),mdViewer=createMarkdownViewer({t,record}),textViewer=createTextViewer({t,record});
+ const pptViewer=lazyViewer(()=>createPptViewer({config:CORE.ppt,record,createDocumentColorSwitch,paletteMatrix,paletteRGB})),pdfViewer=lazyViewer(()=>createPdfViewer({t,record})),mdViewer=lazyViewer(()=>createMarkdownViewer({t,record})),textViewer=lazyViewer(()=>createTextViewer({t,record}));
  const tr=k=>t("ws_"+k),label=(e,k)=>{e.title=tr(k);e.setAttribute("aria-label",tr(k));return e},button=(k,s,fn)=>{const b=label(el("button","",s),k);b.type="button";b.onclick=fn;return b};
  const title=el("h2","wsTitle"),search=el("div","wsSearch"),select=el("select"),query=el("input"),from=el("input"),to=el("input"),ext=el("select"),list=el("div","wsList"),notice=el("p"),composer=el("form","wsComposer"),input=el("textarea"),pick=el("input");
  notice.id="wsStatus";notice.setAttribute("role","status");query.type="search";from.type=to.type="date";pick.type="file";pick.multiple=true;pick.hidden=true;input.rows=1;
@@ -299,8 +300,8 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   }}:{})}}
  function previewText(r){if(busy)return;void textViewer.open(textOptions(r))}
  function previewMarkdown(r){if(busy)return;if(Number(r.size)>CORE.textViewer.editor.markdownPreviewBytes){previewText(r);return}void mdViewer.open(textOptions(r))}
- function previewPpt(r){if(busy)return;const token=generation;void pptViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
- function previewPdf(r){if(busy)return;const token=generation;void pdfViewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
+ function previewPpt(r){if(busy)return;const token=generation;void pptViewer.open(pagedOptions(r,storageOwner,repo,async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}))}
+ function previewPdf(r){if(busy)return;const token=generation;void pdfViewer.open(pagedOptions(r,storageOwner,repo,async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}))}
  let helpGallery=null;
  function openHelpImages(items,options){if(viewer.open||!items.length)return false;helpGallery=options;current=items;idx=0;showImage();viewer.showModal();record("ui","faq_image_view",{count:items.length});return true}
  function preview(r){helpGallery=null;current=cachedView().filter(image);idx=current.findIndex(x=>x.id===r.id);if(idx<0)return;showImage();if(!viewer.open)viewer.showModal();record("ui","workspace_image_view")}

@@ -1,3 +1,4 @@
+import {el,word,pagedShell,paletteFilter,applyViewerPalette,read as readJSON,write,labelButtons} from "./document-viewer-core.js?v=0118";
 // Read-only, continuous virtualized slide viewer. Engine is loaded only on demand.
 export function isPptx(row){return row?.kind==="file"&&(String(row.mime||"").split(";")[0].trim().toLowerCase()==="application/vnd.openxmlformats-officedocument.presentationml.presentation"||/\.pptx$/i.test(row.name||""))}
 export function slideNumber(value,total){const raw=String(value).trim();if(!/^\d+$/.test(raw))return null;const n=Number(raw);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}
@@ -22,7 +23,7 @@ const words={
  es:["Atrás","Número de diapositiva","Restablecer tamaño","Cargando presentación…","No se pudo mostrar la presentación","Algunas diapositivas no están disponibles","Preparando diapositivas…","Introduce un número válido","Archivo demasiado grande"],
  hi:["वापस","स्लाइड संख्या","आकार रीसेट करें","प्रस्तुति लोड हो रही है…","प्रस्तुति नहीं खुल सकी","कुछ स्लाइड उपलब्ध नहीं हैं","स्लाइड तैयार हो रही हैं…","मान्य स्लाइड संख्या डालें","फ़ाइल बहुत बड़ी है"]
 };
-const el=(tag,cls)=>{const node=document.createElement(tag);if(cls)node.className=cls;return node};
+
 let enginePromise;
 export function loadPptEngine(url){return enginePromise??=import(url).then(lib=>{if(typeof lib.PptxScrollViewer!=="function")throw new Error("ppt_engine_export_missing");return lib}).catch(e=>{enginePromise=null;throw e})}
 // Module Workers need same-origin script URLs. The published CDN bundle uses a
@@ -38,20 +39,20 @@ export async function openPptWithFallback({modes,create,bytes,active,onFailure})
  return null
 }
 export function createPptViewer({config:C,record,createDocumentColorSwitch,paletteMatrix,paletteRGB}){
- const dialog=el("dialog","pdfViewer pptViewer"),head=el("div","pdfHeader"),name=el("strong"),stage=el("div","pptStage"),status=el("p","pptStatus"),bar=el("div","pdfToolbar pptToolbar"),form=el("form"),input=el("input"),total=el("output");
+ const {dialog,head,name,stage,status,bar,form,input,total}=pagedShell(true);
  const back=el("button"),fit=el("button");back.type=fit.type="button";back.textContent="←";fit.textContent="⛶";
  const color=createDocumentColorSwitch({dialog,format:"pptx",record,defaultEnabled:false});
- const svgNS="http://www.w3.org/2000/svg",svg=document.createElementNS(svgNS,"svg"),filter=document.createElementNS(svgNS,"filter"),matrix=document.createElementNS(svgNS,"feColorMatrix");svg.setAttribute("aria-hidden","true");svg.setAttribute("width","0");svg.setAttribute("height","0");svg.style.position="absolute";filter.id="pptPaletteFilter";filter.setAttribute("color-interpolation-filters","sRGB");matrix.setAttribute("type","matrix");filter.append(matrix);svg.append(filter);
+ const {svg,matrix}=paletteFilter("pptPaletteFilter");
  dialog.style.setProperty("--pdf-control-size",C.controlPx+"px");dialog.style.setProperty("--pdf-input-width","7ch");
  input.type="text";input.inputMode="numeric";input.autocomplete="off";status.setAttribute("role","status");status.setAttribute("aria-live","polite");head.append(back,name);form.append(input,total);bar.append(form,color.element,fit);dialog.append(svg,head,status,stage,bar);document.body.append(dialog);
  let session=0,viewer=null,pendingViewer=null,key="",page=1,count=0,ready=false,started=0,saveTimer=0,metricsTimer=0,statusIndex=null,diagnostic="",editing=false,pinch=null,frame=0,lastFrame=0,frames=0,frameSum=0,lastMetric=0,loading=false,restoring=false;
- const w=i=>(words[document.documentElement.lang]||words.en)[i];
+ const w=word(words);
  function setStatus(i){statusIndex=i;status.textContent=i===null?"":w(i)+(i===4&&diagnostic?" · "+diagnostic:"")}
- function labels(){back.title=w(0);back.setAttribute("aria-label",w(0));input.setAttribute("aria-label",w(1));fit.title=w(2);fit.setAttribute("aria-label",w(2));color.labels();setStatus(statusIndex)}
- function palette(){const css=getComputedStyle(document.documentElement),bg=paletteRGB(css.getPropertyValue("--bg"),[24,24,24]),fg=paletteRGB(css.getPropertyValue("--text"),[255,255,255]);matrix.setAttribute("values",paletteMatrix(bg,fg).join(" "))}
+ function labels(){labelButtons([[back,w(0)],[fit,w(2)]]);input.setAttribute("aria-label",w(1));color.labels();setStatus(statusIndex)}
+ function palette(){applyViewerPalette(matrix,paletteRGB,paletteMatrix)}
  function controls(){input.disabled=fit.disabled=!ready;if(!editing)input.value=String(page);total.textContent="/ "+count}
- function read(){try{return JSON.parse(localStorage.getItem(C.positionKey+"."+key)||"null")}catch{return null}}
- function save(){if(!ready||!key||!viewer||restoring)return;try{localStorage.setItem(C.positionKey+"."+key,JSON.stringify({page,scale:viewer.getScale()}))}catch{}}
+ function read(){return readJSON(C.positionKey+"."+key)}
+ function save(){if(!ready||!key||!viewer||restoring)return;write(C.positionKey+"."+key,{page,scale:viewer.getScale()})}
  function deferSave(){clearTimeout(saveTimer);saveTimer=setTimeout(save,C.saveMs)}
  function measure(now){if(!dialog.open)return;if(lastFrame){frames++;frameSum+=now-lastFrame}lastFrame=now;if(now-lastMetric>=C.metricsMs){if(frames)record("ui","workspace_ppt_frames",{fps:Math.round(frames*1000/Math.max(frameSum,1)),frameMs:Math.round(frameSum/frames*100)/100,canvasBytes:[...stage.querySelectorAll("canvas")].reduce((sum,c)=>sum+c.width*c.height*4,0)});frames=frameSum=0;lastMetric=now}frame=requestAnimationFrame(measure)}
  function close(){save();session++;clearTimeout(saveTimer);clearTimeout(metricsTimer);cancelAnimationFrame(frame);pinch=null;editing=false;restoring=false;for(const resource of new Set([viewer,pendingViewer]))if(resource){try{resource.destroy()}catch{record("error","workspace_ppt_cleanup",{ok:false})}}viewer=pendingViewer=null;stage.replaceChildren();if(started)record("ui","workspace_ppt_close",{durationMs:Math.round(performance.now()-started),page});started=0;ready=loading=false;key="";count=0;page=1;diagnostic="";setStatus(null);if(dialog.open)dialog.close()}
