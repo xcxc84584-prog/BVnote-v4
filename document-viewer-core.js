@@ -7,7 +7,12 @@ export const read=(k,f=null)=>{try{return JSON.parse(localStorage.getItem(k))??f
 export const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 export const word=words=>i=>(words[document.documentElement.lang]||words.en)[i];
 export function labelButtons(pairs){for(const [b,v] of pairs){b.title=v;b.setAttribute("aria-label",v)}}
-export function pagedShell(ppt=false){return {dialog:el("dialog",ppt?"pdfViewer pptViewer":"pdfViewer"),head:el("div","pdfHeader"),name:el("strong"),stage:el("div",ppt?"pptStage":"pdfStage"),bar:el("div",ppt?"pdfToolbar pptToolbar":"pdfToolbar"),form:el("form"),input:el("input"),total:el("output"),status:el("p",ppt?"pptStatus":"pdfStatus")}}
+export function pagedShell(ppt=false){
+ const input=el("input"),status=el("p",ppt?"pptStatus":"pdfStatus");
+ input.type="text";input.inputMode="numeric";input.autocomplete="off";if(!ppt)input.pattern="[0-9]+";
+ status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+ return {dialog:el("dialog",ppt?"pdfViewer pptViewer":"pdfViewer"),head:el("div","pdfHeader"),name:el("strong"),stage:el("div",ppt?"pptStage":"pdfStage"),bar:el("div",ppt?"pdfToolbar pptToolbar":"pdfToolbar"),form:el("form"),input,total:el("output"),status}
+}
 export function textShell(md=false){
  const e=textEl,sideHead=e("div","mdOutlineHead"),sideLabel=e("strong"),sideList=e("div","mdOutlineList"),side=e("aside","mdOutline"),scroll=e("div","mdScroll"),content=e("div",md?"mdContent":"textRows");
  sideHead.append(sideLabel);side.append(sideHead,sideList);scroll.append(content);
@@ -50,5 +55,5 @@ export function paletteFilter(id,withDefs=false){
  return {svg,matrix}
 }
 export function applyViewerPalette(matrix,paletteRGB,paletteMatrix){const css=getComputedStyle(document.documentElement),bg=paletteRGB(css.getPropertyValue("--bg"),CORE.defaultRGB),fg=paletteRGB(css.getPropertyValue("--text"),[255,255,255]);matrix.setAttribute("values",paletteMatrix(bg,fg).join(" "))}
-export function pagedOptions(row,owner,repo,getFile){return {name:row.name,key:JSON.stringify([owner,repo?.id,row.id]),getFile}}
+
 export function lazyViewer(create){let instance;const ensure=()=>instance??=create();return {open:(...args)=>ensure().open(...args),openDraft:(...args)=>ensure().openDraft(...args),close:(...args)=>instance?.close(...args),back:()=>instance?.back(),get opened(){return instance?.opened??false}}}

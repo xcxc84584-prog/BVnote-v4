@@ -21,20 +21,21 @@ export function indexMarkdown(text){
 }
 export function blockAtLine(blocks,line){let lo=0,hi=blocks.length;while(lo<hi){const m=(lo+hi)>>1;if(blocks[m].end<line)lo=m+1;else hi=m}return Math.min(lo,Math.max(0,blocks.length-1))}
 export function findMarkdown(blocks,query){const q=query.toLocaleLowerCase(),out=[];if(!q)return out;for(let i=0;i<blocks.length;i++){const s=blocks[i].source.toLocaleLowerCase();let pos=0;while((pos=s.indexOf(q,pos))!==-1){out.push({block:i,offset:pos});pos+=q.length}}return out}
+// Vacant positions correspond to retired controls; remaining label indexes stay stable.
 const strings={
-"zh-TW":["目錄","搜尋","定位","前往","行號","閱讀進度","載入 Markdown…","無法開啟 Markdown","第 {n} 行／{t} 行","複製","上一筆","下一筆","關閉","調整目錄寬度"],
-en:["Outline","Search","Locate","Go","Line","Progress","Loading Markdown…","Could not open Markdown","Line {n} of {t}","Copy","Previous result","Next result","Close","Resize outline"],
-fr:["Sommaire","Rechercher","Localiser","Aller","Ligne","Progression","Chargement Markdown…","Impossible d’ouvrir Markdown","Ligne {n} sur {t}","Copier","Résultat précédent","Résultat suivant","Fermer","Redimensionner le sommaire"],
-ja:["目次","検索","移動","移動","行番号","進捗","Markdown を読み込み中…","Markdown を開けません","{n} / {t} 行","コピー","前の結果","次の結果","閉じる","目次の幅を調整"],
-es:["Índice","Buscar","Localizar","Ir","Línea","Progreso","Cargando Markdown…","No se pudo abrir Markdown","Línea {n} de {t}","Copiar","Resultado anterior","Resultado siguiente","Cerrar","Cambiar ancho del índice"],
-hi:["विषय-सूची","खोज","स्थान","जाएँ","पंक्ति","प्रगति","Markdown लोड हो रहा है…","Markdown नहीं खुल सका","पंक्ति {n} / {t}","कॉपी","पिछला परिणाम","अगला परिणाम","बंद करें","सूची की चौड़ाई बदलें"]};
+"zh-TW":["目錄","搜尋",,"前往","行號",,"載入 Markdown…","無法開啟 Markdown",,"複製","上一筆","下一筆","關閉","調整目錄寬度"],
+en:["Outline","Search",,"Go","Line",,"Loading Markdown…","Could not open Markdown",,"Copy","Previous result","Next result","Close","Resize outline"],
+fr:["Sommaire","Rechercher",,"Aller","Ligne",,"Chargement Markdown…","Impossible d’ouvrir Markdown",,"Copier","Résultat précédent","Résultat suivant","Fermer","Redimensionner le sommaire"],
+ja:["目次","検索",,"移動","行番号",,"Markdown を読み込み中…","Markdown を開けません",,"コピー","前の結果","次の結果","閉じる","目次の幅を調整"],
+es:["Índice","Buscar",,"Ir","Línea",,"Cargando Markdown…","No se pudo abrir Markdown",,"Copiar","Resultado anterior","Resultado siguiente","Cerrar","Cambiar ancho del índice"],
+hi:["विषय-सूची","खोज",,"जाएँ","पंक्ति",,"Markdown लोड हो रहा है…","Markdown नहीं खुल सका",,"कॉपी","पिछला परिणाम","अगला परिणाम","बंद करें","सूची की चौड़ाई बदलें"]};
 let libsPromise;
 function libs(){return libsPromise??=Promise.all([import("https://cdn.jsdelivr.net/npm/marked@"+C.parserVersion+"/lib/marked.esm.js"),import("https://cdn.jsdelivr.net/npm/dompurify@"+C.sanitizeVersion+"/dist/purify.es.mjs"),import("https://cdn.jsdelivr.net/npm/katex@"+C.mathVersion+"/dist/katex.mjs").catch(()=>null)]).then(([m,p,k])=>({parse:m.marked.parse,purify:p.default,katex:k?.default||null})).catch(e=>{libsPromise=null;throw e})}
 
 
 
 export function createMarkdownViewer({t,record}){
- const ui=textControls(textShell(true),{back,toggle:toggleOutline,hideSearch,step,jump,editor:()=>editor,edit:()=>bridge.edit(currentLine()),t,md:true}),{dialog,name,body,side:outline,sideLabel:outlineLabel,sideList:outlineList,scroll,content,status,search,query,position,total:lineLabel,go,editButton}=ui,grip=el("div","mdGrip"),matches=el("output"),footWrap=el("div","mdFootWrap");
+ const ui=textControls(textShell(true),{back,toggle:toggleOutline,hideSearch,step,jump,editor:()=>editor,edit:()=>bridge.edit(currentLine()),t,md:true}),{dialog,name,body,side:outline,sideList:outlineList,scroll,content,status,search,query,position,total:lineLabel,go,editButton}=ui,grip=el("div","mdGrip"),matches=el("output"),footWrap=el("div","mdFootWrap");
  const w=word(strings),button=buttonFactory(el);
 
  const downloadButton=button("↓",()=>{if(!downloadFile)return;const url=URL.createObjectURL(downloadFile),a=el("a");a.href=url;a.download=downloadName;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);record("ui","workspace_md_download",{ok:true,bytes:downloadFile.size})});downloadButton.hidden=true;

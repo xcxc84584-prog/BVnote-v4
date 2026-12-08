@@ -9,13 +9,14 @@ export function isPdf(row){return row?.kind==="file"&&(String(row.mime||"").spli
 export function pageNumber(value,total){const n=Number(value);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}
 export function fitScale(w,h,pw,ph,padding=C.fitPaddingPx){return Math.max(Number.EPSILON,Math.min(Math.max(1,w-2*padding)/pw,Math.max(1,h-2*padding)/ph))}
 export function rasterSize(width,height,dpr=1){if(!(width>0&&height>0&&Number.isFinite(width)&&Number.isFinite(height)))throw Error("invalid viewport");const scale=Math.min(Math.max(1,dpr||1),Math.sqrt(C.maxCanvasPixels/(width*height)),C.maxCanvasSide/width,C.maxCanvasSide/height);return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale))}}
+// Vacant positions correspond to retired controls; remaining label indexes stay stable.
 const words={
-"zh-TW":["上一頁","下一頁","頁碼","前往","縮小","放大","適應頁面","載入 PDF…","正在渲染…","無法開啟或渲染 PDF","請輸入有效頁碼","輸入 PDF 密碼","密碼錯誤，請重新輸入"],
-en:["Previous page","Next page","Page number","Go","Zoom out","Zoom in","Fit page","Loading PDF…","Rendering…","Could not open or render PDF","Enter a valid page number","Enter PDF password","Incorrect password; try again"],
-fr:["Page précédente","Page suivante","Numéro de page","Aller","Réduire","Agrandir","Ajuster à la page","Chargement du PDF…","Rendu…","Impossible d’ouvrir ou d’afficher le PDF","Numéro de page invalide","Mot de passe du PDF","Mot de passe incorrect"],
-ja:["前のページ","次のページ","ページ番号","移動","縮小","拡大","ページに合わせる","PDF を読み込み中…","描画中…","PDF を開けません","有効なページ番号を入力","PDF のパスワード","パスワードが違います"],
-es:["Página anterior","Página siguiente","Número de página","Ir","Alejar","Acercar","Ajustar a la página","Cargando PDF…","Renderizando…","No se pudo abrir o mostrar el PDF","Introduce una página válida","Contraseña del PDF","Contraseña incorrecta"],
-hi:["पिछला पृष्ठ","अगला पृष्ठ","पृष्ठ संख्या","जाएँ","छोटा करें","बड़ा करें","पृष्ठ में फिट","PDF लोड हो रहा है…","रेंडर हो रहा है…","PDF नहीं खुल सका","सही पृष्ठ संख्या डालें","PDF पासवर्ड","गलत पासवर्ड"]};
+"zh-TW":["上一頁","下一頁","頁碼",,,,"適應頁面","載入 PDF…","正在渲染…","無法開啟或渲染 PDF",,"輸入 PDF 密碼","密碼錯誤，請重新輸入"],
+en:["Previous page","Next page","Page number",,,,"Fit page","Loading PDF…","Rendering…","Could not open or render PDF",,"Enter PDF password","Incorrect password; try again"],
+fr:["Page précédente","Page suivante","Numéro de page",,,,"Ajuster à la page","Chargement du PDF…","Rendu…","Impossible d’ouvrir ou d’afficher le PDF",,"Mot de passe du PDF","Mot de passe incorrect"],
+ja:["前のページ","次のページ","ページ番号",,,,"ページに合わせる","PDF を読み込み中…","描画中…","PDF を開けません",,"PDF のパスワード","パスワードが違います"],
+es:["Página anterior","Página siguiente","Número de página",,,,"Ajustar a la página","Cargando PDF…","Renderizando…","No se pudo abrir o mostrar el PDF",,"Contraseña del PDF","Contraseña incorrecta"],
+hi:["पिछला पृष्ठ","अगला पृष्ठ","पृष्ठ संख्या",,,,"पृष्ठ में फिट","PDF लोड हो रहा है…","रेंडर हो रहा है…","PDF नहीं खुल सका",,"PDF पासवर्ड","गलत पासवर्ड"]};
 export function tapDirection(x,left,width){return x<left+width/2?-1:1}
 export function anchoredPan(p,oldScale,newScale,oldCenter,newCenter){return newCenter-(oldCenter-p)*newScale/oldScale}
 // SVG filters map original raster luminance to the app palette without PDF.js color overrides.
@@ -30,7 +31,7 @@ export function createPdfViewer({t,record}){
 
  const closeButton=button("←",()=>back()),prev=button("‹",()=>go(target-1)),next=button("›",()=>go(target+1)),fit=button("⛶",()=>{fitted=true;zoom=1;px=py=0;fit.setAttribute("aria-pressed","true");record("ui","workspace_pdf_fit",{enabled:true});queue()});
  const {svg,matrix}=paletteFilter("pdfPaletteFilter",true);dialog.append(svg);dialog.style.setProperty("--pdf-control-size",C.toolbarButtonPx+"px");dialog.style.setProperty("--pdf-input-width",C.toolbarInputCh+"ch");
- input.type="text";input.inputMode="numeric";input.pattern="[0-9]+";input.autocomplete="off";input.setAttribute("aria-label",w(2));status.setAttribute("role","status");status.setAttribute("aria-live","polite");dialog.setAttribute("aria-label","PDF");
+ input.setAttribute("aria-label",w(2));dialog.setAttribute("aria-label","PDF");
  head.append(closeButton,name);form.append(prev,input,total,next,fit);const colorSwitch=createDocumentColorSwitch({dialog,format:"pdf",record});bar.append(form,colorSwitch.element);stage.append(pageHost);dialog.append(head,status,stage,bar);document.body.append(dialog);
  let session=0,revision=0,task=null,doc=null,renderTask=null,activePage=null,canvas=null,target=1,displayed=0,zoom=1,key="",rendering=false,queued=false,resizeTimer=0;
  let fitted=C.fitDefault,jumpTimer=0,savedView=null;let px=0,py=0,baseWidth=0,baseHeight=0,renderZoom=1,tapTimer=0,lastTap=null,gesture=null,pinch=null,wheelTimer=0;const points=new Map();

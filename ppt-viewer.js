@@ -44,7 +44,7 @@ export function createPptViewer({config:C,record,createDocumentColorSwitch,palet
  const color=createDocumentColorSwitch({dialog,format:"pptx",record,defaultEnabled:false});
  const {svg,matrix}=paletteFilter("pptPaletteFilter");
  dialog.style.setProperty("--pdf-control-size",C.controlPx+"px");dialog.style.setProperty("--pdf-input-width","7ch");
- input.type="text";input.inputMode="numeric";input.autocomplete="off";status.setAttribute("role","status");status.setAttribute("aria-live","polite");head.append(back,name);form.append(input,total);bar.append(form,color.element,fit);dialog.append(svg,head,status,stage,bar);document.body.append(dialog);
+ head.append(back,name);form.append(input,total);bar.append(form,color.element,fit);dialog.append(svg,head,status,stage,bar);document.body.append(dialog);
  let session=0,viewer=null,pendingViewer=null,key="",page=1,count=0,ready=false,started=0,saveTimer=0,metricsTimer=0,statusIndex=null,diagnostic="",editing=false,pinch=null,frame=0,lastFrame=0,frames=0,frameSum=0,lastMetric=0,loading=false,restoring=false;
  const w=word(words);
  function setStatus(i){statusIndex=i;status.textContent=i===null?"":w(i)+(i===4&&diagnostic?" · "+diagnostic:"")}

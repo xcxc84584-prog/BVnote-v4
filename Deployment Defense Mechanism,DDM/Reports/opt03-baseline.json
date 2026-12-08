@@ -7,17 +7,17 @@
     {
       "path": "pdf-viewer.js",
       "before": 16000,
-      "after": 14973
+      "after": 14500
     },
     {
       "path": "ppt-viewer.js",
       "before": 15324,
-      "after": 14390
+      "after": 14242
     },
     {
       "path": "markdown-viewer.js",
       "before": 20510,
-      "after": 18095
+      "after": 17900
     },
     {
       "path": "text-viewer.js",
@@ -27,14 +27,14 @@
     {
       "path": "workspace.js",
       "before": 106098,
-      "after": 106162
+      "after": 106091
     },
     {
       "path": "document-viewer-core.js",
       "before": 0,
-      "after": 6589
+      "after": 6668
     }
   ],
-  "deltaBytes": 117,
-  "scope": "viewer shell and shared storage, palette, controls and lifecycle; lazy instantiation, format-specific engines unchanged"
+  "deltaBytes": 925,
+  "scope": "viewer shell and shared storage, palette, controls and lifecycle; lazy instantiation, format-specific engines unchanged; remove unused legacy localization labels and unify paged preview callback"
 }

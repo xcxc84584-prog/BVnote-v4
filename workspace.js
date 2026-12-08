@@ -1,4 +1,4 @@
-import {lazyViewer,pagedOptions} from "./document-viewer-core.js?v=0118";
+import {lazyViewer} from "./document-viewer-core.js?v=0118";
 import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0118";
 import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0118";
 import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0118";
@@ -300,8 +300,9 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   }}:{})}}
  function previewText(r){if(busy)return;void textViewer.open(textOptions(r))}
  function previewMarkdown(r){if(busy)return;if(Number(r.size)>CORE.textViewer.editor.markdownPreviewBytes){previewText(r);return}void mdViewer.open(textOptions(r))}
- function previewPpt(r){if(busy)return;const token=generation;void pptViewer.open(pagedOptions(r,storageOwner,repo,async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}))}
- function previewPdf(r){if(busy)return;const token=generation;void pdfViewer.open(pagedOptions(r,storageOwner,repo,async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}))}
+ function previewPaged(r,viewer){if(busy)return;const token=generation;void viewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
+ function previewPpt(r){previewPaged(r,pptViewer)}
+ function previewPdf(r){previewPaged(r,pdfViewer)}
  let helpGallery=null;
  function openHelpImages(items,options){if(viewer.open||!items.length)return false;helpGallery=options;current=items;idx=0;showImage();viewer.showModal();record("ui","faq_image_view",{count:items.length});return true}
  function preview(r){helpGallery=null;current=cachedView().filter(image);idx=current.findIndex(x=>x.id===r.id);if(idx<0)return;showImage();if(!viewer.open)viewer.showModal();record("ui","workspace_image_view")}
