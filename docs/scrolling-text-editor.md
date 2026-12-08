@@ -5,3 +5,5 @@ Reference: [VS Code piece tree](https://github.com/microsoft/vscode/tree/main/sr
 - Chat conversion preserves message identity, timestamp, role, pin, ordering and scroll anchor; original text becomes the bytes of a Markdown attachment.
 - TSAC existing attachment and message mutations are gated until the server supports version-reconciled updates. Local storage writes use the existing file-handle/metadata APIs; HTTP events remain owned by existing cloud transport.
 - GB-scale source reads are bounded but actual 1 GB editing, provider quota, atomic replacement durability and device performance require real-device testing.
+
+- Markdown attachments larger than the configured rendering threshold use the existing bounded text viewer instead of materializing full rendered Markdown. Existing TSAC cloud mode hides unsupported in-place mutations rather than bypassing its transaction gate.

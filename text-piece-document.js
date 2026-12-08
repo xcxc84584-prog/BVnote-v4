@@ -17,7 +17,7 @@ export class TextPieceDocument{
    let cut=bytes.length,breakAt=0,lines=0;
    for(let i=0;i<bytes.length;i++){if(bytes[i]===13){if(i+1===bytes.length&&end<this.file.size)break;if(bytes[i+1]===10)i++;lines++;breakAt=i+1}else if(bytes[i]===10){lines++;breakAt=i+1}if(lines>=C.blockLines){cut=breakAt;break}}
    if(cut===bytes.length&&end<this.file.size){if(breakAt)cut=breakAt;else{let p=cut-1;while(p>=0&&(bytes[p]&192)===128)p--;const a=bytes[p],size=a<128?1:a<224?2:a<240?3:4;if(p>=0&&cut-p<size)cut=p}}
-   if(cut<=0)throw Error("encoding");let raw;try{raw=utf8.decode(bytes.subarray(0,cut))}catch{throw Error("encoding")}
+   if(cut===bytes.length&&end<this.file.size&&bytes[cut-1]===13)cut--;if(cut<=0)throw Error("encoding");let raw;try{raw=utf8.decode(bytes.subarray(0,cut))}catch{throw Error("encoding")}
    const value=normalized(raw),n=count(value);this.blocks.push({start,end:start+cut,breaks:n,rows:Math.max(1,n+(value.endsWith("\n")?0:1)),tail:value.endsWith("\n")});start+=cut;progress(start,this.file.size);
   }
   if(!this.blocks.length||this.blocks.at(-1).tail)this.blocks.push({start:this.file.size,end:this.file.size,breaks:0,rows:1,tail:false});
