@@ -41,3 +41,7 @@ test("cancelled index build never publishes a ready partial index",async()=>{
  assert.equal(await directoryReady(owner),false);
  assert.equal(await ensureTableDirectory(root,owner),true);
 });
+
+test("cancelled warm rebuild leaves published generation available",async()=>{
+ const owner="warm-cancel", {root}=fixture(owner);await ensureTableDirectory(root,owner);const before=await directoryPage(owner,"",0,10),controller=new AbortController();await assert.rejects(ensureTableDirectory(root,owner,{force:true,signal:controller.signal,onProgress:p=>{if(p.stage==="scan"&&p.done>0)controller.abort()}}),e=>e.name==="AbortError");assert.deepEqual(await directoryPage(owner,"",0,10),before);assert.equal(await directoryReady(owner),true);
+});

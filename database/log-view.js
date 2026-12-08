@@ -1,7 +1,7 @@
-import {CORE} from "../linkcore.js?v=0117";
-import {decodePermissionEvent} from "../permission-log-view.js?v=0117";
-import {packetEvents,eventWindow} from "./service-events.js?v=0117";
-import {PriorityScheduler} from "../priority-scheduler.js?v=0117";
+import {CORE} from "../linkcore.js?v=0118";
+import {decodePermissionEvent} from "../permission-log-view.js?v=0118";
+import {packetEvents,eventWindow} from "./service-events.js?v=0118";
+import {PriorityScheduler} from "../priority-scheduler.js?v=0118";
 const C=CORE.adminLogs,A=CORE.performance.admin,P=CORE.performance.priority;
 const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??"");return n};
 const time=v=>v?new Date(v).toLocaleTimeString(document.documentElement.lang,{hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}):"—";

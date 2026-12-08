@@ -33,8 +33,8 @@ try{
    case "file.create":case "folder.create":items.push({kind:method==="file.create"?"file":"directory",name:args.path.split("\\").at(-1)});return {ok:true};
    case "file.rename":{const item=items.find(i=>i.name===args.path.split("\\").at(-1));if(!item)throw Error("not_found");item.name=args.destination.split("\\").at(-1);return {ok:true}}
    case "file.list":{window.watchLists.push(args.path);return {items:args.path===root?items:args.path===root+"\\src"?[{kind:"directory",name:"deep"}]:args.path===root+"\\src\\deep"?[{kind:"file",name:"nested.js"},...(window.externalFile?[{kind:"file",name:window.externalFile}]:[])]:[],next:null}};
-   case "file.stat":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;return {kind:"file",path:args.path,size:changed?window.externalText.length:data.length,version:changed?"external-version":"fixture-version"}};
-   case "file.read":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;return {content:btoa(changed?window.externalText:data),next:null,version:changed?"external-version":"fixture-version"}};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
+   case "file.stat":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;return {kind:"file",path:args.path,size:changed?window.externalText.length:data.length,version:changed?"external-version-"+(window.externalVersion||0):"fixture-version"}};
+   case "file.read":{const changed=args.path.endsWith("nested.js")&&window.externalText!==undefined;const value=changed?window.externalText:data,offset=args.offset||0,end=Math.min(value.length,offset+(args.length||value.length));return {content:btoa(value.slice(offset,end)),next:end<value.length?end:null,version:changed?"external-version-"+(window.externalVersion||0):"fixture-version"}};case "file.write":window.writes.push(args.path);return {version:"saved",size:atob(args.content).length};
    default:throw Error("unexpected_operation");
   }};
   window.workspace=createWorkspace({t:k=>k,chatNavigation:{home:()=>{document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.workspace.route()},back:()=>false},record:(...a)=>events.push(a),context:()=>({user:{sub:"fixture"},pathScope:{id:"root"}}),configure:()=>{window.repairCalled=true},permissions:()=>{},paired:()=>true,restore:async()=>{},request,closeMenus:()=>{},glyph});
@@ -92,6 +92,12 @@ try{
  await smart.fill("unsaved local draft");await page.evaluate(()=>{window.externalText="const external = true;\n";window.externalChange("src\\deep\\nested.js","modify")});
  await page.waitForFunction(()=>window.workspaceEvents.some(e=>e[2]?.operation==="disk.sync"&&e[2]?.ok===true));assert.equal(await smart.inputValue(),"unsaved local draft");
  await smart.fill("const n = 2;");await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Save all",exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector(".awTab[data-active=true]")?.dataset.dirty==="false");
+ await page.evaluate(()=>{const sync=document.querySelector(".awFooter input[type=checkbox]"),confirm=window.confirm;window.confirm=()=>true;sync.checked=true;sync.dispatchEvent(new Event("change"));window.confirm=confirm;window.externalVersion=1;window.externalText="x".repeat(70000);window.externalChange("src\\deep\\nested.js","change")});
+ await page.waitForFunction(()=>document.querySelector(".awEditor .awPaged:not([hidden]) .awPage:not([hidden])")&&document.querySelector(".awEditor .awPaged:not([hidden]) textarea")?.value.startsWith("xxxxx"));assert.ok((await smart.inputValue()).length<70000);
+ await page.evaluate(()=>{window.externalVersion=2;window.externalText="external small";window.externalChange("src\\deep\\nested.js","change")});
+ await page.waitForFunction(()=>document.querySelector(".awEditor textarea:not([hidden])")&&Array.from(document.querySelectorAll(".awEditor textarea")).some(a=>a.value==="external small"));assert.equal(await smart.inputValue(),"external small");assert.equal(await page.locator(".awEditor .awPage:visible").count(),0);
+ await page.evaluate(()=>{const sync=document.querySelector(".awFooter input[type=checkbox]");sync.checked=false;sync.dispatchEvent(new Event("change"))});
  await page.getByRole("button",{name:"Refresh",exact:true}).first().click();assert.equal(await page.locator(".awTree details[open]").count(),0);
  assert.equal(await page.locator(".awTab").count(),3);
  const palette=await page.locator(".awTabs").evaluate(e=>getComputedStyle(e).scrollbarColor);assert.notEqual(palette,"auto");

@@ -1,18 +1,18 @@
-import {createMarkdownViewer} from "../markdown-viewer.js?v=0117";
-import {createCapacityWriter} from "./tool-settings.js?v=0117";
-import {CORE} from "../linkcore.js?v=0117";
-import {createLinker} from "../linker/index.js?v=0117";
-import {words} from "./i18n.js?v=0117";
-import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0117";
-import {createChatDock} from "./chat-dock.js?v=0117";
-import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0117";
-import {mountEditor} from "./editor.js?v=0117";
-import {openTerminal} from "./terminal.js?v=0117";
-import {fileTypeFor} from "./file-types.js?v=0117";
-import {createWorkspacePicker} from "./picker.js?v=0117";
-import {createExplorerSplitter} from "./splitter.js?v=0117";
-import {createWorkspaceLoadingScreen} from "./loading.js?v=0117";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0117";
+import {createMarkdownViewer} from "../markdown-viewer.js?v=0118";
+import {createCapacityWriter} from "./tool-settings.js?v=0118";
+import {CORE} from "../linkcore.js?v=0118";
+import {createLinker} from "../linker/index.js?v=0118";
+import {words} from "./i18n.js?v=0118";
+import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0118";
+import {createChatDock} from "./chat-dock.js?v=0118";
+import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0118";
+import {mountEditor} from "./editor.js?v=0118";
+import {openTerminal} from "./terminal.js?v=0118";
+import {fileTypeFor} from "./file-types.js?v=0118";
+import {createWorkspacePicker} from "./picker.js?v=0118";
+import {createExplorerSplitter} from "./splitter.js?v=0118";
+import {createWorkspaceLoadingScreen} from "./loading.js?v=0118";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0118";
 const C=CORE.agentAPI.workspaceUI;
 export function createWorkspace({t,record,context,configure,permissions,workspaceGrant,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];
@@ -151,7 +151,7 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
   finally{loadingScreen.hide();busy=false;finishInteraction(record,chain,ok?"complete":"cancelled")}
  }
  function layout(){if(opened||busy){const next=Math.max(0,header.getBoundingClientRect().bottom)+"px";if(pane.style.getPropertyValue("--aw-top")!==next)pane.style.setProperty("--aw-top",next)}if(opened){dock?.layout();split.layout()}}
- function schedule(delay=watchSupported&&roots.size&&!lastPollFailed&&!naming&&!batchBusy?0:lastPollFailed?C.watchSync.retryMs:C.refreshMs){clearTimeout(timer);if(opened&&document.visibilityState==="visible")timer=setTimeout(async()=>{try{await poll()}finally{if(!polling)schedule()}},delay)}
+ function schedule(delay=watchSupported&&roots.size&&!lastPollFailed&&!naming&&!batchBusy&&!polling?0:lastPollFailed?C.watchSync.retryMs:C.refreshMs){clearTimeout(timer);if(opened&&document.visibilityState==="visible")timer=setTimeout(async()=>{try{await poll()}finally{if(!polling)schedule()}},delay)}
  async function recoverRoot(root,id){
   const previous=root.rootId,next=await link.request("root.open",{path:root.absolutePath});
   if(id!==epoch||!opened||!valid()||roots.get(previous)!==root)return false;
@@ -163,7 +163,7 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
  }
  async function poll(){
   if(polling||!opened||!valid()||naming||batchBusy||document.visibilityState!=="visible")return;
-  polling=true;const id=epoch,started=performance.now(),requested=[...roots.values()].map(r=>({rootId:r.rootId,revision:r.revision}));let failed=false;
+  polling=true;const id=epoch,started=performance.now(),requested=[...roots.values()].map(r=>({rootId:r.rootId,revision:r.revision}));let failed=false,syncChain=null;
   const live=()=>id===epoch&&opened&&valid()&&document.visibilityState==="visible";
   try{
    const waiting=watchSupported&&requested.length&&!forceReconcile&&!lastPollFailed;
@@ -174,14 +174,14 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
    const changed=new Set(),affected=new Map(),fullScan=new Set(),ack=[];
    for(const root of [...roots.values()]){
     if(!live()||naming||batchBusy)return;if(!requested.some(x=>x.rootId===root.rootId))continue;
-    const update=info.roots?.find(r=>r.rootId===root.rootId);let full=forceReconcile||!root.watching||!update?.watching||Date.now()-(root.reconcileAt||0)>=C.watchSync.reconcileMs;
+    const update=info.roots?.find(r=>r.rootId===root.rootId);let full=forceReconcile||!waiting||!root.watching||!update?.watching||Date.now()-(root.reconcileAt||0)>=C.watchSync.reconcileMs;
     if(!update){try{if(!await recoverRoot(root,id))return;full=true}catch(e){failed=true;for(const d of docs.values())if(d.rootId===root.rootId&&!d.isTerminal){d.conflict=true;d.area.readOnly=true}operationError("root.recover",e);continue}}
     const revision=update?.revision??root.revision;
     const dirty=revision!==root.revision;root.watching=update?.watching??root.watching;
     if(!full&&!dirty)continue;
     if(!waiting||update?.full||!Array.isArray(update?.changes))full=true;
     const paths=new Set();if(!full)for(const e of update.changes){if(typeof e.relative!=="string"||!e.relative||e.relative.split("\\").some(v=>!v||v==="."||v==="..")){full=true;break}paths.add(root.absolutePath.replace(/\\$/,"")+"\\"+e.relative)}
-    changed.add(root.rootId);affected.set(root.rootId,paths);if(full)fullScan.add(root.rootId);
+    syncChain??=beginInteraction(record,C.events.action);changed.add(root.rootId);affected.set(root.rootId,paths);if(full)fullScan.add(root.rootId);
     let ok=true;if(root.node.open){ok=full?await refreshTree(root,root.absolutePath,root.children):await refreshChanged(root,paths)}
     if(!live()||naming||batchBusy)return;if(!ok){failed=true;continue}ack.push({root,revision,full});
    }
@@ -189,16 +189,16 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
    for(const d of [...docs.values()]){
     if(!live()||naming||batchBusy)return;if(d.isTerminal||!roots.has(d.rootId))continue;
     const path=d.path.toLowerCase(),hit=fullScan.has(d.rootId)||[...(affected.get(d.rootId)||[])].some(p=>{const k=p.toLowerCase();return path===k||path.startsWith(k+"\\")});
-    if(!hit&&d.key!==active&&!d.conflict)continue;
-    if(d.pending||d.loadingChunk){if(hit)retryDocs.add(d.rootId);continue}
-    try{const meta=await link.request("file.stat",{rootId:d.rootId,path:d.path});if(!live()||docs.get(d.key)!==d)continue;d.area.readOnly=!d.editable;if(meta.version!==d.version){d.conflict=true;if(sync.checked&&!d.pending&&!d.dirty&&!batchBusy)await reload(d);else if(d.key===active)setState("unsynced")}else if(!d.dirty){d.conflict=false;if(d.key===active)paintActive()}}catch(e){if(!live()||docs.get(d.key)!==d)continue;if(d.key===active)setState("error");d.conflict=true;if(sync.checked&&!d.dirty&&!d.pending&&!batchBusy&&/ENOENT|not_found/i.test(e.message))closeDoc(d,true);else if(!/ENOENT|not_found/i.test(e.message))retryDocs.add(d.rootId)}
+    if(!hit&&d.key!==active&&!(d.conflict&&sync.checked&&!d.dirty))continue;
+    if(d.pending||d.loadingChunk){if(hit&&sync.checked&&!d.dirty)retryDocs.add(d.rootId);continue}
+    try{const meta=await link.request("file.stat",{rootId:d.rootId,path:d.path});if(!live()||docs.get(d.key)!==d)continue;d.area.readOnly=!d.editable;if(meta.version!==d.version){d.conflict=true;if(sync.checked&&!d.pending&&!d.dirty&&!batchBusy){if(!await reload(d)&&docs.get(d.key)===d&&!d.dirty&&sync.checked)retryDocs.add(d.rootId)}else if(d.key===active)setState("unsynced")}else if(!d.dirty){d.conflict=false;if(d.key===active)paintActive()}}catch(e){if(!live()||docs.get(d.key)!==d)continue;if(d.key===active)setState("error");d.conflict=true;if(sync.checked&&!d.dirty&&!d.pending&&!batchBusy&&/ENOENT|not_found/i.test(e.message))closeDoc(d,true);else if(!/ENOENT|not_found/i.test(e.message))retryDocs.add(d.rootId)}
    }
    if(!live()||naming||batchBusy)return;
    for(const {root,revision,full} of ack){if(retryDocs.has(root.rootId)){failed=true;continue}root.revision=revision;if(full)root.reconcileAt=Date.now()}
-   for(const [key,node] of fileRows)if(!node.isConnected)fileRows.delete(key);if(changed.size)record("storage",C.events.action,{operation:"disk.sync",ok:!failed,count:changed.size,full:fullScan.size,durationMs:Math.round(performance.now()-started)});
+   for(const [key,node] of fileRows)if(!node.isConnected)fileRows.delete(key);if(changed.size)record("storage",C.events.action,{chainId:syncChain?.chainId,operation:"disk.sync",ok:!failed,count:changed.size,full:fullScan.size,durationMs:Math.round(performance.now()-started)});
    forceReconcile=failed;
-  }catch(e){if(live()){failed=true;forceReconcile=true;setState("error");for(const d of docs.values()){if(d.isTerminal){d.terminalState="error";d.terminal?.suspend?.()}else{d.conflict=true;d.area.readOnly=true}}record("error",C.events.action,{operation:"disk.sync",ok:false,reason:safeCode(e)})}}
-  finally{polling=false;if(id===epoch)lastPollFailed=failed;else if(opened)schedule(0)}
+  }catch(e){if(live()){failed=true;forceReconcile=true;setState("error");for(const d of docs.values()){if(d.isTerminal){d.terminalState="error";d.terminal?.suspend?.()}else{d.conflict=true;d.area.readOnly=true}}record("error",C.events.action,{chainId:syncChain?.chainId,operation:"disk.sync",ok:false,reason:safeCode(e)})}}
+  finally{if(syncChain)finishInteraction(record,syncChain,!live()?"cancelled":failed?"error":"complete");polling=false;if(id===epoch)lastPollFailed=failed;else if(opened)schedule(0)}
  }
  async function openRoot(path,persist=true,provided=null){const id=epoch,root=provided||await link.request("root.open",{path});if(id!==epoch||!valid())return;if(roots.has(root.rootId)){selectedRoot=root.rootId;return roots.get(root.rootId)}const node=el("details"),summary=el("summary"),children=el("div"),controls=el("div","awRow");summary.append(glyph("folder"),el("span","awTreeName",root.absolutePath.split("\\").filter(Boolean).at(-1)||root.absolutePath),controls);summary.title=root.absolutePath;node.append(summary,children);root.node=node;root.children=children;roots.set(root.rootId,root);selectedRoot=root.rootId;controls.append(btn("close",()=>void closeRoot(root),"close"),menuButton(root,root.absolutePath,"directory",true));summary.onclick=()=>{selectedRoot=root.rootId};controls.onclick=e=>{e.preventDefault();e.stopPropagation()};node.ontoggle=()=>{record("ui",C.events.action,{operation:node.open?"root.expand":"root.collapse",ok:true});if(node.open)void fill(root,root.absolutePath,children)};tree.append(node);empty.hidden=true;node.open=true;if(persist)remember();await fill(root,root.absolutePath,children);if(opened){forceReconcile=true;schedule(0)}return root}
  const picker=createWorkspacePicker({link,words:w,glyph,record:payload=>record(payload.ok===false?"error":"ui",C.events.action,payload),repair:()=>{picker.cancel();if(clear(false))configure()}});
@@ -279,7 +279,7 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
  }
  async function removeItem(root,path){const d=docs.get(keyFor(device,path));if(!confirm(w("confirmDelete"))||d?.dirty&&!confirm(w("confirmDiscard")))return;try{const m=await link.request("file.stat",{rootId:root.rootId,path});await link.request("file.delete",{rootId:root.rootId,path,version:m.version,confirm:true});if(d)closeDoc(d,true);await refreshAll()}catch{setState("error")}}
  async function closeRoot(root){if(naming?.pending)return;cancelNaming();const related=[...docs.values()].filter(d=>d.rootId===root.rootId);if(related.some(d=>d.dirty)&&!confirm(w("confirmDiscard")))return;if(related.some(d=>d.isTerminal)&&!confirm(w("confirmTerminal")))return;try{await link.request("root.close",{rootId:root.rootId});for(const d of related){d.terminal?.dispose?.();closeDoc(d,true)}roots.delete(root.rootId);root.node.remove();for(const [key,node] of fileRows)if(!node.isConnected)fileRows.delete(key);empty.hidden=roots.size>0;if(selectedRoot===root.rootId)selectedRoot=roots.keys().next().value||null;remember();schedule(0)}catch{setState("error")}}
- async function openFile(root,path){if(batchBusy)return;const k=keyFor(device,path);if(docs.has(k)){active=k;selectedRoot=root.rootId;paintActive();return}if(docs.size+openingFiles.size>=C.tabMax||openingFiles.has(k))return;openingFiles.add(k);const id=epoch;setState("reading");try{const data=await readDocument(link,root.rootId,path,()=>id===epoch&&roots.has(root.rootId));if(id!==epoch||!roots.has(root.rootId)||docs.has(k))return;const d={...data,key:k,rootId:root.rootId};const tab=el("div","awTab"),select=el("button",null,path.split("\\").at(-1)),panel=el("div"),area=el("textarea");panel.style.height="100%";area.value=d.text;area.readOnly=!d.editable;area.spellcheck=false;area.setAttribute("aria-label",path.split("\\").at(-1));area.oninput=()=>{d.dirty=true;tab.dataset.dirty="true";setState("unsynced")};select.onclick=()=>{active=d.key;selectedRoot=d.rootId;paintActive()};tab.append(select,btn("close",()=>closeDoc(d),"close"));panel.append(area);d.view=mountEditor(area,path,{record});if(d.large){const pageBar=el("div","awPage"),indicator=el("small"),prev=btn("previous",()=>void turnPage(false)),more=btn("next",()=>void turnPage(true));const update=()=>{prev.disabled=!d.history.length||d.loadingChunk;more.disabled=d.next===null||d.loadingChunk;indicator.textContent=(d.start+1)+"–"+d.end+" / "+d.size+" B";area.readOnly=!d.editable};async function turnPage(forward){if(d.loadingChunk||d.pending||d.dirty&&!confirm(w("confirmDiscard")))return;d.loadingChunk=true;update();try{await (forward?nextChunk:previousChunk)(link,d);if(docs.get(d.key)===d){area.value=d.text;area.scrollTop=0;d.view.setPage(d.syntaxState,d.lineOffset);d.dirty=false;paintActive()}}catch{setState("error")}finally{d.loadingChunk=false;update()}}pageBar.append(prev,indicator,more);panel.prepend(pageBar);d.updatePage=update;update();panel.classList.add("awPaged")}d.tab=tab;d.select=select;d.panel=panel;d.area=area;tabLabel(d,path);docs.set(k,d);tabs.append(tab);editor.append(panel);active=k;selectedRoot=root.rootId;paintActive()}catch(e){if(id===epoch)operationError("file.open",e)}finally{openingFiles.delete(k)}}
+ async function openFile(root,path){if(batchBusy)return;const k=keyFor(device,path);if(docs.has(k)){active=k;selectedRoot=root.rootId;paintActive();return}if(docs.size+openingFiles.size>=C.tabMax||openingFiles.has(k))return;openingFiles.add(k);const id=epoch;setState("reading");try{const data=await readDocument(link,root.rootId,path,()=>id===epoch&&roots.has(root.rootId));if(id!==epoch||!roots.has(root.rootId)||docs.has(k))return;const d={...data,key:k,rootId:root.rootId};const tab=el("div","awTab"),select=el("button",null,path.split("\\").at(-1)),panel=el("div"),area=el("textarea");panel.style.height="100%";area.value=d.text;area.readOnly=!d.editable;area.spellcheck=false;area.setAttribute("aria-label",path.split("\\").at(-1));area.oninput=()=>{d.dirty=true;tab.dataset.dirty="true";setState("unsynced")};select.onclick=()=>{active=d.key;selectedRoot=d.rootId;paintActive()};tab.append(select,btn("close",()=>closeDoc(d),"close"));panel.append(area);d.view=mountEditor(area,path,{record});{const pageBar=el("div","awPage"),indicator=el("small"),prev=btn("previous",()=>void turnPage(false)),more=btn("next",()=>void turnPage(true));const update=()=>{pageBar.hidden=!d.large;panel.classList.toggle("awPaged",d.large);prev.disabled=!d.history.length||d.loadingChunk;more.disabled=d.next===null||d.loadingChunk;indicator.textContent=(d.start+1)+"–"+d.end+" / "+d.size+" B";area.readOnly=!d.editable};async function turnPage(forward){if(d.loadingChunk||d.pending||d.dirty&&!confirm(w("confirmDiscard")))return;d.loadingChunk=true;update();try{await (forward?nextChunk:previousChunk)(link,d);if(docs.get(d.key)===d){area.value=d.text;area.scrollTop=0;d.view.setPage(d.syntaxState,d.lineOffset);d.dirty=false;paintActive()}}catch{setState("error")}finally{d.loadingChunk=false;update()}}pageBar.append(prev,indicator,more);panel.prepend(pageBar);d.updatePage=update;update()}d.tab=tab;d.select=select;d.panel=panel;d.area=area;tabLabel(d,path);docs.set(k,d);tabs.append(tab);editor.append(panel);active=k;selectedRoot=root.rootId;paintActive()}catch(e){if(id===epoch)operationError("file.open",e)}finally{openingFiles.delete(k)}}
  async function createTerminal(){if(batchBusy)return;
  if(!terminalReady){try{const info=await link.request("local.status");terminalReady=info.terminalReady===true;terminalReason=info.terminalReason||""}catch{}if(!terminalReady){const key=terminalReason==="terminal_module_not_found"?"terminalModule":terminalReason==="terminal_native_load_failed"?"terminalNative":"terminalLoad";setState("error",w(key));if(confirm(w(key)+"\n"+w("terminalRepair")))configure();return}}let root=roots.get(selectedRoot)||roots.values().next().value;if(!root)root=await chooseRoot("directory");if(!root||!opened)return;if(docs.size+openingFiles.size>=C.tabMax||[...docs.values()].filter(d=>d.isTerminal).length>=C.terminal.maxSessions){setState("error",w("terminalFailed"));return}
  const id=epoch,key="terminal:"+crypto.randomUUID(),panel=el("div","awTerminal"),tab=el("div","awTab"),select=el("button",null,"PS "+(++terminalNumber)),d={key,rootId:root.rootId,path:root.absolutePath,panel,tab,select,isTerminal:true,terminalState:"reading"};tabLabel(d,select.textContent);d.terminal={};select.onclick=()=>{active=key;paintActive();d.terminal?.focus?.()};tab.append(select,btn("close",()=>void closeTerminal(d),"close"));docs.set(key,d);tabs.append(tab);editor.append(panel);active=key;paintActive();
@@ -287,7 +287,7 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
  }
  async function closeTerminal(d){if(batchBusy||!confirm(w("confirmTerminal")))return;try{if(!d.terminal?.close)throw Error("terminal_pending");await d.terminal.close();closeDoc(d,true)}catch(e){operationError("terminal.close",e)}}
  function closeDoc(d,force=false){if(!force&&(batchBusy||d.pending||d.loadingChunk))return;if(d.dirty&&!force&&!confirm(w("confirmDiscard")))return;const keys=[...docs.keys()],index=keys.indexOf(d.key);docs.delete(d.key);d.view?.dispose();d.tab.remove();d.panel.remove();if(active===d.key)active=keys[index+1]||keys[index-1]||null;paintActive()}
- async function reload(d){const id=epoch,version=d.version,rootId=d.rootId,path=d.path,original=d.area.value,clean=()=>id===epoch&&docs.get(d.key)===d&&d.version===version&&d.rootId===rootId&&d.path===path&&!d.dirty&&!d.pending&&!d.loadingChunk&&d.area.value===original&&sync.checked;const value=await readDocument(link,rootId,path,()=>id===epoch&&docs.get(d.key)===d);if(!clean()||value.large!==d.large){d.conflict=true;if(d.key===active)setState("unsynced");return}const {selectionStart,selectionEnd,scrollTop,scrollLeft}=d.area;Object.assign(d,value,{conflict:false});d.area.value=d.text;d.area.setSelectionRange(Math.min(selectionStart,d.text.length),Math.min(selectionEnd,d.text.length));d.area.scrollTop=scrollTop;d.area.scrollLeft=scrollLeft;d.view?.setPage(d.syntaxState,d.lineOffset);d.area.readOnly=!d.editable;d.updatePage?.();paintActive()}
+ async function reload(d){const id=epoch,version=d.version,rootId=d.rootId,path=d.path,original=d.area.value,clean=()=>id===epoch&&opened&&valid()&&document.visibilityState==="visible"&&docs.get(d.key)===d&&d.version===version&&d.rootId===rootId&&d.path===path&&!d.dirty&&!d.pending&&!d.loadingChunk&&d.area.value===original&&sync.checked&&!batchBusy&&!naming;const value=await readDocument(link,rootId,path,()=>id===epoch&&docs.get(d.key)===d);if(!clean()){if(docs.get(d.key)===d){d.conflict=true;if(d.key===active)setState("unsynced")}return false}const {selectionStart,selectionEnd,scrollTop,scrollLeft}=d.area;Object.assign(d,value,{conflict:false});d.area.value=d.text;d.area.setSelectionRange(Math.min(selectionStart,d.text.length),Math.min(selectionEnd,d.text.length));d.area.scrollTop=scrollTop;d.area.scrollLeft=scrollLeft;d.view?.setPage(d.syntaxState,d.lineOffset);d.area.readOnly=!d.editable;d.updatePage?.();paintActive();return true}
  async function save(d=docs.get(active)){if(!d||d.isTerminal||!d.dirty)return true;if(!d.editable||d.area.readOnly||d.pending||d.loadingChunk)return false;const value=d.area.value;d.pending=true;setState("reading");try{const content=encodeText(value,d.lineStyle);const result=await link.request(d.large?"file.patch":"file.write",{rootId:d.rootId,path:d.path,version:d.version,content,...(d.large?{offset:d.start,length:d.end-d.start}:{encoding:"base64"})});d.version=result.version;d.size=result.size;if(d.large){d.end=d.start+result.replacementBytes;d.next=d.end<d.size?d.end:null;d.updatePage?.()}d.text=value;d.dirty=d.area.value!==value;d.conflict=false;paintActive();return !d.dirty}catch(e){d.conflict=true;operationError("file.save",e);return false}finally{d.pending=false}}
  async function saveBatch(){let saved=0,failed=0;for(const d of [...docs.values()])if(!d.isTerminal&&d.dirty){if(await save(d))saved++;else failed++}return {saved,failed}}
  async function runBatch(operation,fn){if(batchBusy)return false;batchBusy=true;const chain=beginInteraction(record,C.events.action);let result={ok:false};try{result=await fn();return result.ok}finally{batchBusy=false;record(result.ok?"ui":"error",C.events.action,{chainId:chain.chainId,operation,...result,durationMs:Math.round(performance.now()-chain.start)});finishInteraction(record,chain,result.ok?"complete":"error");observeFrame(record,chain,()=>opened&&valid())}}
