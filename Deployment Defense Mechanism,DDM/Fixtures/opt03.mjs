@@ -1,1 +1,0 @@
-export const input={markdown:"# Heading\ntext\n```js\n# literal\n```\n## Second\n<svg><circle r='4'/></svg>\nend",text:Array.from({length:600},(_,i)=>"row "+(i+1)).join("\n"),names:["a.pdf","a.PDF","b.pptx","b.md","b.md.txt","c.txt","d.png","x．ｍｄ"],pages:[-1,0,1,2,10000,10001,"2","2.0"," 2 ","bad",null],colors:["#abc","#ffffff","rgb(24, 25, 26)","bad"]};
