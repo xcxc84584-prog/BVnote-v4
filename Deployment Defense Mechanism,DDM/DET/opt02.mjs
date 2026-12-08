@@ -29,14 +29,14 @@ for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
  const canonical=css=>page.evaluate(css=>{
    const style=document.createElement("style");style.textContent=css;document.head.append(style);
    const stream=[];function walk(rules,context=[]){for(const rule of rules){
-     if(rule.selectorText!==undefined&&rule.style){for(const property of rule.style){const priority=rule.style.getPropertyPriority(property);stream.push({key:JSON.stringify([context,rule.selectorText,property,priority]),value:rule.style.getPropertyValue(property)})}}
+     if(rule.selectorText!==undefined&&rule.style){for(const property of Array.from(rule.style)){const priority=rule.style.getPropertyPriority(property);stream.push({key:JSON.stringify([context,rule.selectorText,property,priority]),value:rule.style.getPropertyValue(property)})}}
      else if(rule.conditionText!==undefined&&rule.cssRules)walk(rule.cssRules,[...context,[rule.type,rule.conditionText]]);
      else stream.push({opaque:rule.cssText,context});
    }}walk(style.sheet.cssRules);style.remove();const seen=new Set(),kept=[];for(let i=stream.length-1;i>=0;i--){const r=stream[i];if(r.key){if(seen.has(r.key))continue;seen.add(r.key)}kept.push(r)}return kept.reverse()
  },css);
  const a=await canonical(old),b=await canonical(next);assert.equal(sha(JSON.stringify(a)),sha(JSON.stringify(b)),name+" canonical cascade differs");
  assert.notEqual(sha(JSON.stringify(a)),sha(JSON.stringify(await canonical(old+"\nbody{color:rgb(255,0,1)!important}")))),name+" negative control");
- let cases=0,nodes=0;const hashes=[];
+ let cases=0,nodes=0,visualCases=0;const hashes=[];
  // All six actual translations, palette API, responsive boundaries, and dynamic UI fixtures.
  for(const [i,locale] of config.locales.entries()){
    await page.setViewportSize(config.viewports[i%config.viewports.length]);
@@ -46,13 +46,24 @@ for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
    for(const scenario of config.scenarios){
      await page.evaluate(s=>{document.body.dataset.page=["menus","dialogs","manage"].includes(s)?"home":s;for(const e of document.querySelectorAll("main>section"))e.hidden=e.id!==document.body.dataset.page;for(const e of document.querySelectorAll("header nav"))e.hidden=s!=="menus";for(const e of document.querySelectorAll("dialog")){e.removeAttribute("open");if(s==="dialogs"&&["paletteDialog","repoDialog","permissionManagerDialog","localPSDialog","aiAgentConfigDialog"].includes(e.id))e.setAttribute("open","")}document.querySelector(".repoTableDirectory").dataset.management=s==="manage"?"delete":"";document.querySelector("#ddm-fixture").hidden=!["home","workspace","manage"].includes(s)},scenario);
      await page.evaluate(()=>document.activeElement?.blur());
-     const snap=()=>page.evaluate(()=>Array.from(document.querySelectorAll("*"),e=>{const rect=e.getBoundingClientRect(),styles=["", "::before","::after"].map(p=>{const cs=getComputedStyle(e,p||null);return Array.from(cs,k=>[k,cs.getPropertyValue(k)])});return [e.tagName,e.id,[rect.x,rect.y,rect.width,rect.height,e.scrollWidth,e.scrollHeight],styles]}));
+     const snap=()=>page.evaluate(async()=>{
+       const records=Array.from(document.querySelectorAll("*"),e=>{const rect=e.getBoundingClientRect(),styles=["", "::before","::after"].map(p=>{const cs=getComputedStyle(e,p||null);return Array.from(cs,k=>[k,cs.getPropertyValue(k)])});return [e.tagName,e.id,[rect.x,rect.y,rect.width,rect.height,e.scrollWidth,e.scrollHeight],styles]});
+       const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(v)))),b=>b.toString(16).padStart(2,"0")).join("");
+       return {count:records.length,hash:await hash(records),elements:await Promise.all(records.map(async r=>({element:r.slice(0,3),hash:await hash(r)})))}
+     });
      const set=css=>candidateStyle.evaluate((e,v)=>e.textContent=v,css);
-     await set(old);const x=await snap(),h=sha(JSON.stringify(x));await set(next);const y=await snap();const k=sha(JSON.stringify(y));if(h!==k){const i=x.findIndex((v,j)=>JSON.stringify(v)!==JSON.stringify(y[j]));throw Error(name+" "+locale+" "+scenario+" element "+JSON.stringify(x[i]?.slice(0,3))+" != "+JSON.stringify(y[i]?.slice(0,3)))}cases++;nodes+=x.length;hashes.push(h)
+     await set(old);
+     if(scenario==="menus"){const item=page.locator("#settings");if(await item.isVisible()){await item.hover();await page.keyboard.press("Tab")}}
+     await page.evaluate(()=>document.fonts.ready);
+     const x=await snap(),visual=scenario==="home";
+     const picture=visual?sha(await page.screenshot({animations:"disabled"})):null;
+     await set(next);const y=await snap();if(x.hash!==y.hash){const i=x.elements.findIndex((v,j)=>v.hash!==y.elements[j]?.hash);throw Error(name+" "+locale+" "+scenario+" element "+JSON.stringify(x.elements[i])+" != "+JSON.stringify(y.elements[i]))}
+     if(visual){assert.equal(sha(await page.screenshot({animations:"disabled"})),picture,name+" "+locale+" home screenshot mismatch");visualCases++}
+     cases++;nodes+=x.count;hashes.push(x.hash)
    }
    await stabilize.evaluate(e=>e.remove());await candidateStyle.evaluate(e=>e.remove());
  }
- report.engines.push({name,cases,nodes,canonicalDeclarations:a.length,hash:sha(hashes.join(""))});
+ report.engines.push({name,cases,nodes,visualCases,canonicalDeclarations:a.length,hash:sha(hashes.join(""))});
  }finally{await browser.close()}
 }
 console.log(JSON.stringify({event:"ddm.det",chainId:config.id,ok:true,...report},null,2));
