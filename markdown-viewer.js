@@ -10,7 +10,7 @@ export function canReadText(r){return r?.kind==="file"&&(/^(text\/plain|applicat
 export function indexMarkdown(text){
  text=text.replace(/\r\n|\r/g,"\n");const lines=text.split("\n"),blocks=[],headings=[],svg=svgRanges(text);let start=0,fence=null,math=null,offset=0,svgIndex=0;
  function flush(end){if(end<=start)return;blocks.push({start:start+1,end,source:lines.slice(start,end).join("\n")});start=end}
- for(let i=0;i<lines.length;i++){const line=lines[i],lineStart=offset;offset+=line.length+1;while(svgIndex<svg.length&&svg[svgIndex].end<=lineStart)svgIndex++;const range=svg[svgIndex],inSvg=!!range&&range.start<offset&&range.end>lineStart,continuesSvg=inSvg&&range.end>offset-1;const f=inSvg?null:line.match(/^ {0,3}(`{3,}|~{3,})/);
+ for(let i=0;i<lines.length;i++){const line=lines[i],lineStart=offset;offset+=line.length+1;while(svgIndex<svg.length&&svg[svgIndex].end<=lineStart)svgIndex++;let lastSvg=svgIndex;while(lastSvg+1<svg.length&&svg[lastSvg+1].start<offset)lastSvg++;const range=svg[svgIndex],inSvg=!!range&&range.start<offset&&range.end>lineStart,continuesSvg=inSvg&&svg[lastSvg].end>offset-1;const f=inSvg?null:line.match(/^ {0,3}(`{3,}|~{3,})/);
  if(f){if(!fence)fence=f[1];else if(f[1][0]===fence[0]&&f[1].length>=fence.length&&/^ {0,3}(`{3,}|~{3,})\s*$/.test(line))fence=null}
  if(!fence&&!f&&!math&&!inSvg){const h=line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);if(h){flush(i);headings.push({line:i+1,level:h[1].length,title:h[2],block:blocks.length})}}
  if(!fence&&!f&&!inSvg)math=mathBoundary(line,math);if(!fence&&!math&&!continuesSvg&&i-start+1>=C.chunkLines&&(line.trim()===""||i-start+1>=C.chunkLines*4))flush(i+1);
