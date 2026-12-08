@@ -8,6 +8,12 @@ export const storage = Object.freeze({
 
 export const repositories = Object.freeze({
   allowNestedSubRepositories: true,
+  tableDirectory: Object.freeze({
+    db:"cluster-note-table-directory",schema:1,rows:"rows",branches:"branches",state:"state",
+    modeKey:"cluster-note.table-directory.mode",channel:"cluster-note-table-directory",
+    rowPx:40,bufferRows:3,maxViewportPx:560,minViewportPx:160,viewportInsetPx:230,
+    events:Object.freeze({build:"repository_table_build",change:"repository_table_change",query:"repository_table_query",toggle:"repository_table_toggle",navigate:"repository_table_navigate",open:"repository_table_open"})
+  }),
   explorer: Object.freeze({
     indentPx: 14,
     maxIndentRatio: 0.30,
