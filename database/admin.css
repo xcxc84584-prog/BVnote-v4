@@ -40,3 +40,9 @@
 .db #systemPage .systemDivider{margin:0}
 .db #systemPage .systemAction p,.db #systemPage .panel>p{font-size:.8rem;color:var(--muted);margin:0}
 .db #systemPage .systemAction button{min-height:var(--system-control-size);min-width:var(--system-control-size);padding:4px}
+
+.db .accountManage{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:var(--system-control-size);padding:4px 6px;border:0;text-align:start;background:transparent}
+.db .accountListTools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.db #accountListRows{max-height:55dvh;overflow:auto}
+.db .accountListRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
+.db .accountListRow>div{display:grid;min-width:0;gap:2px}.db .accountListRow small{color:var(--muted);overflow-wrap:anywhere}.db .accountListRow button{flex:none;min-height:36px;padding:4px 8px}
