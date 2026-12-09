@@ -1,3 +1,4 @@
+import {accountLists,accountAccess} from "./account-lists.js";
 import {REMOTE_PATHS,routeRemote,invalidateRemote} from "./remote-agent-channel.js";
 export {RemoteAgentChannel} from "./remote-agent-channel.js";
 import {REMOTE_DEVICE_PATH,remoteDeviceControl} from "./remote-device-control.js";
@@ -57,17 +58,19 @@ async function handle(req,env){
  if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return respondAi(req)}
  if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return verifyAiKey(req)}
  if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);
- if(path===CORE.agentStorage.sessionPath&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"drive",sub:u.sub},CORE.agentStorage.sessionSeconds),sub:u.sub,expiresIn:CORE.agentStorage.sessionSeconds})}
+ if(path===CORE.agentStorage.sessionPath&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);if((await accountAccess(sql,u.sub)).blocked)return fail("account_blocked",403);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"drive",sub:u.sub},CORE.agentStorage.sessionSeconds),sub:u.sub,expiresIn:CORE.agentStorage.sessionSeconds})}
  if([CORE.agentAPI.grantPath,CORE.agentAPI.approvalPath,CORE.agentAPI.allowallPath,CORE.agentAPI.grantsPath,CORE.agentAPI.revokePath].includes(path)){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return agentControl(req,env,sql,c,(payload,seconds)=>token(env,payload,seconds))}
  if([CORE.agentAPI.pluginMCP.path,CORE.agentAPI.pluginMCP.apiPath].includes(path)){const plugin=await claims(req,env,"plugin_mcp");const c=plugin?.aud===CORE.agentAPI.pluginMCP.url?plugin:await claims(req,env,"agent_storage");if(!c||!await checkAgentGrant(sql,c))return challenge();return pluginMcp(req,env,sql,c)}
  if(path===CORE.agentAPI.basePath||path.startsWith(CORE.agentAPI.basePath+"/")){const c=await claims(req,env,"agent_storage");if(!c)return fail("unauthorized",401);if(!await checkAgentGrant(sql,c))return fail("grant_revoked",401);const op=path.slice(CORE.agentAPI.basePath.length+1);if(CORE.agentAPI.transferOperations.includes(op))return handleTransfer(req,env,sql,c,op);return handleAgentStorage(req,env,sql,c)}
  if(path===CORE.storageProvider.cloud.basePath||path.startsWith(CORE.storageProvider.cloud.basePath+"/")){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return handleRepositoryStorage(req,env,sql,c)}
  if(path.startsWith("/user/drive/")){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return handleDrive(req,env,sql,c.sub)}
- if(path==="/auth/user"&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"user",sub:u.sub},b.remember===true?2592000:43200),sub:u.sub})}
+ if(path==="/auth/user"&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);if((await accountAccess(sql,u.sub)).blocked)return fail("account_blocked",403);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"user",sub:u.sub},b.remember===true?2592000:43200),sub:u.sub})}
  if(path==="/auth/admin"&&method==="POST"){const b=await body(req);const bucket=Math.floor(Date.now()/300000);const ip=req.headers.get("CF-Connecting-IP")||"unknown";const k=b64(await crypto.subtle.sign("HMAC",await key(env),enc.encode(ip)));
  const [a]=await sql`INSERT INTO cn_admin_attempts(key,bucket,attempts) VALUES(${k},${bucket},1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN cn_admin_attempts.bucket=excluded.bucket THEN cn_admin_attempts.attempts+1 ELSE 1 END,bucket=excluded.bucket RETURNING attempts`;
  if(a.attempts>10)return fail("rate_limit",429);if(typeof env.ADMIN_PASSWORD!=="string"||env.ADMIN_PASSWORD.length<16||/[\x00-\x1f\x7f]/.test(env.ADMIN_PASSWORD))return fail("server_configuration",503);if(typeof b.password!=="string"||b.password.length>1024||!env.ADMIN_PASSWORD||!await equal(b.password,env.ADMIN_PASSWORD))return fail("invalid_password",401);return json({token:await token(env,{role:"admin"},3600)})}
  if(path.startsWith("/user/")){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);
+ if((await accountAccess(sql,c.sub)).blocked)return fail("account_blocked",403);
+ if(path==="/user/membership"&&method==="GET")return json(await accountAccess(sql,c.sub));
 
  if(path==="/user/feedback"&&method==="POST"){
  const b=await body(req);if(!validFeedback(b))return fail("invalid_feedback");
@@ -98,6 +101,7 @@ async function handle(req,env){
  if(path==="/user/logs"&&method==="DELETE"){await sql.transaction([sql`UPDATE cn_users SET cleared_at=now() WHERE id=${c.sub}`,sql`DELETE FROM cn_logs WHERE owner=${c.sub}`,sql`DELETE FROM cn_perf_latest WHERE owner=${c.sub}`,sql`DELETE FROM cn_perf_logs WHERE owner=${c.sub}`,sql`DELETE FROM cn_feedback_attachments WHERE owner=${c.sub}`]);return json({ok:true})}
  }
  if(path.startsWith("/admin/")){if(!await claims(req,env,"admin"))return fail("unauthorized",401);
+ if(path==="/admin/accounts")return accountLists(req,sql);
  if(path==="/admin/log-view/users"&&method==="GET"){
  const C=CORE.adminLogs,scope=p.searchParams.get("scope"),type=p.searchParams.get("type")||C.defaultSearch,q=(p.searchParams.get("q")||"").slice(0,C.queryMax),n=Number(q)||0,cursor=p.searchParams.get("cursor")||"",chain=scope==="chain";
  if(!C.scopes.includes(scope)||!C.searchTypes.includes(type))return fail("invalid_filter");
