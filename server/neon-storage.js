@@ -44,7 +44,7 @@ export async function handleNeonStorage(req,sql,owner,operation){
   const data=row?.result;if(!data||typeof data!=="object")return reply({error:"invalid_response"},502);
   if(data.error)return reply({error:data.error},codes[data.error]||400);
   if(typeof data.content==="string"){bytesOut=bytes(data.content);await paceCloudTransfer(sql,owner.sub,bytesOut)}
-  return reply(data,op==="create"||op==="mkdir"?201:200);
+  return reply(op==="status"?{...data,provider:"neon"}:data,op==="create"||op==="mkdir"?201:200);
  }catch(e){return reply({error:e.status?e.message:"server_error"},e.status||500)}
  finally{const durationMs=Date.now()-started;console.info(C.event,{trace,operation:Object.hasOwn(A.operations,op)?op:"unknown",status,durationMs,bytesIn,bytesOut});try{await sql`INSERT INTO cn_logs(owner,id,ts,kind,event,status,duration_ms,ok) SELECT id,${trace}::uuid,clock_timestamp(),${status<400?"http":"error"},${C.event+":"+ (Object.hasOwn(A.operations,op)?op:"unknown")+":"+trace},${status},${durationMs},${status<400} FROM cn_users WHERE id=${owner?.sub??""}`}catch{}}
 }
