@@ -325,6 +325,6 @@ BEGIN
   RETURN jsonb_build_object('session',u.id,'nextOffset',0,'total',n,'chunkBytes',p_chunk);
  END IF;
  RETURN jsonb_build_object('error','unknown_operation');
-END
-$$;
+END;
+$;
 COMMIT;
