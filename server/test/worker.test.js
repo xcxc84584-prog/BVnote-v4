@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker,{sanitize,validFeedback,validAdminSettings} from "../worker.js";
+import worker,{sanitize,validFeedback,validAdminSettings,validLogRange} from "../worker.js";
 const env={APP_ORIGIN:"https://xcxc84584-prog.github.io",DATABASE_URL:"postgresql://test:test@example.invalid/db",SESSION_SECRET:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="};
 test("reject cross-origin access",async()=>{const r=await worker.fetch(new Request("https://api.test/admin/users",{headers:{Origin:"https://other.test"}}),env);assert.equal(r.status,403)});
 test("reject unsigned admin and user calls",async()=>{for(const p of ["/admin/users","/user/logs"]){const r=await worker.fetch(new Request("https://api.test"+p),env);assert.equal(r.status,401)}});
@@ -20,3 +20,6 @@ test("admin settings and reset require authentication",async()=>{for(const [p,me
 test("settings validation rejects invalid or incomplete values",()=>{const b={retention_days:1,log_poll_seconds:15,read_attachment_hours:24};assert.equal(validAdminSettings(b),true);for(const p of [{retention_days:0},{log_poll_seconds:0},{log_poll_seconds:"15"},{read_attachment_hours:0},{read_attachment_hours:25}])assert.equal(validAdminSettings({...b,...p}),false);assert.equal(validAdminSettings({retention_days:1}),false)});
 
 test("non-usage logs retain bounded request and UI duration",()=>{const now=Date.now(),base={id:"6ec10d09-2731-4aaa-8fbc-a646d47448bd",ts:new Date(now).toISOString(),event:"permission_http"};for(const kind of ["http","ui","error","storage"]){assert.equal(sanitize({...base,kind,durationMs:123},now).duration_ms,123);assert.equal(sanitize({...base,kind,durationMs:-5},now).duration_ms,0);assert.equal(sanitize({...base,kind,durationMs:1.5},now).duration_ms,null)}});
+
+test("admin range validation is canonical, ordered and bounded",()=>{const start="2026-12-08T00:00:00.000Z",end="2026-12-09T00:00:00.000Z";assert.equal(validLogRange(start,end),true);assert.equal(validLogRange(end,start),false);assert.equal(validLogRange("2026-02-30T00:00:00.000Z",end),false);assert.equal(validLogRange("2024-01-01T00:00:00.000Z",end),false);assert.equal(validLogRange(null,end),false)});
+test("range export and active users endpoints remain admin-only",async()=>{for(const path of ["/admin/log-view/records?scope=global&all=1&export=1&from=2026-12-08T00:00:00.000Z&before=2026-12-09T00:00:00.000Z","/admin/performance/chart?metric=activeUsers&hours=1"])assert.equal((await worker.fetch(new Request("https://api.test"+path),env)).status,401)});

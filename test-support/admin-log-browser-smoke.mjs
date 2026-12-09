@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {resolve,sep,extname} from "node:path";
+import {chromium} from "playwright";
+const root=fileURLToPath(new URL("../",import.meta.url));
+const fixture=(await readFile(resolve(root,"database/index.html"),"utf8")).replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
+const server=createServer(async(req,res)=>{try{const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname);if(pathname==="/database/fixture"){res.writeHead(200,{"Content-Type":"text/html"});res.end(fixture);return}const path=resolve(root,"."+pathname);if(!path.startsWith(root.endsWith(sep)?root:root+sep))throw Error("invalid");res.writeHead(200,{"Content-Type":extname(path)===".css"?"text/css":extname(path)===".svg"?"image/svg+xml":"text/javascript"});res.end(await readFile(path))}catch{res.end()}});
+await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));let browser;
+try{browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844}});await page.goto("http://127.0.0.1:"+server.address().port+"/database/fixture");
+ await page.evaluate(async()=>{const {createLogView}=await import("/database/log-view.js");const $=id=>document.getElementById(id);$("adminLogin").hidden=true;$("admin").hidden=false;let inserted=false;const all=()=>Array.from({length:80},(_,i)=>({id:String(i+1).padStart(3,"0"),name:"User "+(i+1),record_count:200,ts:"2026-12-09T00:00:00Z"}));
+ window.insert=()=>inserted=true;const call=async path=>{const q=new URL(path,location.origin).searchParams;if(path.includes("/users?")){const rows=(inserted?[{id:"000",name:"New user",record_count:1},...all()]:all()).filter(x=>x.id>(q.get("cursor")||"")),batch=rows.slice(0,40);return {rows:batch,cursor:rows.length>40?batch.at(-1).id:null,total:{users:rows.length,requests:200,rps:1}}}return {rows:Array.from({length:200},(_,i)=>({id:String(i),kind:"ui",event:"event_"+i,ok:true,ts:"2026-12-09T00:00:00Z"})),cursor:null,before:"2026-12-09T00:00:00Z"}};
+ window.view=createLogView({call,t:k=>k,notice:()=>{},active:()=>true});await view.load();await view.load(true);const box=document.querySelector('[data-owner="060"]');box.querySelector(".serviceTreeToggle").click();window.savedBox=box;});
+ await page.waitForFunction(()=>document.querySelector('[data-owner="060"] .serviceHistoryRow'));
+ await page.evaluate(()=>{const box=window.savedBox,viewport=box.querySelector(".serviceEventViewport");window.scrollTo(0,window.scrollY+box.getBoundingClientRect().top-180);viewport.scrollTop=520});
+ await page.waitForFunction(()=>window.savedBox.querySelector(".serviceEventViewport").scrollTop>400);
+ const before=await page.evaluate(()=>({top:window.savedBox.getBoundingClientRect().top,inner:window.savedBox.querySelector(".serviceEventViewport").scrollTop}));await page.evaluate(async()=>{window.insert();await window.view.refresh()});
+ const after=await page.evaluate(()=>({same:document.querySelector('[data-owner="060"]')===window.savedBox,open:window.savedBox.querySelector(".serviceTreeToggle").getAttribute("aria-expanded"),top:window.savedBox.getBoundingClientRect().top,inner:window.savedBox.querySelector(".serviceEventViewport").scrollTop,last:!!document.querySelector('[data-owner="080"]'),newRow:!!document.querySelector('[data-owner="000"]')}));
+ assert.equal(after.same,true);assert.equal(after.open,"true");assert.equal(after.inner,before.inner);assert.ok(Math.abs(after.top-before.top)<3);assert.ok(after.last&&after.newRow);console.log("Admin log refresh preserves expanded row, nested scroll and loaded pages");
+ await page.evaluate(async()=>{const {createServiceStatus}=await import("/database/service-status.js");window.service=createServiceStatus({call:async()=>({ok:true,schema:true,average:3,users:3,points:[]}),t:k=>k,active:()=>true});document.getElementById("serviceMetric").value="activeUsers";window.service.localize()});
+ assert.equal(await page.locator("#serviceMetric").inputValue(),"activeUsers");assert.equal(await page.locator("#serviceAverageLabel").textContent(),"activeUsers");
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}

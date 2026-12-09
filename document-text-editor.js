@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0120";
-import {TextPieceDocument} from "./text-piece-document.js?v=0120";
-import {beginInteraction,finishInteraction} from "./foreground-performance.js?v=0120";
+import {CORE} from "./linkcore.js?v=0121";
+import {TextPieceDocument} from "./text-piece-document.js?v=0121";
+import {beginInteraction,finishInteraction} from "./foreground-performance.js?v=0121";
 const C=CORE.textViewer.editor;
 const el=(tag,cls="",text="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 export function attachDocumentEditor({t,record,dialog,body,position,total,go,button,hideView,showView,onSaved,onCancelled=()=>{}}){
