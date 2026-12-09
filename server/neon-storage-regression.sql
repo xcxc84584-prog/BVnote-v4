@@ -3,7 +3,7 @@ BEGIN;
 INSERT INTO cn_users(id,name,member_since) VALUES('neon-ci-a','A',now()),('neon-ci-b','B',now());
 INSERT INTO cn_users(id,name) VALUES('neon-ci-nonmember','N');
 DO $$
-DECLARE a uuid;b uuid;f uuid;v uuid;session uuid;r jsonb;g uuid:=gen_random_uuid();
+DECLARE a uuid;b uuid;f uuid;v uuid;session uuid;r jsonb;g uuid:=gen_random_uuid();rev text;original uuid;upload_id uuid;hashes jsonb;temp uuid;
 BEGIN
  r:=cn_neon_operation('neon-ci-nonmember','status','{}',16,4,1024,2,60);
  IF r->>'error' IS DISTINCT FROM 'member_required' THEN RAISE EXCEPTION 'nonmember accepted: %',r; END IF;
@@ -26,6 +26,36 @@ BEGIN
  IF r->>'done' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'completion receipt missing: %',r; END IF;
  r:=cn_neon_operation('neon-ci-a','read',jsonb_build_object('id',f),16,4,1024,2,60);
  IF r->>'content' IS DISTINCT FROM 'YWJjZGVm' THEN RAISE EXCEPTION 'final bytes differ: %',r; END IF;
+ -- A directory revision is stable until an actual child change.
+ r:=cn_neon_operation('neon-ci-a','list',jsonb_build_object('parentId',a),16,4,1024,2,60);
+ rev:=r->>'revision';v:=(r->'files'->0->>'version')::uuid;original:=v;
+ r:=cn_neon_operation('neon-ci-a','list',jsonb_build_object('parentId',a,'since',rev),16,4,1024,2,60);
+ IF r->>'revision' IS DISTINCT FROM rev OR jsonb_array_length(r->'changes')<>0 THEN RAISE EXCEPTION 'unchanged directory sent changes: %',r; END IF;
+ hashes:=jsonb_build_array(encode(sha256(convert_to('abcd','UTF8')),'hex'),encode(sha256(convert_to('XY','UTF8')),'hex'));upload_id:=gen_random_uuid();
+ r:=cn_neon_operation('neon-ci-a','upload_start',jsonb_build_object('id',f,'parentId',a,'name','a.md','version',v,'total',6,'hashes',hashes,'uploadId',upload_id),16,4,1024,2,60);
+ IF r->>'nextOffset' IS DISTINCT FROM '4' THEN RAISE EXCEPTION 'unchanged block not reused: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','upload_chunk',jsonb_build_object('session',upload_id,'offset',4,'content','WFk='),16,4,1024,2,60);
+ IF r->>'done' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'delta upload failed: %',r; END IF;
+ v:=(r->'file'->>'version')::uuid;
+ r:=cn_neon_operation('neon-ci-a','upload_start',jsonb_build_object('id',f,'parentId',a,'name','a.md','version',original,'total',6,'hashes',hashes,'uploadId',upload_id),16,4,1024,2,60);
+ IF r->>'done' IS DISTINCT FROM 'true' OR r->'file'->>'version' IS DISTINCT FROM v::text THEN RAISE EXCEPTION 'lost acknowledgement replayed upload: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','read',jsonb_build_object('id',f),16,4,1024,2,60);
+ IF r->>'content' IS DISTINCT FROM 'YWJjZFhZ' THEN RAISE EXCEPTION 'delta changed bytes differ: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','download_chunk',jsonb_build_object('id',f,'version',v,'offset',0,'length',4,'ifHash',hashes->>0),16,4,1024,2,60);
+ IF r->>'unchanged' IS DISTINCT FROM 'true' OR r ? 'content' THEN RAISE EXCEPTION 'identical block was retransmitted: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','list',jsonb_build_object('parentId',a,'since',rev),16,4,1024,2,60);
+ IF jsonb_array_length(r->'changes')<>1 OR r->'changes'->0->'file'->>'version' IS DISTINCT FROM v::text THEN RAISE EXCEPTION 'directory delta did not contain exactly the changed file: %',r; END IF;
+ rev:=r->>'revision';upload_id:=gen_random_uuid();
+ r:=cn_neon_operation('neon-ci-a','upload_start',jsonb_build_object('id',f,'parentId',a,'name','a.md','version',v,'total',6,'hashes',hashes,'uploadId',upload_id),16,4,1024,2,60);
+ IF r->>'done' IS DISTINCT FROM 'true' OR r->'file'->>'version' IS DISTINCT FROM v::text THEN RAISE EXCEPTION 'identical upload created a new version: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','upload_status',jsonb_build_object('session',upload_id),16,4,1024,2,60);
+ IF r->>'done' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'identical upload receipt missing: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','list',jsonb_build_object('parentId',a,'since',rev),16,4,1024,2,60);
+ IF jsonb_array_length(r->'changes')<>0 THEN RAISE EXCEPTION 'unchanged upload invalidated directory: %',r; END IF;
+ r:=cn_neon_operation('neon-ci-a','create',jsonb_build_object('parentId',a,'name','temp','content',''),16,4,1024,2,60);temp:=(r->'file'->>'id')::uuid;
+ r:=cn_neon_operation('neon-ci-a','trash',jsonb_build_object('id',temp,'confirm',true),16,4,1024,2,60);
+ r:=cn_neon_operation('neon-ci-a','list',jsonb_build_object('parentId',a,'since',rev),16,4,1024,2,60);
+ IF jsonb_array_length(r->'changes')<>2 OR r->'changes'->1->>'id' IS DISTINCT FROM temp::text OR r->'changes'->1->'file' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'deletion tombstone missing: %',r; END IF;
  INSERT INTO cn_neon_agent_grants(id,owner,root_id,permissions,expires_at) VALUES(g,'neon-ci-a',a,'["read"]',now()+interval '1 hour');
  r:=cn_neon_operation('neon-ci-a','trash',jsonb_build_object('id',f,'confirm',true),16,4,1024,2,60,g,'["read"]');
  IF r->>'error' IS DISTINCT FROM 'forbidden' THEN RAISE EXCEPTION 'read grant deleted content'; END IF;
