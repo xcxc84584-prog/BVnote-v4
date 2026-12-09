@@ -49,6 +49,7 @@ export async function exportStorageZip(root,owner,{progress=()=>{}}={}){
  return structuralLock(async()=>{await owned(root,owner);const base=await directory(root),rows=[],entries=[];let bytes=0;
  if(base)await enumerate(base,async(path,entry)=>{if(rows.length>=classicZipLimits.maxEntries-1)throw Error("archive_limit");const row={path,kind:entry.kind};if(entry.kind==="file"){const file=await entry.getFile();bytes+=file.size;if(bytes>classicZipLimits.maxBytes)throw Error("archive_limit");row.member="f"+entries.length+".bin";row.size=file.size;entries.push(await zipBlobEntry(row.member,file,()=>true))}rows.push(row);progress(rows.length,0)});
  const manifest=new Blob([JSON.stringify({schema:A.schema,owner,rows})],{type:"application/json"});
+ if(manifest.size>CORE.agentAPI.ai.documentReadBytes)throw Error("archive_limit");
  entries.unshift(await zipBlobEntry(A.manifest,manifest,()=>true));return makeZip(entries,classicZipLimits)});
 }
 export async function validateStorageZip(file,owner){
@@ -66,11 +67,11 @@ export async function importStorageZip(root,owner,rows,{progress=()=>{}}={}){
  // Stage both the new tree and a durable copy of the current tree outside repositories.
  // Never delete or rewrite the root manifest, selected path, or binding.
  const id=A.backupPrefix+crypto.randomUUID(),stage=await root.getDirectoryHandle(id,{create:true});
- let changing=false,restored=false;try{const incoming=await stage.getDirectoryHandle("incoming",{create:true}),backup=await stage.getDirectoryHandle("original",{create:true});let done=0;
+ let changing=false,restored=false,hadPrevious=false;try{const incoming=await stage.getDirectoryHandle("incoming",{create:true}),backup=await stage.getDirectoryHandle("original",{create:true});let done=0;
  for(const row of rows){if(row.kind==="directory")await child(incoming,row.path);else await put(incoming,row.path,row.blob);progress(++done,rows.length)}
- const previous=await directory(root);if(previous)await copy(previous,backup);
+ const previous=await directory(root);hadPrevious=!!previous;if(previous)await copy(previous,backup);
  changing=true;await remove(root,R.directory);await copy(incoming,await root.getDirectoryHandle(R.directory,{create:true}));changing=false;
- }catch(e){if(changing){try{const backup=await stage.getDirectoryHandle("original");await remove(root,R.directory);await copy(backup,await root.getDirectoryHandle(R.directory,{create:true}));restored=true}catch{throw Object.assign(Error("storage_restore_recovery"),{recovery:true})}}if(!changing||restored)try{await remove(root,id)}catch{}throw e}
+ }catch(e){if(changing){try{const backup=await stage.getDirectoryHandle("original");await remove(root,R.directory);if(hadPrevious)await copy(backup,await root.getDirectoryHandle(R.directory,{create:true}));restored=true}catch{throw Object.assign(Error("storage_restore_recovery"),{recovery:true})}}if(!changing||restored)try{await remove(root,id)}catch{}throw e}
  try{await remove(root,id)}catch{}return true;
  });
 }
