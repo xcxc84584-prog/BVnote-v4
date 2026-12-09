@@ -26,9 +26,9 @@ export async function pluginMcp(req,env,sql,claims){
  const schema=toolSchema(claims,name);if(Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):schema[k].type==="array"?!Array.isArray(args[k])||args[k].some(x=>typeof x!==schema[k].items?.type):typeof args[k]!==schema[k].type))||toolRequired(claims,name).some(k=>!Object.hasOwn(args,k))||(["trash","repo_delete","fs_delete"].includes(name)&&args.confirm!==true))return {error:"invalid_arguments"};
  if(remote(name)){
   if(name==="ps_execute"&&(args.confirm!==true||!args.command.trim()))return {status:400,data:{error:"invalid_command_or_confirmation"}};
-  const {deviceId,confirm,...parameters}=args;if(name==="repo_delete"||name==="fs_delete")parameters.confirm=confirm;
+  const {deviceId,confirm,chatId,...parameters}=args;if(name==="repo_delete"||name==="fs_delete")parameters.confirm=confirm;
   const path=name==="remote_devices"?REMOTE_DEVICE_PATH:name==="remote_status"?REMOTE_PATHS.status:REMOTE_PATHS.task;
-  const payload=name==="remote_devices"?{action:"list"}:name==="remote_status"?{deviceId}:{deviceId,operation:name,arguments:parameters,confirm};
+  const payload=name==="remote_devices"?{action:"list"}:name==="remote_status"?{deviceId}:{deviceId,operation:name,arguments:parameters,confirm,...(claims.provider==="neon"?{chatId}:{})};
   const request=new Request(new URL(path,req.url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const response=name==="remote_devices"?await remoteDeviceControl(request,sql,claims):await routeRemote(request,env,sql,claims);
   return {status:response.status,data:await response.json()};
