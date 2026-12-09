@@ -35,6 +35,7 @@ export async function handleNeonStorage(req,sql,owner,operation){
   if(!Object.hasOwn(A.operations,op))return reply({error:"unknown_operation"},404);
   const raw=await bounded(req.body,Math.ceil(A.chunkBytes/3)*4+A.maxBodyBytes);let b;try{b=JSON.parse(new TextDecoder().decode(raw))}catch{return reply({error:"invalid_json"},400)}
   if(owner.role!=="user"&&!owner.permissions?.includes(A.operations[op]))return reply({error:"forbidden"},403);
+  if(op==="download_chunk"&&b?.length===undefined)b.length=A.chunkBytes;
   if(!validNeonOperation(op,b))return reply({error:"invalid_request"},400);
   // Only server-verified subject is passed to the database procedure; no owner in request JSON is trusted.
   if(typeof b.content==="string")bytesIn=bytes(b.content);
