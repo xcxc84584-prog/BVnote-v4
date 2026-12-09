@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {CORE} from "../linkcore.js";
+import {B,hashBytes,encodeBytes,decodeBytes,pathOK,validateManifest,difference} from "../backup-contract.js";
+import {syncRepositoryBackup} from "../repository-backup.js";
+const missing=()=>new DOMException("Not found","NotFoundError");
+class FileHandle {
+ kind="file";data=new Blob([]);writes=0;fail=false;
+ constructor(name){this.name=name}
+ async getFile(){return this.data}
+ async createWritable(){const chunks=[];if(this.fail){this.fail=false;throw Error("injected write failure")}const self=this;return {write:async x=>chunks.push(x),close:async()=>{self.writes++;self.data=new Blob(chunks)},abort:async()=>{}}}
+}
+class Directory{
+ kind="directory";children=new Map();failName=null;
+ constructor(name){this.name=name}
+ async *entries(){yield* this.children.entries()}
+ async getDirectoryHandle(n,{create=false}={}){return this.get(n,create,Directory)}
+ async getFileHandle(n,{create=false}={}){if(create&&n===this.failName){this.failName=null;throw Error("injected write failure")}return this.get(n,create,FileHandle)}
+ get(n,create,T){if(!this.children.has(n)&&create)this.children.set(n,new T(n));const e=this.children.get(n);if(!e)throw missing();if(!(e instanceof T))throw new DOMException("Type mismatch","TypeMismatchError");return e}
+ async removeEntry(n,{recursive=false}={}){const e=this.children.get(n);if(!e)throw missing();if(e.kind==="directory"&&e.children.size&&!recursive)throw Error("not empty");this.children.delete(n)}
+}
+const owner="owner-a";
+async function write(dir,n,body){const f=await dir.getFileHandle(n,{create:true});f.data=new Blob([body]);return f}
+async function makeRoot(){const root=new Directory("root");await write(root,CORE.storage.manifest,JSON.stringify({owner,schema:CORE.schema}));await write(root,"outside","keep");return {root,dir:await root.getDirectoryHandle(CORE.repositories.directory,{create:true})}}
+function cloud(){let revision=null,active=new Map(),stage=null,session=null;const chunks=new Map(),ops=[];return {ops,get active(){return active},get revision(){return revision},call:async p=>{ops.push(p);switch(p.op){case"status":return {revision};case"list":assert.equal(p.revision,revision);return {rows:[...active.values()],cursor:null};case"begin":assert.equal(p.revision,revision);session=p.session;stage=new Map(active);return {session};case"missing":return {hashes:p.hashes.filter(h=>!chunks.has(h))};case"chunk":assert.equal(await hashBytes(decodeBytes(p.data)),p.hash);chunks.set(p.hash,p.data);return {ok:true};case"entry":{const {path,kind,size,hashes}=p;stage.set(path,{path,kind,size,hashes});return {ok:true}}case"remove":stage.delete(p.path);return {ok:true};case"commit":assert.equal(p.session,session);active=stage;stage=null;revision=session;return {revision};case"abort":stage=null;return {ok:true};case"read":assert.equal(p.revision,revision);return {data:chunks.get(p.hash),hash:p.hash};default:throw Error(p.op)}}}}
+const run=(root,mode,c,extra={})=>syncRepositoryBackup({root,owner,mode,call:c.call,...extra});
+test("delta upload sends only new chunks and deleted entries, no-op sends no data",async()=>{const {root,dir}=await makeRoot(),c=cloud(),prefix=new Uint8Array(B.chunkBytes).fill(8);await write(dir,"a",new Blob([prefix,"old"]));await write(dir,"delete","delete");await run(root,"upload",c);assert.equal(c.ops.filter(p=>p.op==="chunk").length,3);c.ops.length=0;await run(root,"upload",c);assert.ok(c.ops.every(p=>["status","list"].includes(p.op)));await write(dir,"a",new Blob([prefix,"new"]));await dir.removeEntry("delete");c.ops.length=0;await run(root,"upload",c);assert.equal(c.ops.filter(p=>p.op==="chunk").length,1);assert.ok(c.ops.some(p=>p.op==="remove"&&p.path==="delete"));assert.ok(!c.active.has("delete"))});
+test("delta download keeps unchanged handles, reuses chunks and deletes only differences",async()=>{const a=await makeRoot(),b=await makeRoot(),c=cloud(),prefix=new Uint8Array(B.chunkBytes).fill(9);await write(a.dir,"changed",new Blob([prefix,"new"]));await write(a.dir,"same","same");await a.dir.getDirectoryHandle("empty",{create:true});await run(a.root,"upload",c);await write(b.dir,"changed",new Blob([prefix,"old"]));const same=await write(b.dir,"same","same");await write(b.dir,"obsolete","remove");c.ops.length=0;await run(b.root,"download",c);assert.equal(c.ops.filter(p=>p.op==="read").length,1);assert.equal(await b.dir.getFileHandle("same"),same);assert.equal(same.writes,0);assert.ok(!b.dir.children.has("obsolete"));assert.equal((await b.dir.getDirectoryHandle("empty")).kind,"directory");assert.equal(await (await b.root.getFileHandle("outside")).data.text(),"keep");assert.equal(await (await b.dir.getFileHandle("changed")).data.slice(B.chunkBytes).text(),"new")});
+test("failed local publication restores the previous tree; empty cloud cannot wipe local files",async()=>{const a=await makeRoot(),b=await makeRoot(),c=cloud();await write(b.dir,"old","old");await assert.rejects(run(b.root,"download",c),/no_backup/);assert.ok(b.dir.children.has("old"));await write(a.dir,"new","new");await run(a.root,"upload",c);b.dir.failName="new";await assert.rejects(run(b.root,"download",c),/injected/);assert.equal(await (await b.dir.getFileHandle("old")).data.text(),"old");assert.ok(!b.dir.children.has("new"));assert.ok(![...b.root.children.keys()].some(x=>x.startsWith(B.backupPrefix)))});
+test("manifest rejects traversal, ambiguous names and missing parents",()=>{assert.equal(pathOK("../a"),false);assert.equal(pathOK("a\\b"),false);assert.equal(pathOK("中文/a"),true);assert.equal(pathOK("x/CON"),false);const row=path=>({path,kind:"directory",size:0,hashes:[]});assert.throws(()=>validateManifest([row("A"),row("a")]),/path_collision/);assert.throws(()=>validateManifest([row("missing/child")]),/invalid_parent/);assert.deepEqual(difference(new Map(),new Map([["x",row("x")]])).remove,[row("x")])});
+test("cancelled upload leaves active revision intact",async()=>{const {root,dir}=await makeRoot(),c=cloud();await write(dir,"a","first");await run(root,"upload",c);const revision=c.revision;await write(dir,"a","changed");const controller=new AbortController();await assert.rejects(run(root,"upload",c,{signal:controller.signal,progress:phase=>{if(phase==="transfer")controller.abort()}}));assert.equal(c.revision,revision);assert.ok(c.ops.some(p=>p.op==="abort"))});
+
+test("unresolved publication journal blocks another sync",async()=>{const {root}=await makeRoot(),c=cloud();const pending=await root.getDirectoryHandle(B.backupPrefix+"interrupted",{create:true});await write(pending,"recovery.json","{}");await assert.rejects(run(root,"upload",c),e=>e.recovery===true);assert.equal(c.ops.length,0)});

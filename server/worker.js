@@ -1,3 +1,4 @@
+import {repositoryBackup} from "./repository-backup.js";
 import {accountLists,accountAccess} from "./account-lists.js";
 import {REMOTE_PATHS,routeRemote,invalidateRemote} from "./remote-agent-channel.js";
 export {RemoteAgentChannel} from "./remote-agent-channel.js";
@@ -44,7 +45,7 @@ export function sanitize(e,now=Date.now()){
  const ts=Date.parse(e.ts);if(!Number.isFinite(ts)||ts>now+60000||ts<now-30*86400000)return null;
  return {id:e.id,ts:new Date(ts).toISOString(),kind:e.kind,event:e.event,status:Number.isInteger(e.status)&&e.status>=100&&e.status<=599?e.status:null,duration_ms:Number.isInteger(e.durationMs)?Math.max(0,Math.min(CORE.agentAPI.permissionPolicy.logDurationMaxMs,e.durationMs)):null,ok:typeof e.ok==="boolean"?e.ok:null};
 }
-async function cleanup(sql){await sql`WITH locked AS (SELECT owner,id FROM cn_feedback WHERE state='read' AND expires_at<=now() FOR UPDATE) DELETE FROM cn_feedback_attachments a USING locked f WHERE a.owner=f.owner AND a.feedback_id=f.id`;await sql`DELETE FROM cn_perf_latest WHERE ts<now()-((SELECT retention_days FROM cn_settings WHERE id=true)*interval '1 day')`;await sql`DELETE FROM cn_perf_logs WHERE ts<now()-((SELECT retention_days FROM cn_settings WHERE id=true)*interval '1 day')`;await sql`DELETE FROM cn_logs WHERE ts < now() - ((SELECT retention_days FROM cn_settings WHERE id=true) * interval '1 day')`;await sql`DELETE FROM cn_requests WHERE ts < now()-interval '2 minutes'`;await sql`DELETE FROM cn_admin_attempts WHERE bucket < floor(extract(epoch from now())/300)-1`}
+async function cleanup(sql){await sql`WITH locked AS (SELECT owner,id FROM cn_feedback WHERE state='read' AND expires_at<=now() FOR UPDATE) DELETE FROM cn_feedback_attachments a USING locked f WHERE a.owner=f.owner AND a.feedback_id=f.id`;await sql`DELETE FROM cn_perf_latest WHERE ts<now()-((SELECT retention_days FROM cn_settings WHERE id=true)*interval '1 day')`;await sql`DELETE FROM cn_perf_logs WHERE ts<now()-((SELECT retention_days FROM cn_settings WHERE id=true)*interval '1 day')`;await sql`DELETE FROM cn_logs WHERE ts < now() - ((SELECT retention_days FROM cn_settings WHERE id=true) * interval '1 day')`;await sql`DELETE FROM cn_requests WHERE ts < now()-interval '2 minutes'`;await sql`DELETE FROM cn_admin_attempts WHERE bucket < floor(extract(epoch from now())/300)-1`;const [b]=await sql`SELECT to_regprocedure('cn_backup_cleanup()') IS NOT NULL AS ready`;if(b.ready)await sql`SELECT cn_backup_cleanup()`}
 async function handle(req,env){
  const p=new URL(req.url),path=p.pathname,method=req.method;
  if(path==="/version"&&method==="GET")return json(releaseInfo(env));
@@ -70,6 +71,8 @@ async function handle(req,env){
  const [a]=await sql`INSERT INTO cn_admin_attempts(key,bucket,attempts) VALUES(${k},${bucket},1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN cn_admin_attempts.bucket=excluded.bucket THEN cn_admin_attempts.attempts+1 ELSE 1 END,bucket=excluded.bucket RETURNING attempts`;
  if(a.attempts>10)return fail("rate_limit",429);if(typeof env.ADMIN_PASSWORD!=="string"||env.ADMIN_PASSWORD.length<16||/[\x00-\x1f\x7f]/.test(env.ADMIN_PASSWORD))return fail("server_configuration",503);if(typeof b.password!=="string"||b.password.length>1024||!env.ADMIN_PASSWORD||!await equal(b.password,env.ADMIN_PASSWORD))return fail("invalid_password",401);return json({token:await token(env,{role:"admin"},3600)})}
  if(path.startsWith("/user/")){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);
+ if(path===CORE.storage.backup.accountPath&&method==="GET")return json(await accountAccess(sql,c.sub));
+ if(path===CORE.storage.backup.path)return repositoryBackup(req,sql,c.sub);
 
  if(path==="/user/feedback"&&method==="POST"){
  const b=await body(req);if(!validFeedback(b))return fail("invalid_feedback");
