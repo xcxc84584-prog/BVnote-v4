@@ -23,7 +23,7 @@ export async function pluginMcp(req,env,sql,claims){
  const invoke=async(name,args)=>{
  if(!Object.hasOwn(schemas,name)||!args||typeof args!=="object"||Array.isArray(args))return {error:"invalid_operation"};
  if(!allowed(claims,name))return {status:403,data:{error:"forbidden"}};
- const schema=toolSchema(claims,name);if(Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type))||toolRequired(claims,name).some(k=>!Object.hasOwn(args,k))||(["trash","repo_delete","fs_delete"].includes(name)&&args.confirm!==true))return {error:"invalid_arguments"};
+ const schema=toolSchema(claims,name);if(Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):schema[k].type==="array"?!Array.isArray(args[k])||args[k].some(x=>typeof x!==schema[k].items?.type):typeof args[k]!==schema[k].type))||toolRequired(claims,name).some(k=>!Object.hasOwn(args,k))||(["trash","repo_delete","fs_delete"].includes(name)&&args.confirm!==true))return {error:"invalid_arguments"};
  if(remote(name)){
   if(name==="ps_execute"&&(args.confirm!==true||!args.command.trim()))return {status:400,data:{error:"invalid_command_or_confirmation"}};
   const {deviceId,confirm,...parameters}=args;if(name==="repo_delete"||name==="fs_delete")parameters.confirm=confirm;
