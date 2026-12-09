@@ -11,13 +11,13 @@ function textBytes(value){if(typeof value!=="string"||value.length>C.artifactCha
 const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i>>>0});
 function updateCrc(c,bytes){for(const x of bytes)c=crcTable[(c^x)&255]^(c>>>8);return c}
 export function crc32(bytes){return (updateCrc(0xffffffff,bytes)^0xffffffff)>>>0}
-export async function zipBlobEntry(name,blob,valid){
+export async function zipBlobEntry(name,blob,valid,onBytes=()=>{}){
  const reader=blob.stream().getReader();let crc=0xffffffff;
  try{
   while(valid()){
    const {done,value}=await reader.read();
    if(done)return {name,blob,crc:(crc^0xffffffff)>>>0};
-   crc=updateCrc(crc,value);
+   crc=updateCrc(crc,value);onBytes(value.byteLength);
   }
   throw Error("archive_cancelled");
  }finally{await reader.cancel();reader.releaseLock()}
