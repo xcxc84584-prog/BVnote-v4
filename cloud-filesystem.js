@@ -8,7 +8,7 @@ const fail=(name,message=name)=>new DOMException(message,name);
 const invalid=()=>fail("InvalidStateError");
 function validateName(name){if(typeof name!=="string"||!name.trim()||name==="."||name===".."||/[\\/\x00-\x1f\x7f]/.test(name)||new TextEncoder().encode(name).length>A.maxName)throw new TypeError("Invalid entry name")}
 export function cloudError(code,status){
- const names={not_found:"NotFoundError",reauthorize:"NotAllowedError",unauthorized:"NotAllowedError",forbidden:"NotAllowedError",outside_scope:"NotAllowedError",root_protected:"NotAllowedError",provider_forbidden:"NotAllowedError",directory_not_empty:"InvalidModificationError",storage_conflict:"InvalidModificationError",version_conflict:"InvalidModificationError",binding_changed:"InvalidStateError",too_large:"QuotaExceededError",timeout:"TimeoutError"};
+ const names={member_required:"NotAllowedError",not_found:"NotFoundError",reauthorize:"NotAllowedError",unauthorized:"NotAllowedError",forbidden:"NotAllowedError",outside_scope:"NotAllowedError",root_protected:"NotAllowedError",provider_forbidden:"NotAllowedError",directory_not_empty:"InvalidModificationError",storage_conflict:"InvalidModificationError",version_conflict:"InvalidModificationError",binding_changed:"InvalidStateError",too_large:"QuotaExceededError",timeout:"TimeoutError"};
  return fail(names[code]||(status===401||status===403?"NotAllowedError":"UnknownError"),code||"cloud_request_failed");
 }
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -16,10 +16,10 @@ async function encode(blob){const bytes=new Uint8Array(await blob.arrayBuffer())
 function checkedFile(f){if(!f||typeof f.id!=="string"||!f.id||typeof f.name!=="string"||typeof f.mimeType!=="string")throw fail("DataError","invalid_metadata");return f}
 function sizeOf(f){const n=f.size==null?NaN:Number(f.size);if(!Number.isSafeInteger(n)||n<0||n>A.transferMaxBytes)throw fail("QuotaExceededError");return n}
 function checkVersion(f){if(f.version==null)throw fail("DataError","version_unavailable")}
-export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null}){
+export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null,basePath=C.cloud.basePath}){
  return async(op,body={},options={})=>{
   if(op!=="batch"&&!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
-  signal?.throwIfAborted();const started=performance.now(),requestId=crypto.randomUUID(),route=C.cloud.basePath+"/"+op;
+  signal?.throwIfAborted();const started=performance.now(),requestId=crypto.randomUUID(),route=basePath+"/"+op;
   const chainId=validStorageUUID(options.chainId)?options.chainId:getChain()?.chainId||crypto.randomUUID();let status=null,ok=false,trace=null,bytesIn=0,bytesOut=0;
   try{
    const token=await getToken();if(!token)throw fail("NotAllowedError","reauthorize");
@@ -130,11 +130,11 @@ class CloudWritable{
  async close(){if(this.state!=="open")throw invalid();this.state="closing";try{await this.queue;await this.file.commit(this.data,this.version,this.firstWrite);this.state="closed"}catch(e){this.state="failed";throw e}finally{this.data=new Blob()}}
  async abort(){if(this.state==="closing"||this.state==="closed")throw invalid();this.state="aborted";try{await this.queue}catch{}this.data=new Blob()}
 }
-export async function openCloudFilesystem({owner,request,rootId,cacheReads=false,record}){
+export async function openCloudFilesystem({owner,request,rootId,cacheReads=false,record,provider=C.providers.cloud}){
  if(typeof request!=="function")throw new TypeError("Storage request required");
  const status=await request("status",{}),id=status.folder?.id;
  if(rootId&&rootId!==id)throw invalid();
- const descriptor=storageDescriptor({provider:C.providers.cloud,owner,rootId:id}),ctx=new CloudContext(descriptor,request,{cacheReads,record});
+ const descriptor=storageDescriptor({provider,owner,rootId:id}),ctx=new CloudContext(descriptor,request,{cacheReads,record});
  const root=checkedFile((await ctx.call("metadata",{id})).file);
  if(root.id!==id||!folder(root))throw fail("TypeMismatchError");
  return {descriptor,root:makeHandle(ctx,root,null),dispose(){ctx.active=false;ctx.invalidateCaches()}};
