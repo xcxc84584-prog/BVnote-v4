@@ -5,7 +5,7 @@ import {handleRepositoryStorage} from "../repository-storage.js";
 const C=CORE.storageProvider.cloud,D=CORE.agentStorage;
 const owner={role:"user",sub:"owner"};
 const files={root:{id:"root",mimeType:D.folderMime},sub:{id:"sub",mimeType:D.folderMime,parents:["root"]},file:{id:"file",mimeType:"application/octet-stream",parents:["root"],version:"2"}};
-const sql=async()=>[{folder_id:"root",folder_name:C.directory}];
+const sql=async(strings)=>strings.join("").includes("transfer_cloud_next_at")?[{wait_ms:0}]:[{folder_id:"root",folder_name:C.directory}];
 const request=(op,b)=>new Request("https://example.test"+C.basePath+"/"+op,{method:"POST",body:JSON.stringify(b)});
 let writes=0;
 const fetcher=async(url,opts)=>{const u=new URL(url);if(opts?.method==="PATCH"){writes++;return Response.json({id:u.pathname.split("/").at(-1)})}if(u.searchParams.has("q"))return Response.json({files:[{id:"child"}]});return Response.json(files[u.pathname.split("/").at(-1)])};

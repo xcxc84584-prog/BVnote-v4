@@ -1,4 +1,5 @@
 import {CORE} from "../linkcore.js";
+import {readTransferSettings} from "./agent-transfer-settings.js";
 import {emptyPolicy,validScope,validatePolicy,previewPermission,visibleRules,guardCount,policyChangeKind,resetPolicy} from "../agent-permission-policy.js";
 const C=CORE.agentAPI.permissionPolicy;
 export async function permissionControl(req,sql,claims){
@@ -14,10 +15,10 @@ export async function permissionControl(req,sql,claims){
  if(!b||!C.actions.includes(b.action)||!validScope(b.scope))return reply({error:"invalid_request"},400);
  scope=b.scope;action=b.action;
  if(action==="audit"){const rows=await sql`SELECT ts,event,status,ok,duration_ms FROM cn_logs WHERE owner=${claims.sub} AND left(event,length(${"permission_saved:"+scope+":"}))=${"permission_saved:"+scope+":"} ORDER BY ts DESC LIMIT ${C.auditLimit}`;return reply({rows})}
- const [row]=await sql`SELECT revision,policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${scope}`;
+ const [row]=action==="list"?await sql`SELECT p.revision,p.policy,u.transfer_throughput_mib,u.transfer_limit_mib,u.transfer_revision FROM cn_users u LEFT JOIN cn_agent_permission_policies p ON p.owner=u.id AND p.scope=${scope} WHERE u.id=${claims.sub}`:await sql`SELECT revision,policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${scope}`;
  const revision=Number(row?.revision??0),policy=row?.policy??emptyPolicy();
  if(action==="status")return reply({revision,enabled:policy.enabled,ruleCount:visibleRules(policy).length,guardCount:guardCount(policy),executionReady:false,devicePaired:false});
- if(action==="list")return reply({revision,policy,executionReady:false});
+ if(action==="list")return reply({revision,policy,executionReady:false,transferSettings:readTransferSettings(row)});
  if(action==="preview")return reply(previewPermission(policy,b.requests));
  if(!Number.isSafeInteger(b.revision)||b.revision!==revision)return reply({error:"revision_conflict"},409);
  const updated=action==="reset"?resetPolicy(b.confirm):validatePolicy(b.policy,policy),next=revision+1,event="permission_saved:"+scope+":"+trace+":"+(action==="reset"?"reset":policyChangeKind(policy,updated));

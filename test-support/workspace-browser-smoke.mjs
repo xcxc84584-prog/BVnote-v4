@@ -18,10 +18,12 @@ try{
  await page.evaluate(async()=>{
   const {createWorkspace}=await import("/agent-workspace/index.js");const root="C:\\Project",file=root+"\\main.js",file2=root+"\\main.cpp";
   const items=[{kind:"directory",name:"src"},{kind:"file",name:"main.cpp"},{kind:"file",name:"main.js"}],data="const answer = 42;\n",events=[];
-  window.workspaceEvents=events;window.capacity=4;window.capacityWrites=[];window.writes=[];window.watchRevision=0;window.watchEvents=[];window.watchLists=[];window.watchRequests=0;window.externalChange=(name,kind="rename")=>{window.watchEvents.push({revision:++window.watchRevision,kind,relative:name})};
+  window.workspaceEvents=events;window.capacity=4;window.capacityWrites=[];window.transferSettings={throughputMiB:32,limitMiB:1024};window.writes=[];window.watchRevision=0;window.watchEvents=[];window.watchLists=[];window.watchRequests=0;window.externalChange=(name,kind="rename")=>{window.watchEvents.push({revision:++window.watchRevision,kind,relative:name})};
   const glyph=()=>{const node=document.createElement("span");node.className="agentGlyph";node.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor"/></svg>';return node};
   const request=async(method,args)=>{switch(method){
    case "local.status":return {deviceId:"fixture-device",authorized:true,terminalReady:false,workspaceCapabilities:["root.changes"],roots:[{rootId:"root1",revision:window.watchRevision,watching:true}]}; // old optional flag deliberately omitted
+   case "transfer.settings.status":return {...window.transferSettings};
+   case "transfer.settings.configure":Object.assign(window.transferSettings,args);return {...window.transferSettings};
    case "ps.scheduler.status":return {capacity:window.capacity,capacityLimit:16,active:0,queued:0,maxQueued:64};
    case "ps.scheduler.configure":window.capacity=args.capacity;window.capacityWrites.push(args.capacity);return {capacity:window.capacity,capacityLimit:16,active:0,queued:0,maxQueued:64};
    case "root.changes":{window.watchRequests++;await new Promise(resolve=>setTimeout(resolve,100));const cursor=args.cursors.find(x=>x.rootId==="root1")?.revision??0;return {deviceId:"fixture-device",authorized:true,terminalReady:false,roots:[{rootId:"root1",revision:window.watchRevision,watching:true,full:false,changes:window.watchEvents.filter(e=>e.revision>cursor)}]}}
@@ -49,16 +51,31 @@ try{
  const toolsMenu=page.locator(".awTools"),before=await toolsMenu.boundingBox();
  await toolsMenu.getByRole("button",{name:"Tool settings",exact:true}).click();
  assert.equal(await toolsMenu.getByRole("button",{name:"Save all",exact:true}).isVisible(),false);
+ assert.equal(await toolsMenu.locator("input[type=range]:visible").count(),0);
+ await toolsMenu.getByRole("button",{name:"PS window concurrency",exact:true}).click();
  await page.waitForFunction(()=>!document.querySelector("#awSchedulerCapacity").disabled);
+ assert.equal(await toolsMenu.locator("input[type=range]:visible").count(),1);
  const after=await toolsMenu.boundingBox();assert.equal(after.x,before.x);assert.equal(after.width,before.width);
  await page.locator("#awSchedulerCapacity").evaluate(e=>{e.value="14";e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))});
  await page.waitForFunction(()=>window.capacity===14);
- assert.equal(await toolsMenu.locator("output").textContent(),"14");
+ assert.equal(await toolsMenu.locator("output:visible").textContent(),"14");
  assert.ok(await page.evaluate(()=>window.workspaceEvents.some(e=>e[2]?.operation==="ps.scheduler.configure"&&e[2]?.phase==="saved"&&e[2]?.chainId)));
  await page.getByRole("button",{name:"Tools",exact:true}).click();
  await page.getByRole("button",{name:"Tools",exact:true}).click();
  assert.ok(await toolsMenu.getByRole("button",{name:"Save all",exact:true}).isVisible());
  await toolsMenu.getByRole("button",{name:"Tool settings",exact:true}).click();
+ await toolsMenu.getByRole("button",{name:"Throughput",exact:true}).click();
+ await page.waitForFunction(()=>!document.querySelector("#aw-throughputMiB").disabled);
+ assert.equal(await toolsMenu.locator("input[type=range]:visible").count(),1);
+ await page.locator("#aw-throughputMiB").evaluate(e=>{e.value="64";e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))});
+ await page.waitForFunction(()=>window.transferSettings.throughputMiB===64);
+ await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Tools",exact:true}).click();await toolsMenu.getByRole("button",{name:"Tool settings",exact:true}).click();
+ await toolsMenu.getByRole("button",{name:"Cumulative transfer limit",exact:true}).click();
+ await page.waitForFunction(()=>!document.querySelector("#aw-limitMiB").disabled);
+ await page.locator("#aw-limitMiB").evaluate(e=>{e.value="5";e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))});
+ await page.waitForFunction(()=>window.transferSettings.limitMiB===2048);
+ assert.equal(await toolsMenu.locator("output:visible").textContent(),"2 GiB");
+ await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Tools",exact:true}).click();await toolsMenu.getByRole("button",{name:"Tool settings",exact:true}).click();
  // Mock pinned external parser modules only; the actual viewer, fetch, version and download path remain real.
  await page.route("https://cdn.jsdelivr.net/npm/**",route=>{const u=route.request().url(),body=u.includes("/marked@")?'export const marked={parse:s=>"<p>"+s.replaceAll("&","&amp;").replaceAll("<","&lt;")+"</p>"}':u.includes("/dompurify@")?'export default {sanitize:s=>s}':'export default null';return route.fulfill({status:200,contentType:"text/javascript",headers:{"Access-Control-Allow-Origin":"*"},body})});
  await toolsMenu.getByRole("button",{name:"Agent tool specification",exact:true}).click();

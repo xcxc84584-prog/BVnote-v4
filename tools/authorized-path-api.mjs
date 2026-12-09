@@ -12,6 +12,16 @@ import {normalizePath,previewPermission,ruleExpired} from "../agent-permission-p
 import {createPathUploads} from "./path-upload.mjs";
 const C=CORE.agentAPI;
 const deny=code=>Object.assign(Error(code),{code});
+// FAT/exFAT may not support hard links. A same-volume .NET File.Move is exclusive,
+// unlike Node rename on Windows; never fall back on an existing destination.
+export async function publishNewFile(source,destination,{revalidate=async()=>{},linkFile=link,unlinkFile=unlink,moveFile=async(src,dst)=>{
+ const ps=path.win32.join(process.env.SystemRoot||"C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe");
+ await promisify(execFile)(ps,["-NoProfile","-NonInteractive","-Command","$ErrorActionPreference='Stop'; [IO.File]::Move($env:CLUSTER_WS_SRC,$env:CLUSTER_WS_DST)"],{windowsHide:true,timeout:C.permissionPolicy.timeoutMs,env:{...process.env,CLUSTER_WS_SRC:src,CLUSTER_WS_DST:dst}});
+}}={}){
+ await revalidate();
+ try{await linkFile(source,destination)}catch(e){if(!["EPERM","EOPNOTSUPP","ENOTSUP","ENOSYS","EXDEV","UNKNOWN"].includes(e.code))throw e;await revalidate();await moveFile(source,destination);return}
+ await unlinkFile(source);
+}
 const str={type:"string"},int={type:"integer"},bool={type:"boolean"};
 const uploadSpecs={fs_upload_start:{path:str,total:int,sha256:str,version:str},fs_upload_status:{session:str},fs_upload_chunk:{session:str,offset:int,content:str,sha256:str},fs_upload_finish:{session:str},fs_upload_abort:{session:str}};
 const specs={
@@ -27,7 +37,7 @@ const version=s=>createHash("sha256").update([s.dev,s.ino,s.size,s.mtimeNs,s.cti
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const stat=p=>lstat(p,{bigint:true});
 const metadata=(p,s)=>({path:p,kind:s.isDirectory()?"directory":"file",size:Number(s.size),version:version(s),modifiedTime:new Date(Number(s.mtimeMs)).toISOString()});
-export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],envStore=null,platform=process.platform}={}){
+export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],envStore=null,platform=process.platform,transferPolicy=null}={}){
  if(typeof loadPolicy!=="function")throw deny("policy_required");
  const tools=Object.entries(specs).map(([name,[mask,properties,required]])=>({name,description:"Local authorized filesystem: "+name,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:mask===8,destructiveHint:["fs_write","fs_delete"].includes(name)}}));
  const uploadTools=Object.entries(uploadSpecs).map(([name,properties])=>({name,description:"Staged local file upload: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="version"),additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:name==="fs_upload_finish"}}));
@@ -49,13 +59,13 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(previous&&JSON.stringify(previous.ancestors)!==JSON.stringify(ancestors))throw deny("file_changed");
  return {path:target,version:v,signature,ancestors};
  }
- const uploads=createPathUploads({record,authorize:snapshot,commit:async(target,source,total,sha256,guard=()=>{})=>{guard();
+ const uploads=createPathUploads({record,transferPolicy,authorize:snapshot,commit:async(target,source,total,sha256,guard=()=>{})=>{guard();
  const tmp=path.win32.join(path.win32.dirname(target.path),".cluster-"+randomUUID()+".tmp");
  const checkTemp=async()=>{guard();await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
  await checkTemp();const h=await open(tmp,"wx",0o600);let published=false;
- try{const data=Buffer.alloc(C.ai.readBytes),hash=createHash("sha256");let offset=0;while(offset<total){await checkTemp();const n=(await source.read(data,0,Math.min(data.length,total-offset),offset)).bytesRead;if(!n)throw deny("incomplete_upload");hash.update(data.subarray(0,n));let w=0;while(w<n){const k=(await h.write(data,w,n-w,offset+w)).bytesWritten;if(!k)throw deny("write_failed");w+=k}offset+=n}if(hash.digest("hex")!==sha256)throw deny("checksum_mismatch");await h.sync();const identity=await h.stat({bigint:true});await h.close();
+ try{const data=Buffer.alloc(C.chunkBytes),hash=createHash("sha256");let offset=0;while(offset<total){await checkTemp();const n=(await source.read(data,0,Math.min(data.length,total-offset),offset)).bytesRead;if(!n)throw deny("incomplete_upload");hash.update(data.subarray(0,n));let w=0;while(w<n){const k=(await h.write(data,w,n-w,offset+w)).bytesWritten;if(!k)throw deny("write_failed");w+=k}offset+=n}if(hash.digest("hex")!==sha256)throw deny("checksum_mismatch");await h.sync();const identity=await h.stat({bigint:true});await h.close();
  await checkTemp();guard();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
- if(target.version===undefined){await link(tmp,target.path);await unlink(tmp)}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
+ if(target.version===undefined){await publishNewFile(tmp,target.path,{revalidate:async()=>{await checkTemp();guard();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed")}})}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
  const queue=createReadWriteQueue(4),envAliases=new Map();
@@ -156,13 +166,13 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  }else if(name==="fs_read"){
  if(!x.s.isFile())throw deny("not_file");const offset=args.offset??0,length=args.length??C.ai.readBytes;
  if(offset<0||length<1||length>C.ai.readBytes)throw deny("invalid_range");
- const h=await open(x.p,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat({bigint:true});if(!s.isFile()||version(s)!==version(x.s))throw deny("file_changed");const data=Buffer.alloc(Math.min(length,Math.max(0,Number(s.size)-offset)));let n=0;while(n<data.length){const r=await h.read(data,n,data.length-n,offset+n);if(!r.bytesRead)break;n+=r.bytesRead}await recheck(x);bytes=n;const encoding=args.encoding??"base64";result={...metadata(target,s),offset,next:n>0&&offset+n<Number(s.size)?offset+n:null,encoding,content:data.subarray(0,n).toString(encoding)}}finally{await h.close()}
+ const h=await open(x.p,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const s=await h.stat({bigint:true});if(!s.isFile()||version(s)!==version(x.s))throw deny("file_changed");const data=Buffer.alloc(Math.min(length,Math.max(0,Number(s.size)-offset)));let n=0;while(n<data.length){const r=await h.read(data,n,data.length-n,offset+n);if(!r.bytesRead)break;n+=r.bytesRead}await transferPolicy?.pace(n,checkScope);await recheck(x);bytes=n;const encoding=args.encoding??"base64";result={...metadata(target,s),offset,next:n>0&&offset+n<Number(s.size)?offset+n:null,encoding,content:data.subarray(0,n).toString(encoding)}}finally{await h.close()}
  }else if(name==="fs_create"||name==="fs_write"){
  if(creating?x.s!==null:!x.s.isFile()||version(x.s)!==args.version)throw deny("file_conflict");
  const encoding=args.encoding??"utf8";if(encoding==="base64"&&!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(args.content))throw deny("invalid_content");
  if(args.content.length>Math.ceil(C.maxFileBytes/3)*4+C.maxFileBytes)throw deny("too_large");
  const data=Buffer.from(args.content,encoding);if(data.length>C.maxFileBytes)throw deny("too_large");bytes=data.length;
- await recheck(x,creating);
+ await transferPolicy?.pace(bytes,checkScope);await recheck(x,creating);
  // Exclusive creation; updates use a verified handle without truncating before checking identity.
  const h=await open(x.p,creating?"wx":constants.O_RDWR|(constants.O_NOFOLLOW||0),0o600);
  try{const s=await h.stat({bigint:true});if(!s.isFile()||!creating&&version(s)!==version(x.s)||s.nlink!==1n)throw deny("file_changed");
@@ -189,7 +199,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
   try{await checkStage(dest,undefined,target,tmp,guard);await verified(src,meta.version,guard);await copyFile(src,tmp,constants.COPYFILE_EXCL);identity=await stat(tmp);
    await verified(src,meta.version,guard);await checkStage(dest,undefined,target,tmp,guard);
    if(!same(identity,await stat(tmp))||!identity.isFile()||identity.nlink!==1n||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed");
-   await link(tmp,dest);await unlink(tmp);return metadata(dest,await stat(dest))
+   await publishNewFile(tmp,dest,{revalidate:async()=>{await checkStage(dest,undefined,target,tmp,guard);await verified(src,meta.version,guard);if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed")}});return metadata(dest,await stat(dest))
   }finally{await cleanTemp(tmp,identity)}
  }
  async function transfer(operation,args,guard=()=>{}){return serial(async()=>{
