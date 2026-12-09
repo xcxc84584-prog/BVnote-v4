@@ -1,4 +1,4 @@
-import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,bindTextViewer,editorBridge,lineJump} from "./document-viewer-core.js?v=0121";
+import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,bindTextViewer,editorBridge,lineJump,setTextLineTotal} from "./document-viewer-core.js?v=0121";
 import {attachDocumentEditor} from "./document-text-editor.js?v=0121";
 import {editableTextName} from "./text-piece-document.js?v=0121";
 import {CORE} from "./linkcore.js?v=0121";
@@ -21,7 +21,7 @@ export function createTextViewer({t,record}){
  function log(kind,event,extra={}){record(kind,"workspace_text_"+event,{chainId:chain,...extra})}
  function labels(){editor.label();color.labels();labelTextControls(ui,w,t("close"),2,6,7,[[pagePrev,w(6)],[pageNext,w(7)]]);footer()}
  function current(){return Math.min(index?.total||1,baseLine+Math.floor(scroll.scrollTop/C.rowPx))}
- function footer(){if(editor.active)return;editButton.disabled=!index?.done;total.textContent=w(5).replace("{n}",index?.total??"—");if(document.activeElement!==position)position.value=String(current());position.disabled=go.disabled=!index;query.disabled=prev.disabled=next.disabled=!index?.done}
+ function footer(){if(editor.active)return;editButton.disabled=!index?.done;setTextLineTotal(total,w(5).replace("{n}",index?.total??"—"));if(document.activeElement!==position)position.value=String(current());position.disabled=go.disabled=!index;query.disabled=prev.disabled=next.disabled=!index?.done}
  function save(){if(index&&key)write(C.positionKey+"."+key,{line:current(),x:scroll.scrollLeft})}
  function toggle(force){if(editor.active)return;side=force??!side;aside.hidden=!side;sideButton.setAttribute("aria-expanded",String(side));if(window.innerWidth>C.mobilePx)write(C.outlineKey,side);if(side)drawOutline();queue();if(chain)log("ui","outline",{open:side})}
  function drawOutline(){if(!index)return;outline.replaceChildren();const symbols=index.symbols,structured=symbols.length>0,count=structured?symbols.length:Math.ceil(index.total/C.indexStride);outlinePage=Math.min(outlinePage,Math.max(0,Math.ceil(count/C.outlinePage)-1));const start=outlinePage*C.outlinePage;for(let i=start;i<Math.min(count,start+C.outlinePage);i++){const row=el("div","mdOutlineRow"),b=button(structured?symbols[i].title+" · "+symbols[i].line:String(i*C.indexStride+1)+" – "+Math.min(index.total,(i+1)*C.indexStride),()=>{goLine(structured?symbols[i].line:i*C.indexStride+1);if(window.innerWidth<=C.mobilePx)toggle(false)});row.append(b);outline.append(row)}pagePrev.disabled=!outlinePage;pageNext.disabled=start+C.outlinePage>=count;lastOutline=(structured?'symbols:':'ranges:')+count}

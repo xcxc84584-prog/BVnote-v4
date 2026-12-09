@@ -27,13 +27,14 @@ export function textControls(ui,{back,toggle,hideSearch,step,jump,editor,edit,t,
 }
 export function mountTextShell(ui,color,{headExtras=[],searchExtras=[],sideExtras=[],bodyExtras=[],wrap=null}={}){
  const {dialog,head,name,search,query,status,body,foot,form,side,sideHead,scroll,closeButton,sideButton,sideClose,searchButton,searchClose,prev,next,editButton}=ui;
- sideHead.append(sideClose);side.append(...sideExtras);body.append(side,...bodyExtras,scroll);head.append(closeButton,name,...headExtras,searchButton,sideButton);search.append(query,...searchExtras,prev,next,searchClose);foot.append(form,editButton,color.element);
+ sideHead.append(sideClose);side.append(...sideExtras);body.append(side,...bodyExtras,scroll);head.append(closeButton,name,...headExtras,searchButton,sideButton);search.append(query,...searchExtras,prev,next,searchClose);foot.append(form,editButton,color.element);const layout=CORE.textViewer.toolbar;for(const [key,value] of Object.entries(layout))foot.style.setProperty("--text-tool-"+key.replace(/Px$/,"").replace(/[A-Z]/g,m=>"-"+m.toLowerCase()),value+"px");
  if(wrap)wrap.append(foot);dialog.append(head,search,status,body,wrap||foot);document.body.append(dialog);status.setAttribute("role","status");search.hidden=true
 }
+export function setTextLineTotal(output,value){output.textContent=value;output.title=value}
 export function labelTextControls(ui,w,close,positionIndex,prevIndex,nextIndex,extra=[]){
  const {closeButton,sideClose,searchClose,sideButton,searchButton,prev,next,sideLabel,query,position,go}=ui;
  labelButtons([[closeButton,close],[sideClose,close],[searchClose,close],[sideButton,w(0)],[searchButton,w(1)],[prev,w(prevIndex)],[next,w(nextIndex)],...extra]);
- sideLabel.textContent=w(0);query.placeholder=w(1);query.setAttribute("aria-label",w(1));position.setAttribute("aria-label",w(positionIndex));go.textContent=w(3)
+ sideLabel.textContent=w(0);query.placeholder=w(1);query.setAttribute("aria-label",w(1));position.setAttribute("aria-label",w(positionIndex));go.textContent=w(3);labelButtons([[go,w(3)]])
 }
 export function editorBridge(attach,ui,callbacks){
  const {dialog,body,position,total,go,editButton}=ui;let options=null,file=null;

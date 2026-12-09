@@ -84,6 +84,7 @@ export const textViewer = Object.freeze({
   searchDelayMs: 180,
   mobilePx: 720,
   outlineWidthPx: 260,
+  toolbar: Object.freeze({heightPx:44,minWidthPx:44,maxWidthPx:76,radiusPx:8,gapPx:4,maxGapPx:10,paddingPx:6}),
   positionKey: "cluster-note.text-position",
   outlineKey: "cluster-note.text-outline",
   extensions: Object.freeze("txt text log c cpp cc cxx h hpp py pyw js mjs cjs ts jsx tsx html htm css rs go asm s java kt cs ps1 sh bat json xml yaml yml toml ini sql csv conf gitignore cos".split(" ")),

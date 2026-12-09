@@ -1,3 +1,4 @@
+import {setTextLineTotal} from "./document-viewer-core.js?v=0121";
 import {CORE} from "./linkcore.js?v=0121";
 import {TextPieceDocument} from "./text-piece-document.js?v=0121";
 import {beginInteraction,finishInteraction} from "./foreground-performance.js?v=0121";
@@ -9,10 +10,10 @@ export function attachDocumentEditor({t,record,dialog,body,position,total,go,but
  let doc=null,opts=null,cleanIndex=null,active=false,busy=false,loading=false,epoch=0,rendering=false,again=false,raf=0,searchEpoch=0,searchTimer=0,chain=null,originalLine=1,rendered=new Map(),popupMode="";
  const makeButton=(label,fn)=>{const b=el("button","",t(label));b.type="button";b.onclick=fn;return b};
  scroll.style.setProperty("--file-editor-row",C.rowPx+"px");
- function label(){button.textContent=t(active?"fileEditorSave":"fileEditorEdit");if(active){button.disabled=busy||!doc?.done;position.disabled=go.disabled=!doc?.done||busy}}
+ function label(){button.textContent=t(active?"fileEditorSave":"fileEditorEdit");button.title=button.textContent;button.setAttribute("aria-label",button.textContent);if(active){button.disabled=busy||!doc?.done;position.disabled=go.disabled=!doc?.done||busy}}
  function note(key=""){status.hidden=!key;status.textContent=key?t(key):""}
  function lineAt(){if(!doc?.done)return 1;const row=Math.floor(logicalTop()/C.rowPx),i=doc.atRow(row);return Math.max(1,Math.min(doc.total,doc.blockLine(i)+Math.max(0,row-doc.blockRow(i))))}
- function footer(){if(!active)return;total.textContent=t("fileEditorTotal").replace("{n}",doc?.done?String(doc.total):"—");if(document.activeElement!==position)position.value=String(lineAt());label()}
+ function footer(){if(!active)return;setTextLineTotal(total,t("fileEditorTotal").replace("{n}",doc?.done?String(doc.total):"—"));if(document.activeElement!==position)position.value=String(lineAt());label()}
  function maxLogical(){return Math.max(0,(doc?.rows||1)*C.rowPx-scroll.clientHeight)}
  function maxPhysical(){return Math.max(0,Math.min(C.maxScrollPx,(doc?.rows||1)*C.rowPx)-scroll.clientHeight)}
  function logicalTop(){const max=maxPhysical();return max?scroll.scrollTop/max*maxLogical():0}
