@@ -15,6 +15,27 @@ try{
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
  const page=await browser.newPage({viewport});const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("unexpected browser dialog: "+d.type());await d.dismiss()});
  await page.goto("http://127.0.0.1:"+server.address().port+"/fixture");
+ // Exercise the shared document toolbar at narrow and wide screen sizes in all supported languages.
+ for(const width of (viewport.width<760?[320,390]:[viewport.width])){
+  await page.setViewportSize({width,height:viewport.height});
+  const results=await page.evaluate(async()=>{
+   const {textShell,textControls,mountTextShell,labelTextControls,setTextLineTotal}=await import("/document-viewer-core.js");
+   const {createDocumentColorSwitch}=await import("/document-color.js");
+   const {words}=await import("/agent-workspace/i18n.js");
+   const translations=[["zh-TW","前往","編輯","儲存","共 122 行","編程工作區"],["en","Go","Edit","Save","122 lines","Programming Workspace"],["fr","Aller","Modifier","Enregistrer","122 lignes","Espace de programmation"],["ja","移動","編集","保存","全 122 行","プログラミングワークスペース"],["es","Ir","Editar","Guardar","122 líneas","Espacio de programación"],["hi","जाएँ","संपादित करें","सहेजें","कुल 122 पंक्तियाँ","प्रोग्रामिंग कार्यस्थल"]];
+   const previous=document.documentElement.lang,results=[];
+   try{for(const md of [false,true])for(const [locale,go,edit,save,total,title] of translations){
+    document.documentElement.lang=locale;let jumps=0,edits=0;const ui=textControls(textShell(md),{back:()=>{},toggle:()=>{},hideSearch:()=>{},step:()=>{},jump:()=>jumps++,editor:()=>({active:false}),edit:()=>edits++,t:()=>edit,md});
+    const color=createDocumentColorSwitch({dialog:ui.dialog,format:md?"md":"text",record:()=>{}});const labelList=["Outline","Search","Line",go];labelTextControls(ui,i=>labelList[i]||"Line","Close",2,2,2);const wrap=document.createElement("div");wrap.className="mdFootWrap";mountTextShell(ui,color,md?{wrap}:{});
+    ui.dialog.showModal();ui.position.value="89";setTextLineTotal(ui.total,total);ui.editButton.hidden=false;
+    const inspect=()=>{const controls=[ui.position,ui.go,ui.editButton,color.element],r=controls.map(e=>e.getBoundingClientRect()),foot=ui.foot.getBoundingClientRect();return {heights:r.map(x=>x.height),widths:r.slice(0,3).map(x=>x.width),aligned:r.every(x=>Math.abs(x.top-r[0].top)<1),inside:r.every(x=>x.left>=foot.left-1&&x.right<=foot.right+1),countInside:ui.total.getBoundingClientRect().width>0,nowrap:getComputedStyle(ui.foot).flexWrap==="nowrap"}};
+    const view=inspect();ui.editButton.textContent=save;const editing=inspect();ui.form.requestSubmit();ui.editButton.click();const input=color.element.querySelector("input");const before=input.checked;input.click();const toggled=before!==input.checked;const fullLabel=ui.total.title===total&&!!input.getAttribute("aria-label");ui.editButton.hidden=true;const readOnly=ui.editButton.getBoundingClientRect().width===0;ui.dialog.close();ui.dialog.remove();
+    results.push({md,locale,view,editing,jumps,edits,toggled,fullLabel,readOnly,renamed:words(locale).title===title});
+   }}finally{document.documentElement.lang=previous}return results
+  });
+  for(const result of results){for(const phase of [result.view,result.editing]){assert.ok(phase.aligned&&phase.inside&&phase.countInside&&phase.nowrap,JSON.stringify({width,result}));assert.ok(phase.heights.every(n=>Math.abs(n-44)<1),JSON.stringify(result));assert.ok(phase.widths.every(n=>Math.abs(n-phase.widths[0])<1),JSON.stringify(result))}assert.ok(result.jumps===1&&result.edits===1&&result.toggled&&result.fullLabel&&result.readOnly&&result.renamed,JSON.stringify(result))}
+ }
+ await page.setViewportSize(viewport);
  await page.evaluate(async()=>{
   const {createWorkspace}=await import("/agent-workspace/index.js");const root="C:\\Project",file=root+"\\main.js",file2=root+"\\main.cpp";
   const items=[{kind:"directory",name:"src"},{kind:"file",name:"main.cpp"},{kind:"file",name:"main.js"}],data="const answer = 42;\n",events=[];

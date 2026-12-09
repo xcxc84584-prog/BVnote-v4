@@ -2,7 +2,7 @@ import {CORE} from "../linkcore.js?v=0121";
 // Named keys prevent accidental shifts when a translation changes.
 const rows=Object.freeze({
   "zh-TW": {
-    "title": "工作區",
+    "title": "編程工作區",
     "config": "Local Agent 配置",
     "offline": "Local Agent 尚未連線",
     "permission": "需要完整操作授權",
@@ -110,7 +110,7 @@ const rows=Object.freeze({
     "chatHome": "回到倉庫首頁"
   },
   "en": {
-    "title": "Workspace",
+    "title": "Programming Workspace",
     "config": "Local Agent setup",
     "offline": "Local Agent offline",
     "permission": "Full operation grant required",
@@ -218,7 +218,7 @@ const rows=Object.freeze({
     "chatHome": "Repository home"
   },
   "fr": {
-    "title": "Espace de travail",
+    "title": "Espace de programmation",
     "config": "Configuration Local Agent",
     "offline": "Local Agent hors ligne",
     "permission": "Autorisation complète requise",
@@ -326,7 +326,7 @@ const rows=Object.freeze({
     "chatHome": "Accueil des dépôts"
   },
   "ja": {
-    "title": "ワークスペース",
+    "title": "プログラミングワークスペース",
     "config": "Local Agent の設定",
     "offline": "Local Agent 未接続",
     "permission": "完全な操作権限が必要",
@@ -434,7 +434,7 @@ const rows=Object.freeze({
     "chatHome": "リポジトリのホーム"
   },
   "es": {
-    "title": "Espacio de trabajo",
+    "title": "Espacio de programación",
     "config": "Configurar Local Agent",
     "offline": "Local Agent desconectado",
     "permission": "Se requiere permiso completo",
@@ -542,7 +542,7 @@ const rows=Object.freeze({
     "chatHome": "Inicio de repositorios"
   },
   "hi": {
-    "title": "कार्यस्थान",
+    "title": "प्रोग्रामिंग कार्यस्थल",
     "config": "Local Agent सेटअप",
     "offline": "Local Agent ऑफ़लाइन",
     "permission": "पूर्ण अनुमति आवश्यक",

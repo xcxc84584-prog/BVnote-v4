@@ -1,4 +1,4 @@
-import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,labelButtons,bindTextViewer,editorBridge,lineJump} from "./document-viewer-core.js?v=0121";
+import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,labelButtons,bindTextViewer,editorBridge,lineJump,setTextLineTotal} from "./document-viewer-core.js?v=0121";
 import {attachDocumentEditor} from "./document-text-editor.js?v=0121";
 import {editableTextName} from "./text-piece-document.js?v=0121";
 import {svgRanges,protectSvg,decorateSvg} from "./markdown-svg.js?v=0121";
@@ -47,7 +47,7 @@ export function createMarkdownViewer({t,record}){
  const bridge=editorBridge(attachDocumentEditor,ui,{t,record,hideView:()=>{search.hidden=true;outline.hidden=true;grip.hidden=true;scroll.hidden=true;status.hidden=true},showView:()=>{scroll.hidden=false;status.hidden=false;applyOutline();updateFooter();queue()},onSaved:async(options,line,changed)=>{if(changed)await open({...options,initialLine:line},true);else goLine(line)}}),{editor}=bridge;
  function labels(){editor.label();const word=({"zh-TW":"下載",en:"Download",fr:"Télécharger",ja:"ダウンロード",es:"Descargar",hi:"डाउनलोड"})[document.documentElement.lang]||"Download";labelButtons([[downloadButton,word]]);colorSwitch.labels();labelTextControls(ui,w,w(12),4,10,11,[[go,w(3)]]);position.title=w(4);grip.setAttribute("aria-label",w(13));updateFooter()}
  function currentLine(){if(!tree||!data)return 1;const i=tree.at(scroll.scrollTop),b=data.blocks[i],fraction=Math.max(0,Math.min(.999,(scroll.scrollTop-tree.prefix(i))/tree.values[i]));return b.start+Math.floor((b.end-b.start+1)*fraction)}
- function updateFooter(){if(editor.active)return;editButton.disabled=!data;position.disabled=go.disabled=!data;const n=currentLine();lineLabel.textContent=({"zh-TW":"共 {t} 行",en:"of {t} lines",fr:"sur {t} lignes",ja:"全 {t} 行",es:"de {t} líneas",hi:"कुल {t} पंक्तियाँ"}[document.documentElement.lang]||"of {t} lines").replace("{t}",data?.total||"—");if(document.activeElement!==position)position.value=String(n)}
+ function updateFooter(){if(editor.active)return;editButton.disabled=!data;position.disabled=go.disabled=!data;const n=currentLine();setTextLineTotal(lineLabel,({"zh-TW":"共 {t} 行",en:"of {t} lines",fr:"sur {t} lignes",ja:"全 {t} 行",es:"de {t} líneas",hi:"कुल {t} पंक्तियाँ"}[document.documentElement.lang]||"of {t} lines").replace("{t}",data?.total||"—"));if(document.activeElement!==position)position.value=String(n)}
  function save(){if(data&&key)write(C.positionKey+"."+key,currentLine())}
  function estimate(b){return Math.max(56,(b.end-b.start+1)*22+16)}
  function anchor(){if(!tree)return null;const i=tree.at(scroll.scrollTop);return {i,f:Math.max(0,(scroll.scrollTop-tree.prefix(i))/tree.values[i])}}
