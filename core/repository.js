@@ -3,7 +3,9 @@ export const storage = Object.freeze({
   db: "cluster-note",
   store: "roots",
   pendingKey: "pending-directory",
-  manifest: ".cluster-note.json"
+  manifest: ".cluster-note.json",
+  pathDialog: Object.freeze({height:44,buttonHeight:36,gap:8,icon:14}),
+  archive: Object.freeze({schema:1,manifest:"storage.json",backupPrefix:".cluster-note-restore-",maxDepth:64,events:Object.freeze({export:"repository_zip_export",import:"repository_zip_import",restore:"repository_permission_restore"})})
 });
 
 export const repositories = Object.freeze({
