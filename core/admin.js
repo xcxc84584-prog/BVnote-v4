@@ -30,7 +30,11 @@ export const adminLogs = Object.freeze({
   revokeMs: 1000,
   exportPrefix: "cluster-note",
   rangeExport: Object.freeze({defaultHours:24,maxDays:365}),
-  activeMetric: "activeUsers"
+  activeMetric: "activeUsers",
+  registeredMetric: "registeredUsers",
+  memberScope: "members",
+  accountListsPath: "/admin/accounts",
+  accountIdMax: 256
 });
 
 export const feedback = Object.freeze({
