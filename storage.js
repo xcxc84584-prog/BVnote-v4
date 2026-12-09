@@ -15,7 +15,9 @@ export async function probeManagement(handle,{compact=false}={}){const result={c
 const S=CORE.storageProvider;
 const selectionKey=owner=>JSON.stringify([CORE.storage.store,S.descriptorSchema,owner]);
 const localKey=owner=>JSON.stringify([selectionKey(owner),S.providers.local]);
-export async function savedStorageSelection(owner){const d=await transaction("readonly",s=>s.get(selectionKey(owner)));if(!d||d.owner!==owner)return null;try{storageIdentity(d);return d}catch{return null}}
+function validSavedSelection(d,owner){if(!d||d.owner!==owner)return null;try{storageIdentity(d);return d}catch{return null}}
+export async function savedStorageSelection(owner){return validSavedSelection(await transaction("readonly",s=>s.get(selectionKey(owner))),owner)}
+export async function savedStorageBinding(owner){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction(CORE.storage.store,"readonly"),s=tx.objectStore(CORE.storage.store),root=s.get(owner),selection=s.get(selectionKey(owner));tx.oncomplete=()=>resolve({root:root.result||null,selection:validSavedSelection(selection.result,owner)});tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{d.close()}}
 export async function prepareStorageSelection(root,owner,descriptor){
  let d=descriptor;
  if(!d){const saved=await transaction("readonly",s=>s.get(localKey(owner)));const previous=Array.isArray(saved)?saved:saved?[saved]:[];let match=null;for(const candidate of previous){try{if(await root.isSameEntry(candidate.handle)){match=candidate;break}}catch{}}d=storageDescriptor({provider:S.providers.local,owner,rootId:match?.rootId||crypto.randomUUID()})}
@@ -38,9 +40,10 @@ export async function cloudManagementProbe(handle,descriptor,{record=()=>{},forc
 }
 
 // Owner/manifest and live permission are checked before this advisory cache is used.
+export function validLocalProbeMemory(saved,identity,now=Date.now()){return saved?.identity===identity&&saved.schema===S.cache.probeSchema&&Number.isFinite(saved.checkedAt)&&now>=saved.checkedAt&&now-saved.checkedAt<CORE.storage.initialization.localProbeMaxAgeMs&&managementComplete(saved.result)}
 export async function localManagementProbe(handle,descriptor,{record=()=>{},force=false,clock=Date.now}={}){
  const identity=storageIdentity(descriptor),key=JSON.stringify([CORE.storage.store,"local-management-probe",identity]);let saved=null;
  if(!force)try{saved=await transaction("readonly",s=>s.get(key))}catch{}
- if(saved?.identity===identity&&saved.schema===S.cache.probeSchema&&Number.isFinite(saved.checkedAt)&&clock()>=saved.checkedAt&&clock()-saved.checkedAt<CORE.storage.initialization.localProbeMaxAgeMs&&managementComplete(saved.result)){record("storage","storage_local_probe_memory",{ok:true,cache:"hit"});return {...saved.result,errors:[]}}
+ if(validLocalProbeMemory(saved,identity,clock())){record("storage","storage_local_probe_memory",{ok:true,cache:"hit"});return {...saved.result,errors:[]}}
  const result=await probeManagement(handle);try{await transaction("readwrite",s=>managementComplete(result)?s.put({identity,schema:S.cache.probeSchema,checkedAt:clock(),result},key):s.delete(key))}catch{}record("storage","storage_local_probe_memory",{ok:managementComplete(result),cache:"miss"});return result
 }
