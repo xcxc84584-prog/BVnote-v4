@@ -250,8 +250,8 @@ BEGIN
   IF NOT FOUND THEN RETURN jsonb_build_object('error','not_found'); END IF;
   IF p_op='list' THEN
    lim:=coalesce((p->>'pageSize')::integer,p_page);
-   SELECT coalesce(jsonb_agg(cn_neon_metadata(q) ORDER BY q.id),'[]'::jsonb) INTO out_rows FROM
-    (SELECT * FROM cn_neon_entries WHERE owner=p_owner AND parent_id=parent AND ((p->>'pageToken') IS NULL OR id>(p->>'pageToken')::uuid) ORDER BY id LIMIT lim+1) q;
+   SELECT coalesce(jsonb_agg(q.m ORDER BY q.id),'[]'::jsonb) INTO out_rows FROM
+    (SELECT ne.id,cn_neon_metadata(ne) AS m FROM cn_neon_entries ne WHERE ne.owner=p_owner AND ne.parent_id=parent AND ((p->>'pageToken') IS NULL OR ne.id>(p->>'pageToken')::uuid) ORDER BY ne.id LIMIT lim+1) q;
    cursor_id:=CASE WHEN jsonb_array_length(out_rows)>lim THEN out_rows->(lim-1)->>'id' ELSE NULL END;
    IF cursor_id IS NOT NULL THEN out_rows:=out_rows-lim; END IF;
    RETURN jsonb_build_object('files',out_rows,'nextPageToken',cursor_id);
