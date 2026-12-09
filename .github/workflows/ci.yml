@@ -143,3 +143,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f server/schema.sql
           psql -v ON_ERROR_STOP=1 -f server/migrations/20261210-account-lists.sql
           psql -v ON_ERROR_STOP=1 -f server/account-lists-regression.sql
+          psql -v ON_ERROR_STOP=1 -f server/migrations/20261210-neon-backup.sql
+          psql -v ON_ERROR_STOP=1 -f server/backup-regression.sql

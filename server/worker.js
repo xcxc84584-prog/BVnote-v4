@@ -1,3 +1,4 @@
+import {repositoryBackup} from "./repository-backup.js";
 import {accountLists,accountAccess} from "./account-lists.js";
 import {REMOTE_PATHS,routeRemote,invalidateRemote} from "./remote-agent-channel.js";
 export {RemoteAgentChannel} from "./remote-agent-channel.js";
@@ -70,6 +71,8 @@ async function handle(req,env){
  const [a]=await sql`INSERT INTO cn_admin_attempts(key,bucket,attempts) VALUES(${k},${bucket},1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN cn_admin_attempts.bucket=excluded.bucket THEN cn_admin_attempts.attempts+1 ELSE 1 END,bucket=excluded.bucket RETURNING attempts`;
  if(a.attempts>10)return fail("rate_limit",429);if(typeof env.ADMIN_PASSWORD!=="string"||env.ADMIN_PASSWORD.length<16||/[\x00-\x1f\x7f]/.test(env.ADMIN_PASSWORD))return fail("server_configuration",503);if(typeof b.password!=="string"||b.password.length>1024||!env.ADMIN_PASSWORD||!await equal(b.password,env.ADMIN_PASSWORD))return fail("invalid_password",401);return json({token:await token(env,{role:"admin"},3600)})}
  if(path.startsWith("/user/")){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);
+ if(path===CORE.storage.backup.accountPath&&method==="GET")return json(await accountAccess(sql,c.sub));
+ if(path===CORE.storage.backup.path)return repositoryBackup(req,sql,c.sub);
 
  if(path==="/user/feedback"&&method==="POST"){
  const b=await body(req);if(!validFeedback(b))return fail("invalid_feedback");

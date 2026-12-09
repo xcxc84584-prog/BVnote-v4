@@ -28,3 +28,6 @@ Before deploying a Worker with account-level transfer settings, back up Neon and
 
 ## Account administration
 Before deploying this revision apply `server/migrations/20261210-account-lists.sql` to the existing database. The migration preserves existing logs and initializes old account registration estimates from the earliest retained log. Unknown dates stay unknown; new accounts receive the database clock. No cloud storage or OAuth migration is included. Blacklist checks deny authenticated service requests and fresh Google sign-ins; local/offline files remain under device control.
+
+## Member-only Neon repository backups
+Apply `server/migrations/20261210-neon-backup.sql` after the account-list migration, before releasing the Worker. This is an independent owner-scoped snapshot store, not the legacy Drive or MCP storage. The active revision is only switched after validating paths, parent directories and all SHA-256 chunks; interrupted uploads leave the active revision intact. An expired staging session is discarded on the next upload. Limits are defined in CORE.storage.backup. Downloads replace differences only; local rollback staging is retained if recovery fails. Do not delete `.cluster-note-sync-*` recovery directories until the local repository is verified.
