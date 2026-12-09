@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0124";
+import {CORE} from "./linkcore.js?v=0125";
 export const B=CORE.storage.backup;
 export const hashOK=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 export const uuidOK=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);

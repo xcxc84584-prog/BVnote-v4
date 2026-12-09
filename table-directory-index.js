@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0124";
+import {CORE} from "./linkcore.js?v=0125";
 const C=CORE.repositories.tableDirectory;
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 const range=(owner,path)=>IDBKeyRange.bound([owner,path,0],[owner,path,Number.MAX_SAFE_INTEGER]);
