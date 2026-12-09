@@ -8,7 +8,7 @@ import {createRagSource,callRag,isRagText} from "../agent-rag.js";
 const W=CORE.workspace,R=CORE.repositories,A=CORE.agentAPI,fail=code=>Object.assign(Error(code),{code});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
-export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null}){
+export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null,transferPolicy=null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
  const queue=createReadWriteQueue(4);let rootCache=null;const transfers=new Map();
  async function execute(name,args,actor){
@@ -70,7 +70,7 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
     const transfer=async(op,args)=>{guard();const v=await fs.call("fs_upload_"+op,args,guard);guard();return v};
     const identity=JSON.stringify([context.owner,context.marker,context.scope,repo.toLowerCase(),actor.name]);
     if(name==="repo_upload_start"){
-     if(!args.name.trim()||Buffer.byteLength(args.name)>A.ai.fileNameBytes||/[\\/:\x00-\x1f]/.test(args.name)||!args.mime||args.mime.length>128||args.total<1||args.total>A.transferMaxBytes||!/^[a-f0-9]{64}$/.test(args.sha256))throw fail("invalid_attachment");
+     if(!args.name.trim()||Buffer.byteLength(args.name)>A.ai.fileNameBytes||/[\\/:\x00-\x1f]/.test(args.name)||!args.mime||args.mime.length>128||args.total<1||args.total>(transferPolicy?.limitBytes()??A.transferMaxBytes)||!/^[a-f0-9]{64}$/.test(args.sha256))throw fail("invalid_attachment");
      if(transfers.size>=A.maxActiveGrants)throw fail("upload_limit");
      await ensure(entries);await ensure(files);
      const row={...base(W.kinds.file),name:args.name,mime:args.mime,size:args.total};
