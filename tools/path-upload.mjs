@@ -30,7 +30,7 @@ export function createPathUploads({authorize,commit,now=Date.now,record=()=>{},t
  const target=await authorize(b.path,b.version);guard();
  const dir=await mkdtemp(path.join(tmpdir(),"cluster-upload-"));let handle;
  try{handle=await open(path.join(dir,"payload"),"wx+",0o600)}catch(e){await rm(dir,{recursive:true,force:true});throw e}
- try{guard()}catch(e){await handle.close().catch(()=>{});await rm(dir,{recursive:true,force:true});throw e}const s={id:randomUUID(),dir,handle,target,actor,total:b.total,sha256:b.sha256,offset:0,hash:createHash("sha256"),expiresAt:now()+A.uploadSessionSeconds*1000};sessions.set(s.id,s);
+ try{guard()}catch(e){await handle.close().catch(()=>{});await rm(dir,{recursive:true,force:true});throw e}const s={id:randomUUID(),dir,handle,target,actor,total:b.total,sha256:b.sha256,offset:0,durableOffset:0,hash:createHash("sha256"),expiresAt:now()+A.uploadSessionSeconds*1000};sessions.set(s.id,s);
  s.timer=setTimeout(()=>{const p=queue.then(()=>sessions.has(s.id)?drop(s):undefined);queue=p.catch(()=>{})},A.uploadSessionSeconds*1000);s.timer.unref?.();ok=true;return info(s)
  }
  const s=sessions.get(b.session);if(!s||s.actor!==actor)throw fail("upload_not_found");if(now()>=s.expiresAt){await drop(s);throw fail("upload_expired")}
@@ -41,7 +41,7 @@ export function createPathUploads({authorize,commit,now=Date.now,record=()=>{},t
  if(op==="chunk"){
  if(b.offset!==s.offset||typeof b.content!=="string"||b.content.length>Math.ceil(maxChunk/3)*4||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.content))throw fail("invalid_chunk");
  const data=Buffer.from(b.content,"base64");if(!data.length||data.length>maxChunk||s.offset+data.length>s.total||digest(data)!==b.sha256)throw fail("checksum_or_size_mismatch");
- try{await transferPolicy?.pace(data.length,guard);let pos=0;while(pos<data.length){guard();const w=await s.handle.write(data,pos,data.length-pos,s.offset+pos);if(!w.bytesWritten)throw fail("write_failed");pos+=w.bytesWritten}await s.handle.sync();guard()}catch(e){await drop(s);throw e}
+ try{await transferPolicy?.pace(data.length,guard);let pos=0;while(pos<data.length){guard();const w=await s.handle.write(data,pos,data.length-pos,s.offset+pos);if(!w.bytesWritten)throw fail("write_failed");pos+=w.bytesWritten}if(s.offset+data.length-s.durableOffset>=A.chunkBytes||s.offset+data.length===s.total){await s.handle.sync();s.durableOffset=s.offset+data.length}guard()}catch(e){await drop(s);throw e}
  s.hash.update(data);s.offset+=data.length;bytes=data.length;ok=true;return info(s)
  }
  if(op==="finish"){
