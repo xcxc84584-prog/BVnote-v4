@@ -92,7 +92,7 @@ export async function validateStorageZip(file,owner,{progress=()=>{},signal}={})
  check(signal);if(used.size!==members.size)invalid();return rows;
 }
 export async function importStorageZip(root,owner,rows,{progress=()=>{},signal}={}){
- const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);check(signal);
+ const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);check(signal);report("stage",0,rows.length,0,sizeOf(rows));
  const id=A.backupPrefix+crypto.randomUUID(),stage=await io("stage_create",()=>root.getDirectoryHandle(id,{create:true}));
  let changing=false,restored=false,hadPrevious=false;
  try{check(signal);const incoming=await io("stage_incoming",()=>stage.getDirectoryHandle("incoming",{create:true})),backup=await io("stage_backup",()=>stage.getDirectoryHandle("original",{create:true}));
