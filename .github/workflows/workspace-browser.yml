@@ -20,3 +20,4 @@ jobs:
       - run: node test-support/table-directory-browser-smoke.mjs
       - run: node test-support/document-editor-browser-smoke.mjs
       - run: node test-support/storage-archive-browser-smoke.mjs
+      - run: node test-support/admin-log-browser-smoke.mjs
