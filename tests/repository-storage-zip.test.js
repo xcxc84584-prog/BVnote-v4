@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {webcrypto} from "node:crypto";
+import {CORE} from "../linkcore.js?v=0120";
+import {makeZip,classicZipLimits,zipBlobEntry} from "../agent-artifacts.js?v=0120";
+import {exportStorageZip,validateStorageZip,importStorageZip} from "../repository-storage-zip.js?v=0120";
+if(!globalThis.crypto)Object.defineProperty(globalThis,"crypto",{value:webcrypto});
+const missing=()=>new DOMException("Not found","NotFoundError");
+class File {
+ kind="file";data=new Blob([]);
+ constructor(name){this.name=name}
+ async getFile(){return this.data}
+ async createWritable(){const chunks=[];return new WritableStream({write:x=>chunks.push(x),close:()=>{this.data=new Blob(chunks)}})}
+}
+class Directory {
+ kind="directory";children=new Map();
+ constructor(name){this.name=name}
+ async *entries(){yield* this.children.entries()}
+ async getDirectoryHandle(name,{create=false}={}){return this.get(name,create,Directory)}
+ async getFileHandle(name,{create=false}={}){return this.get(name,create,File)}
+ get(name,create,Type){if(!this.children.has(name)&&create)this.children.set(name,new Type(name));const e=this.children.get(name);if(!e)throw missing();if(!(e instanceof Type))throw Error("type");return e}
+ async removeEntry(name){if(!this.children.delete(name))throw missing()}
+}
+const owner="test-owner";
+async function write(dir,name,body){const f=await dir.getFileHandle(name,{create:true});f.data=new Blob([body]);return f}
+async function makeRoot(name){const root=new Directory(name);await write(root,CORE.storage.manifest,JSON.stringify({owner,schema:CORE.schema}));await write(root,"outside.txt","keep");return root}
+test("storage ZIP round trip preserves root path, root owner and unrelated files",async()=>{
+ const source=await makeRoot("C3"),target=await makeRoot("C5"),base=await source.getDirectoryHandle(CORE.repositories.directory,{create:true});
+ const id="repo_12345678-1234-1234-1234-123456789abc",repo=await base.getDirectoryHandle(id,{create:true});
+ await write(repo,CORE.repositories.manifest,JSON.stringify({owner,id,schema:CORE.repositories.schema}));
+ const files=await repo.getDirectoryHandle("files",{create:true});await write(files,"中文.txt","hello");await files.getDirectoryHandle("empty",{create:true});
+ const old=await target.getDirectoryHandle(CORE.repositories.directory,{create:true});await write(old,"old.txt","old");
+ const zip=await exportStorageZip(source,owner),rows=await validateStorageZip(zip,owner);await importStorageZip(target,owner,rows);
+ assert.equal(target.name,"C5");assert.equal(await (await (await target.getFileHandle("outside.txt")).getFile()).text(),"keep");
+ assert.deepEqual(JSON.parse(await (await (await target.getFileHandle(CORE.storage.manifest)).getFile()).text()),{owner,schema:CORE.schema});
+ const restored=await (await (await target.getDirectoryHandle(CORE.repositories.directory)).getDirectoryHandle(id)).getDirectoryHandle("files");assert.equal(await (await (await restored.getFileHandle("中文.txt")).getFile()).text(),"hello");assert.equal((await restored.getDirectoryHandle("empty")).kind,"directory");
+ await assert.rejects(()=>target.getDirectoryHandle(CORE.repositories.directory).then(d=>d.getFileHandle("old.txt")));assert.equal([...target.children].some(([k])=>k.startsWith(CORE.storage.archive.backupPrefix)),false);
+ await assert.rejects(()=>validateStorageZip(zip,"other-owner"));
+});
+test("reject malformed ZIP and manifest traversal before disk mutation",async()=>{
+ await assert.rejects(()=>validateStorageZip(new Blob(["not zip"]),owner));
+ const data=new Blob([JSON.stringify({schema:CORE.storage.archive.schema,owner,rows:[{path:[".."],kind:"directory"}]})]);
+ const zip=makeZip([await zipBlobEntry(CORE.storage.archive.manifest,data,()=>true)],classicZipLimits);
+ await assert.rejects(()=>validateStorageZip(zip,owner));
+});
+test("rollback keeps original tree when publishing incoming files fails",async()=>{
+ const source=await makeRoot("source"),dest=await makeRoot("target");
+ await write(await source.getDirectoryHandle(CORE.repositories.directory,{create:true}),"new.txt","new");
+ await write(await dest.getDirectoryHandle(CORE.repositories.directory,{create:true}),"old.txt","old");
+ const rows=await validateStorageZip(await exportStorageZip(source,owner),owner);
+ const original=dest.getDirectoryHandle.bind(dest);let inject=true;
+ dest.getDirectoryHandle=async(name,options)=>{const d=await original(name,options);if(name===CORE.repositories.directory&&options?.create&&inject){inject=false;d.getFileHandle=async()=>{throw Error("injected write failure")}}return d};
+ await assert.rejects(()=>importStorageZip(dest,owner,rows));const base=await original(CORE.repositories.directory);assert.equal(await (await (await base.getFileHandle("old.txt")).getFile()).text(),"old");
+});
+test("archive actions remain outside initialization layout",()=>{
+ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8"),setup=html.match(/<section id="setup"[\s\S]*?<\/section>/)?.[0],dialog=html.match(/<dialog id="repositoryDialog"[\s\S]*?<\/dialog>/)?.[0];
+ assert.ok(setup?.includes('class="setupActions storageChoices"'));assert.ok(!setup.includes("repositoryZipPicker"));assert.ok(dialog?.includes('class="repositoryPathActions"'));assert.ok(dialog.includes("repositoryZipPicker"));
+ const css=readFileSync(new URL("../style.css",import.meta.url),"utf8").split("/* Storage settings dialog only:").at(-1);assert.ok(css.includes("#repositoryDialog .repositoryPathActions"));assert.ok(!css.includes("#setup{"));
+});

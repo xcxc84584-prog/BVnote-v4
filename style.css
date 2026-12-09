@@ -652,3 +652,10 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 @media(min-width:768px){.repoTableDirectory{width:calc(min(100%,var(--repo-directory-width)) - 2 * var(--repo-directory-inset));max-width:none;margin:var(--repo-table-edge) auto;align-self:center;box-shadow:none}}
 :is(.headerMenu,.wsContext,.wsComposerActionMenu,.fileEditorPanel) :is(button,button *),:is(.headerMenu,.wsContext,.wsComposerActionMenu){user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .chatFileNameRow{display:flex;align-items:center;gap:var(--repo-form-gap)}.chatFileNameRow input{flex:1;min-width:0}.chatFileNameRow span{flex:none;color:var(--muted)}
+
+/* Storage settings dialog only: never alter #setup or the shared storageChoices layout. */
+#repositoryDialog #repositoryName{display:block;width:100%;min-height:var(--repository-path-height);padding:8px 12px;border:1px solid var(--border);border-radius:9px;font-size:18px;font-weight:600;color:var(--text);line-height:1.4;overflow-wrap:anywhere;margin:0 0 12px;text-align:left}
+#repositoryDialog .repositoryPathActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--repository-path-gap);width:100%}
+#repositoryDialog .repositoryPathActions .storageChoice{display:flex;flex-direction:row;align-items:center;justify-content:center;min-width:0;width:100%;height:auto;min-height:var(--repository-path-button-height);aspect-ratio:auto;padding:5px 4px;gap:5px;font-size:13px;line-height:1.25;border-radius:8px;white-space:normal;overflow-wrap:anywhere}
+#repositoryDialog .repositoryPathActions svg{width:var(--repository-path-icon);height:var(--repository-path-icon);flex:none}
+#repositoryDialog #repositoryStatus:not(:empty){font-size:12px;margin-top:8px;overflow-wrap:anywhere}#repositoryDialog #repositoryZipProgress{width:100%;height:5px;margin-top:10px;accent-color:var(--text)}
