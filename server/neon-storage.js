@@ -27,11 +27,11 @@ export async function handleNeonStorage(req,sql,owner,operation){
  const trace=crypto.randomUUID(),started=Date.now(),op=operation??new URL(req.url).pathname.slice(C.basePath.length+1);let status=500,bytesIn=0,bytesOut=0;
  const reply=(v,s=200)=>{status=s;return Response.json({ok:s<400,trace,...v},{status:s,headers:{"Cache-Control":"no-store"}})};
  try{
-  if(!owner?.sub||!(owner.role==="user"||owner.role==="agent_storage"&&owner.provider==="neon"))return reply({error:"unauthorized"},401);
+  if(!owner?.sub||!(owner.role==="user"||["agent_storage","plugin_mcp"].includes(owner.role)&&owner.provider==="neon"))return reply({error:"unauthorized"},401);
   if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
   if(!Object.hasOwn(A.operations,op))return reply({error:"unknown_operation"},404);
   const raw=await bounded(req.body,Math.ceil(A.chunkBytes/3)*4+A.maxBodyBytes);let b;try{b=JSON.parse(new TextDecoder().decode(raw))}catch{return reply({error:"invalid_json"},400)}
-  if(owner.role==="agent_storage"&&!owner.permissions?.includes(A.operations[op]))return reply({error:"forbidden"},403);
+  if(owner.role!=="user"&&!owner.permissions?.includes(A.operations[op]))return reply({error:"forbidden"},403);
   if(!validNeonOperation(op,b))return reply({error:"invalid_request"},400);
   // Only server-verified subject is passed to the database procedure; no owner in request JSON is trusted.
   if(typeof b.content==="string")bytesIn=bytes(b.content);
@@ -40,7 +40,7 @@ export async function handleNeonStorage(req,sql,owner,operation){
   if(!a||a.blacklisted_at)return reply({error:"forbidden"},403);
   if(!a.member_since)return reply({error:"member_required"},403);
   if(bytesIn)await paceCloudTransfer(sql,owner.sub,bytesIn);
-  const [row]=await sql`SELECT cn_neon_operation(${owner.sub},${op},${JSON.stringify(b)}::jsonb,${A.maxFileBytes}::int,${A.chunkBytes}::int,${A.transferMaxBytes}::bigint,${A.maxList}::int,${A.uploadSessionSeconds}::int,${owner.role==="agent_storage"?owner.jti:null}::uuid,${owner.role==="agent_storage"?JSON.stringify(owner.permissions):null}::jsonb) AS result`;
+  const [row]=await sql`SELECT cn_neon_operation(${owner.sub},${op},${JSON.stringify(b)}::jsonb,${A.maxFileBytes}::int,${A.chunkBytes}::int,${A.transferMaxBytes}::bigint,${A.maxList}::int,${A.uploadSessionSeconds}::int,${owner.role!=="user"?owner.jti:null}::uuid,${owner.role!=="user"?JSON.stringify(owner.permissions):null}::jsonb) AS result`;
   const data=row?.result;if(!data||typeof data!=="object")return reply({error:"invalid_response"},502);
   if(data.error)return reply({error:data.error},codes[data.error]||400);
   if(typeof data.content==="string"){bytesOut=bytes(data.content);await paceCloudTransfer(sql,owner.sub,bytesOut)}
