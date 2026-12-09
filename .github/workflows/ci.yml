@@ -115,3 +115,31 @@ jobs:
             try { Read-LocalAgentConfig (Join-Path (Get-Location) $file) | Out-Null } catch { if ($_.Exception.Message -ne 'existing_config_invalid') { throw }; $rejected=$true }
             if (-not $rejected) { throw 'damaged_config_accepted' }
           }
+
+  neon-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: cluster_note_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: test-only
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: cluster_note_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply schema and verify Neon storage transactions
+        run: |
+          psql -v ON_ERROR_STOP=1 -f server/schema.sql
+          psql -v ON_ERROR_STOP=1 -f server/migrations/20261209-member-neon.sql
+          psql -v ON_ERROR_STOP=1 -f server/neon-storage-regression.sql

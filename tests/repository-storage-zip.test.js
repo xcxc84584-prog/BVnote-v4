@@ -55,7 +55,7 @@ test("rollback keeps original tree when publishing incoming files fails",async()
 });
 test("archive actions remain outside initialization layout",()=>{
  const html=readFileSync(new URL("../index.html",import.meta.url),"utf8"),setup=html.match(/<section id="setup"[\s\S]*?<\/section>/)?.[0],dialog=html.match(/<dialog id="repositoryDialog"[\s\S]*?<\/dialog>/)?.[0];
- assert.ok(setup?.includes('class="setupActions storageChoices"'));assert.ok(!setup.includes("repositoryZipPicker"));assert.ok(dialog?.includes('class="repositoryPathActions"'));assert.ok(dialog.includes("repositoryZipPicker"));
+ assert.ok(setup?.includes('class="setupActions storageChoices"'));assert.ok(!setup.includes("repositoryZipPicker"));assert.ok(dialog?.includes('class="repositoryPathActions"'));assert.ok(!dialog.includes("repositoryZipPicker"));assert.ok(dialog.includes("repositoryExport"));
  const css=readFileSync(new URL("../style.css",import.meta.url),"utf8").split("/* Storage settings dialog only:").at(-1);assert.ok(css.includes("#repositoryDialog .repositoryPathActions"));assert.ok(!css.includes("#setup{"));
 });
 

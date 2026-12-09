@@ -1,32 +1,32 @@
-import {createChatFileDialog} from "./chat-file-dialog.js?v=0121";
-import {lazyViewer} from "./document-viewer-core.js?v=0121";
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0121";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0121";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0121";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0121";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0121";
-import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0121";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0121";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0121";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0121";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0121";
-import {performanceController} from "./performance-controller.js?v=0121";
-import {perf} from "./performance-monitor.js?v=0121";
-import {createTextViewer} from "./text-viewer.js?v=0121";
-import {isTextFile} from "./text-index.js?v=0121";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0121";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0121";
-import {transferEntries} from "./workspace-transfer.js?v=0121";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0121";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0121";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0121";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0121";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0121";
-import {CORE} from "./linkcore.js?v=0121";
-import {sameValue} from "./sync-conflicts.js?v=0121";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0121";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0121";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0121";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0122";
+import {lazyViewer} from "./document-viewer-core.js?v=0122";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0122";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0122";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0122";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0122";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0122";
+import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0122";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0122";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0122";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0122";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0122";
+import {performanceController} from "./performance-controller.js?v=0122";
+import {perf} from "./performance-monitor.js?v=0122";
+import {createTextViewer} from "./text-viewer.js?v=0122";
+import {isTextFile} from "./text-index.js?v=0122";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0122";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0122";
+import {transferEntries} from "./workspace-transfer.js?v=0122";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0122";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0122";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0122";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0122";
+import {readIndex,markDirty,commitDelta,compareEntries,validEntry} from "./workspace-index.js?v=0122";
+import {CORE} from "./linkcore.js?v=0122";
+import {sameValue} from "./sync-conflicts.js?v=0122";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0122";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0122";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0122";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -250,7 +250,7 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0121");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0122");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -421,8 +421,8 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
 
  select.onchange=()=>{clearTimeout(searchTimer);type=select.value;render()};for(const e of [query,from,to,ext])e.oninput=()=>{clearTimeout(searchTimer);const token=generation;searchTimer=setTimeout(()=>{if(token===generation&&repo)render()},C.performance.searchDebounceMs)};document.addEventListener("localechange",()=>{if(!splash.hidden)splashStatus.textContent=tr("indexLoading");else if(repo){const p=capturePosition();viewCache.clear();heightCache.clear();measuredRows.clear();imageDimensions.clear();render();restorePosition(p)}});
 
- let liveTimer=null,liveRunning=false,liveEpoch=0,liveSignature=null;
- function stopLive(){clearTimeout(liveTimer);liveTimer=null;liveEpoch++;liveSignature=null}
+ let liveTimer=null,liveRunning=false,liveEpoch=0,liveSignature=null,liveStamps=null;
+ function stopLive(reset=true){clearTimeout(liveTimer);liveTimer=null;liveEpoch++;if(reset){liveSignature=null;liveStamps=null}}
  function scheduleLive(delay=C.performance.liveRefreshMs){clearTimeout(liveTimer);if(!repo||localWorkspace||document.visibilityState!=="visible")return;liveTimer=setTimeout(()=>void refreshLive(),delay)}
  async function refreshLive(){
   if(liveRunning){scheduleLive();return}
@@ -433,19 +433,31 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   liveRunning=true;let changed=false,ok=false;const started=performance.now();
   try{
    // Directory signature catches concurrent writes even if the index dirty marker was cleared.
-   const stamps=[];for await(const [name,h] of entries.entries()){if(!valid())return;if(h.kind!=="file"||!name.endsWith(".json"))continue;const f=await h.getFile();stamps.push([name,f.lastModified,f.size])}
-   const signature=JSON.stringify(stamps.sort((a,b)=>a[0].localeCompare(b[0])));
-   if(!valid())return;if(signature===liveSignature){ok=true;return}
-   const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});
-   if(!valid()||next.failed)return;
+   let next,signature,updatedStamps=null;
+   if(entries.incrementalMetadata===true){
+    const metadata=await entries.listMetadata();if(!valid())return;
+    const files=metadata.filter(f=>f.mimeType!==CORE.agentStorage.folderMime&&/^[a-f0-9-]{36}\.json$/.test(f.name));
+    updatedStamps=new Map(files.map(f=>[f.name,f.version]));const map=new Map(initial.map(r=>[r.id+".json",r]));
+    const changedFiles=files.filter(f=>!liveStamps||liveStamps.get(f.name)!==f.version||!map.has(f.name));
+    for(const name of map.keys())if(!updatedStamps.has(name))map.delete(name);
+    for(let at=0;at<changedFiles.length;at+=C.loadConcurrency){const batch=await Promise.all(changedFiles.slice(at,at+C.loadConcurrency).map(async f=>{const h=await entries.getFileHandle(f.name),data=JSON.parse(await (await h.getFile({useListedMetadata:true})).text());if(!validEntry(data,f.name))throw Error("invalid_entry");return [f.name,data]}));if(!valid())return;for(const [name,row] of batch)map.set(name,row)}
+    signature=JSON.stringify([...updatedStamps].sort((a,b)=>a[0].localeCompare(b[0])));if(!changedFiles.length&&signature===liveSignature){ok=true;return}
+    next={rows:[...map.values()].sort(compareEntries),failed:0};
+   }else{
+    const stamps=[];for await(const [name,h] of entries.entries()){if(!valid())return;if(h.kind!=="file"||!name.endsWith(".json"))continue;const f=await h.getFile();stamps.push([name,f.lastModified,f.size])}
+    signature=JSON.stringify(stamps.sort((a,b)=>a[0].localeCompare(b[0])));
+    if(!valid())return;if(signature===liveSignature){ok=true;return}
+    next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});
+   }
+   if(!valid()||next.failed)return;if(updatedStamps)liveStamps=updatedStamps;
    changed=!sameValue(initial.slice().sort(compareEntries),next.rows.slice().sort(compareEntries));
    if(changed){const chatChanged=!sameValue(initial.filter(r=>!isPsLogRecord(r)).sort(compareEntries),next.rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries));pageCache.clear();if(!chatChanged){rows=next.rows;sortedRows=null;viewCache.clear();liveSignature=signature;ok=true;return}const position=capturePosition();rows=next.rows;indexState=null;indexWritable=false;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";logMessageRoles("live");render();if(position)restorePosition(position);else if(mode==="chat"){followTail=true;scrollTail();queueVirtual()}}
    liveSignature=signature;ok=true;
   }catch{}finally{liveRunning=false;if(changed||!ok&&token===generation)record("storage","workspace_live_refresh",{ok,changed,durationMs:Math.round(performance.now()-started)});scheduleLive()}
  }
- document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleLive(0);else stopLive()});
- window.addEventListener("pagehide",stopLive);
- function close(retain=false){if(chatFileDialog?.open)chatFileDialog.close();psLogViewer.close();stopLive();agentEnabled=false;agentFiles=false;cancelAgent("route");composerActions.dismiss("route");pickerGeneration=null;zipGeneration=null;if(!repo&&!loadChain)return;const cleanupStarted=performance.now();if(loadChain)endLoad(false,"cancelled");textViewer.close();mdViewer.close();pdfViewer.close();pptViewer.close();if(retain&&!localWorkspace&&repo&&baseDir&&indexWritable&&!busy){const position=capturePosition();pageCache.delete(repo.id);pageCache.set(repo.id,{owner:storageOwner,id:repo.id,root:workspaceRoot,baseDir,dir,files,rows,indexState,sortedRows,mode,position,history:history.slice(),draft:input.value,dimensions:new Map(imageDimensions),measured:new Map(measuredRows)});while(pageCache.size>pageCacheMax)pageCache.delete(pageCache.keys().next().value);}viewPositions=new WeakMap();expandedPsRecords.clear();if(!restoring&&!busy)storePosition();clearTimeout(searchTimer);sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";labelSignature="";removedIds.clear();followTail=false;packChoosing=false;batchMode="";batchIds.clear();workspaceRoot=null;localWorkspace=null;pendingCloudRefresh=null;cloudImageEpoch++;batchHead.hidden=batchBar.hidden=true;search.hidden=false;measuredRows.clear();imageDimensions.clear();restoreTarget=null;clearTimeout(positionTimer);restoreTicket++;restoring=false;positionOwner=null;composerActions.restoreMode(null);autonomyOwner=null;autonomyLevel=committedAutonomy=autonomy.defaultLevel;paintAutonomy();storageOwner=null;opening(false);resetRender();baseDir=null;indexState=null;changes.clear();indexWritable=true;list.style.minHeight="";list.style.display="";list.style.position="";list.classList.remove("wsVirtual");observer?.disconnect();history=[];imageCache.protect([]);imageCache.trim();pendingImages.clear();dismissContext();clearTimeout(holdTimer);generation++;decodeQueue.drain();repo=null;dir=files=null;rows=[];draft="";input.value="";fitInput();query.value=from.value=to.value=ext.value="";notice.textContent="";list.replaceChildren();clearUrls(urls);if(viewer.open)viewer.close();library.hidden=true;hideMenu();setBusy(false);perf.observe('workspaceCleanupMs',performance.now()-cleanupStarted)}
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleLive(0);else stopLive(false)});
+ window.addEventListener("pagehide",()=>stopLive(false));
+ function close(retain=false){if(chatFileDialog?.open)chatFileDialog.close();psLogViewer.close();const cachedLiveStamps=liveStamps,cachedLiveSignature=liveSignature;stopLive();agentEnabled=false;agentFiles=false;cancelAgent("route");composerActions.dismiss("route");pickerGeneration=null;zipGeneration=null;if(!repo&&!loadChain)return;const cleanupStarted=performance.now();if(loadChain)endLoad(false,"cancelled");textViewer.close();mdViewer.close();pdfViewer.close();pptViewer.close();if(retain&&!localWorkspace&&repo&&baseDir&&indexWritable&&!busy){const position=capturePosition();pageCache.delete(repo.id);pageCache.set(repo.id,{owner:storageOwner,id:repo.id,root:workspaceRoot,baseDir,dir,files,rows,indexState,sortedRows,mode,position,liveStamps:cachedLiveStamps,liveSignature:cachedLiveSignature,history:history.slice(),draft:input.value,dimensions:new Map(imageDimensions),measured:new Map(measuredRows)});while(pageCache.size>pageCacheMax)pageCache.delete(pageCache.keys().next().value);}viewPositions=new WeakMap();expandedPsRecords.clear();if(!restoring&&!busy)storePosition();clearTimeout(searchTimer);sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";labelSignature="";removedIds.clear();followTail=false;packChoosing=false;batchMode="";batchIds.clear();workspaceRoot=null;localWorkspace=null;pendingCloudRefresh=null;cloudImageEpoch++;batchHead.hidden=batchBar.hidden=true;search.hidden=false;measuredRows.clear();imageDimensions.clear();restoreTarget=null;clearTimeout(positionTimer);restoreTicket++;restoring=false;positionOwner=null;composerActions.restoreMode(null);autonomyOwner=null;autonomyLevel=committedAutonomy=autonomy.defaultLevel;paintAutonomy();storageOwner=null;opening(false);resetRender();baseDir=null;indexState=null;changes.clear();indexWritable=true;list.style.minHeight="";list.style.display="";list.style.position="";list.classList.remove("wsVirtual");observer?.disconnect();history=[];imageCache.protect([]);imageCache.trim();pendingImages.clear();dismissContext();clearTimeout(holdTimer);generation++;decodeQueue.drain();repo=null;dir=files=null;rows=[];draft="";input.value="";fitInput();query.value=from.value=to.value=ext.value="";notice.textContent="";list.replaceChildren();clearUrls(urls);if(viewer.open)viewer.close();library.hidden=true;hideMenu();setBusy(false);perf.observe('workspaceCleanupMs',performance.now()-cleanupStarted)}
  function logMessageRoles(source){
   const started=performance.now();
   let legacy=0,unknown=0,agent=0,system=0;
@@ -457,12 +469,12 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   }
   record(unknown?"error":"storage","workspace_message_roles",{ok:!unknown,source,legacy,unknown,agent,system,count:rows.length,durationMs:Math.round(performance.now()-started)});
  }
- async function open(root,owner,row,bridge=null){const openStarted=performance.now();const identity=repositoryStorageIdentity(root,owner),entry=pageCache.get(row.id);let cached=!bridge&&entry?.owner===identity?entry:null;if(cached)pageCache.delete(row.id);close();localWorkspace=bridge;workspaceRoot=root;repo=row;positionOwner=owner;composerActions.restoreMode(owner);restoreAutonomy();paintAutonomy();storageOwner=identity;imageCache.enter(identity,row.id);beginLoad();if(cached){const g=generation;try{await cached.baseDir.getFileHandle(C.indexDirty);cached=null}catch(e){if(e.name!=="NotFoundError")cached=null}if(g!==generation||repo!==row||positionOwner!==owner)return false}if(cached){labels();setBusy(false);advanceOpening(0);advanceOpening(1);advanceOpening(2);baseDir=cached.baseDir;dir=cached.dir;files=cached.files;rows=cached.rows;record("storage","workspace_message_roles_cache",{ok:true,count:rows.length});indexState=cached.indexState;sortedRows=cached.sortedRows;mode=cached.mode;history=cached.history;draft=cached.draft;input.value=draft;imageDimensions=cached.dimensions;measuredRows=cached.measured;library.hidden=false;applyPosition(cached.position||savedPosition(mode));advanceOpening(3);render();advanceOpening(4);restorePosition(cached.position||savedPosition(mode));await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(repo!==row||positionOwner!==owner)return false;advanceOpening(5);endLoad(true,"hit");perf.observe("chatLoadMs",performance.now()-openStarted);record("ui","workspace_page_cache_hit");scheduleLive();return true}opening(true);mode="chat";type="keyword";library.hidden=false;labels();title.textContent=row.name;setBusy(true);notice.textContent=tr("indexLoading");const token=generation,started=performance.now();try{advanceOpening(1);const base=await workspaceDirectory(root,owner,row.id);if(token!==generation)return;advanceOpening(2);const readOnly=!!mirrorPush;const [d,f]=await Promise.all([base.getDirectoryHandle(C.entries,{create:!readOnly}),base.getDirectoryHandle(CORE.repositories.files,{create:!readOnly})]);const index=await readIndex(base,d,n=>{if(token===generation){notice.textContent=tr("indexLoading")+" "+n;splashStatus.textContent=notice.textContent}},()=>token!==generation,{forceScan:!!bridge,readOnly:!!bridge||readOnly});if(token!==generation)return;const merged=bridge?await bridge.overlay(index.rows):index.rows;if(token!==generation)return;advanceOpening(3);baseDir=base;dir=d;files=f;rows=merged.sort(compareEntries);logMessageRoles(index.hit?"index":"scan");sortedRows=rows.slice();indexState=index.state;indexWritable=!index.failed;const failed=index.failed;record("storage","workspace_index_"+(index.hit?"hit":"rebuild"),{ok:!failed,durationMs:Math.round(performance.now()-started)});notice.textContent=failed?tr("partialLoad"):"";perf.observe("chatLoadMs",performance.now()-started);log("list",!failed,started);const p=savedPosition("chat");applyPosition(p);render();advanceOpening(4);restorePosition(p);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(token===generation&&!failed){advanceOpening(5);endLoad(true,index.hit?"hit":"miss");scheduleLive();return true}}catch{if(token===generation){notice.textContent=t("failed");log("list",false,started)}}finally{if(token===generation){if(loadChain)endLoad(false,"miss");setBusy(false);opening(false);queueVirtual()}}}
+ async function open(root,owner,row,bridge=null){const openStarted=performance.now();const identity=repositoryStorageIdentity(root,owner),entry=pageCache.get(row.id);let cached=!bridge&&entry?.owner===identity?entry:null;if(cached)pageCache.delete(row.id);close();localWorkspace=bridge;workspaceRoot=root;repo=row;positionOwner=owner;composerActions.restoreMode(owner);restoreAutonomy();paintAutonomy();storageOwner=identity;imageCache.enter(identity,row.id);beginLoad();if(cached){const g=generation;try{await cached.baseDir.getFileHandle(C.indexDirty);cached=null}catch(e){if(e.name!=="NotFoundError")cached=null}if(g!==generation||repo!==row||positionOwner!==owner)return false}if(cached){labels();setBusy(false);advanceOpening(0);advanceOpening(1);advanceOpening(2);baseDir=cached.baseDir;dir=cached.dir;files=cached.files;rows=cached.rows;liveStamps=cached.liveStamps??null;liveSignature=cached.liveSignature??null;record("storage","workspace_message_roles_cache",{ok:true,count:rows.length});indexState=cached.indexState;sortedRows=cached.sortedRows;mode=cached.mode;history=cached.history;draft=cached.draft;input.value=draft;imageDimensions=cached.dimensions;measuredRows=cached.measured;library.hidden=false;applyPosition(cached.position||savedPosition(mode));advanceOpening(3);render();advanceOpening(4);restorePosition(cached.position||savedPosition(mode));await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(repo!==row||positionOwner!==owner)return false;advanceOpening(5);endLoad(true,"hit");perf.observe("chatLoadMs",performance.now()-openStarted);record("ui","workspace_page_cache_hit");scheduleLive();return true}opening(true);mode="chat";type="keyword";library.hidden=false;labels();title.textContent=row.name;setBusy(true);notice.textContent=tr("indexLoading");const token=generation,started=performance.now();try{advanceOpening(1);const base=await workspaceDirectory(root,owner,row.id);if(token!==generation)return;advanceOpening(2);const readOnly=!!mirrorPush;const [d,f]=await Promise.all([base.getDirectoryHandle(C.entries,{create:!readOnly}),base.getDirectoryHandle(CORE.repositories.files,{create:!readOnly})]);const index=await readIndex(base,d,n=>{if(token===generation){notice.textContent=tr("indexLoading")+" "+n;splashStatus.textContent=notice.textContent}},()=>token!==generation,{forceScan:!!bridge,readOnly:!!bridge||readOnly});if(token!==generation)return;const merged=bridge?await bridge.overlay(index.rows):index.rows;if(token!==generation)return;advanceOpening(3);baseDir=base;dir=d;files=f;rows=merged.sort(compareEntries);logMessageRoles(index.hit?"index":"scan");sortedRows=rows.slice();indexState=index.state;indexWritable=!index.failed;const failed=index.failed;record("storage","workspace_index_"+(index.hit?"hit":"rebuild"),{ok:!failed,durationMs:Math.round(performance.now()-started)});notice.textContent=failed?tr("partialLoad"):"";perf.observe("chatLoadMs",performance.now()-started);log("list",!failed,started);const p=savedPosition("chat");applyPosition(p);render();advanceOpening(4);restorePosition(p);await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(token===generation&&!failed){advanceOpening(5);endLoad(true,index.hit?"hit":"miss");scheduleLive();return true}}catch{if(token===generation){notice.textContent=t("failed");log("list",false,started)}}finally{if(token===generation){if(loadChain)endLoad(false,"miss");setBusy(false);opening(false);queueVirtual()}}}
  // The local filesystem remains the primary store; keep navigation and edits locked during mirror operations.
  function beginLocalMirror(mode){if(agentTurn||busy||mirrorPush||localWorkspace||!repo||!baseDir||!dir||!files||batchMode||packChoosing)return null;
   if(mode==="push"){const job={};mirrorPush=job;dismissContext();labels();setBusy(false);return {valid:()=>mirrorPush===job,async release(){if(mirrorPush!==job)return;mirrorPush=null;dismissContext();if(repo)labels();setBusy(busy)}}}
  const token=generation,position=capturePosition(),base=baseDir,entries=dir;setBusy(true);dismissContext();const valid=()=>token===generation&&repo!==null&&baseDir===base;
   return {valid,async release({refresh=false}={}){if(!valid())return;try{if(refresh){const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});if(!valid())return;if(next.failed)throw Error("invalid_workspace_manifest");invalidate();cloudImageEpoch++;pendingImages.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear();rows=next.rows;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";indexState=null;indexWritable=true;render();restorePosition(position)}}finally{if(valid())setBusy(false)}}}
  }
- return {openHelpImages,open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
+ return {openHelpImages,open,close,back,invalidate,refreshCloud,beginLocalMirror,psLogTarget:()=>repo&&baseDir?{base:baseDir,repoId:repo.id}:null,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
 }

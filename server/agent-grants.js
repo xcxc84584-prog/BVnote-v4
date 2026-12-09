@@ -1,3 +1,4 @@
+import {checkNeonGrant} from "./neon-agent-grants.js";
 import {CORE} from "../linkcore.js";
 import {validateGrant} from "./agent-storage.js";
 import {validScope} from "./drive-oauth.js";
@@ -6,8 +7,8 @@ export function grantMinutes(b){const v=b.durationMinutes===undefined?A.defaultG
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(error,status=400)=>json({error},status);
-export async function checkAgentGrant(sql,c){if(!c||!uuid.test(c.jti||"")||!validateGrant(c))return false;const [row]=await sql`SELECT g.id FROM cn_agent_grants g JOIN cn_drive_bindings b ON b.owner=g.owner AND b.scope=g.scope AND b.folder_id=g.folder_id WHERE g.id=${c.jti} AND g.owner=${c.sub} AND g.scope=${c.scope} AND g.folder_id=${c.folder} AND (g.expires_at IS NULL OR g.expires_at>now()) AND g.allowall=${c.allowall===true} AND g.permissions=${JSON.stringify(c.permissions)}::jsonb`;return !!row}
-export async function cleanupAgentGrants(sql){await sql`DELETE FROM cn_agent_approvals WHERE expires_at<=now()`;await sql`DELETE FROM cn_agent_grants WHERE expires_at<=now()`}
+export async function checkAgentGrant(sql,c){if(c?.provider==="neon")return checkNeonGrant(sql,c);if(!c||!uuid.test(c.jti||"")||!validateGrant(c))return false;const [row]=await sql`SELECT g.id FROM cn_agent_grants g JOIN cn_drive_bindings b ON b.owner=g.owner AND b.scope=g.scope AND b.folder_id=g.folder_id WHERE g.id=${c.jti} AND g.owner=${c.sub} AND g.scope=${c.scope} AND g.folder_id=${c.folder} AND (g.expires_at IS NULL OR g.expires_at>now()) AND g.allowall=${c.allowall===true} AND g.permissions=${JSON.stringify(c.permissions)}::jsonb`;return !!row}
+export async function cleanupAgentGrants(sql){await sql`DELETE FROM cn_agent_approvals WHERE expires_at<=now()`;await sql`DELETE FROM cn_agent_grants WHERE expires_at<=now()`;await sql`DELETE FROM cn_neon_agent_grants WHERE expires_at<=now()`}
 export async function agentControl(req,env,sql,c,sign){
  const path=new URL(req.url).pathname,trace=crypto.randomUUID(),start=Date.now();let status=500;
  const respond=(v,s=200)=>{status=s;return json({...v,trace},s)};
