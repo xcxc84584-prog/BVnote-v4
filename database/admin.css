@@ -39,7 +39,7 @@
 .db .memberControl>span{min-width:0;overflow-wrap:anywhere}
 .db .memberId{color:var(--muted);font-size:11px}
 .db .memberId code{overflow-wrap:anywhere;min-width:0;user-select:text;font-size:inherit;text-align:end}
-.db .memberControl button{flex:none;min-height:28px;min-width:44px;padding:3px 6px;font-size:11px;line-height:1.15;border-radius:5px;text-align:center;background:var(--surface);color:var(--text);border:1px solid var(--border);max-width:55%;overflow-wrap:anywhere}
+.db .memberControl button{transition:none;flex:none;min-height:28px;min-width:44px;padding:3px 6px;font-size:11px;line-height:1.15;border-radius:5px;text-align:center;background:var(--surface);color:var(--text);border:1px solid var(--border);max-width:55%;overflow-wrap:anywhere}
 .db .memberControl button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
 .db .memberControl button:not([aria-pressed=true]):hover{background:var(--hover);color:var(--text)}
 .db .memberControl button:focus-visible{outline:2px solid var(--text);outline-offset:1px}
