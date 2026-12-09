@@ -28,7 +28,9 @@ export const adminLogs = Object.freeze({
   exportBatch: 200,
   exportFormats: Object.freeze(["json","csv"]),
   revokeMs: 1000,
-  exportPrefix: "cluster-note"
+  exportPrefix: "cluster-note",
+  rangeExport: Object.freeze({defaultHours:24,maxDays:365}),
+  activeMetric: "activeUsers"
 });
 
 export const feedback = Object.freeze({
