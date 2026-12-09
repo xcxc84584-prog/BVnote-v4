@@ -2,6 +2,7 @@ import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0121";
 import {CORE} from "./linkcore.js?v=0121";
 import {agentError,checkAbort} from "./agent-channel.js?v=0121";
 import {toolsForChat} from "./chat-agent-tools.js?v=0121";
+import {resourceLimits} from "./agent-autonomy.js?v=0121";
 import {safeFilename} from "./agent-artifacts.js?v=0121";
 import {REMOTE_AGENT,REPOSITORY_AGENT,PATH_AGENT,validRemoteId} from "./remote-agent-protocol.js?v=0121";
 const C=CORE.agentAPI.ai,P=REMOTE_AGENT.paths,str={type:"string"},num={type:"integer"};
@@ -33,7 +34,7 @@ export function psCodeCommand(name,args){
  const b64=value=>btoa(Array.from(enc.encode(value),v=>String.fromCharCode(v)).join(""));
  return header+"if($hash -ne "+psLiteral(args.sha256.toLowerCase())+"){throw 'file_conflict'}; $old=$enc.GetString([Convert]::FromBase64String("+psLiteral(b64(args.oldText))+")); $new=$enc.GetString([Convert]::FromBase64String("+psLiteral(b64(args.newText))+")); $i=$text.IndexOf($old,[StringComparison]::Ordinal); if($i -lt 0 -or $text.IndexOf($old,$i+1,[StringComparison]::Ordinal) -ge 0){throw 'match_not_unique'}; $updated=$text.Substring(0,$i)+$new+$text.Substring($i+$old.Length); $tmp=[IO.Path]::Combine([IO.Path]::GetDirectoryName($p),'.cluster-edit-'+[guid]::NewGuid().ToString()+'.tmp'); try{[IO.File]::WriteAllText($tmp,$updated,[Text.UTF8Encoding]::new($bom,$true)); $current=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant(); if($current -ne $hash){throw 'file_conflict'}; [IO.File]::Replace($tmp,$p,$null); [pscustomobject]@{ok=$true;sha256=(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}|ConvertTo-Json -Compress}finally{if([IO.File]::Exists($tmp)){[IO.File]::Delete($tmp)}}";
 }
-export function createAgentRuntime({api,fileActions=false,extended=true,repoId,workspaceAccess=null,valid=()=>true,signal,remoteRequest,confirmCommand=async()=>false,id=()=>crypto.randomUUID()}){
+export function createAgentRuntime({api,fileActions=false,extended=true,repoId,workspaceAccess=null,valid=()=>true,signal,remoteRequest,confirmCommand=async()=>false,id=()=>crypto.randomUUID(),limits=resourceLimits(CORE.agentAPI.autonomy.defaultLevel)}){
  let confirmationQueue=Promise.resolve();const confirmSerial=message=>{const p=confirmationQueue.then(()=>{guard();return confirmCommand(message)});confirmationQueue=p.catch(()=>{});return p};
  const stages=new Map(),tasks=new Set(),denied=new Set(),direct=[...remote,...repo,...pathTools.filter(t=>fileActions||t.annotations.readOnlyHint||["env_add","env_remove"].includes(t.name)),...(fileActions?psCode:[])],specs=runtimeToolsForChat(fileActions,extended,!!workspaceAccess),chat=toolsForChat(fileActions,extended);
  const guard=()=>{checkAbort(signal);if(!valid())throw agentError("cancelled")};
@@ -69,10 +70,10 @@ export function createAgentRuntime({api,fileActions=false,extended=true,repoId,w
  }
  async function staged(name,args){
   write();validate(specs.find(t=>t.name===name),args);
-  if(name==="artifact_start"){if(stages.size>=C.fileActionsMax)throw agentError("file_action_limit");const filename=safeFilename(args.name);if(/\.zip$/i.test(filename))throw agentError("unsupported_artifact");const session=id();stages.set(session,{name:filename,content:""});return {session,offset:0}}
+  if(name==="artifact_start"){if(stages.size>=limits.fileActionsMax)throw agentError("file_action_limit");const filename=safeFilename(args.name);if(/\.zip$/i.test(filename))throw agentError("unsupported_artifact");const session=id();stages.set(session,{name:filename,content:""});return {session,offset:0}}
   const s=stages.get(args.session);if(!s)throw agentError("invalid_upload_session");
   if(name==="artifact_abort"){stages.delete(args.session);return {aborted:true}}
-  if(name==="artifact_append"){if(args.offset!==s.content.length)throw agentError("invalid_upload_offset");if(!args.content.length||args.content.length>C.promptChars||s.content.length+args.content.length>C.artifactChars||enc.encode(s.content+args.content).length>C.artifactBytes)throw agentError("artifact_size_limit");s.content+=args.content;return {session:args.session,offset:s.content.length}}
+  if(name==="artifact_append"){if(args.offset!==s.content.length)throw agentError("invalid_upload_offset");if(!args.content.length||args.content.length>C.promptChars||s.content.length+args.content.length>limits.artifactChars||enc.encode(s.content+args.content).length>limits.artifactBytes)throw agentError("artifact_size_limit");s.content+=args.content;return {session:args.session,offset:s.content.length}}
   stages.delete(args.session);return api.call("create_attachment",{name:s.name,content:s.content});
  }
  const runtime={async call(name,args={}){guard();if(CTL_TOOLS.some(t=>t.name===name))return ctl.call(name,args);if(!specs.some(t=>t.name===name))throw agentError("invalid_operation");if(workspaceRead.some(t=>t.name===name)){write();validate(specs.find(t=>t.name===name),args);if(!workspaceAccess?.valid())throw agentError("scope_expired");const value=await workspaceAccess.call(name,args);guard();if(!workspaceAccess.valid())throw agentError("scope_expired");return value}if(chat.some(t=>t.name===name))return api.call(name,args);if(name.startsWith("artifact_"))return staged(name,args);if(name==="cli_call"||name==="mcp_call"){validate(specs.find(t=>t.name===name),args);return remoteCall(args.operation,args.arguments)}if(direct.some(t=>t.name===name))return remoteCall(name,args);throw agentError("invalid_operation")},clear(){stages.clear();tasks.clear();denied.clear()}};

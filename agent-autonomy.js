@@ -1,6 +1,10 @@
 import {CORE} from "./linkcore.js?v=0121";
 const A=CORE.agentAPI.autonomy;
-export function autonomyPolicy(level){return A.levels.find(p=>p.level===level)||A.levels[A.defaultLevel-1]}
+export function normalizeResourceScale(scale){return Number.isSafeInteger(scale)&&scale>=A.resourceMin&&scale<=A.resourceMax?scale:A.resourceDefault}
+export function autonomyPolicy(level,scale=A.resourceDefault){const p=A.levels.find(p=>p.level===level)||A.levels[A.defaultLevel-1];scale=normalizeResourceScale(scale);if(!p.loopProtection)return {...p,resourceScale:null};return {...p,resourceScale:scale,rounds:p.rounds*scale,calls:p.calls*scale,turnMs:p.turnMs*scale,outputTokens:p.outputTokens}}
+export function resourceLimits(level,scale=A.resourceDefault){const p=autonomyPolicy(level,scale),C=CORE.agentAPI.ai;const keys=["fileActionsMax","fileActionBytes","artifactBytes","artifactChars","zipEntries","zipReadEntries","pdfPages","officeRows","officeColumns","officeSlides","imageMaxShapes","imageMaxTextChars","ragMaxFileBytes","documentReadBytes"];return Object.freeze(Object.fromEntries(keys.map(k=>[k,p.loopProtection?C[k]*p.resourceScale:Infinity])))}
+export function readResourceScale(owner,level,storage){if(!owner)return A.resourceDefault;try{return normalizeResourceScale(Number((storage??globalThis.localStorage).getItem(A.resourcePrefix+owner+":"+autonomyPolicy(level).level)))}catch{return A.resourceDefault}}
+export function saveResourceScale(owner,level,scale,storage){if(!owner||!autonomyPolicy(level).loopProtection)return false;try{(storage??globalThis.localStorage).setItem(A.resourcePrefix+owner+":"+level,String(normalizeResourceScale(scale)));return true}catch{return false}}
 export function readAutonomy(owner,storage){if(!owner)return A.defaultLevel;try{return autonomyPolicy(Number((storage??globalThis.localStorage).getItem(A.storagePrefix+owner))).level}catch{return A.defaultLevel}}
 export function saveAutonomy(owner,level,storage){if(!owner)return false;try{(storage??globalThis.localStorage).setItem(A.storagePrefix+owner,String(autonomyPolicy(level).level));return true}catch{return false}}
 function stable(value){if(Array.isArray(value))return value.map(stable);if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])]));return value}
