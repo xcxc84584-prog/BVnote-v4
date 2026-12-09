@@ -173,3 +173,18 @@ ALTER TABLE cn_users ALTER COLUMN registration_source SET DEFAULT 'recorded';
 ALTER TABLE cn_users ALTER COLUMN registration_source SET NOT NULL;
 CREATE INDEX IF NOT EXISTS cn_users_registered_at ON cn_users(registered_at) WHERE registered_at IS NOT NULL;
 COMMIT;
+
+-- v0.1.22 administrator managed membership. No public enrollment.
+BEGIN;
+ALTER TABLE cn_users ADD COLUMN IF NOT EXISTS member_since timestamptz;
+ALTER TABLE cn_users ADD COLUMN IF NOT EXISTS blacklisted_at timestamptz;
+CREATE INDEX IF NOT EXISTS cn_users_members ON cn_users(id) WHERE member_since IS NOT NULL;
+CREATE INDEX IF NOT EXISTS cn_users_blacklisted ON cn_users(id) WHERE blacklisted_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS cn_account_list_audit (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ owner text NOT NULL REFERENCES cn_users(id),
+ list text NOT NULL CHECK(list IN ('members','blocked')),
+ enabled boolean NOT NULL,
+ ts timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+COMMIT;
