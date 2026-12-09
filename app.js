@@ -156,14 +156,14 @@ document.addEventListener("localechange",paintArchiveTask);
 async function runArchive(mode,file,target){
  if(!canArchive()||(target&&(target.root!==root||target.user!==user)))return;
  if(mode==="import"&&!window.confirm(t("repositoryZipConfirm")))return;
- return exclusive(async()=>{const h=root,owner=user.sub,event=archiveConfig.events[mode],chain=beginInteraction(record,event),job={mode,chain,controller:new AbortController(),detail:{phase:mode==="export"?"scan":"validate"},done:0,total:0,background:false,cancelling:false,sealed:false,finished:false};archiveJob=job;repoUI?.syncMenuState();const signal=job.controller.signal,progress=(done,total,detail)=>archiveProgress(job,done,total,detail);let outcome="error",result="repositoryZipFailed";
+ return exclusive(async()=>{const h=root,owner=user.sub,event=archiveConfig.events[mode],chain=beginInteraction(record,event),job={mode,chain,controller:new AbortController(),detail:{phase:mode==="export"?"scan":"validate"},done:0,total:0,background:false,cancelling:false,sealed:false,finished:false};archiveJob=job;repoUI?.syncMenuState();const signal=job.controller.signal,progress=(done,total,detail)=>archiveProgress(job,done,total,detail);let outcome="error",result="repositoryZipFailed",diagnostic="operation",zip;
  try{repositoryStatus(mode==="export"?"repositoryZipExporting":"repositoryZipImporting");paintArchiveTask();
- const zip=await import("./repository-storage-zip.js?v=0120");signal.throwIfAborted();
+ zip=await import("./repository-storage-zip.js?v=0120");signal.throwIfAborted();
  if(mode==="export"){const blob=await zip.exportStorageZip(h,owner,{progress,signal});signal.throwIfAborted();job.sealed=true;archiveProgress(job,0,0,{phase:"finalize"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(h.name||"storage").replace(/[\\/:*?"<>|]/g,"_")+".zip";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);result="repositoryZipDownloadStarted"}
  else{const rows=await zip.validateStorageZip(file,owner,{progress,signal});signal.throwIfAborted();
  await zip.importStorageZip(h,owner,rows,{signal,progress:(done,total,detail)=>{if(detail.phase==="finalize")job.sealed=true;progress(done,total,detail)}});job.sealed=true;await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));repoUI?.clear();page("home");await repoUI?.load(h,owner);result="repositoryZipImported"}
  outcome="complete";
- }catch(e){if(e.recovery){result="repositoryZipRecovery"}else if(signal.aborted&&!job.sealed){outcome="cancelled";result="repositoryZipCancelled"}else result="repositoryZipFailed";if(outcome==="error")record("error",event,{chainId:chain.chainId,ok:false,recovery:!!e.recovery})}
+ }catch(e){if(e.recovery){result="repositoryZipRecovery"}else if(signal.aborted&&!job.sealed){outcome="cancelled";result="repositoryZipCancelled"}else{diagnostic=zip?.storageZipDiagnostic(e)||"operation";result="repositoryZipError."+diagnostic}if(outcome==="error")record("error",event,{chainId:chain.chainId,ok:false,recovery:!!e.recovery,stage:job.detail?.phase||"start",diagnostic})}
  finally{job.finished=true;job.outcome=outcome;job.result=result;job.sealed=true;repositoryStatus(result);paintArchiveTask();record("storage",event,{chainId:chain.chainId,ok:outcome==="complete",outcome});finishInteraction(record,chain,outcome)}});
 }
 
