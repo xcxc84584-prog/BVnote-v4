@@ -58,3 +58,39 @@ test("archive actions remain outside initialization layout",()=>{
  assert.ok(setup?.includes('class="setupActions storageChoices"'));assert.ok(!setup.includes("repositoryZipPicker"));assert.ok(dialog?.includes('class="repositoryPathActions"'));assert.ok(dialog.includes("repositoryZipPicker"));
  const css=readFileSync(new URL("../style.css",import.meta.url),"utf8").split("/* Storage settings dialog only:").at(-1);assert.ok(css.includes("#repositoryDialog .repositoryPathActions"));assert.ok(!css.includes("#setup{"));
 });
+
+test("archive progress reports real known file totals and bytes",async()=>{
+ const root=await makeRoot("source"),base=await root.getDirectoryHandle(CORE.repositories.directory,{create:true});
+ await write(base,"a.txt","hello");await write(base,"b.txt","world!");
+ const stages=[];const zip=await exportStorageZip(root,owner,{progress:(done,total,detail)=>stages.push({done,total,...detail})});
+ const packing=stages.filter(x=>x.phase==="pack").at(-1);
+ assert.deepEqual(packing,{done:2,total:2,phase:"pack",bytes:11,totalBytes:11});
+ const importing=[];const rows=await validateStorageZip(zip,owner,{progress:(done,total,detail)=>importing.push({done,total,...detail})});
+ assert.equal(importing.filter(x=>x.phase==="manifest").at(-1).done,rows.length);
+ const target=await makeRoot("target"),writing=[];
+ await importStorageZip(target,owner,rows,{progress:(done,total,detail)=>writing.push({done,total,...detail})});
+ assert.deepEqual(writing.filter(x=>x.phase==="publish").at(-1),{done:2,total:2,phase:"publish",bytes:11,totalBytes:11});
+});
+test("export aborts during chunk progress and never returns a ZIP",async()=>{
+ const root=await makeRoot("source"),base=await root.getDirectoryHandle(CORE.repositories.directory,{create:true});await write(base,"a.txt","hello");
+ const controller=new AbortController();
+ await assert.rejects(()=>exportStorageZip(root,owner,{signal:controller.signal,progress:(_done,_total,p)=>{if(p.phase==="pack"&&p.bytes>0)controller.abort()}}));
+ assert.equal(await (await (await base.getFileHandle("a.txt")).getFile()).text(),"hello");
+});
+test("cancel during restore rolls back prior repositories and removes temporary tree",async()=>{
+ const root=await makeRoot("source"),target=await makeRoot("target");
+ await write(await root.getDirectoryHandle(CORE.repositories.directory,{create:true}),"new.txt","new data");
+ await write(await target.getDirectoryHandle(CORE.repositories.directory,{create:true}),"old.txt","original data");
+ const rows=await validateStorageZip(await exportStorageZip(root,owner),owner);
+ const controller=new AbortController(),phases=[];
+ await assert.rejects(()=>importStorageZip(target,owner,rows,{signal:controller.signal,progress:(_done,_total,p)=>{phases.push(p.phase);if(p.phase==="publish"&&p.bytes>0)controller.abort()}}));
+ assert.ok(phases.includes("rollback"));assert.equal(await (await (await (await target.getDirectoryHandle(CORE.repositories.directory)).getFileHandle("old.txt")).getFile()).text(),"original data");
+ await assert.rejects(()=>target.getDirectoryHandle(CORE.repositories.directory).then(d=>d.getFileHandle("new.txt")));
+ assert.equal([...target.children].some(([k])=>k.startsWith(CORE.storage.archive.backupPrefix)),false);
+ assert.equal(target.name,"target");
+});
+test("cancel while validating a ZIP rejects before repository mutation",async()=>{
+ const root=await makeRoot("source");await write(await root.getDirectoryHandle(CORE.repositories.directory,{create:true}),"a.txt","hello");
+ const zip=await exportStorageZip(root,owner),controller=new AbortController();
+ await assert.rejects(()=>validateStorageZip(zip,owner,{signal:controller.signal,progress:(_done,_total,p)=>{if(p.phase==="verify"&&p.bytes>0)controller.abort()}}));
+});
