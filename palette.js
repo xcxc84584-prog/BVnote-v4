@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0121";
-import {syntaxPalette} from "./syntax-palette.js?v=0121";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0121";
+import {CORE} from "./linkcore.js?v=0123";
+import {syntaxPalette} from "./syntax-palette.js?v=0123";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0123";
 const cfg=CORE.palette;
 const clamp=x=>Math.max(0,Math.min(1,x));
 export function hsvToRGB(h,s,v){return [5,3,1].map(n=>{let k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))})}

@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0121";
+import {CORE} from "./linkcore.js?v=0123";
 const P=CORE.performance,encoder=new TextEncoder(),bytes=x=>encoder.encode(JSON.stringify(x)).length;
 export class PerformanceQueue{
  constructor({maxCount=P.queueMax,maxBytes=P.queueBytes,batchCount=P.reportBatch,batchBytes=P.batchBytes,maxAge=P.maxAgeMs,clock=()=>Date.now()}={}){Object.assign(this,{maxCount,maxBytes,batchCount,batchBytes,maxAge,clock});this.rows=[];this.used=0}
