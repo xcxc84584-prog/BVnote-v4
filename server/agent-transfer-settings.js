@@ -11,7 +11,7 @@ export async function paceCloudTransfer(sql,owner,bytes,{sleep=ms=>new Promise(r
  if(!Number.isSafeInteger(bytes)||bytes<0)throw failure("invalid_transfer_size");
  if(!bytes)return;
  // Reserve a bounded account-level time slot atomically across Worker instances.
- const [row]=await sql`UPDATE cn_users SET transfer_cloud_next_at=GREATEST(transfer_cloud_next_at,clock_timestamp())+(${bytes}::double precision/(transfer_throughput_mib::double precision*${C.bytesPerMiB}))*interval '1 second' WHERE id=${owner} AND transfer_cloud_next_at<=clock_timestamp()+${C.cloudQueueMs}*interval '1 millisecond' RETURNING ceil(extract(epoch FROM (transfer_cloud_next_at-clock_timestamp()))*1000)::integer AS wait_ms`;
+ const [row]=await sql`UPDATE cn_users SET transfer_cloud_next_at=GREATEST(transfer_cloud_next_at,clock_timestamp())+(${bytes}::double precision/(transfer_throughput_mib::double precision*${C.bytesPerMiB}))*interval '1 second' WHERE id=${owner} AND transfer_cloud_next_at<=clock_timestamp()+${C.cloudQueueMs}::double precision*interval '1 millisecond' RETURNING ceil(extract(epoch FROM (transfer_cloud_next_at-clock_timestamp()))*1000)::integer AS wait_ms`;
  if(!row)throw failure("transfer_busy",429);
  const wait=Number(row.wait_ms);
  if(!Number.isFinite(wait))throw failure("transfer_budget_unavailable",503);
