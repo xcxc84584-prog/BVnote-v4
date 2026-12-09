@@ -21,7 +21,7 @@ import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-
 import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0121";
 import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0121";
 import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0121";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0121";
+import {readIndex,markDirty,commitDelta,compareEntries,validEntry} from "./workspace-index.js?v=0121";
 import {CORE} from "./linkcore.js?v=0121";
 import {sameValue} from "./sync-conflicts.js?v=0121";
 import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0121";
@@ -421,8 +421,8 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
 
  select.onchange=()=>{clearTimeout(searchTimer);type=select.value;render()};for(const e of [query,from,to,ext])e.oninput=()=>{clearTimeout(searchTimer);const token=generation;searchTimer=setTimeout(()=>{if(token===generation&&repo)render()},C.performance.searchDebounceMs)};document.addEventListener("localechange",()=>{if(!splash.hidden)splashStatus.textContent=tr("indexLoading");else if(repo){const p=capturePosition();viewCache.clear();heightCache.clear();measuredRows.clear();imageDimensions.clear();render();restorePosition(p)}});
 
- let liveTimer=null,liveRunning=false,liveEpoch=0,liveSignature=null;
- function stopLive(){clearTimeout(liveTimer);liveTimer=null;liveEpoch++;liveSignature=null}
+ let liveTimer=null,liveRunning=false,liveEpoch=0,liveSignature=null,liveStamps=null;
+ function stopLive(){clearTimeout(liveTimer);liveTimer=null;liveEpoch++;liveSignature=null;liveStamps=null}
  function scheduleLive(delay=C.performance.liveRefreshMs){clearTimeout(liveTimer);if(!repo||localWorkspace||document.visibilityState!=="visible")return;liveTimer=setTimeout(()=>void refreshLive(),delay)}
  async function refreshLive(){
   if(liveRunning){scheduleLive();return}
@@ -433,11 +433,23 @@ export function initWorkspace({t,record,aiConfig,workspaceContext=()=>null,onHom
   liveRunning=true;let changed=false,ok=false;const started=performance.now();
   try{
    // Directory signature catches concurrent writes even if the index dirty marker was cleared.
-   const stamps=[];for await(const [name,h] of entries.entries()){if(!valid())return;if(h.kind!=="file"||!name.endsWith(".json"))continue;const f=await h.getFile();stamps.push([name,f.lastModified,f.size])}
-   const signature=JSON.stringify(stamps.sort((a,b)=>a[0].localeCompare(b[0])));
-   if(!valid())return;if(signature===liveSignature){ok=true;return}
-   const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});
-   if(!valid()||next.failed)return;
+   let next,signature,updatedStamps=null;
+   if(entries.incrementalMetadata===true){
+    const metadata=await entries.listMetadata();if(!valid())return;
+    const files=metadata.filter(f=>f.mimeType!==CORE.agentStorage.folderMime&&/^[a-f0-9-]{36}\.json$/.test(f.name));
+    updatedStamps=new Map(files.map(f=>[f.name,f.version]));const map=new Map(initial.map(r=>[r.id+".json",r]));
+    const changedFiles=files.filter(f=>!liveStamps||liveStamps.get(f.name)!==f.version||!map.has(f.name));
+    for(const name of map.keys())if(!updatedStamps.has(name))map.delete(name);
+    for(let at=0;at<changedFiles.length;at+=C.loadConcurrency){const batch=await Promise.all(changedFiles.slice(at,at+C.loadConcurrency).map(async f=>{const h=await entries.getFileHandle(f.name),data=JSON.parse(await (await h.getFile({useListedMetadata:true})).text());if(!validEntry(data,f.name))throw Error("invalid_entry");return [f.name,data]}));if(!valid())return;for(const [name,row] of batch)map.set(name,row)}
+    signature=JSON.stringify([...updatedStamps].sort((a,b)=>a[0].localeCompare(b[0])));if(!changedFiles.length&&signature===liveSignature){ok=true;return}
+    next={rows:[...map.values()].sort(compareEntries),failed:0};
+   }else{
+    const stamps=[];for await(const [name,h] of entries.entries()){if(!valid())return;if(h.kind!=="file"||!name.endsWith(".json"))continue;const f=await h.getFile();stamps.push([name,f.lastModified,f.size])}
+    signature=JSON.stringify(stamps.sort((a,b)=>a[0].localeCompare(b[0])));
+    if(!valid())return;if(signature===liveSignature){ok=true;return}
+    next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});
+   }
+   if(!valid()||next.failed)return;if(updatedStamps)liveStamps=updatedStamps;
    changed=!sameValue(initial.slice().sort(compareEntries),next.rows.slice().sort(compareEntries));
    if(changed){const chatChanged=!sameValue(initial.filter(r=>!isPsLogRecord(r)).sort(compareEntries),next.rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries));pageCache.clear();if(!chatChanged){rows=next.rows;sortedRows=null;viewCache.clear();liveSignature=signature;ok=true;return}const position=capturePosition();rows=next.rows;indexState=null;indexWritable=false;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";logMessageRoles("live");render();if(position)restorePosition(position);else if(mode==="chat"){followTail=true;scrollTail();queueVirtual()}}
    liveSignature=signature;ok=true;
