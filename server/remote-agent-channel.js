@@ -1,4 +1,5 @@
 import {neon} from "@neondatabase/serverless";
+import {routeNeonRemotePS} from "./neon-remote-ps.js";
 import {CORE} from "../linkcore.js";
 import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
 import {REMOTE_AGENT as C,REPOSITORY_AGENT,PATH_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
@@ -29,7 +30,8 @@ export async function routeRemote(req,env,sql,claims){
  const target=stub(env,claims.sub,b.deviceId);
  if(u.pathname===REMOTE_PATHS.status)return target.fetch("https://internal/status");
  if(u.pathname!==REMOTE_PATHS.task)return fail("unknown_operation",404);
- if(b.operation==="ps_execute_full")return fail("invalid_operation",400);
+ if(["ps_execute_full","ps_neon_pending","ps_neon_ack"].includes(b.operation))return fail("invalid_operation",400);
+ if(claims.provider==="neon")return routeNeonRemotePS({body:b,claims,sql,target});
  let operation=b.operation,full=false;
  const repository=Object.hasOwn(REPOSITORY_AGENT.schemas,operation);let taskArguments=b.arguments??{};
  if(operation==="workspace_roots"){if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes("read")||!claims.permissions.includes(CORE.agentAPI.pluginMCP.executePermission)))return fail("forbidden",403);if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).length)return fail("invalid_arguments",400);try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;if(!hasFullPowerShellGrant(row?.policy))return fail("full_permission_required",403)}catch{return fail("permission_service_unavailable",503)}}
