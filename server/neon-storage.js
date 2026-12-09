@@ -4,7 +4,7 @@ import {paceCloudTransfer} from "./agent-transfer-settings.js";
 const A=CORE.agentAPI,C=CORE.storageProvider.neon;
 const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const integer=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
-const content=(v,max)=>typeof v==="string"&&v.length<=Math.ceil(max/3)*4&&/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(v)&&bytes(v)<=max;
+const content=(v,max)=>typeof v==="string"&&v.length<=Math.ceil(max/3)*4&&v.length%4===0&&/^[A-Za-z0-9+/]*={0,2}$/.test(v)&&(!v.endsWith("==")||v.length>=4)&&(!v.endsWith("=")||v.length>=4)&&bytes(v)<=max;
 const bytes=v=>v.length*3/4-(v.endsWith("==")?2:v.endsWith("=")?1:0);
 export function validNeonOperation(op,b){
  if(!b||typeof b!=="object"||Array.isArray(b)||!Object.hasOwn(A.operations,op))return false;
