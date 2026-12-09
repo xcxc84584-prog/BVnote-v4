@@ -21,9 +21,9 @@ export function createMcpChannel(api,tools){
  };
  return {dispatch,async call(name,args){const r=await dispatch({jsonrpc:"2.0",id:++sequence,method:"tools/call",params:{name,arguments:args}});if(r.error||r.result?.isError)throw agentError(r.result?.content?.[0]?.text||"tool_failed");const value=JSON.parse(r.result.content[0].text),media=r.result.content[1];return media?{...value,data:media.type==="image"?media.data:media.resource.blob}:value}};
 }
-export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},history=[],level=CORE.agentAPI.autonomy.defaultLevel,onEvent=()=>{},clock=()=>performance.now()}){
+export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},history=[],level=CORE.agentAPI.autonomy.defaultLevel,resourceScale=CORE.agentAPI.autonomy.resourceDefault,onEvent=()=>{},clock=()=>performance.now()}){
  if(typeof prompt!=="string"||!prompt.trim()||prompt.length>C.promptChars)throw agentError("invalid_prompt");
- const policy=autonomyPolicy(level),guard=createLoopGuard(policy),started=clock(),input=[...history,{role:"user",content:prompt}];let callsTotal=0,round=0,reason=null;const segments=[];
+ const policy=autonomyPolicy(level,resourceScale),guard=createLoopGuard(policy),started=clock(),input=[...history,{role:"user",content:prompt}];let callsTotal=0,round=0,reason=null;const segments=[];
  const event=(name,extra={})=>onEvent(name,{round,calls:callsTotal,...extra});
  const checkContext=()=>{if(JSON.stringify(input).length>(input.some(x=>x.type==="function_call_output"&&Array.isArray(x.output))?C.binaryHistoryChars:C.historyChars))throw agentError("context_limit")};
  const outputText=result=>result.output.flatMap(x=>x.type==="message"&&Array.isArray(x.content)?x.content.filter(c=>c.type==="output_text"&&typeof c.text==="string").map(c=>c.text):[]).join("\n");
