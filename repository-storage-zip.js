@@ -7,15 +7,16 @@ const invalid=()=>{throw Error("invalid_storage_zip")};
 const read=async(blob,start,end)=>new DataView(await blob.slice(start,end).arrayBuffer());
 const decoder=new TextDecoder("utf-8",{fatal:true});
 // Only accept the store-only ZIP format emitted by the storage exporter.
-async function readMembers(blob,{valid=()=>true}={}){
- const check=()=>{if(!valid())throw Error("archive_cancelled")};
+async function readMembers(blob,{signal,report=()=>{}}={}){
+ const check=()=>signal?.throwIfAborted(),valid=()=>!signal?.aborted;
+ check();report("validate",0,0,0,0);
  if(blob.size<22||blob.size>classicZipLimits.maxBytes)invalid();
  const tail=await read(blob,Math.max(0,blob.size-65557),blob.size);let end=-1;
  for(let i=tail.byteLength-22;i>=0;i--)if(tail.getUint32(i,true)===0x06054b50&&i+22+tail.getUint16(i+20,true)===tail.byteLength){end=i;break}
  if(end<0||tail.getUint16(end+4,true)||tail.getUint16(end+6,true))invalid();
  const count=tail.getUint16(end+10,true),size=tail.getUint32(end+12,true),start=tail.getUint32(end+16,true);
  if(!count||count>classicZipLimits.maxEntries||count!==tail.getUint16(end+8,true)||start+size!==blob.size-tail.byteLength+end)invalid();
- const members=new Map(),names=new Set(),ranges=[];let p=start;
+ const members=new Map(),names=new Set(),ranges=[];let p=start;report("validate",0,count,0,0);
  for(let i=0;i<count;i++){
   check();if(p+46>start+size)invalid();
   const h=await read(blob,p,p+46);if(h.getUint32(0,true)!==0x02014b50||h.getUint16(8,true)!==0x800||h.getUint16(10,true)!==0||h.getUint16(34,true))invalid();
@@ -27,11 +28,12 @@ async function readMembers(blob,{valid=()=>true}={}){
   if(local.getUint32(0,true)!==0x04034b50||local.getUint16(6,true)!==0x800||local.getUint16(8,true)||local.getUint32(14,true)!==crc||local.getUint32(18,true)!==bytes||local.getUint32(22,true)!==bytes||local.getUint16(26,true)!==n)invalid();
   const from=l+30+n+local.getUint16(28,true);
   if(from+bytes>start||decoder.decode(await blob.slice(l+30,l+30+n).arrayBuffer())!==name)invalid();
-  ranges.push([l,from+bytes]);members.set(name,{blob:blob.slice(from,from+bytes),crc});p+=46+n+x+c;
+  ranges.push([l,from+bytes]);members.set(name,{blob:blob.slice(from,from+bytes),crc});p+=46+n+x+c;report("validate",i+1,count,0,0);
  }
  if(p!==start+size)invalid();
  ranges.sort((a,b)=>a[0]-b[0]);let cursor=0;for(const [from,to] of ranges){if(from!==cursor)invalid();cursor=to}if(cursor!==start)invalid();
- for(const [name,entry] of members){check();if((await zipBlobEntry(name,entry.blob,valid)).crc!==entry.crc)invalid()}
+ let checked=0,bytes=0;const totalBytes=[...members.values()].reduce((n,e)=>n+e.blob.size,0);report("verify",0,count,0,totalBytes);
+ for(const [name,entry] of members){check();if((await zipBlobEntry(name,entry.blob,valid,n=>{bytes+=n;report("verify",checked,count,bytes,totalBytes)})).crc!==entry.crc)invalid();report("verify",++checked,count,bytes,totalBytes)}check();
  return members;
 }
 
@@ -39,39 +41,43 @@ const segment=s=>typeof s==="string"&&s.length>0&&s.length<=255&&s!=="."&&s!==".
 const pathKey=p=>p.map(x=>x.normalize("NFC").toLowerCase()).join("/");
 const assertPath=p=>{if(!Array.isArray(p)||!p.length||p.length>A.maxDepth||!p.every(segment))invalid();return p};
 async function owned(root,owner){const m=await readJsonFile(await root.getFileHandle(CORE.storage.manifest));if(m.owner!==owner||m.schema!==CORE.schema)throw Error("mismatch")}
-async function enumerate(dir,visit,path=[]){for await(const [name,entry] of dir.entries()){const next=assertPath([...path,name]);await visit(next,entry);if(entry.kind==="directory")await enumerate(entry,visit,next);else if(entry.kind!=="file")invalid()}}
-async function child(root,path){let dir=root;for(const name of path)dir=await dir.getDirectoryHandle(name,{create:true});return dir}
-async function put(root,path,blob){const dir=await child(root,path.slice(0,-1)),file=await dir.getFileHandle(path.at(-1),{create:true}),w=await file.createWritable();try{await blob.stream().pipeTo(w)}catch(e){try{await w.abort()}catch{}throw e}}
-async function copy(from,to){await enumerate(from,async(path,entry)=>{if(entry.kind==="directory")await child(to,path);else await put(to,path,await entry.getFile())})}
+const check=signal=>signal?.throwIfAborted();
+const reporter=progress=>(phase,done=0,total=0,bytes=0,totalBytes=0)=>progress(done,total,{phase,bytes,totalBytes});
+async function enumerate(dir,visit,path=[],signal){check(signal);for await(const [name,entry] of dir.entries()){check(signal);const next=assertPath([...path,name]);await visit(next,entry);if(entry.kind==="directory")await enumerate(entry,visit,next,signal);else if(entry.kind!=="file")invalid()}check(signal)}
+async function child(root,path,signal){let dir=root;for(const name of path){check(signal);dir=await dir.getDirectoryHandle(name,{create:true})}check(signal);return dir}
+async function put(root,path,blob,signal,onBytes){const dir=await child(root,path.slice(0,-1),signal),file=await dir.getFileHandle(path.at(-1),{create:true}),w=await file.createWritable();try{check(signal);const stream=blob.stream();await stream.pipeThrough(new TransformStream({transform(chunk,controller){check(signal);controller.enqueue(chunk)}})).pipeTo(new WritableStream({async write(chunk){const writer=w.getWriter();try{await writer.write(chunk);onBytes(chunk.byteLength)}finally{writer.releaseLock()}},async close(){const writer=w.getWriter();try{await writer.close()}finally{writer.releaseLock()}},async abort(reason){try{await w.abort(reason)}catch{}}}),{signal});check(signal)}catch(e){try{await w.abort()}catch{}throw e}}
+async function collect(dir,signal,report,phase,limit=false){const rows=[];let bytes=0;report(phase,0,0,0,0);if(dir)await enumerate(dir,async(path,entry)=>{if(limit&&rows.length>=classicZipLimits.maxEntries-1)throw Error("archive_limit");const row={path,kind:entry.kind};if(entry.kind==="file"){row.blob=await entry.getFile();bytes+=row.blob.size;if(limit&&bytes>classicZipLimits.maxBytes)throw Error("archive_limit")}rows.push(row);report(phase,rows.length,0,bytes,0)},[],signal);check(signal);return rows}
+const sizeOf=rows=>rows.reduce((n,row)=>n+(row.blob?.size||0),0);
+async function writeRows(rows,to,signal,report,phase){let done=0,bytes=0,totalBytes=sizeOf(rows);report(phase,0,rows.length,0,totalBytes);for(const row of rows){check(signal);if(row.kind==="directory")await child(to,row.path,signal);else await put(to,row.path,row.blob,signal,n=>{bytes+=n;report(phase,done,rows.length,bytes,totalBytes)});report(phase,++done,rows.length,bytes,totalBytes)}check(signal)}
 async function remove(root,name){try{await root.removeEntry(name,{recursive:true})}catch(e){if(e.name!=="NotFoundError")throw e}}
 async function directory(root){try{return await root.getDirectoryHandle(R.directory)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
-export async function exportStorageZip(root,owner,{progress=()=>{}}={}){
- return structuralLock(async()=>{await owned(root,owner);const base=await directory(root),rows=[],entries=[];let bytes=0;
- if(base)await enumerate(base,async(path,entry)=>{if(rows.length>=classicZipLimits.maxEntries-1)throw Error("archive_limit");const row={path,kind:entry.kind};if(entry.kind==="file"){const file=await entry.getFile();bytes+=file.size;if(bytes>classicZipLimits.maxBytes)throw Error("archive_limit");row.member="f"+entries.length+".bin";row.size=file.size;entries.push(await zipBlobEntry(row.member,file,()=>true))}rows.push(row);progress(rows.length,0)});
+export async function exportStorageZip(root,owner,{progress=()=>{},signal}={}){
+ const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);const base=await directory(root),source=await collect(base,signal,report,"scan",true),rows=[],entries=[];let bytes=0;const totalBytes=sizeOf(source);report("pack",0,source.length,0,totalBytes);
+ for(const item of source){check(signal);const row={path:item.path,kind:item.kind};if(item.kind==="file"){row.member="f"+entries.length+".bin";row.size=item.blob.size;entries.push(await zipBlobEntry(row.member,item.blob,()=>!signal?.aborted,n=>{bytes+=n;report("pack",rows.length,source.length,bytes,totalBytes)}))}rows.push(row);report("pack",rows.length,source.length,bytes,totalBytes)}
  const manifest=new Blob([JSON.stringify({schema:A.schema,owner,rows})],{type:"application/json"});
  if(manifest.size>CORE.agentAPI.ai.documentReadBytes)throw Error("archive_limit");
- entries.unshift(await zipBlobEntry(A.manifest,manifest,()=>true));return makeZip(entries,classicZipLimits)});
+ check(signal);entries.unshift(await zipBlobEntry(A.manifest,manifest,()=>!signal?.aborted));check(signal);const blob=makeZip(entries,classicZipLimits);check(signal);return blob});
 }
-export async function validateStorageZip(file,owner){
- const members=await readMembers(file),entry=members.get(A.manifest);if(!entry||entry.blob.size>CORE.agentAPI.ai.documentReadBytes)invalid();
+export async function validateStorageZip(file,owner,{progress=()=>{},signal}={}){
+ const report=reporter(progress);check(signal);const members=await readMembers(file,{signal,report}),entry=members.get(A.manifest);if(!entry||entry.blob.size>CORE.agentAPI.ai.documentReadBytes)invalid();
  const data=JSON.parse(decoder.decode(await entry.blob.arrayBuffer()));if(data?.schema!==A.schema||data.owner!==owner||!Array.isArray(data.rows)||data.rows.length>=classicZipLimits.maxEntries)invalid();
- const used=new Set([A.manifest]),paths=new Map(),rows=[];
- for(const row of data.rows){const path=assertPath(row?.path),key=pathKey(path);if(paths.has(key)||!["file","directory"].includes(row.kind))invalid();const parent=paths.get(pathKey(path.slice(0,-1)));if(path.length>1&&(parent?.kind!=="directory"||parent.path.join("/")!==path.slice(0,-1).join("/")))invalid();
+ const used=new Set([A.manifest]),paths=new Map(),rows=[];report("manifest",0,data.rows.length,0,0);
+ for(const row of data.rows){check(signal);const path=assertPath(row?.path),key=pathKey(path);if(paths.has(key)||!["file","directory"].includes(row.kind))invalid();const parent=paths.get(pathKey(path.slice(0,-1)));if(path.length>1&&(parent?.kind!=="directory"||parent.path.join("/")!==path.slice(0,-1).join("/")))invalid();
  let blob;if(row.kind==="file"){if(!/^f\d+\.bin$/.test(row.member)||used.has(row.member))invalid();const e=members.get(row.member);if(!e||e.blob.size!==row.size)invalid();used.add(row.member);blob=e.blob;
  if(path.at(-1)===R.manifest&&/^repo_[0-9a-f-]{36}$/.test(path.at(-2)||"")){if(blob.size>CORE.agentAPI.ai.documentReadBytes)invalid();const m=JSON.parse(decoder.decode(await blob.arrayBuffer()));if(m.owner!==owner||m.id!==path.at(-2)||m.schema!==R.schema)invalid()}}
- const parsed={path,kind:row.kind,blob};paths.set(key,parsed);rows.push(parsed)}
- if(used.size!==members.size)invalid();return rows;
+ const parsed={path,kind:row.kind,blob};paths.set(key,parsed);rows.push(parsed);report("manifest",rows.length,data.rows.length,0,0)}
+ check(signal);if(used.size!==members.size)invalid();return rows;
 }
-export async function importStorageZip(root,owner,rows,{progress=()=>{}}={}){
- return structuralLock(async()=>{await owned(root,owner);
- // Stage both the new tree and a durable copy of the current tree outside repositories.
- // Never delete or rewrite the root manifest, selected path, or binding.
+export async function importStorageZip(root,owner,rows,{progress=()=>{},signal}={}){
+ const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);check(signal);
  const id=A.backupPrefix+crypto.randomUUID(),stage=await root.getDirectoryHandle(id,{create:true});
- let changing=false,restored=false,hadPrevious=false;try{const incoming=await stage.getDirectoryHandle("incoming",{create:true}),backup=await stage.getDirectoryHandle("original",{create:true});let done=0;
- for(const row of rows){if(row.kind==="directory")await child(incoming,row.path);else await put(incoming,row.path,row.blob);progress(++done,rows.length)}
- const previous=await directory(root);hadPrevious=!!previous;if(previous)await copy(previous,backup);
- changing=true;await remove(root,R.directory);await copy(incoming,await root.getDirectoryHandle(R.directory,{create:true}));changing=false;
- }catch(e){if(changing){try{const backup=await stage.getDirectoryHandle("original");await remove(root,R.directory);if(hadPrevious)await copy(backup,await root.getDirectoryHandle(R.directory,{create:true}));restored=true}catch{throw Object.assign(Error("storage_restore_recovery"),{recovery:true})}}if(!changing||restored)try{await remove(root,id)}catch{}throw e}
+ let changing=false,restored=false,hadPrevious=false;
+ try{check(signal);const incoming=await stage.getDirectoryHandle("incoming",{create:true}),backup=await stage.getDirectoryHandle("original",{create:true});
+ await writeRows(rows,incoming,signal,report,"stage");
+ const previous=await directory(root);hadPrevious=!!previous;const original=await collect(previous,signal,report,"backupScan");await writeRows(original,backup,signal,report,"backup");
+ const staged=await collect(incoming,signal,report,"stageScan");check(signal);
+ changing=true;await remove(root,R.directory);check(signal);await writeRows(staged,await root.getDirectoryHandle(R.directory,{create:true}),signal,report,"publish");check(signal);changing=false;report("finalize");
+ }catch(e){if(changing){try{report("rollback");const backup=await stage.getDirectoryHandle("original"),saved=await collect(backup,undefined,report,"rollback");await remove(root,R.directory);if(hadPrevious)await writeRows(saved,await root.getDirectoryHandle(R.directory,{create:true}),undefined,report,"rollback");restored=true}catch{throw Object.assign(Error("storage_restore_recovery"),{recovery:true})}}if(!changing||restored)try{await remove(root,id)}catch{}throw e}
  try{await remove(root,id)}catch{}return true;
  });
 }
