@@ -63,7 +63,7 @@ export class RemoteAgentChannel{
  constructor(state,env){this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
  async valid(c){
   if(!c)return false;
-  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return false}
+  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND EXISTS(SELECT 1 FROM cn_users u WHERE u.id=cn_remote_devices.owner AND u.blacklisted_at IS NULL)`;return rows.length===1}catch{return false}
  }
  disconnect(c,reason="device_offline"){
   if(this.connection!==c)return;
