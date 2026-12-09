@@ -1,4 +1,4 @@
--- v0.1.22: preserve earliest currently retained account log as a one-time
+-- Member repository migration: preserve earliest currently retained account log as a one-time
 -- registration estimate. New accounts receive the database clock on INSERT.
 BEGIN;
 ALTER TABLE cn_users ADD COLUMN IF NOT EXISTS registered_at timestamptz;
@@ -17,7 +17,7 @@ ALTER TABLE cn_users ALTER COLUMN registration_source SET NOT NULL;
 CREATE INDEX IF NOT EXISTS cn_users_registered_at ON cn_users(registered_at) WHERE registered_at IS NOT NULL;
 COMMIT;
 
--- v0.1.22 administrator managed membership. No public enrollment.
+-- Administrator managed membership. No public enrollment.
 BEGIN;
 ALTER TABLE cn_users ADD COLUMN IF NOT EXISTS member_since timestamptz;
 ALTER TABLE cn_users ADD COLUMN IF NOT EXISTS blacklisted_at timestamptz;
