@@ -1,4 +1,4 @@
-import {el,word,pagedShell,paletteFilter,applyViewerPalette,read as readJSON,write,labelButtons} from "./document-viewer-core.js?v=0122";
+import {el,word,pagedShell,paletteFilter,applyViewerPalette,read as readJSON,write,labelButtons} from "./document-viewer-core.js?v=0121";
 // Read-only, continuous virtualized slide viewer. Engine is loaded only on demand.
 export function isPptx(row){return row?.kind==="file"&&(String(row.mime||"").split(";")[0].trim().toLowerCase()==="application/vnd.openxmlformats-officedocument.presentationml.presentation"||/\.pptx$/i.test(row.name||""))}
 export function slideNumber(value,total){const raw=String(value).trim();if(!/^\d+$/.test(raw))return null;const n=Number(raw);return Number.isSafeInteger(n)&&n>=1&&n<=total?n:null}

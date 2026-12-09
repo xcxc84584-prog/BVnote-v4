@@ -17,7 +17,7 @@ export async function issueRemoteDevice(sql,owner,deviceId,minutes){
 export async function authenticateRemoteDevice(sql,owner,deviceId,credential){
  if(!owner||!validRemoteId(deviceId)||!validRemoteCredential(credential))return false;
  const digest=await credentialDigest(credential);
- const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${owner} AND device_id=${deviceId}::uuid AND digest=${digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND EXISTS(SELECT 1 FROM cn_users u WHERE u.id=cn_remote_devices.owner AND u.blacklisted_at IS NULL)`;
+ const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${owner} AND device_id=${deviceId}::uuid AND digest=${digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;
  return rows.length===1;
 }
 export async function revokeRemoteDevice(sql,owner,deviceId){

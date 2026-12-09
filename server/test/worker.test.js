@@ -23,7 +23,3 @@ test("non-usage logs retain bounded request and UI duration",()=>{const now=Date
 
 test("admin range validation is canonical, ordered and bounded",()=>{const start="2026-12-08T00:00:00.000Z",end="2026-12-09T00:00:00.000Z";assert.equal(validLogRange(start,end),true);assert.equal(validLogRange(end,start),false);assert.equal(validLogRange("2026-02-30T00:00:00.000Z",end),false);assert.equal(validLogRange("2024-01-01T00:00:00.000Z",end),false);assert.equal(validLogRange(null,end),false)});
 test("range export and active users endpoints remain admin-only",async()=>{for(const path of ["/admin/log-view/records?scope=global&all=1&export=1&from=2026-12-08T00:00:00.000Z&before=2026-12-09T00:00:00.000Z","/admin/performance/chart?metric=activeUsers&hours=1"])assert.equal((await worker.fetch(new Request("https://api.test"+path),env)).status,401)});
-
-test("registered-user history remains administrator-only",async()=>{assert.equal((await worker.fetch(new Request("https://api.test/admin/performance/chart?metric=registeredUsers&hours=1"),env)).status,401)});
-
-test("account lists cannot be read or mutated by unsigned requests",async()=>{for(const method of ["GET","PUT"])assert.equal((await worker.fetch(new Request("https://api.test/admin/accounts",{method}),env)).status,401);assert.equal((await worker.fetch(new Request("https://api.test/user/membership"),env)).status,401)});

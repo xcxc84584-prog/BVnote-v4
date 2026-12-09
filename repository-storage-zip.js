@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0122";
-import {classicZipLimits,makeZip,safeFilename,zipBlobEntry} from "./agent-artifacts.js?v=0122";
-import {structuralLock} from "./task-scheduler.js?v=0122";
-import {readJsonFile} from "./storage-json.js?v=0122";
+import {CORE} from "./linkcore.js?v=0121";
+import {classicZipLimits,makeZip,safeFilename,zipBlobEntry} from "./agent-artifacts.js?v=0121";
+import {structuralLock} from "./task-scheduler.js?v=0121";
+import {readJsonFile} from "./storage-json.js?v=0121";
 const A=CORE.storage.archive, R=CORE.repositories;
 const invalid=(code="invalid_storage_zip")=>{throw Error(code)};
 export function storageZipDiagnostic(error){const code=error?.code||error?.message;const names={NotAllowedError:"permission",SecurityError:"permission",QuotaExceededError:"quota",NotReadableError:"read",NotFoundError:"read",NoModificationAllowedError:"write",InvalidModificationError:"write",AbortError:"interrupted"};const codes={archive_owner_mismatch:"owner",archive_schema_mismatch:"schema",archive_manifest_missing:"format",archive_crc_mismatch:"checksum",archive_path_invalid:"path",archive_path_collision:"path",invalid_storage_zip:"format",invalid_filename:"path",archive_limit:"limit",artifact_size_limit:"limit",duplicate_filename:"path",mismatch:"root",invalid_json:"format",archive_write_size_mismatch:"write"};return Object.hasOwn(codes,code)?codes[code]:Object.hasOwn(names,error?.name)?names[error.name]:error instanceof SyntaxError?"format":["mkdir","stage_create","stage_incoming","stage_backup","file_open","writer_open","file_write","file_close","file_verify","remove"].includes(error?.archiveStep)?"write":error?.archiveStep==="source_read"?"read":"operation"}

@@ -1,5 +1,4 @@
 import {neon} from "@neondatabase/serverless";
-import {routeNeonRemotePS} from "./neon-remote-ps.js";
 import {CORE} from "../linkcore.js";
 import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
 import {REMOTE_AGENT as C,REPOSITORY_AGENT,PATH_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
@@ -30,8 +29,7 @@ export async function routeRemote(req,env,sql,claims){
  const target=stub(env,claims.sub,b.deviceId);
  if(u.pathname===REMOTE_PATHS.status)return target.fetch("https://internal/status");
  if(u.pathname!==REMOTE_PATHS.task)return fail("unknown_operation",404);
- if(["ps_execute_full","ps_neon_pending","ps_neon_ack"].includes(b.operation))return fail("invalid_operation",400);
- if(claims.provider==="neon")return routeNeonRemotePS({body:b,claims,sql,target});
+ if(b.operation==="ps_execute_full")return fail("invalid_operation",400);
  let operation=b.operation,full=false;
  const repository=Object.hasOwn(REPOSITORY_AGENT.schemas,operation);let taskArguments=b.arguments??{};
  if(operation==="workspace_roots"){if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes("read")||!claims.permissions.includes(CORE.agentAPI.pluginMCP.executePermission)))return fail("forbidden",403);if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).length)return fail("invalid_arguments",400);try{const [row]=await sql`SELECT policy FROM cn_agent_permission_policies WHERE owner=${claims.sub} AND scope=${"root"}`;if(!hasFullPowerShellGrant(row?.policy))return fail("full_permission_required",403)}catch{return fail("permission_service_unavailable",503)}}
@@ -65,7 +63,7 @@ export class RemoteAgentChannel{
  constructor(state,env){this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
  async valid(c){
   if(!c)return false;
-  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND EXISTS(SELECT 1 FROM cn_users u WHERE u.id=cn_remote_devices.owner AND u.blacklisted_at IS NULL)`;return rows.length===1}catch{return false}
+  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return false}
  }
  disconnect(c,reason="device_offline"){
   if(this.connection!==c)return;

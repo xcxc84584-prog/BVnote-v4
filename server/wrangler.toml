@@ -11,7 +11,6 @@ GOOGLE_CLIENT_ID = "578636361277-8rula6n3onslc02tjvkd1rghge6b0jli.apps.googleuse
 crons = ["*/15 * * * *"]
 
 # Trigger initial Workers Builds deployment after Git integration (2026-12-03).
-# Redeploy after operator-confirmed member/Neon SQL migration (2026-12-09).
 
 
 
