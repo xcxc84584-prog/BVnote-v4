@@ -4,8 +4,8 @@ export const storage = Object.freeze({
   store: "roots",
   pendingKey: "pending-directory",
   manifest: ".cluster-note.json",
-  pathDialog: Object.freeze({height:44,buttonHeight:36,gap:8,icon:14}),
-  archive: Object.freeze({schema:1,manifest:"storage.json",backupPrefix:".cluster-note-restore-",maxDepth:64,events:Object.freeze({export:"repository_zip_export",import:"repository_zip_import",restore:"repository_permission_restore"})})
+  pathDialog: Object.freeze({height:44,buttonHeight:36,gap:8,icon:14,progressHeight:12}),
+  archive: Object.freeze({schema:1,manifest:"storage.json",backupPrefix:".cluster-note-restore-",maxDepth:64,stages:Object.freeze({"scan":"repositoryZipScan","pack":"repositoryZipPack","validate":"repositoryZipValidate","verify":"repositoryZipVerify","manifest":"repositoryZipManifest","stage":"repositoryZipStage","backupScan":"repositoryZipBackupScan","backup":"repositoryZipBackup","stageScan":"repositoryZipStageScan","publish":"repositoryZipPublish","rollback":"repositoryZipRollback","finalize":"repositoryZipFinalize"}),events:Object.freeze({export:"repository_zip_export",import:"repository_zip_import",restore:"repository_permission_restore",background:"repository_zip_background",reopen:"repository_zip_reopen",cancel:"repository_zip_cancel",stage:"repository_zip_stage"})})
 });
 
 export const repositories = Object.freeze({
