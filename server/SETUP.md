@@ -25,3 +25,6 @@ Back up Neon first. Run the complete schema.sql before deploying the new Worker.
 
 ## Transfer settings migration
 Before deploying a Worker with account-level transfer settings, back up Neon and run `server/migrations/20261209-transfer-settings.sql` (also included in `schema.sql`). Settings are owner-scoped; cloud upload/download reservations share the account rate, while each authorized Local Agent applies the same settings within its device. Existing provider, grant and message-frame caps remain authoritative. Arbitrary shell/network traffic and native browser file operations outside the Agent gateway are not rate-limited by this policy. Verify staging and actual USB hardware before production.
+
+## Account administration
+Before deploying this revision apply `server/migrations/20261210-account-lists.sql` to the existing database. The migration preserves existing logs and initializes old account registration estimates from the earliest retained log. Unknown dates stay unknown; new accounts receive the database clock. No cloud storage or OAuth migration is included. Blacklist checks deny authenticated service requests and fresh Google sign-ins; local/offline files remain under device control.
