@@ -8,9 +8,9 @@ import {createRagSource,callRag,isRagText} from "../agent-rag.js";
 const W=CORE.workspace,R=CORE.repositories,A=CORE.agentAPI,fail=code=>Object.assign(Error(code),{code});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
-export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null,transferPolicy=null}){
+export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null,transferPolicy=null,rootStore=null}){
  const tools=Object.entries(S.schemas).map(([name,properties])=>({name,description:"Current authorized local repository: "+name,inputSchema:{type:"object",properties,required:S.required[name],additionalProperties:false},annotations:{readOnlyHint:S.permissions[name]==="read",destructiveHint:name==="repo_delete"}}));
- const queue=createReadWriteQueue(4);let rootCache=null;const transfers=new Map();
+ const queue=createReadWriteQueue(4);let rootCache=rootStore?.load()??null;const transfers=new Map();
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
@@ -33,8 +33,8 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
      }catch(e){if(e.code==="scope_expired")throw e;return null}
     }
     async function add(hints){for(const hint of hints){const p=await validate(hint);if(p)candidates.set(p.toLowerCase(),p)}}
-    const finish=(root,source)=>{rootCache=root?{key:cacheKey,path:root}:null;record({event:"repository_root_resolution",ok:!!root,source,candidateCount:candidates.size,durationMs:Math.round(performance.now()-started)});return root};
-    if(rootCache?.key===cacheKey){const p=await validate(rootCache.path);if(p)return finish(p,"cache");rootCache=null}
+    const finish=(root,source)=>{const next=root?{key:cacheKey,path:root}:null;if(JSON.stringify(rootCache)!==JSON.stringify(next))rootStore?.save(next);rootCache=next;record({event:"repository_root_resolution",ok:!!root,source,candidateCount:candidates.size,durationMs:Math.round(performance.now()-started)});return root};
+    if(rootCache?.key===cacheKey){const p=await validate(rootCache.path);if(p)return finish(p,"cache");rootStore?.save(null);rootCache=null}
     const policy=await loadPolicy(),roots=new Set();
     for(const rule of policy.rules||[]){if(rule.path==="ALL")continue;try{let p=normalizePath(rule.path);for(let i=0;i<=A.ai.depthMax;i++){roots.add(p);const parent=path.win32.dirname(p);if(parent===p)break;p=parent}}catch{}}
     await add(roots);

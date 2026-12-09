@@ -13,7 +13,7 @@ export function createTransferPolicy({config=A.transferSettings,store=null,clock
  const saved=store?.load();let current={throughputMiB:validRate(saved?.throughputMiB)?saved.throughputMiB:config.defaultThroughputMiB,limitMiB:validLimit(saved?.limitMiB)?saved.limitMiB:config.defaultLimitMiB},next=0;
  const status=()=>({...current});
  function configure(patch){const keys=Object.keys(patch??{});if(keys.length!==1||keys.some(k=>k!=="throughputMiB"&&k!=="limitMiB")||("throughputMiB" in patch&&!validRate(patch.throughputMiB))||("limitMiB" in patch&&!validLimit(patch.limitMiB)))throw fail("invalid_arguments");const value={...current,...patch};if(store&&!store.save(value))throw fail("transfer_settings_persist_failed");current=value;record({event:"transfer_settings_configure",ok:true,...current});return status()}
- async function pace(bytes,guard=()=>{}){guard();if(!Number.isSafeInteger(bytes)||bytes<0)throw fail("invalid_arguments");const now=clock();next=Math.max(now,next)+bytes/(current.throughputMiB*config.bytesPerMiB)*1000;const wait=next-now;if(wait>0)await sleep(wait);guard()}
+ async function pace(bytes,guard=()=>{}){guard();if(!Number.isSafeInteger(bytes)||bytes<0)throw fail("invalid_arguments");const now=clock();next=Math.max(now,next)+bytes/(current.throughputMiB*config.bytesPerMiB)*1000;const wait=next-now;if(wait>=config.minPaceWaitMs)await sleep(wait);guard()}
  return {status,configure,limitBytes:()=>current.limitMiB*config.bytesPerMiB,pace};
 }
 export function createPathUploads({authorize,commit,now=Date.now,record=()=>{},transferPolicy=null}){

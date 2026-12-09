@@ -57,7 +57,7 @@ export const agentAPI = Object.freeze({
   requestBudget: 80,
   chunkBytes: 1048576,
   chunkAlignment: 262144,
-  transferSettings: Object.freeze({bytesPerMiB:1048576,minThroughputMiB:1,maxThroughputMiB:128,defaultThroughputMiB:32,defaultLimitMiB:1024,limitsMiB:Object.freeze([64,128,256,512,1024,2048,4096,8192])}),
+  transferSettings: Object.freeze({bytesPerMiB:1048576,minThroughputMiB:1,maxThroughputMiB:128,defaultThroughputMiB:32,defaultLimitMiB:1024,minPaceWaitMs:4,limitsMiB:Object.freeze([64,128,256,512,1024,2048,4096,8192])}),
   transferMaxBytes: 1073741824,
   allowallMaxBytes: 5368709120,
   allowallSeconds: 900,
