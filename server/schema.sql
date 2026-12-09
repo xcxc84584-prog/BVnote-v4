@@ -283,6 +283,8 @@ DROP TRIGGER IF EXISTS cn_neon_entry_change ON cn_neon_entries;
 CREATE TRIGGER cn_neon_entry_change AFTER INSERT OR UPDATE OR DELETE ON cn_neon_entries FOR EACH ROW EXECUTE FUNCTION cn_neon_note_change();
 ALTER TABLE cn_neon_uploads ADD COLUMN IF NOT EXISTS chunk_hashes jsonb;
 ALTER TABLE cn_neon_upload_receipts ADD COLUMN IF NOT EXISTS result_version uuid;
+ALTER TABLE cn_neon_upload_receipts ADD COLUMN IF NOT EXISTS original_version uuid;
+ALTER TABLE cn_neon_upload_receipts ADD COLUMN IF NOT EXISTS chunk_hashes jsonb;
 UPDATE cn_neon_upload_receipts SET result_version=session WHERE result_version IS NULL;
 CREATE OR REPLACE FUNCTION cn_neon_operation(p_owner text,p_op text,p jsonb,p_small integer,p_chunk integer,p_max bigint,p_page integer,p_seconds integer,p_grant uuid DEFAULT NULL,p_permissions jsonb DEFAULT NULL)
  RETURNS jsonb LANGUAGE plpgsql AS $$
@@ -358,7 +360,7 @@ BEGIN
   IF final THEN
    UPDATE cn_neon_entries SET version=u.id,size=u.total,modified_at=clock_timestamp() WHERE owner=p_owner AND id=e.id RETURNING * INTO e;
    DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=e.id AND version=u.original_version;
-   INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at) VALUES(p_owner,u.id,e.id,u.total,clock_timestamp()+p_seconds*interval '1 second');
+   INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at,result_version,original_version,chunk_hashes) VALUES(p_owner,u.id,e.id,u.total,clock_timestamp()+p_seconds*interval '1 second',e.version,u.original_version,u.chunk_hashes);
    DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
    RETURN jsonb_build_object('total',u.total,'nextOffset',off,'done',true,'file',cn_neon_metadata(e));
   END IF;
@@ -383,6 +385,10 @@ BEGIN
   SELECT coalesce(string_agg(content,''::bytea ORDER BY chunk_offset),''::bytea) INTO bytes FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=e.version;
   IF octet_length(bytes)<>e.size THEN RETURN jsonb_build_object('error','invalid_content'); END IF;
   RETURN jsonb_build_object('file',cn_neon_metadata(e),'content',replace(encode(bytes,'base64'),E'\n',''));
+ END IF;
+ IF p_op='upload_start' AND p ? 'uploadId' AND EXISTS(SELECT 1 FROM cn_neon_upload_receipts r WHERE r.owner=p_owner AND r.session=(p->>'uploadId')::uuid) THEN
+  IF EXISTS(SELECT 1 FROM cn_neon_upload_receipts r WHERE r.owner=p_owner AND r.session=(p->>'uploadId')::uuid AND r.file_id=target AND r.total=(p->>'total')::bigint AND r.result_version=e.version AND r.original_version=(p->>'version')::uuid AND r.chunk_hashes IS NOT DISTINCT FROM p->'hashes' AND r.expires_at>clock_timestamp()) THEN RETURN jsonb_build_object('session',p->>'uploadId','nextOffset',e.size,'total',e.size,'chunkBytes',p_chunk,'done',true,'file',cn_neon_metadata(e)); END IF;
+  RETURN jsonb_build_object('error','version_conflict');
  END IF;
  IF NOT (p_op='download_chunk' AND p->>'version' IS NULL) AND p->>'version' IS DISTINCT FROM e.version::text THEN RETURN jsonb_build_object('error','version_conflict'); END IF;
  IF p_op='write' THEN
@@ -427,14 +433,14 @@ BEGIN
   IF off=n THEN
    IF e.size=n THEN
     DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=u.id;
-    INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at,result_version) VALUES(p_owner,u.id,target,n,clock_timestamp()+p_seconds*interval '1 second',e.version);
+    INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at,result_version,original_version,chunk_hashes) VALUES(p_owner,u.id,target,n,clock_timestamp()+p_seconds*interval '1 second',e.version,u.original_version,u.chunk_hashes);
     DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
     RETURN jsonb_build_object('session',u.id,'nextOffset',n,'total',n,'chunkBytes',p_chunk,'done',true,'file',cn_neon_metadata(e));
    END IF;
    v:=e.version;
    UPDATE cn_neon_entries SET version=u.id,size=n,modified_at=clock_timestamp() WHERE owner=p_owner AND id=target RETURNING * INTO e;
    DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=v;
-   INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at) VALUES(p_owner,u.id,target,n,clock_timestamp()+p_seconds*interval '1 second');
+   INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at,result_version,original_version,chunk_hashes) VALUES(p_owner,u.id,target,n,clock_timestamp()+p_seconds*interval '1 second',e.version,u.original_version,u.chunk_hashes);
    DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
    RETURN jsonb_build_object('session',u.id,'nextOffset',n,'total',n,'chunkBytes',p_chunk,'done',true,'file',cn_neon_metadata(e));
   END IF;
