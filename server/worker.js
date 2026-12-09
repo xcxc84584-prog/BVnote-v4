@@ -16,7 +16,7 @@ import {validateReport} from "./performance-report.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
 const feedback=CORE.feedback,S=CORE.adminSettings;
-export function validLogRange(from,to){const a=Date.parse(from),b=Date.parse(to);return typeof from==="string"&&typeof to==="string"&&Number.isFinite(a)&&Number.isFinite(b)&&a<=b&&b-a<=CORE.adminLogs.rangeExport.maxDays*86400000}
+export function validLogRange(from,to){const a=Date.parse(from),b=Date.parse(to);return typeof from==="string"&&typeof to==="string"&&Number.isFinite(a)&&Number.isFinite(b)&&new Date(a).toISOString()===from&&new Date(b).toISOString()===to&&a<=b&&b-a<=CORE.adminLogs.rangeExport.maxDays*86400000}
 export function validAdminSettings(b){return !!b&&Number.isInteger(b.retention_days)&&b.retention_days>=S.logRetentionMin&&b.retention_days<=S.logRetentionMax&&S.logPollOptions.includes(b.log_poll_seconds)&&S.readAttachmentRetentionOptions.includes(b.read_attachment_hours)}
 export function validFeedback(b){return !!b&&typeof b.id==="string"&&uuid.test(b.id)&&Number.isInteger(b.rating)&&b.rating>=feedback.ratingMin&&b.rating<=feedback.ratingMax&&typeof b.subject==="string"&&b.subject.trim().length>0&&b.subject.trim().length<=feedback.subjectMax&&typeof b.content==="string"&&b.content.trim().length>0&&b.content.trim().length<=feedback.contentMax}
 const feedbackOffset=p=>Math.min(feedback.maxOffset,Math.max(0,Math.floor(Number(p.searchParams.get("offset"))||0)));
