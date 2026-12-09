@@ -71,6 +71,14 @@ CREATE TABLE IF NOT EXISTS cn_neon_agent_grants (
  expires_at timestamptz NOT NULL,
  FOREIGN KEY(owner,root_id) REFERENCES cn_neon_entries(owner,id) ON DELETE CASCADE
 );
+ALTER TABLE cn_neon_agent_grants ALTER COLUMN expires_at DROP NOT NULL;
+ALTER TABLE cn_plugin_oauth_codes ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'drive' CHECK(provider IN ('drive','neon'));
+CREATE TABLE IF NOT EXISTS cn_neon_oauth_refresh (
+ token_hash text PRIMARY KEY, grant_id uuid NOT NULL REFERENCES cn_neon_agent_grants(id) ON DELETE CASCADE,
+ client_id text NOT NULL REFERENCES cn_plugin_oauth_clients(id) ON DELETE CASCADE,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), used_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS cn_neon_oauth_refresh_grant ON cn_neon_oauth_refresh(grant_id);
 CREATE INDEX IF NOT EXISTS cn_neon_agent_grants_owner ON cn_neon_agent_grants(owner,expires_at);
 CREATE TABLE IF NOT EXISTS cn_neon_upload_receipts (
  owner text NOT NULL, session uuid NOT NULL, file_id uuid NOT NULL, total bigint NOT NULL,
@@ -83,10 +91,35 @@ CREATE OR REPLACE FUNCTION cn_neon_metadata(e cn_neon_entries) RETURNS jsonb
  $$;
 -- Caller identity comes exclusively from a verified Worker token.
 -- Serialize operations for each account and recheck membership under the row lock.
+-- Direct-child change journal. No recursive invalidation or content transfer.
+CREATE TABLE IF NOT EXISTS cn_neon_directory_state (
+ owner text NOT NULL, directory_id uuid NOT NULL, revision bigint NOT NULL DEFAULT 0,
+ PRIMARY KEY(owner,directory_id), FOREIGN KEY(owner,directory_id) REFERENCES cn_neon_entries(owner,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS cn_neon_directory_changes (
+ owner text NOT NULL, directory_id uuid NOT NULL, revision bigint NOT NULL, entry_id uuid NOT NULL, file jsonb,
+ PRIMARY KEY(owner,directory_id,revision), FOREIGN KEY(owner,directory_id) REFERENCES cn_neon_entries(owner,id) ON DELETE CASCADE
+);
+CREATE OR REPLACE FUNCTION cn_neon_note_change() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE who text; parent uuid; entry uuid; meta jsonb; rev bigint;
+BEGIN
+ IF TG_OP='DELETE' THEN who:=OLD.owner;parent:=OLD.parent_id;entry:=OLD.id;meta:=NULL;
+ ELSE who:=NEW.owner;parent:=NEW.parent_id;entry:=NEW.id;meta:=cn_neon_metadata(NEW); END IF;
+ IF parent IS NULL OR NOT EXISTS(SELECT 1 FROM cn_neon_entries WHERE owner=who AND id=parent) THEN RETURN NULL; END IF;
+ IF TG_OP='UPDATE' AND OLD IS NOT DISTINCT FROM NEW THEN RETURN NULL; END IF;
+ INSERT INTO cn_neon_directory_state(owner,directory_id,revision) VALUES(who,parent,1)
+ ON CONFLICT(owner,directory_id) DO UPDATE SET revision=cn_neon_directory_state.revision+1 RETURNING revision INTO rev;
+ INSERT INTO cn_neon_directory_changes VALUES(who,parent,rev,entry,meta);
+ DELETE FROM cn_neon_directory_changes WHERE owner=who AND directory_id=parent AND revision<=rev-2048;
+ RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS cn_neon_entry_change ON cn_neon_entries;
+CREATE TRIGGER cn_neon_entry_change AFTER INSERT OR UPDATE OR DELETE ON cn_neon_entries FOR EACH ROW EXECUTE FUNCTION cn_neon_note_change();
+ALTER TABLE cn_neon_uploads ADD COLUMN IF NOT EXISTS chunk_hashes jsonb;
 CREATE OR REPLACE FUNCTION cn_neon_operation(p_owner text,p_op text,p jsonb,p_small integer,p_chunk integer,p_max bigint,p_page integer,p_seconds integer,p_grant uuid DEFAULT NULL,p_permissions jsonb DEFAULT NULL)
  RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE a cn_users%ROWTYPE; e cn_neon_entries%ROWTYPE; u cn_neon_uploads%ROWTYPE;
- root_id uuid; target uuid; parent uuid; v uuid; bytes bytea; n bigint; off bigint; lim integer; out_rows jsonb; cursor_id text; final boolean; result jsonb;
+ root_id uuid; target uuid; parent uuid; v uuid; bytes bytea; n bigint; off bigint; lim integer; out_rows jsonb; cursor_id text; final boolean; result jsonb; rev bigint; since_rev bigint; last_rev bigint; h text; hashes jsonb; upload_id uuid;
 BEGIN
  SELECT * INTO a FROM cn_users WHERE id=p_owner FOR UPDATE;
  IF NOT FOUND OR a.blacklisted_at IS NOT NULL THEN RETURN jsonb_build_object('error','forbidden'); END IF;
@@ -99,7 +132,7 @@ BEGIN
  IF root_id IS NULL THEN
   INSERT INTO cn_neon_entries(owner,parent_id,name,is_dir) VALUES(p_owner,NULL,'Cloud repository',true) RETURNING id INTO root_id;
  END IF;
- IF p_grant IS NOT NULL AND NOT EXISTS(SELECT 1 FROM cn_neon_agent_grants g WHERE g.id=p_grant AND g.owner=p_owner AND g.root_id=(SELECT ne.id FROM cn_neon_entries ne WHERE ne.owner=p_owner AND ne.parent_id IS NULL) AND g.expires_at>clock_timestamp() AND g.permissions=p_permissions AND g.permissions ? (CASE WHEN p_op IN ('status','list','metadata','read','download_chunk') THEN 'read' WHEN p_op='trash' THEN 'trash' ELSE 'write' END)) THEN RETURN jsonb_build_object('error','forbidden'); END IF;
+ IF p_grant IS NOT NULL AND NOT EXISTS(SELECT 1 FROM cn_neon_agent_grants g WHERE g.id=p_grant AND g.owner=p_owner AND g.root_id=(SELECT ne.id FROM cn_neon_entries ne WHERE ne.owner=p_owner AND ne.parent_id IS NULL) AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp()) AND g.permissions=p_permissions AND g.permissions ? (CASE WHEN p_op IN ('status','list','metadata','read','download_chunk') THEN 'read' WHEN p_op='trash' THEN 'trash' ELSE 'write' END)) THEN RETURN jsonb_build_object('error','forbidden'); END IF;
  DELETE FROM cn_neon_upload_receipts WHERE owner=p_owner AND expires_at<=clock_timestamp();
  IF p_op='status' THEN RETURN jsonb_build_object('folder',jsonb_build_object('id',root_id,'name','Cloud repository'),'permissions',coalesce(p_permissions,jsonb_build_array('read','write','trash')),'allowall',false,'limits',jsonb_build_object('maxFileBytes',p_small,'maxList',p_page,'chunkBytes',p_chunk,'transferMaxBytes',p_max)); END IF;
  IF p_op IN ('list','mkdir','create') THEN
@@ -107,12 +140,25 @@ BEGIN
   SELECT * INTO e FROM cn_neon_entries WHERE owner=p_owner AND id=parent AND is_dir;
   IF NOT FOUND THEN RETURN jsonb_build_object('error','not_found'); END IF;
   IF p_op='list' THEN
+   IF p ? 'name' THEN
+    SELECT coalesce(jsonb_agg(cn_neon_metadata(ne)),'[]'::jsonb) INTO out_rows FROM cn_neon_entries ne WHERE ne.owner=p_owner AND ne.parent_id=parent AND ne.name=p->>'name';
+    RETURN jsonb_build_object('files',out_rows,'nextPageToken',NULL);
+   END IF;
+   SELECT coalesce((SELECT ds.revision FROM cn_neon_directory_state ds WHERE ds.owner=p_owner AND ds.directory_id=parent),0) INTO rev;
+   IF p ? 'since' THEN
+    since_rev:=(p->>'since')::bigint;
+    IF since_rev>rev OR since_rev<greatest(0,rev-2048) THEN RETURN jsonb_build_object('reset',true,'revision',rev::text); END IF;
+    SELECT coalesce(jsonb_agg(jsonb_build_object('id',dc.entry_id,'file',dc.file,'revision',dc.revision::text) ORDER BY dc.revision),'[]'::jsonb),coalesce(max(dc.revision),since_rev) INTO out_rows,last_rev
+    FROM (SELECT * FROM cn_neon_directory_changes WHERE owner=p_owner AND directory_id=parent AND revision>since_rev ORDER BY revision LIMIT p_page) dc;
+    RETURN jsonb_build_object('changes',out_rows,'revision',last_rev::text,'hasMore',last_rev<rev);
+   END IF;
+   IF p ? 'revision' AND p->>'revision'<>rev::text THEN RETURN jsonb_build_object('error','version_conflict'); END IF;
    lim:=coalesce((p->>'pageSize')::integer,p_page);
    SELECT coalesce(jsonb_agg(q.m ORDER BY q.id),'[]'::jsonb) INTO out_rows FROM
     (SELECT ne.id,cn_neon_metadata(ne) AS m FROM cn_neon_entries ne WHERE ne.owner=p_owner AND ne.parent_id=parent AND ((p->>'pageToken') IS NULL OR ne.id>(p->>'pageToken')::uuid) ORDER BY ne.id LIMIT lim+1) q;
    cursor_id:=CASE WHEN jsonb_array_length(out_rows)>lim THEN out_rows->(lim-1)->>'id' ELSE NULL END;
    IF cursor_id IS NOT NULL THEN out_rows:=out_rows-lim; END IF;
-   RETURN jsonb_build_object('files',out_rows,'nextPageToken',cursor_id);
+   RETURN jsonb_build_object('files',out_rows,'nextPageToken',cursor_id,'revision',rev::text);
   END IF;
   IF EXISTS(SELECT 1 FROM cn_neon_entries WHERE owner=p_owner AND parent_id=parent AND name=p->>'name') THEN RETURN jsonb_build_object('error','storage_conflict'); END IF;
   bytes:=CASE WHEN p_op='create' THEN decode(p->>'content','base64') ELSE ''::bytea END;
@@ -133,17 +179,23 @@ BEGIN
   IF p_op='upload_status' THEN RETURN jsonb_build_object('total',u.total,'nextOffset',u.next_offset,'done',false); END IF;
   off:=(p->>'offset')::bigint;bytes:=decode(p->>'content','base64');n:=octet_length(bytes);
   IF off<>u.next_offset OR n<=0 OR n<>least(p_chunk,u.total-off) OR u.total>p_max THEN RETURN jsonb_build_object('error','offset_conflict'); END IF;
+  IF u.chunk_hashes IS NOT NULL AND encode(sha256(bytes),'hex') IS DISTINCT FROM u.chunk_hashes->>((off/p_chunk)::int) THEN RETURN jsonb_build_object('error','hash_mismatch'); END IF;
   INSERT INTO cn_neon_chunks VALUES(p_owner,e.id,u.id,off,bytes);
-  final:=off+n=u.total;
+  off:=off+n;
+  WHILE off<u.total LOOP
+   SELECT octet_length(content) INTO n FROM cn_neon_chunks WHERE owner=p_owner AND file_id=e.id AND version=u.id AND chunk_offset=off;
+   EXIT WHEN NOT FOUND;off:=off+n;
+  END LOOP;
+  final:=off=u.total;
   IF final THEN
    UPDATE cn_neon_entries SET version=u.id,size=u.total,modified_at=clock_timestamp() WHERE owner=p_owner AND id=e.id RETURNING * INTO e;
    DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=e.id AND version=u.original_version;
    INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at) VALUES(p_owner,u.id,e.id,u.total,clock_timestamp()+p_seconds*interval '1 second');
    DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
-   RETURN jsonb_build_object('total',u.total,'nextOffset',off+n,'done',true,'file',cn_neon_metadata(e));
+   RETURN jsonb_build_object('total',u.total,'nextOffset',off,'done',true,'file',cn_neon_metadata(e));
   END IF;
-  UPDATE cn_neon_uploads SET next_offset=off+n WHERE owner=p_owner AND id=u.id;
-  RETURN jsonb_build_object('total',u.total,'nextOffset',off+n,'done',false);
+  UPDATE cn_neon_uploads SET next_offset=off WHERE owner=p_owner AND id=u.id;
+  RETURN jsonb_build_object('total',u.total,'nextOffset',off,'done',false);
  END IF;
  target:=(p->>'id')::uuid;
  SELECT * INTO e FROM cn_neon_entries WHERE owner=p_owner AND id=target;
@@ -158,6 +210,7 @@ BEGIN
  END IF;
  IF e.is_dir THEN RETURN jsonb_build_object('error','not_file'); END IF;
  IF p_op='read' THEN
+  IF p->>'ifVersion'=e.version::text THEN RETURN jsonb_build_object('file',cn_neon_metadata(e),'unchanged',true); END IF;
   IF e.size>least(p_small,p_max) THEN RETURN jsonb_build_object('error','too_large'); END IF;
   SELECT coalesce(string_agg(content,''::bytea ORDER BY chunk_offset),''::bytea) INTO bytes FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=e.version;
   IF octet_length(bytes)<>e.size THEN RETURN jsonb_build_object('error','invalid_content'); END IF;
@@ -167,6 +220,7 @@ BEGIN
  IF p_op='write' THEN
   bytes:=decode(p->>'content','base64');n:=octet_length(bytes);
   IF n>least(p_small,p_max) THEN RETURN jsonb_build_object('error','too_large'); END IF;
+  IF n=e.size AND (n=0 OR EXISTS(SELECT 1 FROM cn_neon_chunks c WHERE c.owner=p_owner AND c.file_id=target AND c.version=e.version AND c.chunk_offset=0 AND c.content=bytes)) THEN RETURN jsonb_build_object('file',cn_neon_metadata(e),'unchanged',true); END IF;
   v:=e.version;
   UPDATE cn_neon_entries SET version=gen_random_uuid(),size=n,modified_at=clock_timestamp() WHERE owner=p_owner AND id=target RETURNING * INTO e;
   IF n>0 THEN INSERT INTO cn_neon_chunks VALUES(p_owner,target,e.version,0,bytes); END IF;
@@ -179,13 +233,44 @@ BEGIN
    FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=e.version AND chunk_offset<off+lim AND chunk_offset+octet_length(content)>off;
   n:=octet_length(bytes);
   IF n<>least(lim,e.size-off) THEN RETURN jsonb_build_object('error','invalid_content'); END IF;
-  RETURN jsonb_build_object('id',target,'version',e.version,'content',replace(encode(bytes,'base64'),E'\n',''),'offset',off,'nextOffset',off+n,'total',e.size,'done',off+n=e.size);
+  h:=encode(sha256(bytes),'hex');
+  RETURN jsonb_build_object('id',target,'version',e.version,'hash',h,'offset',off,'nextOffset',off+n,'total',e.size,'done',off+n=e.size)||CASE WHEN p->>'ifHash'=h THEN jsonb_build_object('unchanged',true) ELSE jsonb_build_object('content',replace(encode(bytes,'base64'),E'\n','')) END;
  ELSIF p_op='upload_start' THEN
   n:=(p->>'total')::bigint;
   IF n<=0 OR n>p_max THEN RETURN jsonb_build_object('error','too_large'); END IF;
   IF (p->>'parentId')::uuid IS DISTINCT FROM e.parent_id OR p->>'name' IS DISTINCT FROM e.name THEN RETURN jsonb_build_object('error','version_conflict'); END IF;
-  INSERT INTO cn_neon_uploads(owner,file_id,original_version,total,expires_at) VALUES(p_owner,target,e.version,n,clock_timestamp()+p_seconds*interval '1 second') RETURNING * INTO u;
-  RETURN jsonb_build_object('session',u.id,'nextOffset',0,'total',n,'chunkBytes',p_chunk);
+  hashes:=p->'hashes';upload_id:=coalesce((p->>'uploadId')::uuid,gen_random_uuid());
+  SELECT * INTO u FROM cn_neon_uploads WHERE owner=p_owner AND id=upload_id;
+  IF FOUND THEN
+   IF u.file_id<>target OR u.original_version<>e.version OR u.total<>n OR u.chunk_hashes IS DISTINCT FROM hashes THEN RETURN jsonb_build_object('error','version_conflict'); END IF;
+   RETURN jsonb_build_object('session',u.id,'nextOffset',u.next_offset,'total',n,'chunkBytes',p_chunk);
+  END IF;
+  IF hashes IS NOT NULL AND (jsonb_typeof(hashes)<>'array' OR jsonb_array_length(hashes)<>ceil(n::numeric/p_chunk)) THEN RETURN jsonb_build_object('error','invalid_hashes'); END IF;
+  INSERT INTO cn_neon_uploads(owner,id,file_id,original_version,total,expires_at,chunk_hashes) VALUES(p_owner,upload_id,target,e.version,n,clock_timestamp()+p_seconds*interval '1 second',hashes) RETURNING * INTO u;
+  IF hashes IS NOT NULL THEN
+   INSERT INTO cn_neon_chunks(owner,file_id,version,chunk_offset,content)
+   SELECT p_owner,target,u.id,c.chunk_offset,c.content FROM cn_neon_chunks c WHERE c.owner=p_owner AND c.file_id=target AND c.version=e.version AND c.chunk_offset%p_chunk=0 AND c.chunk_offset<n AND octet_length(c.content)=least(p_chunk,n-c.chunk_offset) AND encode(sha256(c.content),'hex')=hashes->>((c.chunk_offset/p_chunk)::int);
+  END IF;
+  off:=0;
+  WHILE off<n LOOP
+   SELECT octet_length(content) INTO lim FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=u.id AND chunk_offset=off;
+   EXIT WHEN NOT FOUND;off:=off+lim;
+  END LOOP;
+  IF off=n THEN
+   IF e.size=n THEN
+    DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=u.id;
+    DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
+    RETURN jsonb_build_object('session',u.id,'nextOffset',n,'total',n,'chunkBytes',p_chunk,'done',true,'file',cn_neon_metadata(e));
+   END IF;
+   v:=e.version;
+   UPDATE cn_neon_entries SET version=u.id,size=n,modified_at=clock_timestamp() WHERE owner=p_owner AND id=target RETURNING * INTO e;
+   DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=v;
+   INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at) VALUES(p_owner,u.id,target,n,clock_timestamp()+p_seconds*interval '1 second');
+   DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
+   RETURN jsonb_build_object('session',u.id,'nextOffset',n,'total',n,'chunkBytes',p_chunk,'done',true,'file',cn_neon_metadata(e));
+  END IF;
+  UPDATE cn_neon_uploads SET next_offset=off WHERE owner=p_owner AND id=u.id;
+  RETURN jsonb_build_object('session',u.id,'nextOffset',off,'total',n,'chunkBytes',p_chunk);
  END IF;
  RETURN jsonb_build_object('error','unknown_operation');
 END;
