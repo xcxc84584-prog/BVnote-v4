@@ -12,6 +12,7 @@ import {handleRepositoryStorage} from "./repository-storage.js";
 import {receiptSchemaReady} from "./tsac-capabilities.js";
 import {agentControl,checkAgentGrant,cleanupAgentGrants} from "./agent-grants.js";
 import {permissionControl} from "./agent-permissions.js";
+import {transferSettingsControl} from "./agent-transfer-settings.js";
 import {validateReport} from "./performance-report.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
@@ -51,6 +52,7 @@ async function handle(req,env){
  if(oauthPaths.includes(path))return pluginOAuth(req,env,sql,{user:await claims(req,env,"user"),sign:(payload,seconds)=>token(env,payload,seconds)});
  if(Object.values(REMOTE_PATHS).includes(path)){const c=path===REMOTE_PATHS.connect?null:await claims(req,env,"user");return routeRemote(req,env,sql,c)}
  if(path===REMOTE_DEVICE_PATH){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return remoteDeviceControl(req,sql,c,id=>invalidateRemote(env,c.sub,id))}
+ if(path===CORE.agentAPI.transferSettings.path){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return transferSettingsControl(req,sql,c)}
  if(path===CORE.agentAPI.permissionPolicy.path){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return permissionControl(req,sql,c)}
  if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return respondAi(req)}
  if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return verifyAiKey(req)}
