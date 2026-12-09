@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0121";
+import {CORE} from "../linkcore.js?v=0122";
 const C=CORE.adminLogs;
 export function createAccountLists({call,t,active}){
  const $=id=>document.getElementById(id),d=$("accountListDialog"),rows=$("accountListRows"),filter=$("accountListFilter"),search=$("accountListSearch"),more=$("accountListMore"),status=$("accountListNotice");

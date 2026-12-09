@@ -1,4 +1,4 @@
-import {joinPath} from "./document.js?v=0121";
+import {joinPath} from "./document.js?v=0122";
 export function createWorkspacePicker({link,words:w,glyph,record,repair}){
  const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n};
  const dialog=el("dialog","awPicker"),head=el("div","awPickerHead"),title=el("strong"),close=el("button","awPickerIcon"),path=el("input"),nav=el("div","awPickerNav"),up=el("button","awPickerIcon"),locations=el("button","awPickerIcon"),go=el("button"),list=el("div","awPickerList"),notice=el("p","awPickerNotice"),footer=el("div","awPickerFoot"),cancelButton=el("button"),selectButton=el("button","awPrimary"),repairButton=el("button");repairButton.hidden=true;repairButton.onclick=()=>repair();

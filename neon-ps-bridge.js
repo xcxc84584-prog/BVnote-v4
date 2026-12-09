@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0121";
+import {CORE} from "./linkcore.js?v=0122";
 const C=CORE.workspace.psLog;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const terminal=new Set(["completed","failed","cancelled","revoked","timeout","output_limit","interrupted"]);
