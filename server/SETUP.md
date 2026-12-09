@@ -25,3 +25,9 @@ Back up Neon first. Run the complete schema.sql before deploying the new Worker.
 
 ## Transfer settings migration
 Before deploying a Worker with account-level transfer settings, back up Neon and run `server/migrations/20261209-transfer-settings.sql` (also included in `schema.sql`). Settings are owner-scoped; cloud upload/download reservations share the account rate, while each authorized Local Agent applies the same settings within its device. Existing provider, grant and message-frame caps remain authoritative. Arbitrary shell/network traffic and native browser file operations outside the Agent gateway are not rate-limited by this policy. Verify staging and actual USB hardware before production.
+
+## v0.1.22 membership and native Neon repository (development)
+
+For existing databases, apply `server/migrations/20261209-member-neon.sql` on a staging branch first. Do not clear logs beforehand: the oldest retained log initializes legacy registration time. Missing historical timestamps remain unknown. The migration is additive; the cloud content tables are independent of Drive. Membership revocation blocks future cloud operations, and administrator revocation blocks existing Neon grants. Cloud contents are intentionally retained on membership removal. Confirm storage quotas, privacy/retention policies and backup/restore before production.
+
+CLI: obtain a time-limited Neon grant with `CN_USER_TOKEN` and `node cli/agent-storage.mjs neon-grant '{"permissions":["read","write"],"durationMinutes":15}'` (interactive confirmation). Use its token as `CN_AGENT_TOKEN` for storage calls or the MCP bearer token. The grant covers the entire member cloud root, not a single chat. `neon-grants` lists, `neon-revoke` revokes. Native PS execution and Windows disk projection are not yet supported by this grant; existing local/Drive grants are not interchangeable. OAuth consent for Neon requires separate integration.
