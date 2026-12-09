@@ -72,12 +72,20 @@ CREATE TABLE IF NOT EXISTS cn_neon_agent_grants (
  FOREIGN KEY(owner,root_id) REFERENCES cn_neon_entries(owner,id) ON DELETE CASCADE
 );
 ALTER TABLE cn_neon_agent_grants ALTER COLUMN expires_at DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS cn_plugin_oauth_clients (id text PRIMARY KEY, redirect_uri text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS cn_plugin_oauth_codes (code_hash text PRIMARY KEY,client_id text NOT NULL REFERENCES cn_plugin_oauth_clients(id) ON DELETE CASCADE,redirect_uri text NOT NULL,challenge text NOT NULL,owner text NOT NULL,folder_id text NOT NULL,expires_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS cn_plugin_oauth_codes_expiry ON cn_plugin_oauth_codes(expires_at);
+ALTER TABLE cn_plugin_oauth_codes ADD COLUMN IF NOT EXISTS duration_minutes integer DEFAULT 60;
+ALTER TABLE cn_plugin_oauth_codes ADD COLUMN IF NOT EXISTS permissions jsonb NOT NULL DEFAULT '["read"]'::jsonb;
+CREATE TABLE IF NOT EXISTS cn_plugin_oauth_refresh (token_hash text PRIMARY KEY,grant_id uuid NOT NULL REFERENCES cn_agent_grants(id) ON DELETE CASCADE,client_id text NOT NULL REFERENCES cn_plugin_oauth_clients(id),used_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS cn_plugin_oauth_refresh_active ON cn_plugin_oauth_refresh(grant_id) WHERE used_at IS NULL;
 ALTER TABLE cn_plugin_oauth_codes ADD COLUMN IF NOT EXISTS provider text NOT NULL DEFAULT 'drive' CHECK(provider IN ('drive','neon'));
 CREATE TABLE IF NOT EXISTS cn_neon_oauth_refresh (
  token_hash text PRIMARY KEY, grant_id uuid NOT NULL REFERENCES cn_neon_agent_grants(id) ON DELETE CASCADE,
  client_id text NOT NULL REFERENCES cn_plugin_oauth_clients(id) ON DELETE CASCADE,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(), used_at timestamptz
 );
+CREATE UNIQUE INDEX IF NOT EXISTS cn_neon_oauth_refresh_active ON cn_neon_oauth_refresh(grant_id) WHERE used_at IS NULL;
 CREATE INDEX IF NOT EXISTS cn_neon_oauth_refresh_grant ON cn_neon_oauth_refresh(grant_id);
 CREATE INDEX IF NOT EXISTS cn_neon_agent_grants_owner ON cn_neon_agent_grants(owner,expires_at);
 CREATE TABLE IF NOT EXISTS cn_neon_upload_receipts (
@@ -112,10 +120,13 @@ BEGIN
  INSERT INTO cn_neon_directory_changes VALUES(who,parent,rev,entry,meta);
  DELETE FROM cn_neon_directory_changes WHERE owner=who AND directory_id=parent AND revision<=rev-2048;
  RETURN NULL;
-END $$;
+END;
+$$;
 DROP TRIGGER IF EXISTS cn_neon_entry_change ON cn_neon_entries;
 CREATE TRIGGER cn_neon_entry_change AFTER INSERT OR UPDATE OR DELETE ON cn_neon_entries FOR EACH ROW EXECUTE FUNCTION cn_neon_note_change();
 ALTER TABLE cn_neon_uploads ADD COLUMN IF NOT EXISTS chunk_hashes jsonb;
+ALTER TABLE cn_neon_upload_receipts ADD COLUMN IF NOT EXISTS result_version uuid;
+UPDATE cn_neon_upload_receipts SET result_version=session WHERE result_version IS NULL;
 CREATE OR REPLACE FUNCTION cn_neon_operation(p_owner text,p_op text,p jsonb,p_small integer,p_chunk integer,p_max bigint,p_page integer,p_seconds integer,p_grant uuid DEFAULT NULL,p_permissions jsonb DEFAULT NULL)
  RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE a cn_users%ROWTYPE; e cn_neon_entries%ROWTYPE; u cn_neon_uploads%ROWTYPE;
@@ -170,7 +181,7 @@ BEGIN
  IF p_op IN ('upload_chunk','upload_status') THEN
   SELECT * INTO u FROM cn_neon_uploads WHERE owner=p_owner AND id=(p->>'session')::uuid;
   IF NOT FOUND THEN
-   SELECT e0.* INTO e FROM cn_neon_upload_receipts r JOIN cn_neon_entries e0 ON e0.owner=r.owner AND e0.id=r.file_id AND e0.version=r.session WHERE r.owner=p_owner AND r.session=(p->>'session')::uuid AND r.expires_at>clock_timestamp();
+   SELECT e0.* INTO e FROM cn_neon_upload_receipts r JOIN cn_neon_entries e0 ON e0.owner=r.owner AND e0.id=r.file_id AND e0.version=coalesce(r.result_version,r.session) WHERE r.owner=p_owner AND r.session=(p->>'session')::uuid AND r.expires_at>clock_timestamp();
    IF FOUND THEN RETURN jsonb_build_object('total',e.size,'nextOffset',e.size,'done',true,'file',cn_neon_metadata(e)); END IF;
    RETURN jsonb_build_object('error','upload_expired_or_completed');
   END IF;
@@ -259,6 +270,7 @@ BEGIN
   IF off=n THEN
    IF e.size=n THEN
     DELETE FROM cn_neon_chunks WHERE owner=p_owner AND file_id=target AND version=u.id;
+    INSERT INTO cn_neon_upload_receipts(owner,session,file_id,total,expires_at,result_version) VALUES(p_owner,u.id,target,n,clock_timestamp()+p_seconds*interval '1 second',e.version);
     DELETE FROM cn_neon_uploads WHERE owner=p_owner AND id=u.id;
     RETURN jsonb_build_object('session',u.id,'nextOffset',n,'total',n,'chunkBytes',p_chunk,'done',true,'file',cn_neon_metadata(e));
    END IF;
