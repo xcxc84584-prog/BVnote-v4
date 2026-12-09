@@ -33,7 +33,7 @@ export async function routeNeonRemotePS({body:b,claims,sql,target}){
  }
  const res=await send(name==="ps_execute"?"ps_execute_full":name,args);const value=await res.json();
  if(!res.ok||!value.ok)return json(value,res.status);
- if(["ps_task_status","ps_history","ps_cancel","ps_execute","ps_task_output"].includes(name)){
+ if(name==="ps_history"||value.value?.ended!=null&&["ps_task_status","ps_cancel","ps_execute","ps_task_output"].includes(name)){
   const saved=[];let error=null;try{for(let i=0;i<2;i++){if(!await checkNeonGrant(sql,claims))throw Error("grant_revoked");const pending=await send("ps_neon_pending",{}),p=await pending.json();if(!pending.ok||!p.ok||!Array.isArray(p.value?.rows))throw Error("ps_log_pending_failed");const row=p.value.rows[0];if(!row)break;await persist(row);const ack=await send("ps_neon_ack",{id:row.id}),a=await ack.json();if(!ack.ok||!a.ok||a.value?.ok!==true)throw Error("ps_log_ack_failed");saved.push(row.id)}}catch(e){error=e.message}
   if(value.value&&typeof value.value==="object"){if(saved.includes(value.value.id))value.value.logState="cloud_saved";value.value.logSync={saved,...(error?{error}:{})}}
  }
