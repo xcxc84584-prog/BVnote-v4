@@ -6,7 +6,7 @@ export const storage = Object.freeze({
   manifest: ".cluster-note.json",
   initialization: Object.freeze({localProbeMaxAgeMs:300000}),
   pathDialog: Object.freeze({height:44,buttonHeight:36,gap:8,icon:14,progressHeight:12}),
-  backup: Object.freeze({path:"/user/repository-backup",accountPath:"/user/account-status",chunkBytes:98304,maxFileBytes:134217728,maxBytes:1073741824,maxEntries:10000,maxDepth:64,maxPath:2048,pageSize:24,hashBatch:512,batchOps:6,chunkBatch:4,parallel:2,requestBytes:1048576,requestTimeoutMs:30000,retryAttempts:4,retryBaseMs:500,retryMaxMs:8000,progressIntervalMs:200,leaseSeconds:3600,pollMs:15000,accountCheckMs:8000,unverifiedMs:60000,backupPrefix:".cluster-note-sync-",events:Object.freeze({upload:"repository_backup_upload",download:"repository_backup_download",restore:"repository_permission_restore",stage:"repository_backup_stage",http:"repository_backup_http",retry:"repository_backup_retry",account:"account_status"})})
+  backup: Object.freeze({path:"/user/repository-backup",accountPath:"/user/account-status",chunkBytes:98304,maxFileBytes:134217728,maxBytes:1073741824,maxEntries:10000,maxDepth:64,maxPath:2048,pageSize:24,hashBatch:128,batchOps:6,chunkBatch:4,parallel:2,requestBytes:1048576,requestTimeoutMs:30000,retryAttempts:4,retryBaseMs:500,retryMaxMs:8000,progressIntervalMs:200,leaseSeconds:3600,pollMs:15000,accountCheckMs:8000,unverifiedMs:60000,backupPrefix:".cluster-note-sync-",events:Object.freeze({upload:"repository_backup_upload",download:"repository_backup_download",restore:"repository_permission_restore",stage:"repository_backup_stage",http:"repository_backup_http",retry:"repository_backup_retry",account:"account_status"})})
 });
 
 export const repositories = Object.freeze({
