@@ -4,7 +4,7 @@ import {structuralLock} from "./task-scheduler.js?v=0120";
 import {readJsonFile} from "./storage-json.js?v=0120";
 const A=CORE.storage.archive, R=CORE.repositories;
 const invalid=(code="invalid_storage_zip")=>{throw Error(code)};
-export function storageZipDiagnostic(error){const code=error?.code||error?.message;const names={NotAllowedError:"permission",SecurityError:"permission",QuotaExceededError:"quota",NotReadableError:"read",NotFoundError:"read",NoModificationAllowedError:"write",InvalidModificationError:"write",AbortError:"interrupted"};const codes={archive_owner_mismatch:"owner",archive_schema_mismatch:"schema",archive_manifest_missing:"format",archive_crc_mismatch:"checksum",archive_path_invalid:"path",archive_path_collision:"path",invalid_storage_zip:"format",invalid_filename:"path",archive_limit:"limit",artifact_size_limit:"limit",duplicate_filename:"path",mismatch:"root",invalid_json:"format"};return Object.hasOwn(codes,code)?codes[code]:Object.hasOwn(names,error?.name)?names[error.name]:error instanceof SyntaxError?"format":"operation"}
+export function storageZipDiagnostic(error){const code=error?.code||error?.message;const names={NotAllowedError:"permission",SecurityError:"permission",QuotaExceededError:"quota",NotReadableError:"read",NotFoundError:"read",NoModificationAllowedError:"write",InvalidModificationError:"write",AbortError:"interrupted"};const codes={archive_owner_mismatch:"owner",archive_schema_mismatch:"schema",archive_manifest_missing:"format",archive_crc_mismatch:"checksum",archive_path_invalid:"path",archive_path_collision:"path",invalid_storage_zip:"format",invalid_filename:"path",archive_limit:"limit",artifact_size_limit:"limit",duplicate_filename:"path",mismatch:"root",invalid_json:"format",archive_write_size_mismatch:"write"};return Object.hasOwn(codes,code)?codes[code]:Object.hasOwn(names,error?.name)?names[error.name]:error instanceof SyntaxError?"format":["mkdir","stage_create","stage_incoming","stage_backup","file_open","writer_open","file_write","file_close","file_verify","remove"].includes(error?.archiveStep)?"write":error?.archiveStep==="source_read"?"read":"operation"}
 const read=async(blob,start,end)=>new DataView(await blob.slice(start,end).arrayBuffer());
 const decoder=new TextDecoder("utf-8",{fatal:true});
 // Only accept the store-only ZIP format emitted by the storage exporter.
@@ -45,12 +45,34 @@ async function owned(root,owner){if(root.queryPermission&&await root.queryPermis
 const check=signal=>signal?.throwIfAborted();
 const reporter=progress=>(phase,done=0,total=0,bytes=0,totalBytes=0)=>progress(done,total,{phase,bytes,totalBytes});
 async function enumerate(dir,visit,path=[],signal){check(signal);for await(const [name,entry] of dir.entries()){check(signal);const next=assertPath([...path,name]);await visit(next,entry);if(entry.kind==="directory")await enumerate(entry,visit,next,signal);else if(entry.kind!=="file")invalid()}check(signal)}
-async function child(root,path,signal){let dir=root;for(const name of path){check(signal);dir=await dir.getDirectoryHandle(name,{create:true})}check(signal);return dir}
-async function put(root,path,blob,signal,onBytes){const dir=await child(root,path.slice(0,-1),signal),file=await dir.getFileHandle(path.at(-1),{create:true}),w=await file.createWritable();try{check(signal);const stream=blob.stream();await stream.pipeThrough(new TransformStream({transform(chunk,controller){check(signal);controller.enqueue(chunk)}})).pipeTo(new WritableStream({async write(chunk){const writer=w.getWriter();try{await writer.write(chunk);onBytes(chunk.byteLength)}finally{writer.releaseLock()}},async close(){const writer=w.getWriter();try{await writer.close()}finally{writer.releaseLock()}},async abort(reason){try{await w.abort(reason)}catch{}}}),{signal});check(signal)}catch(e){try{await w.abort()}catch{}throw e}}
+// Preserve only an allowlisted operation step; never log actual filenames or path contents.
+async function io(step,fn){try{return await fn()}catch(error){const e=error instanceof Error?error:new Error("archive_io_failed");if(!e.archiveStep)Object.defineProperty(e,"archiveStep",{value:step,configurable:true});throw e}}
+export function storageZipStep(error){return ["stage_create","stage_incoming","stage_backup","mkdir","file_open","writer_open","source_read","file_write","file_close","file_verify","remove"].includes(error?.archiveStep)?error.archiveStep:"unknown"}
+async function child(root,path,signal){let dir=root;for(const name of path){check(signal);dir=await io("mkdir",()=>dir.getDirectoryHandle(name,{create:true}))}check(signal);return dir}
+async function put(root,path,blob,signal,onBytes){
+ const dir=await child(root,path.slice(0,-1),signal),file=await io("file_open",()=>dir.getFileHandle(path.at(-1),{create:true}));check(signal);
+ const w=await io("writer_open",()=>file.createWritable());
+ // Use native FileSystemWritableFileStream.write/close when available. A generic
+ // WritableStream adapter gets exactly one writer for the entire file.
+ let writer=null,closed=false;try{
+  const native=typeof w.write==="function"&&typeof w.close==="function";
+  if(!native)writer=await io("writer_open",()=>w.getWriter());
+  const sink=writer||w;
+  for(let offset=0;offset<blob.size;){check(signal);const end=Math.min(offset+A.writeChunkBytes,blob.size);
+   const chunk=await io("source_read",()=>blob.slice(offset,end).arrayBuffer());check(signal);
+   await io("file_write",()=>sink.write(new Uint8Array(chunk)));offset=end;onBytes(chunk.byteLength);check(signal);
+  }
+  check(signal);await io("file_close",()=>sink.close());closed=true;check(signal);
+  const size=await io("file_verify",async()=> (await file.getFile()).size);
+  if(size!==blob.size)await io("file_verify",()=>{throw Error("archive_write_size_mismatch")});
+ }catch(e){if(!closed)try{await (writer||w).abort()}catch{}throw e}
+ finally{writer?.releaseLock()}
+}
+
 async function collect(dir,signal,report,phase,limit=false){const rows=[],seen=new Set();let bytes=0;report(phase,0,0,0,0);if(dir)await enumerate(dir,async(path,entry)=>{const key=pathKey(path);if(limit&&seen.has(key))invalid("archive_path_collision");seen.add(key);if(limit&&rows.length>=classicZipLimits.maxEntries-1)throw Error("archive_limit");const row={path,kind:entry.kind};if(entry.kind==="file"){row.blob=await entry.getFile();bytes+=row.blob.size;if(limit&&bytes>classicZipLimits.maxBytes)throw Error("archive_limit")}rows.push(row);report(phase,rows.length,0,bytes,0)},[],signal);check(signal);return rows}
 const sizeOf=rows=>rows.reduce((n,row)=>n+(row.blob?.size||0),0);
 async function writeRows(rows,to,signal,report,phase){let done=0,bytes=0,totalBytes=sizeOf(rows);report(phase,0,rows.length,0,totalBytes);for(const row of rows){check(signal);if(row.kind==="directory")await child(to,row.path,signal);else await put(to,row.path,row.blob,signal,n=>{bytes+=n;report(phase,done,rows.length,bytes,totalBytes)});report(phase,++done,rows.length,bytes,totalBytes)}check(signal)}
-async function remove(root,name){try{await root.removeEntry(name,{recursive:true})}catch(e){if(e.name!=="NotFoundError")throw e}}
+async function remove(root,name){try{await io("remove",()=>root.removeEntry(name,{recursive:true}))}catch(e){if(e.name!=="NotFoundError")throw e}}
 async function directory(root){try{return await root.getDirectoryHandle(R.directory)}catch(e){if(e.name==="NotFoundError")return null;throw e}}
 export async function exportStorageZip(root,owner,{progress=()=>{},signal}={}){
  const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);const base=await directory(root),source=await collect(base,signal,report,"scan",true),rows=[],entries=[];let bytes=0;const totalBytes=sizeOf(source);report("pack",0,source.length,0,totalBytes);
@@ -70,10 +92,10 @@ export async function validateStorageZip(file,owner,{progress=()=>{},signal}={})
  check(signal);if(used.size!==members.size)invalid();return rows;
 }
 export async function importStorageZip(root,owner,rows,{progress=()=>{},signal}={}){
- const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);check(signal);
- const id=A.backupPrefix+crypto.randomUUID(),stage=await root.getDirectoryHandle(id,{create:true});
+ const report=reporter(progress);return structuralLock(async()=>{check(signal);await owned(root,owner);check(signal);report("stage",0,rows.length,0,sizeOf(rows));
+ const id=A.backupPrefix+crypto.randomUUID(),stage=await io("stage_create",()=>root.getDirectoryHandle(id,{create:true}));
  let changing=false,restored=false,hadPrevious=false;
- try{check(signal);const incoming=await stage.getDirectoryHandle("incoming",{create:true}),backup=await stage.getDirectoryHandle("original",{create:true});
+ try{check(signal);const incoming=await io("stage_incoming",()=>stage.getDirectoryHandle("incoming",{create:true})),backup=await io("stage_backup",()=>stage.getDirectoryHandle("original",{create:true}));
  await writeRows(rows,incoming,signal,report,"stage");
  const previous=await directory(root);hadPrevious=!!previous;const original=await collect(previous,signal,report,"backupScan");await writeRows(original,backup,signal,report,"backup");
  const staged=await collect(incoming,signal,report,"stageScan");check(signal);

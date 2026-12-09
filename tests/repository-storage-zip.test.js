@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {webcrypto} from "node:crypto";
 import {CORE} from "../linkcore.js?v=0120";
 import {makeZip,classicZipLimits,zipBlobEntry} from "../agent-artifacts.js?v=0120";
-import {exportStorageZip,validateStorageZip,importStorageZip,storageZipDiagnostic} from "../repository-storage-zip.js?v=0120";
+import {exportStorageZip,validateStorageZip,importStorageZip,storageZipDiagnostic,storageZipStep} from "../repository-storage-zip.js?v=0120";
 if(!globalThis.crypto)Object.defineProperty(globalThis,"crypto",{value:webcrypto});
 const missing=()=>new DOMException("Not found","NotFoundError");
 class File {
@@ -97,3 +97,24 @@ test("cancel while validating a ZIP rejects before repository mutation",async()=
 
 test("ZIP diagnostics distinguish account, schema, checksum, and permission errors",async()=>{const root=await makeRoot("source");const zip=await exportStorageZip(root,owner);await assert.rejects(()=>validateStorageZip(zip,"other"),e=>storageZipDiagnostic(e)==="owner");const data=new Blob([JSON.stringify({schema:99,owner,rows:[]})]);const other=makeZip([await zipBlobEntry(CORE.storage.archive.manifest,data,()=>true)],classicZipLimits);await assert.rejects(()=>validateStorageZip(other,owner),e=>storageZipDiagnostic(e)==="schema");root.queryPermission=async()=>"prompt";await assert.rejects(()=>exportStorageZip(root,owner),e=>storageZipDiagnostic(e)==="permission");assert.equal(storageZipDiagnostic(new DOMException("private data","QuotaExceededError")),"quota");assert.equal(storageZipDiagnostic(Error("private path")),"operation")});
 test("export rejects ambiguous paths rather than creating an unrestorable backup",async()=>{const root=await makeRoot("source"),base=await root.getDirectoryHandle(CORE.repositories.directory,{create:true});await write(base,"A.txt","one");await write(base,"a.txt","two");await assert.rejects(()=>exportStorageZip(root,owner),e=>storageZipDiagnostic(e)==="path")});
+
+test("native writable API stages chunks and empty files without stream adapters",async()=>{
+ const source=await makeRoot("source"),target=await makeRoot("target"),base=await source.getDirectoryHandle(CORE.repositories.directory,{create:true});
+ const size=CORE.storage.archive.writeChunkBytes*2+17;await write(base,"binary.dat",new Uint8Array(size).fill(91));await write(base,"empty.txt","");
+ const original=File.prototype.createWritable,counts=[];File.prototype.createWritable=async function(){const file=this,chunks=[];let closed=false;return {async write(chunk){assert.ok(!closed);counts.push(chunk.byteLength);chunks.push(chunk)},async close(){closed=true;file.data=new Blob(chunks)},async abort(){closed=true},getWriter(){throw Error("native API must not getWriter")}}};
+ try{const rows=await validateStorageZip(await exportStorageZip(source,owner),owner);await importStorageZip(target,owner,rows);const result=await target.getDirectoryHandle(CORE.repositories.directory),file=await (await result.getFileHandle("binary.dat")).getFile();assert.equal(file.size,size);assert.equal((await new Uint8Array(await file.arrayBuffer())).every(x=>x===91),true);assert.equal((await (await result.getFileHandle("empty.txt")).getFile()).size,0);assert.ok(counts.length>=6);assert.ok(counts.every(x=>x<=CORE.storage.archive.writeChunkBytes))}finally{File.prototype.createWritable=original}
+});
+test("stage write failure identifies exact step and preserves original tree",async()=>{
+ const source=await makeRoot("source"),target=await makeRoot("target");await write(await source.getDirectoryHandle(CORE.repositories.directory,{create:true}),"new.txt","new");await write(await target.getDirectoryHandle(CORE.repositories.directory,{create:true}),"old.txt","old");
+ const rows=await validateStorageZip(await exportStorageZip(source,owner),owner),original=File.prototype.createWritable;
+ File.prototype.createWritable=async function(){return {async write(){throw new DOMException("private filename","NotAllowedError")},async close(){},async abort(){}}};
+ try{await assert.rejects(()=>importStorageZip(target,owner,rows),e=>storageZipStep(e)==="file_write"&&storageZipDiagnostic(e)==="permission")}finally{File.prototype.createWritable=original}
+ assert.equal(await (await (await (await target.getDirectoryHandle(CORE.repositories.directory)).getFileHandle("old.txt")).getFile()).text(),"old");assert.equal([...target.children].some(([k])=>k.startsWith(CORE.storage.archive.backupPrefix)),false);
+});
+test("staging rejects a silent short write before replacing repositories",async()=>{
+ const source=await makeRoot("source"),target=await makeRoot("target");await write(await source.getDirectoryHandle(CORE.repositories.directory,{create:true}),"new.txt","new");await write(await target.getDirectoryHandle(CORE.repositories.directory,{create:true}),"old.txt","old");
+ const rows=await validateStorageZip(await exportStorageZip(source,owner),owner),original=File.prototype.createWritable;
+ File.prototype.createWritable=async function(){return {async write(){},async close(){},async abort(){}}};
+ try{await assert.rejects(()=>importStorageZip(target,owner,rows),e=>storageZipStep(e)==="file_verify"&&storageZipDiagnostic(e)==="write")}finally{File.prototype.createWritable=original}
+ assert.equal(await (await (await (await target.getDirectoryHandle(CORE.repositories.directory)).getFileHandle("old.txt")).getFile()).text(),"old");
+});
