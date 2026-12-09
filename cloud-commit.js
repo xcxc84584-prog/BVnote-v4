@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0124";
-import {checkSyncCancel} from "./sync-cancel.js?v=0124";
-import {createCommitOutbox} from "./commit-outbox.js?v=0124";
-import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0124";
-import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0124";
+import {CORE} from "./linkcore.js?v=0125";
+import {checkSyncCancel} from "./sync-cancel.js?v=0125";
+import {createCommitOutbox} from "./commit-outbox.js?v=0125";
+import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0125";
+import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0125";
 const C=CORE.storageProvider.cloudCommit,A=CORE.agentAPI;
 export function classifyCommitFailure(e){if(["unresolved_sync_conflict","stale_commit_ack","version_conflict","storage_conflict","binding_changed","reauthorize","commit_disabled","forbidden","outside_scope","unauthorized"].includes(e?.message))return e.message;if([400,401,403,404,409,413].includes(e?.status))return "commit_rejected";return null}
 const bytes=s=>new TextEncoder().encode(s).length;

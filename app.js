@@ -1,36 +1,36 @@
-import {perf as routePerf} from "./performance-monitor.js?v=0124";
-import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0124";
-import {createWorkspaceLocal} from "./workspace-local.js?v=0124";
-import {createSyncSession} from "./sync-session.js?v=0124";
-import {createLocalMirrorSession} from "./local-mirror.js?v=0124";
-import {registeredStorageDescriptor} from "./storage-provider.js?v=0124";
-import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0124";
-import {initCloudProgress} from "./cloud-progress-ui.js?v=0124";
-import {createLocalStore} from "./local-store.js?v=0124";
-import {syncStream} from "./sync-snapshot.js?v=0124";
-import {initPerformanceSettings} from "./performance-settings.js?v=0124";
-import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0124";
-import {createRepoAttention} from "./repo-attention.js?v=0124";
-import {createAttention} from "./attention.js?v=0124";
-import {CORE} from "./linkcore.js?v=0124";
-import {initLanguage,t} from "./language.js?v=0124";
-import {revealLogin} from "./login-bootstrap.js?v=0124";
-import {initPaletteDialog} from "./palette.js?v=0124";
-import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0124";
-import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0124";
-import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection} from "./storage.js?v=0124";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0124";
-import {createCloudTask} from "./cloud-task.js?v=0124";
-import {installNativeBack} from "./native-back.js?v=0124";
-import {createSessionManager} from "./session-manager.js?v=0124";
-import {initAgentStorage} from "./agent-storage-ui.js?v=0124";
-import {createCloudSelection} from "./cloud-storage-selection.js?v=0124";
-import {createStorageProgress} from "./storage-progress.js?v=0124";
-import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0124";
-import {initRepositories} from "./repository-ui.js?v=0124";
-import {repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0124";
-import {invalidateDirectory} from "./table-directory-index.js?v=0124";
-import {initFaq} from "./faq-ui.js?v=0124";
+import {perf as routePerf} from "./performance-monitor.js?v=0125";
+import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0125";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0125";
+import {createSyncSession} from "./sync-session.js?v=0125";
+import {createLocalMirrorSession} from "./local-mirror.js?v=0125";
+import {registeredStorageDescriptor} from "./storage-provider.js?v=0125";
+import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0125";
+import {initCloudProgress} from "./cloud-progress-ui.js?v=0125";
+import {createLocalStore} from "./local-store.js?v=0125";
+import {syncStream} from "./sync-snapshot.js?v=0125";
+import {initPerformanceSettings} from "./performance-settings.js?v=0125";
+import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0125";
+import {createRepoAttention} from "./repo-attention.js?v=0125";
+import {createAttention} from "./attention.js?v=0125";
+import {CORE} from "./linkcore.js?v=0125";
+import {initLanguage,t} from "./language.js?v=0125";
+import {revealLogin} from "./login-bootstrap.js?v=0125";
+import {initPaletteDialog} from "./palette.js?v=0125";
+import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0125";
+import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0125";
+import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection} from "./storage.js?v=0125";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0125";
+import {createCloudTask} from "./cloud-task.js?v=0125";
+import {installNativeBack} from "./native-back.js?v=0125";
+import {createSessionManager} from "./session-manager.js?v=0125";
+import {initAgentStorage} from "./agent-storage-ui.js?v=0125";
+import {createCloudSelection} from "./cloud-storage-selection.js?v=0125";
+import {createStorageProgress} from "./storage-progress.js?v=0125";
+import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0125";
+import {initRepositories} from "./repository-ui.js?v=0125";
+import {repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0125";
+import {invalidateDirectory} from "./table-directory-index.js?v=0125";
+import {initFaq} from "./faq-ui.js?v=0125";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -121,10 +121,26 @@ $("restore").onclick=()=>exclusive(restoreChoice);
 $("repositoryRestore").onclick=()=>exclusive(async()=>{await restoreChoice();if($("repositoryDialog").open)$("repositoryDialog").close()},e=>repositoryStatus(errorKey(e)));
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
 const backupDialog=$("repositoryDialog"),backupProgress=$("repositoryBackupProgress"),backupTask=$("repositoryBackupTask");let backupJob=null,blockedAccount=false,accountChecking=false,accountTimer=null,accountEpoch=0,lastAccountVerified=0,suspended=false;const accountInert=new Map();
-const backupConfig=CORE.storage.backup;
+const backupConfig=CORE.storage.backup;let backupPaintTimer=null;
 function loginAccountError(){const e=$("loginBootError");e.dataset.t="accountCheckFailed";e.textContent=t("accountCheckFailed");e.hidden=false}function clearLoginAccountError(){const e=$("loginBootError");e.hidden=true;delete e.dataset.t}
-function paintBackupTask(){const job=backupJob;backupTask.hidden=!job;if(!job)return;$("repositoryBackupPhase").textContent=t(job.result||({scan:"backupScan",transfer:"backupTransfer",publish:"backupPublish",rollback:"backupRollback"}[job.phase]||"backupScan"));if(job.total){backupProgress.max=job.total;backupProgress.value=job.done}else backupProgress.removeAttribute("value");$("repositoryBackupCount").textContent=job.total?job.done+" / "+job.total:String(job.done||0);$("repositoryBackupCancel").hidden=job.finished;$("repositoryBackupCancel").disabled=job.sealed||job.controller.signal.aborted;}
-function clearBackupTask(){backupJob=null;paintBackupTask()}
+const backupFormat=n=>new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(n);
+function backupBytes(n){const scale=n>=1073741824?1073741824:n>=1048576?1048576:n>=1024?1024:1;return backupFormat(n/scale)+" "+({1:"B",1024:"KiB",1048576:"MiB",1073741824:"GiB"}[scale])}
+function backupTime(seconds){if(!Number.isFinite(seconds))return "—";const s=Math.max(0,Math.ceil(seconds));return s>=3600?Math.floor(s/3600)+"h "+Math.floor(s%3600/60)+"m":s>=60?Math.floor(s/60)+"m "+s%60+"s":s+"s"}
+function paintBackupTask(){const job=backupJob;backupTask.hidden=!job;if(!job)return;
+ $("repositoryBackupPhase").textContent=t(job.result||({manifest:"backupManifest",scan:"backupScan",hash:"backupHash",plan:"backupPlan",transfer:"backupTransfer",metadata:"backupMetadata",stage:"backupStage",verify:"backupVerify",publish:"backupPublish",rollback:"backupRollback",index:"backupIndex"}[job.phase]||"backupScan"));
+ const detail=job.detail||{},bytePhase=job.phase==="transfer"||job.phase==="hash"||job.phase==="verify"&&Number.isFinite(detail.totalBytes),denom=bytePhase?detail.totalBytes:job.total,numer=bytePhase?detail.bytes:job.done,known=Number.isFinite(denom)&&denom>0,success=job.result==="backupComplete";
+ const percent=success?100:known?Math.min(100,Math.floor(100*(numer||0)/denom)):job.phase==="transfer"&&denom===0?100:null;backupProgress.max=100;if(percent===null)backupProgress.removeAttribute("value");else backupProgress.value=percent;
+ $("repositoryBackupPercent").textContent=percent===null?"—":percent+"%";$("repositoryBackupCount").textContent=(job.total?backupFormat(job.done)+" / "+backupFormat(job.total):backupFormat(job.done||0))+" "+t(job.phase==="transfer"?"backupBlocks":"backupItems");
+ const network=job.network;$("repositoryBackupMetrics").hidden=!network;const display=network||detail;
+ $("repositoryBackupBytes").textContent=Number.isFinite(display.totalBytes)?backupBytes(display.bytes||0)+" / "+backupBytes(display.totalBytes):"—";
+ const elapsed=network?Math.max(.001,(network.ended||performance.now())-network.started)/1000:0,rate=network&&network.bytes>0?network.bytes/elapsed:0,remaining=network&&rate>0?Math.max(0,network.totalBytes-network.bytes)/rate:NaN;
+ $("repositoryBackupSpeed").textContent=rate?backupBytes(rate)+"/s":"—";$("repositoryBackupEta").textContent=network&&network.bytes===network.totalBytes?"0s":backupTime(remaining);$("repositoryBackupReused").textContent=network?backupBytes(network.reusedBytes||0):"—";
+ $("repositoryBackupRetryInfo").textContent=job.retries?t("backupRetryCount").replace("{n}",String(job.retries))+(job.retry&&!job.finished?" · "+t("backupRetryWait").replace("{seconds}",backupFormat(job.retry.delay/1000)):""):"";
+ $("repositoryBackupCancel").hidden=job.finished;$("repositoryBackupCancel").disabled=job.sealed||job.controller.signal.aborted;$("repositoryBackupRetry").hidden=!job.finished||!job.retryable;
+}
+function queueBackupPaint(force=false){if(force){clearTimeout(backupPaintTimer);backupPaintTimer=null;paintBackupTask()}else if(!backupPaintTimer)backupPaintTimer=setTimeout(()=>{backupPaintTimer=null;paintBackupTask()},backupConfig.progressIntervalMs)}
+function clearBackupTask(){clearTimeout(backupPaintTimer);backupPaintTimer=null;backupJob=null;paintBackupTask()}
+$("repositoryBackupRetry").onclick=()=>{if(backupJob?.finished&&backupJob.retryable)void runBackup(backupJob.mode)};
 $("repositoryBackupCancel").onclick=()=>{if(backupJob&&!backupJob.sealed)backupJob.controller.abort();paintBackupTask()};
 backupDialog.addEventListener("cancel",e=>{if(backupJob&&!backupJob.finished)e.preventDefault()});
 document.addEventListener("localechange",paintBackupTask);
@@ -134,16 +150,16 @@ function blockAccount(){if(blockedAccount)return;blockedAccount=true;accountEpoc
 $("accountCheckRetry").onclick=()=>location.reload();
 async function checkAccount(sub,signal){const epoch=accountEpoch,credential=await userSessions.get(sub);if(!credential?.token){if(blockedAccount)throw Error("account_blocked");throw Error("account_check_failed")}const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,backupConfig.accountCheckMs);signal?.addEventListener("abort",abort,{once:true});if(signal?.aborted)abort();let response,value;try{response=await loggedFetch(backupConfig.events.account,CORE.apiOrigin+backupConfig.accountPath,{headers:{Authorization:"Bearer "+credential.token},signal:controller.signal,cache:"no-store"});value=await response.json()}finally{clearTimeout(timer);signal?.removeEventListener("abort",abort)}if(epoch!==accountEpoch||signal?.aborted)throw new DOMException("Cancelled","AbortError");if(response.status===403&&value.error==="account_blocked"||response.ok&&value.blocked===true){blockAccount();throw Error("account_blocked")}if(!response.ok||typeof value.member!=="boolean")throw Error("account_check_failed");lastAccountVerified=Date.now();resumeAccount();return {credential,member:value.member}}
 function watchAccount(){clearInterval(accountTimer);accountTimer=setInterval(()=>void verifyActiveAccount(),backupConfig.pollMs)}
-async function verifyActiveAccount(){if(!user||blockedAccount||accountChecking)return;accountChecking=true;const current=user;try{await checkAccount(current.sub)}catch(e){if(user===current&&!blockedAccount&&e.message!=="account_blocked"){record("session",backupConfig.events.account,{ok:false});if(!suspended&&Date.now()-lastAccountVerified>=backupConfig.unverifiedMs){suspended=true;if(!backupJob?.sealed)backupJob?.controller.abort();showAccountScreen(false)}}}finally{accountChecking=false}}
+async function verifyActiveAccount(){if(!user||blockedAccount||accountChecking)return;accountChecking=true;const current=user;try{await checkAccount(current.sub)}catch(e){if(user===current&&!blockedAccount&&e.message!=="account_blocked"){record("session",backupConfig.events.account,{ok:false});if(!suspended&&Date.now()-lastAccountVerified>=backupConfig.unverifiedMs){suspended=true;if(!backupJob?.sealed)backupJob?.controller.abort(new DOMException("Account verification interrupted","TimeoutError"));showAccountScreen(false)}}}finally{accountChecking=false}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void verifyActiveAccount()});
-async function runBackup(mode){if(!canBackup())return;return exclusive(async()=>{const h=root,current=user,owner=current.sub,event=backupConfig.events[mode],chain=beginInteraction(record,event),job={controller:new AbortController(),done:0,total:0,phase:"scan",sealed:false,finished:false};backupJob=job;paintBackupTask();let outcome="error",result="backupFailed";const signal=job.controller.signal;
- try{const access=await checkAccount(owner,signal);if(!access.member){result="backupMemberOnly";return}const {syncRepositoryBackup}=await import("./repository-backup.js?v=0124");
- const call=async(payload,requestSignal)=>{const response=await loggedFetch("repository_backup_http",CORE.apiOrigin+backupConfig.path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+access.credential.token},body:JSON.stringify(payload),signal:requestSignal,cache:"no-store"},{chainId:chain.chainId,operation:payload.op});const v=await response.json();if(!response.ok){if(v.error==="account_blocked")blockAccount();throw Error(v.error||"backup_failed")}return v};
- await syncRepositoryBackup({root:h,owner,mode,call,signal,progress:(phase,done,total)=>{if(job.phase!==phase)record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:phase});Object.assign(job,{phase,done,total});paintBackupTask()},confirm:({changed,removed})=>window.confirm(t(mode==="upload"?"backupConfirmUpload":"backupConfirmDownload").replace("{changed}",String(changed)).replace("{removed}",String(removed))),seal:()=>{job.sealed=true;paintBackupTask()}});
- if(mode==="download"&&user===current){await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));repoUI?.clear();page("home");await repoUI?.load(h,owner)}
+async function runBackup(mode){if(!canBackup())return;return exclusive(async()=>{const h=root,current=user,owner=current.sub,event=backupConfig.events[mode],chain=beginInteraction(record,event),job={mode,controller:new AbortController(),done:0,total:0,phase:"manifest",sealed:false,finished:false,retries:0,detail:null,network:null,retryable:false};backupJob=job;paintBackupTask();let outcome="error",result="backupFailed";const signal=job.controller.signal;
+ try{const access=await checkAccount(owner,signal);if(!access.member){result="backupMemberOnly";return}const {syncRepositoryBackup}=await import("./repository-backup.js?v=0125");
+ const call=async(payload,requestSignal)=>{const response=await loggedFetch(backupConfig.events.http,CORE.apiOrigin+backupConfig.path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+access.credential.token},body:JSON.stringify(payload),signal:requestSignal,cache:"no-store"},{chainId:chain.chainId,operation:payload.op});const v=await response.json().catch(()=>null);if(!response.ok){if(v?.error==="account_blocked")blockAccount();const after=response.headers.get("Retry-After"),retryAfterMs=after?(Number.isFinite(Number(after))?Number(after)*1000:Math.max(0,Date.parse(after)-Date.now())):0;throw Object.assign(Error(v?.error||"backup_failed"),{status:response.status,retryAfterMs})}if(!v)throw Object.assign(Error("backup_network"),{code:"backup_network"});return v};
+ await syncRepositoryBackup({root:h,owner,mode,call,signal,progress:(phase,done,total,detail={})=>{const changed=job.phase!==phase;if(changed){record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:phase});if(job.network&&job.phase==="transfer")job.network.ended=performance.now()}if(phase==="transfer"&&detail.network){if(!job.network)job.network={started:performance.now()};Object.assign(job.network,detail)}job.retry=null;Object.assign(job,{phase,done,total,detail});queueBackupPaint(changed)},onRetry:retry=>{job.retries++;job.retry=retry;record("ui",backupConfig.events.retry,{chainId:chain.chainId,operation:retry.op,attempt:retry.attempt,delayMs:retry.delay});queueBackupPaint(true)},confirm:({changed,removed})=>window.confirm(t(mode==="upload"?"backupConfirmUpload":"backupConfirmDownload").replace("{changed}",String(changed)).replace("{removed}",String(removed))),seal:()=>{job.sealed=true;paintBackupTask()}});
+ if(mode==="download"&&user===current){Object.assign(job,{phase:"index",done:0,total:0,detail:{}});record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:"index"});queueBackupPaint(true);await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));repoUI?.clear();page("home");await repoUI?.load(h,owner)}
  outcome="complete";result="backupComplete";
- }catch(e){if(e.name==="AbortError"||signal.aborted&&!job.sealed){outcome="cancelled";result="backupCancelled"}else if(e.recovery)result="backupRecovery";else if(e.message==="no_backup")result="backupNone";else if(e.message==="member_required")result="backupMemberOnly";else if(e.message==="backup_limit")result="backupLimit";else if(["source_changed","revision_changed","backup_busy"].includes(e.message))result="backupChanged";else if(e.message==="account_check_failed")result="accountCheckFailed";if(outcome==="error")record("error",event,{chainId:chain.chainId,ok:false,stage:job.phase,code:String(e.code||e.message||"error").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,60)})}
- finally{job.result=result;job.finished=true;job.sealed=true;paintBackupTask();repositoryStatus(result);record("storage",event,{chainId:chain.chainId,ok:outcome==="complete",outcome});finishInteraction(record,chain,outcome)}})}
+ }catch(e){if(e.name==="AbortError"||signal.reason?.name==="AbortError"){outcome="cancelled";result="backupCancelled"}else if(e.name==="TypeError"||e.name==="TimeoutError"||e.code==="backup_network"||[408,425,429,500,502,503,504].includes(e.status)){result="backupPaused";job.retryable=true}else if(e.recovery)result="backupRecovery";else if(e.message==="no_backup")result="backupNone";else if(e.message==="member_required")result="backupMemberOnly";else if(e.message==="backup_limit")result="backupLimit";else if(["source_changed","revision_changed","backup_busy"].includes(e.message))result="backupChanged";else if(e.message==="account_check_failed")result="accountCheckFailed";if(result==="backupFailed"||result==="backupChanged")job.retryable=true;if(outcome==="error")record("error",event,{chainId:chain.chainId,ok:false,stage:job.phase,code:String(e.code||e.message||"error").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,60)})}
+ finally{job.result=result;job.finished=true;job.sealed=true;if(job.network&&!job.network.ended)job.network.ended=performance.now();queueBackupPaint(true);repositoryStatus(result);record("storage",event,{chainId:chain.chainId,ok:outcome==="complete",outcome,retries:job.retries,bytes:job.network?.bytes||0,reusedBytes:job.network?.reusedBytes||0});finishInteraction(record,chain,outcome)}})}
 $("repositoryUpload").onclick=()=>void runBackup("upload");
 $("repositoryDownload").onclick=()=>void runBackup("download");
 backupDialog.addEventListener("close",()=>{if(backupJob?.finished)clearBackupTask()});
