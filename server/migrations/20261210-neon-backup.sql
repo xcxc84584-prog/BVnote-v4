@@ -103,4 +103,14 @@ BEGIN
  RETURN jsonb_build_object('error','invalid_operation');
 END;
 $$;
+CREATE OR REPLACE FUNCTION cn_backup_cleanup() RETURNS void LANGUAGE plpgsql AS $$
+DECLARE s cn_backup_state%ROWTYPE;
+BEGIN
+ FOR s IN SELECT * FROM cn_backup_state WHERE staging IS NOT NULL AND expires_at<=now() FOR UPDATE SKIP LOCKED LOOP
+  DELETE FROM cn_backup_entry WHERE owner=s.owner AND revision=s.staging;
+  UPDATE cn_backup_state SET staging=NULL,expires_at=NULL WHERE owner=s.owner;
+  PERFORM cn_backup_gc(s.owner);
+ END LOOP;
+END;
+$$;
 COMMIT;

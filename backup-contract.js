@@ -3,7 +3,7 @@ export const B=CORE.storage.backup;
 export const hashOK=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 export const uuidOK=x=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
 const segment=s=>s.length>0&&s.length<=255&&s!=="."&&s!==".."&&!/[\\\\/\u0000-\u001f\u007f<>:"|?*]/u.test(s)&&!/[. ]$/.test(s)&&!/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s);
-export const pathOK=p=>typeof p==="string"&&p.length<=B.maxPath&&p.split("/").length<=B.maxDepth&&p.split("/").every(segment);
+export const pathOK=p=>typeof p==="string"&&new TextEncoder().encode(p).length<=B.maxPath&&p.split("/").length<=B.maxDepth&&p.split("/").every(segment);
 export function entryOK(r){return !!r&&pathOK(r.path)&&["file","directory"].includes(r.kind)&&Number.isSafeInteger(r.size)&&r.size>=0&&r.size<=B.maxFileBytes&&Array.isArray(r.hashes)&&r.hashes.length===Math.ceil(r.size/B.chunkBytes)&&r.hashes.every(hashOK)&&(r.kind==="file"||r.size===0)}
 export function validateManifest(rows){const map=new Map(),seen=new Set();let size=0;if(rows.length>B.maxEntries)throw Error("backup_limit");for(const r of rows){if(!entryOK(r))throw Error("invalid_entry");const key=r.path.normalize("NFC").toLowerCase();if(seen.has(key))throw Error("path_collision");seen.add(key);map.set(r.path,r);size+=r.size}if(size>B.maxBytes)throw Error("backup_limit");for(const r of rows){const i=r.path.lastIndexOf("/");if(i>=0&&map.get(r.path.slice(0,i))?.kind!=="directory")throw Error("invalid_parent")}return map}
 export function sameEntry(a,b){return !!a&&!!b&&a.kind===b.kind&&a.size===b.size&&a.hashes.length===b.hashes.length&&a.hashes.every((h,i)=>h===b.hashes[i])}
