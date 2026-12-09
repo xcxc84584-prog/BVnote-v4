@@ -120,14 +120,17 @@ function showCloudApplication(){if(!user||repoUI?.saving)return;const current=us
 $("restore").onclick=()=>exclusive(restoreChoice);
 $("repositoryRestore").onclick=()=>exclusive(async()=>{await restoreChoice();if($("repositoryDialog").open)$("repositoryDialog").close()},e=>repositoryStatus(errorKey(e)));
 $("repositoryChoose").onclick=()=>exclusive(async()=>{const h=await chooseRoot();if(user){await activate(h,true);$("repositoryDialog").close()}else{await loadPending;await savePendingRoot(h);pending=h;repositoryStatus("pending");refreshRepository()}},e=>{if(e.name!=="AbortError")repositoryStatus(errorKey(e))});
-const zipPicker=$("repositoryZipPicker"),zipProgress=$("repositoryZipProgress"),zipDialog=$("repositoryDialog"),zipTaskPanel=$("repositoryZipTask"),zipResume=$("repositoryZipResume");let archiveTarget=null,archiveJob=null;
+const zipPicker=$("repositoryZipPicker"),zipProgress=$("repositoryZipProgress"),zipDialog=$("repositoryDialog"),zipTaskPanel=$("repositoryZipTask"),zipResume=$("repositoryZipResume");let archiveTarget=null,archiveJob=null,archivePaintPending=false;
 const archiveConfig=CORE.storage.archive;
 function archiveTaskRecord(job,key,extra={}){record("ui",archiveConfig.events[key],{chainId:job.chain.chainId,operation:job.mode,...extra})}
-function archiveBytes(n){return new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(n/(1024*1024))+" MiB"}
+function archiveBytes(n){const unit=n>=1024*1024?"MiB":n>=1024?"KiB":"B",scale=unit==="MiB"?1024*1024:unit==="KiB"?1024:1;return new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(n/scale)+" "+unit}
 function archiveProgress(job,done=0,total=0,detail={phase:"scan",bytes:0,totalBytes:0}){
  if(archiveJob!==job)return;
- if(job.detail?.phase!==detail.phase)archiveTaskRecord(job,"stage",{stage:detail.phase});
- job.done=done;job.total=total;job.detail=detail;paintArchiveTask();
+ const phaseChanged=job.detail?.phase!==detail.phase;
+ if(phaseChanged)archiveTaskRecord(job,"stage",{stage:detail.phase});
+ job.done=done;job.total=total;job.detail=detail;
+ if(phaseChanged||job.sealed||job.cancelling)paintArchiveTask();
+ else if(!archivePaintPending){archivePaintPending=true;requestAnimationFrame(()=>{archivePaintPending=false;paintArchiveTask()})}
 }
 function paintArchiveTask(){
  const job=archiveJob;zipTaskPanel.hidden=!job;zipResume.hidden=!job||zipDialog.open||!job.background;
