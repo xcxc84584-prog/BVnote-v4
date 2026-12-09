@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {webcrypto} from "node:crypto";
 import {CORE} from "../linkcore.js?v=0120";
 import {makeZip,classicZipLimits,zipBlobEntry} from "../agent-artifacts.js?v=0120";
-import {exportStorageZip,validateStorageZip,importStorageZip} from "../repository-storage-zip.js?v=0120";
+import {exportStorageZip,validateStorageZip,importStorageZip,storageZipDiagnostic} from "../repository-storage-zip.js?v=0120";
 if(!globalThis.crypto)Object.defineProperty(globalThis,"crypto",{value:webcrypto});
 const missing=()=>new DOMException("Not found","NotFoundError");
 class File {
@@ -94,3 +94,6 @@ test("cancel while validating a ZIP rejects before repository mutation",async()=
  const zip=await exportStorageZip(root,owner),controller=new AbortController();
  await assert.rejects(()=>validateStorageZip(zip,owner,{signal:controller.signal,progress:(_done,_total,p)=>{if(p.phase==="verify"&&p.bytes>0)controller.abort()}}));
 });
+
+test("ZIP diagnostics distinguish account, schema, checksum, and permission errors",async()=>{const root=await makeRoot("source");const zip=await exportStorageZip(root,owner);await assert.rejects(()=>validateStorageZip(zip,"other"),e=>storageZipDiagnostic(e)==="owner");const data=new Blob([JSON.stringify({schema:99,owner,rows:[]})]);const other=makeZip([await zipBlobEntry(CORE.storage.archive.manifest,data,()=>true)],classicZipLimits);await assert.rejects(()=>validateStorageZip(other,owner),e=>storageZipDiagnostic(e)==="schema");root.queryPermission=async()=>"prompt";await assert.rejects(()=>exportStorageZip(root,owner),e=>storageZipDiagnostic(e)==="permission");assert.equal(storageZipDiagnostic(new DOMException("private data","QuotaExceededError")),"quota");assert.equal(storageZipDiagnostic(Error("private path")),"operation")});
+test("export rejects ambiguous paths rather than creating an unrestorable backup",async()=>{const root=await makeRoot("source"),base=await root.getDirectoryHandle(CORE.repositories.directory,{create:true});await write(base,"A.txt","one");await write(base,"a.txt","two");await assert.rejects(()=>exportStorageZip(root,owner),e=>storageZipDiagnostic(e)==="path")});
