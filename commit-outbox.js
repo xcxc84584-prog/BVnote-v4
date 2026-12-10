@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0125";
-import {createLocalStore} from "./local-store.js?v=0125";
+import {CORE} from "./linkcore.js?v=0126";
+import {createLocalStore} from "./local-store.js?v=0126";
 const C=CORE.storageProvider.localCommit;
 export function createCommitOutbox({store=createLocalStore(),record=()=>{},clock=()=>performance.now(),uuid=()=>crypto.randomUUID(),now=()=>new Date().toISOString()}={}){
  async function prepare(descriptor,{limit=C.maxOperations}={}){

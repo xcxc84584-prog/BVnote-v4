@@ -1,7 +1,7 @@
-import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0125";
-import {CORE} from "./linkcore.js?v=0125";
-import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=0125";
-import {binaryContent} from "./agent-binary.js?v=0125";
+import {createCTL,CTL_TOOLS} from "./agent-toolbox.js?v=0126";
+import {CORE} from "./linkcore.js?v=0126";
+import {autonomyPolicy,createLoopGuard} from "./agent-autonomy.js?v=0126";
+import {binaryContent} from "./agent-binary.js?v=0126";
 const C=CORE.agentAPI.ai;
 export const agentError=code=>Object.assign(new Error(code),{code});
 export const safeAgentCode=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]{1,64}$/.test(e.code)?e.code:"operation_failed";
@@ -21,14 +21,14 @@ export function createMcpChannel(api,tools){
  };
  return {dispatch,async call(name,args){const r=await dispatch({jsonrpc:"2.0",id:++sequence,method:"tools/call",params:{name,arguments:args}});if(r.error||r.result?.isError)throw agentError(r.result?.content?.[0]?.text||"tool_failed");const value=JSON.parse(r.result.content[0].text),media=r.result.content[1];return media?{...value,data:media.type==="image"?media.data:media.resource.blob}:value}};
 }
-export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},history=[],level=CORE.agentAPI.autonomy.defaultLevel,resourceScale=CORE.agentAPI.autonomy.resourceDefault,onEvent=()=>{},clock=()=>performance.now()}){
+export async function runAgentTurn({prompt,channel,request,signal,onTool=()=>{},history=[],level=CORE.agentAPI.autonomy.defaultLevel,resourceScale=CORE.agentAPI.autonomy.resourceDefault,onEvent=()=>{},onInterrupted=null,clock=()=>performance.now()}){
  if(typeof prompt!=="string"||!prompt.trim()||prompt.length>C.promptChars)throw agentError("invalid_prompt");
  const policy=autonomyPolicy(level,resourceScale),guard=createLoopGuard(policy),started=clock(),input=[...history,{role:"user",content:prompt}];let callsTotal=0,round=0,reason=null;const segments=[];
  const event=(name,extra={})=>onEvent(name,{round,calls:callsTotal,...extra});
  const checkContext=()=>{if(JSON.stringify(input).length>(input.some(x=>x.type==="function_call_output"&&Array.isArray(x.output))?C.binaryHistoryChars:C.historyChars))throw agentError("context_limit")};
  const outputText=result=>result.output.flatMap(x=>x.type==="message"&&Array.isArray(x.content)?x.content.filter(c=>c.type==="output_text"&&typeof c.text==="string").map(c=>c.text):[]).join("\n");
  const extract=result=>{if(result.status!=="completed")throw agentError("incomplete_response");const text=outputText(result);if(!text.trim()&&!segments.length)throw agentError("empty_response");return [...segments,text].join("")};
- const ask=async(finalize=false)=>{checkAbort(signal);checkContext();event("ai_round_start",{finalize,ok:true});const result=await request(input,signal,{finalize,round,level:policy.level});checkAbort(signal);if(!Array.isArray(result?.output))throw agentError("invalid_response");return result};
+ const ask=async(finalize=false)=>{checkAbort(signal);checkContext();event("ai_round_start",{finalize,ok:true});let result;for(;;){try{result=await request(input,signal,{finalize,round,level:policy.level});break}catch(e){checkAbort(signal);if(!onInterrupted||!["network_error","provider_timeout","provider_unavailable","rate_limit"].includes(safeAgentCode(e)))throw e;await onInterrupted(e);checkAbort(signal);event("ai_round_resume",{finalize,ok:true})}}checkAbort(signal);if(!Array.isArray(result?.output))throw agentError("invalid_response");return result};
  while(true){
   if(policy.rounds!==null&&round>=policy.rounds){reason="tool_round_limit";break}
   if(policy.calls!==null&&callsTotal>=policy.calls){reason="tool_limit";break}
