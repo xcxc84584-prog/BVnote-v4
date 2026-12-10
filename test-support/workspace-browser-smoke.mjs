@@ -15,6 +15,7 @@ try{
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
  const page=await browser.newPage({viewport});const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",async d=>{errors.push("unexpected browser dialog: "+d.type());await d.dismiss()});
  await page.goto("http://127.0.0.1:"+server.address().port+"/fixture");
+ const hashCheck=await page.evaluate(async()=>{const {createHashWorkers,hashBlob}=await import("/backup-hash.js"),{B}=await import("/backup-contract.js"),blob=new Blob([new Uint8Array(B.hashWorkerMinBytes+17).fill(9)]),pool=createHashWorkers();try{const progress=[];const actual=await pool.hash(blob,undefined,n=>progress.push(n));return {equal:JSON.stringify(actual)===JSON.stringify(await hashBlob(blob)),last:progress.at(-1),size:blob.size}}finally{pool.close()}});assert.ok(hashCheck.equal&&hashCheck.last===hashCheck.size);
  // Exercise the shared document toolbar at narrow and wide screen sizes in all supported languages.
  for(const width of (viewport.width<760?[320,390]:[viewport.width])){
   await page.setViewportSize({width,height:viewport.height});
