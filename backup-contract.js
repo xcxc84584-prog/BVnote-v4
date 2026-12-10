@@ -11,3 +11,7 @@ export function difference(source,target){return {upsert:[...source.values()].fi
 export async function hashBytes(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("")}
 export function encodeBytes(bytes){let s="";for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
 export function decodeBytes(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0))}
+
+// Copy preserves every destination-only path, including empty directories. A type
+// conflict cannot be resolved without deletion; reject before any publication.
+export function updatePlan(source,target,policy="difference"){if(policy==="difference")return {...difference(source,target),expected:source};if(policy!=="incremental")throw Error("invalid_update_mode");const expected=new Map(target);for(const row of source.values()){const old=target.get(row.path);if(old&&old.kind!==row.kind)throw Error("incremental_conflict");expected.set(row.path,row)}try{validateManifest([...expected.values()])}catch(e){if(["path_collision","invalid_parent"].includes(e.message))throw Error("incremental_conflict");throw e}return {upsert:[...source.values()].filter(r=>!sameEntry(r,target.get(r.path))),remove:[],expected}}
