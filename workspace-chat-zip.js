@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0126";
-import {classicZipLimits,safeFilename,zipBlobEntry} from "./agent-artifacts.js?v=0126";
-import {messageRole,messageRoles} from "./message-role.js?v=0126";
+import {CORE} from "./linkcore.js?v=0127";
+import {classicZipLimits,safeFilename,zipBlobEntry} from "./agent-artifacts.js?v=0127";
+import {messageRole,messageRoles} from "./message-role.js?v=0127";
 const C=CORE.workspace, K=C.kinds;
 const invalid=()=>{throw Error("invalid_chat_zip")};
 const read=async(blob,start,end)=>new DataView(await blob.slice(start,end).arrayBuffer());

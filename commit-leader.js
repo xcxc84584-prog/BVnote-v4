@@ -1,4 +1,4 @@
-import {localScope} from "./local-store.js?v=0126";
+import {localScope} from "./local-store.js?v=0127";
 // Do not substitute an expiring localStorage lease: a throttled tab can outlive it.
 export function createCommitLeader(descriptor,{locks=globalThis.navigator?.locks,signal}={}){
  const key="cluster-note-tsac-commit:"+localScope(descriptor);let active=null;

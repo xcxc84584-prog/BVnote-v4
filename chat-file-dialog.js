@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0126";
-import {markdownFilename} from "./text-piece-document.js?v=0126";
+import {CORE} from "./linkcore.js?v=0127";
+import {markdownFilename} from "./text-piece-document.js?v=0127";
 export function createChatFileDialog({t,extension,maxLength,onSubmit}){
  const el=(tag,cls="",text="")=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node};
  const dialog=el("dialog","wsEdit fileEditorPopup chatFileDialog"),form=el("form"),heading=el("h2","",t("ws_panelChatFile")),field=el("input"),label=el("label","chatFileLabel",t("fileEditorFilename")+"（"+extension+"）"),actions=el("div","chatFileActions"),cancel=el("button","",t("cancel")),submit=el("button","",t("fileEditorEdit"));

@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0126";
+import {CORE} from "./linkcore.js?v=0127";
 // Shared viewer shell primitives; adapters retain format-specific rendering and session guards.
 export function el(tag,cls="",text=""){const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n}
 export function textEl(tag,cls="",text=""){const n=document.createElement(tag);n.className=cls;n.textContent=text;return n}

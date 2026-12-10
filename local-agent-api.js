@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0126";
-import {createChatAgentAPI,chatAgentTools,chatFileTools} from "./chat-agent-tools.js?v=0126";
-import {ragTools,isRagTool,isRagText,createRagSource,callRag} from "./agent-rag.js?v=0126";
+import {CORE} from "./linkcore.js?v=0127";
+import {createChatAgentAPI,chatAgentTools,chatFileTools} from "./chat-agent-tools.js?v=0127";
+import {ragTools,isRagTool,isRagText,createRagSource,callRag} from "./agent-rag.js?v=0127";
 const C=CORE.agentAPI.ai,R=CORE.repositories,W=CORE.workspace;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid.test(s.slice(5));

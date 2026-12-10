@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0126";
-import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0126";
+import {CORE} from "./linkcore.js?v=0127";
+import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0127";
 // Only fixed event identifiers and validated UUIDs enter the existing 100-character server event field.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const C=CORE.agentAPI.permissionPolicy,E=C.events;
@@ -21,3 +21,8 @@ export function encodeAutonomyEvent({event,chainId,level,round,calls,previousLev
  while(parts.join(":").length>100)parts.pop();
  return parts.join(":");
 }
+
+const backupEvents=new Set(["repository_backup_download","repository_backup_upload","repository_backup_stage","repository_backup_http","repository_backup_mode","repository_backup_retry"]);
+const backupStages=new Set(["manifest","scan","hash","plan","transfer","metadata","stage","verify","publish","rollback","index","incoming","original","remove","status","list","begin","missing","chunk","entry","read","batch","commit","abort","upload","download"]);
+const backupCodes=new Set(["checksum","source_changed","write_verify","rollback_verify","backup_recovery","backup_limit","invalid_manifest","invalid_entry","invalid_parent","path_collision","incremental_conflict","revision_changed","backup_busy","invalid_session","missing_chunk","invalid_checkpoint","backup_network","mismatch","no_backup","invalid_batch","invalid_backup_request","account_check_failed","member_required","account_blocked","NotReadableError","NotFoundError","NotAllowedError","NoModificationAllowedError","QuotaExceededError","InvalidStateError","SecurityError","TypeMismatchError","UnknownError","AbortError","TimeoutError","TypeError","unknown_error"]);
+export function encodeBackupJournalEvent({event,chainId,stage,code,operation,item,fileId}){if(!backupEvents.has(event)||!UUID.test(chainId??""))return null;const parts=[event,chainId];for(const v of [backupStages.has(operation)?operation:null,backupStages.has(stage)&&stage!==operation?stage:null,backupCodes.has(code)?code:null,Number.isSafeInteger(item)&&item>0?"i"+item.toString(36):null,typeof fileId==="string"&&/^[a-f0-9]{8}$/.test(fileId)?fileId:null])if(v&&parts.join(":").length+v.length+1<=100)parts.push(v);return parts.join(":")}

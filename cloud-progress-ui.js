@@ -1,7 +1,7 @@
-import {commitReason} from "./commit-diagnostics.js?v=0126";
-import {CORE} from "./linkcore.js?v=0126";
-import {chatTransferEnabled,manualTransferSupported} from "./sync-policy.js?v=0126";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0126";
+import {commitReason} from "./commit-diagnostics.js?v=0127";
+import {CORE} from "./linkcore.js?v=0127";
+import {chatTransferEnabled,manualTransferSupported} from "./sync-policy.js?v=0127";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0127";
 const X=CORE.storageProvider.syncUI.execution,P=CORE.storageProvider.mirror.phases;
 export function initCloudProgress({getSession,record,t,doc=document,enabled=chatTransferEnabled,supported=manualTransferSupported,canStart=()=>true,getSource=()=>"",onVisibility=()=>{}}){
  const $=id=>doc.getElementById(id),dialog=$("cloudProgressDialog"),bar=$("cloudProgressBar"),close=$("cloudProgressClose"),cancel=$("cloudProgressCancel"),commit=$("wsCloudCommit"),pull=$("wsCloudPull"),note=$("wsCloudNote"),background=$("cloudProgressBackground"),restart=$("cloudProgressRestart"),trigger=$("wsCloud"),commitLabel=commit.querySelector("span");
