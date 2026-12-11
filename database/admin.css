@@ -49,4 +49,4 @@
 
 .db .accountFilters:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-block:8px;gap:2px}.db .accountFilters button{min-width:0;overflow-wrap:anywhere;font-size:12px;padding:6px 3px}.db .memberControl{flex-wrap:wrap}.db .memberControl button{max-width:100%}.db .memberList .serviceDataValue{white-space:normal;overflow-wrap:anywhere}
 
-@media(max-width:480px){.db .memberControl{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(2.4em,auto) auto;align-items:center;justify-items:start;gap:2px}.db .memberControl>span{font-size:11px;line-height:1.2}.db .memberControl button{justify-self:start}.db .memberDetail:not([hidden]){gap:3px}}
+@media(max-width:480px){.db .memberControl{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(2em,auto) auto;align-items:center;justify-items:start;gap:1px}.db .memberControl>span{font-size:11px;line-height:1.2}.db .memberControl button{justify-self:start}.db .memberDetail:not([hidden]){gap:3px}}
