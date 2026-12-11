@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0127";
+import {CORE} from "./linkcore.js?v=0128";
 const C=CORE.textViewer.editor;
 const utf8=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}),encoder=new TextEncoder();
 const normalized=s=>s.replace(/\r\n|\r/g,"\n");

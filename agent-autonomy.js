@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0127";
+import {CORE} from "./linkcore.js?v=0128";
 const A=CORE.agentAPI.autonomy;
 export function normalizeResourceScale(scale){return Number.isSafeInteger(scale)&&scale>=A.resourceMin&&scale<=A.resourceMax?scale:A.resourceDefault}
 export function autonomyPolicy(level,scale=A.resourceDefault){const p=A.levels.find(p=>p.level===level)||A.levels[A.defaultLevel-1];scale=normalizeResourceScale(scale);if(!p.loopProtection)return {...p,resourceScale:null};return {...p,resourceScale:scale,rounds:p.rounds*scale,calls:p.calls*scale,turnMs:p.turnMs*scale,outputTokens:p.outputTokens}}
