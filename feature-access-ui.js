@@ -5,7 +5,7 @@ let popup=null;
 export function showFeatureRestriction({t,record,reason,feature}){
  if(popup?.open)return;
  const d=document.createElement("dialog"),title=document.createElement("h2"),message=document.createElement("p"),icon=document.createElement("div"),ok=document.createElement("button"),close=document.createElement("button");
- d.className="agentConfirmDialog featureRestrictionDialog";d.setAttribute("aria-labelledby","featureRestrictionTitle");title.id="featureRestrictionTitle";
+ d.className="agentConfirmDialog featureRestrictionDialog";d.setAttribute("aria-labelledby","featureRestrictionTitle");d.setAttribute("aria-describedby","featureRestrictionMessage");title.id="featureRestrictionTitle";message.id="featureRestrictionMessage";ok.autofocus=true;
  const member=reason==="member_required",unavailable=reason==="account_check_failed",blocked=reason==="account_blocked";
  const heading=unavailable?"featureCheckTitle":blocked?"accountDisabled":member?"featureMemberTitle":"featureUnavailableTitle",body=unavailable?"accountCheckFailed":blocked?"accountDisabled":member?"featureMemberBody":reason==="developer_required"?"featureDeveloperBody":"featureDisabledBody";
  icon.className="featureRestrictionIcon";icon.setAttribute("aria-hidden","true");icon.innerHTML=member?'<svg viewBox="0 0 48 48"><path d="M7 14l9 9 8-13 8 13 9-9-5 21H12Z M13 40h22"/></svg>':'<svg viewBox="0 0 48 48"><rect x="11" y="21" width="26" height="20" rx="4"/><path d="M17 21v-6a7 7 0 0 1 14 0v6M24 29v5"/></svg>';
