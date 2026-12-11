@@ -1,5 +1,6 @@
 import {repositoryBackup} from "./repository-backup.js";
 import {accountLists,accountAccess} from "./account-lists.js";
+import {featureDenial} from "../feature-access.js";
 import {REMOTE_PATHS,routeRemote,invalidateRemote} from "./remote-agent-channel.js";
 export {RemoteAgentChannel} from "./remote-agent-channel.js";
 import {REMOTE_DEVICE_PATH,remoteDeviceControl} from "./remote-device-control.js";
@@ -57,8 +58,8 @@ async function handle(req,env){
  if(path===REMOTE_DEVICE_PATH){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return remoteDeviceControl(req,sql,c,id=>invalidateRemote(env,c.sub,id))}
  if(path===CORE.agentAPI.transferSettings.path){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return transferSettingsControl(req,sql,c)}
  if(path===CORE.agentAPI.permissionPolicy.path){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return permissionControl(req,sql,c)}
- if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return respondAi(req)}
- if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return verifyAiKey(req)}
+ if(path===CORE.agentAPI.ai.responsePath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);const reason=featureDenial("aiKey",await accountAccess(sql,c.sub));if(reason){console.info(CORE.features.events.denied,{feature:"aiKey",operation:"responsePath",status:403,reason});return fail(reason,403)}return respondAi(req)}
+ if(path===CORE.agentAPI.ai.verifyPath&&method==="POST"){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);const reason=featureDenial("aiKey",await accountAccess(sql,c.sub));if(reason){console.info(CORE.features.events.denied,{feature:"aiKey",operation:"verifyPath",status:403,reason});return fail(reason,403)}return verifyAiKey(req)}
  if(path===CORE.agentStorage.callbackPath&&method==="GET")return driveCallback(req,env,sql);
  if(path===CORE.agentStorage.sessionPath&&method==="POST"){const b=await body(req);if(typeof b.accessToken!=="string"||b.accessToken.length>4096)return fail("invalid_token",401);const u=await google(b.accessToken,env);if(!u)return fail("invalid_token",401);if((await accountAccess(sql,u.sub)).blocked)return fail("account_blocked",403);await sql`INSERT INTO cn_users(id,name) VALUES(${u.sub},${String(u.name||u.email||u.sub).slice(0,160)}) ON CONFLICT(id) DO UPDATE SET name=excluded.name`;return json({token:await token(env,{role:"drive",sub:u.sub},CORE.agentStorage.sessionSeconds),sub:u.sub,expiresIn:CORE.agentStorage.sessionSeconds})}
  if([CORE.agentAPI.grantPath,CORE.agentAPI.approvalPath,CORE.agentAPI.allowallPath,CORE.agentAPI.grantsPath,CORE.agentAPI.revokePath].includes(path)){const c=await claims(req,env,"drive")||await claims(req,env,"user");if(!c)return fail("unauthorized",401);return agentControl(req,env,sql,c,(payload,seconds)=>token(env,payload,seconds))}

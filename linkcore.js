@@ -5,6 +5,7 @@ import {storage, repositories, storageProvider} from "./core/repository.js?v=012
 import {syntax, textViewer, markdown, pdf, ppt, palette} from "./core/viewer.js?v=0128";
 import {workspace} from "./core/workspace.js?v=0128";
 import {adminSettings, adminLogs, feedback} from "./core/admin.js?v=0128";
+import {features} from "./core/features.js?v=0128";
 import {journal} from "./core/journal.js?v=0128";
 
 // Sole public configuration facade. Keep release identity here.
@@ -41,6 +42,7 @@ export const CORE=Object.freeze({
   adminLogs,
   feedback,
   journal,
+  features,
   mix:Object.freeze({
     surface: .06,
     hover: .14,

@@ -34,7 +34,7 @@
 .db .unifiedLogList.memberList{--service-columns:var(--service-tree-indent) minmax(0,1fr) minmax(70px,auto) minmax(56px,96px) 0px}
 .db .memberList .serviceDataRow{font-size:12px}
 .db .memberDetail:not([hidden]){display:grid;gap:4px;padding:4px var(--service-row-inset) 6px calc(var(--service-tree-indent) + var(--service-row-inset));font-size:12px;line-height:1.3}
-.db .memberControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+.db .memberControls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px}
 .db .memberControl,.db .memberId{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
 .db .memberControl>span{min-width:0;overflow-wrap:anywhere}
 .db .memberId{color:var(--muted);font-size:11px}
@@ -46,3 +46,5 @@
 .db .memberControl button:disabled{cursor:wait;opacity:.7}
 @media(max-width:340px){.db .memberControls{gap:4px 6px}.db .memberDetail{font-size:11px}}
 @media(min-width:641px){.db .unifiedLogList.memberList{--service-columns:var(--service-tree-indent) minmax(0,1fr) 112px 150px 0px}.db .memberControls{max-width:440px}}
+
+.db .accountFilters:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-block:8px;gap:2px}.db .accountFilters button{min-width:0;overflow-wrap:anywhere;font-size:12px;padding:6px 3px}.db .memberControl{flex-wrap:wrap}.db .memberControl button{max-width:100%}.db .memberList .serviceDataValue{white-space:normal;overflow-wrap:anywhere}
