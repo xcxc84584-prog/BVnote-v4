@@ -33,6 +33,8 @@ export const adminLogs = Object.freeze({
   activeMetric: "activeUsers",
   registeredMetric: "registeredUsers",
   memberScope: "members",
+  accountLists:Object.freeze(["members","developers","blocked"]),
+  accountFilters:Object.freeze(["all","members","developers","blocked"]),
   accountListsPath: "/admin/accounts",
   accountIdMax: 256
 });

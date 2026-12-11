@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0128";
+import {CORE} from "./linkcore.js?v=0129";
 const C=CORE.agentAPI.ai;
 const fail=code=>Object.assign(new Error(code),{code});
 const O="http://schemas.openxmlformats.org/officeDocument/2006/relationships",P="http://schemas.openxmlformats.org/package/2006/relationships",T="http://schemas.openxmlformats.org/package/2006/content-types",W="http://schemas.openxmlformats.org/wordprocessingml/2006/main",S="http://schemas.openxmlformats.org/spreadsheetml/2006/main",PR="http://schemas.openxmlformats.org/presentationml/2006/main",A="http://schemas.openxmlformats.org/drawingml/2006/main";
