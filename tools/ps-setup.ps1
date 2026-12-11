@@ -146,7 +146,7 @@ try {
     # Assign first, then enumerate its contents to avoid a nested array.
     $decodedModules = ConvertFrom-Json -InputObject $moduleJson -ErrorAction Stop
     $moduleEntries = @($decodedModules | Where-Object { $null -ne $_ })
-    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','agent-permission-policy.js','agent-channel.js','agent-toolbox.js','agent-autonomy.js','agent-binary.js','agent-rag.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','tools/workspace-terminal.mjs','package.json')
+    $moduleNames = @('linkcore.js','core/performance.js','core/auth.js','core/agent.js','core/repository.js','core/viewer.js','core/workspace.js','core/admin.js','core/journal.js','core/features.js','agent-permission-policy.js','agent-channel.js','agent-toolbox.js','agent-autonomy.js','agent-binary.js','agent-rag.js','tools/path-approval.mjs','tools/path-control.mjs','tools/path-upload.mjs','tools/authorized-path-api.mjs','tools/repository-agent.mjs','remote-agent-protocol.js','tools/remote-agent-client.mjs','tools/workspace-terminal.mjs','package.json')
     if ($C.managedModules) {
       if ($moduleEntries.Count -ne $moduleNames.Count) { throw ('invalid_module_manifest: expected=' + $moduleNames.Count + ', actual=' + $moduleEntries.Count) }
       $seen = @{}
@@ -167,6 +167,13 @@ try {
           Assert-RegularPath (Join-Path $root $name)
         }
       }
+      # Validate executable ESM dependency closure in the isolated staging folder
+      # before publishing any replacement files. No Agent startup or credentials.
+      Push-Location -LiteralPath $stage
+      try {
+        & $node --input-type=module -e "for(const p of process.argv.slice(1)){if(p.endsWith('.js')||p.endsWith('.mjs'))await import('./'+p)}" @moduleNames 'agent.mjs'
+        if ($LASTEXITCODE -ne 0) { throw 'agent_module_preflight_failed' }
+      } finally { Pop-Location }
       $knownFiles += $moduleNames
     } elseif ($moduleEntries.Count -ne 0) { throw 'unexpected_modules' }
     $C | Add-Member -NotePropertyName port -NotePropertyValue $port

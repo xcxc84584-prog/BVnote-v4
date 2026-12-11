@@ -1,5 +1,5 @@
-import {CORE} from "../linkcore.js?v=0129";
-import {downloadLogRange,localDateTime,parseLocalLogRange} from "./range-export.js?v=0129";
+import {CORE} from "../linkcore.js?v=0130";
+import {downloadLogRange,localDateTime,parseLocalLogRange} from "./range-export.js?v=0130";
 const S=CORE.adminSettings;
 export const defaults=()=>({retention_days:S.logRetentionDays,log_poll_seconds:S.logPollSeconds,read_attachment_hours:S.readAttachmentRetentionHours});
 const fields=[["retention","retention_days",S.logRetentionOptions],["logPoll","log_poll_seconds",S.logPollOptions],["readRetention","read_attachment_hours",S.readAttachmentRetentionOptions]];
