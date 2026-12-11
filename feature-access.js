@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0129";
+import {CORE} from "./linkcore.js?v=0130";
 export function featureDenial(feature,account){
  const level=CORE.features.access[feature],L=CORE.features.levels;
  if(account?.blocked===true)return "account_blocked";

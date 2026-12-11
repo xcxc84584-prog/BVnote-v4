@@ -1,8 +1,8 @@
-import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0129";
-import {CORE} from "../linkcore.js?v=0129";
-import {decodePermissionEvent} from "../permission-log-view.js?v=0129";
-import {packetEvents,eventWindow} from "./service-events.js?v=0129";
-import {PriorityScheduler} from "../priority-scheduler.js?v=0129";
+import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0130";
+import {CORE} from "../linkcore.js?v=0130";
+import {decodePermissionEvent} from "../permission-log-view.js?v=0130";
+import {packetEvents,eventWindow} from "./service-events.js?v=0130";
+import {PriorityScheduler} from "../priority-scheduler.js?v=0130";
 const C=CORE.adminLogs,A=CORE.performance.admin,P=CORE.performance.priority;
 const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value??"");return n};
 const time=v=>v?new Date(v).toLocaleTimeString(document.documentElement.lang,{hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}):"—";
