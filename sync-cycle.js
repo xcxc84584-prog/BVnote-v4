@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0128";
-import {SyncCancelled,checkSyncCancel} from "./sync-cancel.js?v=0128";
+import {CORE} from "./linkcore.js?v=0129";
+import {SyncCancelled,checkSyncCancel} from "./sync-cancel.js?v=0129";
 const C=CORE.storageProvider.cloudCommit,X=CORE.storageProvider.syncUI.execution;
 // A bounded root-wide cycle. Push always preflights remote versions; Pull never writes remotely.
 export async function executeSyncCycle({mode="sync",streams,engine,commit,store,descriptor,signal,record=()=>{},onPull=()=>{},onProgress=()=>{},shouldStop=()=>false,preflight=async()=>({ok:true}),prepare=async()=>({}),finish=async()=>({})}){

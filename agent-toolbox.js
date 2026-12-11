@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0128";
+import {CORE} from "./linkcore.js?v=0129";
 // CTL: bounded parser, registry-derived manual and dependency executor. No eval.
 const fail=code=>Object.assign(new Error(code),{code});
 const own=(o,k)=>Object.hasOwn(o,k);
