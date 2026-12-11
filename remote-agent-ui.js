@@ -41,10 +41,10 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
  }
  const local=(path,p,data,chain)=>request("http://"+P.host+":"+p.port+path,p.token,data,chain);
  async function run(fn,event=E.step){
-  if(busy||!active())return;const id=epoch,owner=context().user?.sub,chain=beginInteraction(record,event);busy=true;notice="";paint();let ok=false;
-  try{const result=await fn(owner,chain,()=>id===epoch&&active()&&context().user?.sub===owner);ok=result!==false;return result}
+  if(busy||!active())return;const id=epoch,owner=context().user?.sub,chain=beginInteraction(record,event);busy=true;notice="";paint();let ok=false,cancelled=false;
+  try{const result=await fn(owner,chain,()=>id===epoch&&active()&&context().user?.sub===owner);cancelled=result===false;ok=!cancelled;return result}
   catch(e){if(id===epoch&&event!==E.remoteReset)notice="error:"+(/^[a-z0-9_]+$/.test(e?.message||"")?e.message:"remote_http");record("error",E.error,{chainId:chain.chainId,ok:false})}
-  finally{if(id===epoch){busy=false;paint();observeFrame(record,chain,()=>!!container?.isConnected)}finishInteraction(record,chain,ok?"complete":"error")}
+  finally{if(id===epoch){busy=false;paint();observeFrame(record,chain,()=>!!container?.isConnected)}finishInteraction(record,chain,cancelled?"abort":ok?"complete":"error")}
  }
  async function refresh(owner,chain,valid){
   const result=await cloud(C.paths.device,{action:A.list},owner,chain);const next=[];

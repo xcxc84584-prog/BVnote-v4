@@ -8,7 +8,7 @@ const protocol="cluster-remote-v1";
 const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(error,status)=>json({error},status);
 const stub=(env,owner,id)=>env.REMOTE_AGENT.get(env.REMOTE_AGENT.idFromName(JSON.stringify([owner,id])));
-export async function invalidateRemote(env,owner,id){if(env.REMOTE_AGENT)await stub(env,owner,id).fetch("https://internal/invalidate",{method:"POST"})}
+export async function invalidateRemote(env,owner,id){if(!env.REMOTE_AGENT)throw Error("remote_unavailable");const res=await stub(env,owner,id).fetch("https://internal/invalidate",{method:"POST"});if(!res.ok)throw Error("remote_invalidation_failed")}
 export async function routeRemote(req,env,sql,claims){
  if(!env.REMOTE_AGENT)return fail("remote_unavailable",503);
  const u=new URL(req.url);
