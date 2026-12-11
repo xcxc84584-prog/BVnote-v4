@@ -10,6 +10,7 @@ const words={
  es:["Dispositivos remotos","Actualizar","Conectar este dispositivo","Revocar","Minutos de validez","Hasta revocar","¿Permitir la conexión remota? No habilita PowerShell.","En línea","Sin conexión","Revocado","Error","Estado de ejecución","¿Revocar el acceso remoto?","Procesando","Sin dispositivos","Caducado"],
  hi:["दूरस्थ डिवाइस","रीफ़्रेश","इस डिवाइस को जोड़ें","रद्द करें","वैध मिनट","रद्द करने तक","दूरस्थ कनेक्शन की अनुमति दें? इससे PowerShell निष्पादन सक्षम नहीं होता।","ऑनलाइन","ऑफ़लाइन","रद्द","कार्रवाई विफल","निष्पादन स्थिति","दूरस्थ पहुँच रद्द करें?","प्रक्रिया जारी","कोई डिवाइस नहीं","समाप्त"]
 };
+export const remoteResetWords=Object.freeze({"zh-TW":["重製所有","確定將遠端裝置配置初始化？所有遠端裝置、授權及憑證將被清除，現有遠端連線將中斷。此操作無法復原。","遠端裝置配置已初始化。所有裝置須重新取得遠端授權。","重製失敗，請重新整理以確認目前狀態。","遠端授權已清除，但部分連線關閉或清單更新尚未確認，請重新整理。"],"en":["Reset all","Reset remote device configuration? All remote devices, grants and credentials will be removed and remote connections will end. This cannot be undone.","Remote device configuration reset. All devices need new remote authorization.","Reset failed. Refresh to verify the current state.","Remote grants were removed, but some disconnections or the refreshed list could not be confirmed. Please refresh."],"fr":["Tout réinitialiser","Réinitialiser la configuration distante ? Tous les appareils, autorisations et identifiants distants seront supprimés et les connexions interrompues. Cette action est irréversible.","Configuration distante réinitialisée. Une nouvelle autorisation est nécessaire.","Échec de la réinitialisation. Actualisez pour vérifier l’état actuel.","Autorisations supprimées, mais certaines déconnexions ou la liste actualisée restent à confirmer. Actualisez."],"ja":["すべて初期化","リモート端末設定を初期化しますか？すべての端末、権限、認証情報が削除され、接続が切断されます。この操作は元に戻せません。","リモート端末設定を初期化しました。再認証が必要です。","初期化に失敗しました。更新して現在の状態を確認してください。","権限は削除されましたが、一部の切断または一覧の更新を確認できません。更新してください。"],"es":["Restablecer todo","¿Restablecer la configuración remota? Se eliminarán todos los dispositivos, permisos y credenciales remotos y se cerrarán las conexiones. Esta acción es irreversible.","Configuración remota restablecida. Todos los dispositivos necesitan una nueva autorización.","No se pudo restablecer. Actualiza para comprobar el estado actual.","Se eliminaron los permisos remotos, pero no se confirmaron algunas desconexiones o la lista actualizada. Actualiza."],"hi":["सब रीसेट करें","दूरस्थ डिवाइस सेटिंग रीसेट करें? सभी दूरस्थ डिवाइस, अनुमतियाँ और क्रेडेंशियल हटेंगे और कनेक्शन बंद होंगे। इसे वापस नहीं किया जा सकता।","दूरस्थ डिवाइस सेटिंग रीसेट हो गई। सभी डिवाइस को नई अनुमति चाहिए।","रीसेट विफल। वर्तमान स्थिति जाँचने के लिए रीफ़्रेश करें।","दूरस्थ अनुमतियाँ हटा दी गईं, लेकिन कुछ कनेक्शन बंद होने या सूची अपडेट की पुष्टि नहीं हुई। रीफ़्रेश करें।"]});
 const taskWords={
  "zh-TW":["診斷命令","執行","任務狀態","讀取輸出","取消任務","執行已選定的診斷命令？","僅支援本機授權的固定診斷命令。","已啟用","未啟用","日期時間","版本","目前目錄"],
  en:["Diagnostic command","Run","Task status","Read output","Cancel task","Run the selected diagnostic command?","Only fixed, locally authorized diagnostic commands are supported.","Enabled","Disabled","Date/time","Version","Current directory"],
@@ -21,9 +22,10 @@ const taskWords={
 const layoutWords={"zh-TW":["遠端連線授權","授權有效期","裝置詳情","已配對裝置","重新連線","狀態未知","自訂時間","正在等待裝置上線"],en:["Remote authorization","Authorization expiry","Device details","Paired device","Reconnect","Unknown status","Custom time","Waiting for device"],fr:["Autorisation distante","Expiration","Détails","Appareil associé","Reconnecter","État inconnu","Durée personnalisée","En attente de l’appareil"],ja:["リモート認証","有効期限","端末詳細","ペアリング済み端末","再接続","状態不明","期間を指定","端末を待機中"],es:["Autorización remota","Caducidad","Detalles","Dispositivo vinculado","Reconectar","Estado desconocido","Tiempo personalizado","Esperando dispositivo"],hi:["दूरस्थ अनुमति","समाप्ति","डिवाइस विवरण","जुड़ा डिवाइस","फिर जोड़ें","अज्ञात स्थिति","कस्टम समय","डिवाइस की प्रतीक्षा"]};
 const authHints={"zh-TW":"請在電腦停止 Local Agent，再以 --enable-ps-diagnostics 參數啟動，重新連線後才可執行固定診斷。",en:"Stop the Local Agent, restart with --enable-ps-diagnostics, then reconnect to authorize fixed diagnostics.",fr:"Arrêtez l’agent local, redémarrez avec --enable-ps-diagnostics, puis reconnectez-vous.",ja:"Local Agent を停止し、--enable-ps-diagnostics で再起動して再接続してください。",es:"Detén el agente local, reinicia con --enable-ps-diagnostics y vuelve a conectar.",hi:"स्थानीय एजेंट रोकें, --enable-ps-diagnostics के साथ पुनः शुरू करें और फिर जोड़ें।"};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-export function createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm,active,paired}){
- const P=CORE.agentAPI.localPS,E=P.events;let rows=[],notice="",busy=false,epoch=0,container=null,duration=String(C.defaultGrantMinutes),permanent=false,taskState=new Map(),commandState=new Map(),expanded=new Set();
+export function createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm,notify,active,paired}){
+ const P=CORE.agentAPI.localPS,E=P.events,A=C.deviceActions;let rows=[],notice="",busy=false,epoch=0,container=null,duration=String(C.defaultGrantMinutes),permanent=false,taskState=new Map(),commandState=new Map(),expanded=new Set();
  const tr=i=>(words[document.documentElement.lang]||words.en)[i];
+ const rw=i=>(remoteResetWords[document.documentElement.lang]||remoteResetWords.en)[i];
  const lw=i=>(layoutWords[document.documentElement.lang]||layoutWords.en)[i];
  const tw=i=>(taskWords[document.documentElement.lang]||taskWords.en)[i];
  const control=(label,fn)=>{const b=el("button",label);b.type="button";b.disabled=busy;b.onclick=fn;return b};
@@ -35,17 +37,17 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
  async function request(url,token,data,chain){
   const started=performance.now(),raw=JSON.stringify(data),bytesIn=new TextEncoder().encode(raw).length;let status=0,bytesOut=0,ok=false;
   try{const r=await fetch(url,{method:"POST",cache:"no-store",redirect:"error",credentials:"omit",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:raw,...(url.startsWith("http://"+P.host+":")?{mode:"cors",targetAddressSpace:"loopback"}:{}),signal:AbortSignal.timeout(C.taskTimeoutMs+P.timeoutMs)});status=r.status;const result=await r.text();bytesOut=new TextEncoder().encode(result).length;let parsed;try{parsed=JSON.parse(result)}catch{throw Error("invalid_response")}if(!r.ok||parsed.ok===false)throw Error(parsed.value?.error||parsed.error||"remote_http");ok=true;return parsed}
-  finally{const ms=performance.now()-started,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:chain.chainId,operation:"remote",status,ok,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(P.metrics.http,ms);if(rate!==null)perf.observe(P.metrics.rate,rate)}
+  finally{const ms=performance.now()-started,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:chain.chainId,operation:chain.event===E.remoteReset?E.remoteReset:"remote",status,ok,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(P.metrics.http,ms);if(rate!==null)perf.observe(P.metrics.rate,rate)}
  }
  const local=(path,p,data,chain)=>request("http://"+P.host+":"+p.port+path,p.token,data,chain);
- async function run(fn){
-  if(busy||!active())return;const id=epoch,owner=context().user?.sub,chain=beginInteraction(record,E.step);busy=true;notice="";paint();let ok=false;
-  try{await fn(owner,chain,()=>id===epoch&&active()&&context().user?.sub===owner);ok=true}
-  catch(e){if(id===epoch)notice="error:"+(/^[a-z0-9_]+$/.test(e?.message||"")?e.message:"remote_http");record("error",E.error,{chainId:chain.chainId,ok:false})}
+ async function run(fn,event=E.step){
+  if(busy||!active())return;const id=epoch,owner=context().user?.sub,chain=beginInteraction(record,event);busy=true;notice="";paint();let ok=false;
+  try{const result=await fn(owner,chain,()=>id===epoch&&active()&&context().user?.sub===owner);ok=result!==false;return result}
+  catch(e){if(id===epoch&&event!==E.remoteReset)notice="error:"+(/^[a-z0-9_]+$/.test(e?.message||"")?e.message:"remote_http");record("error",E.error,{chainId:chain.chainId,ok:false})}
   finally{if(id===epoch){busy=false;paint();observeFrame(record,chain,()=>!!container?.isConnected)}finishInteraction(record,chain,ok?"complete":"error")}
  }
  async function refresh(owner,chain,valid){
-  const result=await cloud(C.paths.device,{action:"list"},owner,chain);const next=[];
+  const result=await cloud(C.paths.device,{action:A.list},owner,chain);const next=[];
   const devices=(result.devices||[]).slice(0,100);
   for(let i=0;i<devices.length;i+=C.statusBatch){if(!valid())return;
    const batch=await Promise.all(devices.slice(i,i+C.statusBatch).map(async row=>{const expired=row.expires_at&&Date.parse(row.expires_at)<=Date.now();let online=false,unknown=false;if(!row.revoked_at&&!expired){try{const status=await cloud(C.paths.status,{deviceId:row.device_id},owner,chain);online=status.online===true}catch{unknown=true}}return {...row,expired,online,unknown}}));next.push(...batch)
@@ -57,13 +59,33 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   const p=paired(),minutes=permanent?null:Number(duration);
   if(!p||minutes!==null&&(!Number.isInteger(minutes)||minutes<1||minutes>C.maxGrantMinutes)){notice="error:invalid_duration";paint();return}
   await run(async(owner,chain,valid)=>{
-   const grant=await cloud(C.paths.device,{action:"issue",deviceId:p.deviceId,durationMinutes:minutes,confirm:true},owner,chain);
+   const grant=await cloud(C.paths.device,{action:A.issue,deviceId:p.deviceId,durationMinutes:minutes,confirm:true},owner,chain);
    try{if(!valid())throw Error("cancelled");await local(C.paths.localConnect,p,{owner,deviceId:p.deviceId,credential:grant.credential,confirm:true},chain)}
-   catch(e){if(valid())await cloud(C.paths.device,{action:"revoke",deviceId:p.deviceId},owner,chain);throw e}
+   catch(e){if(valid())await cloud(C.paths.device,{action:A.revoke,deviceId:p.deviceId},owner,chain);throw e}
    await refresh(owner,chain,valid);
   });
  }
- async function revoke(id){if(busy||!await confirm(tr(12)))return;await run(async(owner,chain,valid)=>{await cloud(C.paths.device,{action:"revoke",deviceId:id},owner,chain);const p=paired();if(p?.deviceId===id)try{await local(C.paths.localDisconnect,p,{},chain)}catch{}await refresh(owner,chain,valid)})}
+ async function revoke(id){if(busy||!await confirm(tr(12)))return;await run(async(owner,chain,valid)=>{await cloud(C.paths.device,{action:A.revoke,deviceId:id},owner,chain);const p=paired();if(p?.deviceId===id)try{await local(C.paths.localDisconnect,p,{},chain)}catch{}await refresh(owner,chain,valid)})}
+ async function reset(){
+  if(busy||!active())return;
+  const id=epoch,owner=context().user?.sub;
+  let result="failed",cancelled=false;
+  await run(async(owner,chain,valid)=>{
+   if(!await confirm(rw(1))||!valid()){
+    cancelled=true;record("ui",E.remoteResetCancel,{chainId:chain.chainId,ok:true});return false;
+   }
+   record("ui",E.remoteResetConfirm,{chainId:chain.chainId,ok:true});
+   const response=await cloud(C.paths.device,{action:A.reset,confirm:true},owner,chain);
+   if(response.ok!==true||!Number.isSafeInteger(response.removed)||response.removed<0)throw Error("invalid_response");
+   result=response.invalidationPending>0?"partial":"success";
+   if(valid()){
+    rows=[];taskState.clear();commandState.clear();expanded.clear();duration=String(C.defaultGrantMinutes);permanent=false;notice="";
+    try{await refresh(owner,chain,valid)}catch{result="partial"}
+   }
+   record("ui",E.remoteResetResult,{chainId:chain.chainId,ok:true,removed:response.removed,outcome:result});
+  },E.remoteReset);
+  if(!cancelled&&id===epoch&&active()&&context().user?.sub===owner)await notify(rw(result==="success"?2:result==="partial"?4:3));
+ }
  async function task(row,operation,args={},requireConfirm=false){
   if(busy||requireConfirm&&!await confirm(tw(5)))return;
   await run(async(owner,chain,valid)=>{
@@ -91,7 +113,8 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   container.replaceChildren();
   const head=el("div",undefined,"remoteAgentRow"),refreshButton=control("↻",()=>run(refresh));
   refreshButton.title=tr(1);refreshButton.setAttribute("aria-label",tr(1));
-  head.append(el("strong",tr(0)),el("small",rows.filter(r=>r.online&&!r.revoked_at&&!r.expired).length+" / "+rows.length),refreshButton);container.append(head);
+  const titleGroup=el("div",undefined,"remoteAgentTitleGroup"),resetButton=control(rw(0),reset);resetButton.className="remoteAgentReset";titleGroup.append(el("strong",tr(0)),resetButton);
+  head.append(titleGroup,el("small",rows.filter(r=>r.online&&!r.revoked_at&&!r.expired).length+" / "+rows.length),refreshButton);container.append(head);
   const table=el("table",undefined,"remoteAgentTable"),thead=el("thead"),header=el("tr"),tbody=el("tbody");
   const headings={"zh-TW":["裝置 ID","狀態","有效期","操作"],en:["Device ID","Status","Expiry","Actions"],fr:["ID appareil","État","Expiration","Actions"],ja:["端末 ID","状態","期限","操作"],es:["ID dispositivo","Estado","Caducidad","Acciones"],hi:["डिवाइस ID","स्थिति","समाप्ति","कार्रवाई"]};
   for(const label of headings[document.documentElement.lang]||headings.en){const th=el("th",label);th.scope="col";header.append(th)}thead.append(header);table.append(thead,tbody);
