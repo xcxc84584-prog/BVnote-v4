@@ -1,10 +1,10 @@
-import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0127";
-import {CORE} from "./linkcore.js?v=0127";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0127";
-import {localPSWords} from "./local-ps-language.js?v=0127";
-import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0127";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0127";
-import {perf} from "./performance-monitor.js?v=0127";
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0128";
+import {CORE} from "./linkcore.js?v=0128";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0128";
+import {localPSWords} from "./local-ps-language.js?v=0128";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0128";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0128";
+import {perf} from "./performance-monitor.js?v=0128";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const {createLocalPairVault}=await import("./local-pair-vault.js?v="+CORE.version.replaceAll(".",""));
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
@@ -13,7 +13,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  let page=0,format=C.formats[0],generated=false,port="",token="",paired=null,owner=null,epoch=0,busy=false,notice="",abort=null,raf=0,chain=null,detail="",tested=false;
  const tr=k=>t("localPS."+k),active=id=>dialog.open&&epoch===id&&context().user?.sub===owner;
  const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&(page===3&&!!paired||!windowsCandidate(navigator))&&context().user?.sub===owner});
- const remotePanel=createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm:message=>confirmation.ask(message),active:()=>dialog.open&&context().user?.sub===owner,paired:()=>paired?{deviceId:paired.deviceId,port:Number(port),token}:null});
+ const remotePanel=createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm:message=>confirmation.ask(message),notify:message=>confirmation.notify(message),active:()=>dialog.open&&context().user?.sub===owner,paired:()=>paired?{deviceId:paired.deviceId,port:Number(port),token}:null});
  const vault=createLocalPairVault({config:C,validPort,validToken});let restoreKey="",restoreRoot=null,restoring=false;
  const scopeOf=c=>Object.hasOwn(c,"pathScope")?c.pathScope:c.scope;
  const pairKey=u=>C.pairLegacyPrefix+encodeURIComponent(u);

@@ -29,3 +29,25 @@ test("device listing scopes the SQL query to the authenticated owner",async()=>{
  assert.equal(res.status,200);
  const result=await res.json();assert.equal(result.devices[0].device_id,id);assert.ok(result.trace);assert.equal(result.devices[0].digest,undefined);
 });
+
+test("confirmed reset atomically removes every owner grant and audits without exposing credentials",async()=>{
+ const ids=[id,"00000000-0000-4000-8000-000000000002"],invalidated=[];let mutations=0,logged=0;
+ const sql=async(strings,...values)=>{const q=strings.join("?");
+  if(q.includes("WITH removed AS")){mutations++;assert.match(q,/DELETE FROM cn_remote_devices WHERE owner=\?/);assert.match(q,/INSERT INTO cn_logs/);assert.equal(values[0],"owner");assert.equal(values[1],"owner");assert.ok(!q.includes("LIMIT"));return ids.map(device_id=>({device_id}))}
+  if(q.includes("INSERT INTO cn_logs")){logged++;return []}throw Error(q)
+ };
+ const res=await remoteDeviceControl(req({action:"reset",confirm:true}),sql,{sub:"owner"},async id=>{invalidated.push(id)});
+ assert.equal(res.status,200);const data=await res.json();assert.equal(data.removed,2);assert.equal(data.invalidationPending,0);assert.deepEqual(invalidated,ids);assert.equal(mutations,1);assert.equal(logged,1);assert.equal(data.credential,undefined)
+});
+test("reset requires confirmation, rejects foreign owner parameters, and fails closed on database error",async()=>{
+ let writes=0;const sql=async(strings)=>{if(strings.join("").includes("WITH removed AS")){writes++;throw Error("db error")}return []};
+ for(const [body,claims,status] of [[{action:"reset",confirm:true},null,401],[{action:"reset"}, {sub:"owner"},409],[{action:"reset",confirm:"true"},{sub:"owner"},409],[{action:"reset",confirm:true,owner:"other"},{sub:"owner"},400],[{action:"reset",confirm:true},{sub:"owner"},503]]){
+  const res=await remoteDeviceControl(req(body),sql,claims,()=>{throw Error("unexpected invalidation")});assert.equal(res.status,status)
+ }assert.equal(writes,1)
+});
+test("empty reset is idempotent and a failed disconnect is reported after durable revocation",async()=>{
+ for(const rows of [[],[{device_id:id}]]){
+  const res=await remoteDeviceControl(req({action:"reset",confirm:true}),async strings=>strings.join("").includes("WITH removed AS")?rows:[],{sub:"owner"},async()=>{throw Error("unavailable")});
+  const data=await res.json();assert.equal(res.status,200);assert.equal(data.removed,rows.length);assert.equal(data.invalidationPending,rows.length)
+ }
+});

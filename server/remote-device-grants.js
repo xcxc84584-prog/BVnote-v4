@@ -25,3 +25,15 @@ export async function revokeRemoteDevice(sql,owner,deviceId){
  const rows=await sql`UPDATE cn_remote_devices SET revoked_at=now() WHERE owner=${owner} AND device_id=${deviceId}::uuid AND revoked_at IS NULL RETURNING device_id`;
  return rows.length===1;
 }
+
+ // All remote grants (including expired and revoked) are removed in one statement.
+ // The audit row commits atomically with the deletion, without storing credentials.
+export async function resetRemoteDevices(sql,owner,trace,start){
+ if(!owner)throw Error("unauthorized");
+ return sql`WITH removed AS (
+ DELETE FROM cn_remote_devices WHERE owner=${owner} RETURNING device_id
+ ), audit AS (
+ INSERT INTO cn_logs(owner,id,ts,kind,event,status,duration_ms,ok)
+ SELECT ${owner},${trace}::uuid,clock_timestamp(),'ui',${REMOTE_AGENT.resetEvent+":"+trace+":"}||count(*)::text,200,${Date.now()-start},true FROM removed
+ ) SELECT device_id FROM removed`;
+}
