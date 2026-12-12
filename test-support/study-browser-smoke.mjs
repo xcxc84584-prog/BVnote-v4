@@ -66,7 +66,14 @@ try{
  }
  await page.setViewportSize({width:390,height:844});
  await page.click("#studyEdit");
- await page.click("[data-root][data-node]");
+ await page.evaluate(()=>{
+  document.querySelector("[data-root][data-node]").click();
+  const choices=[...document.querySelectorAll(".studyPopup button")];
+  if(!choices.length||choices.some(b=>!b.disabled))throw Error("node actions enabled immediately");
+  window.openedAt=performance.now();
+ });
+ await page.waitForSelector(".studyPopup button:enabled");
+ assert.ok(await page.evaluate(()=>performance.now()-openedAt>=195));
  page.once("dialog",d=>d.accept("Limits"));
  await page.click(".studyPopup button");
  await page.waitForSelector(".studyBoard button:nth-of-type(2)");
@@ -74,26 +81,56 @@ try{
  await page.getByText("Limits",{exact:true}).first().click();
  await page.waitForSelector("#studyBack");
  await page.waitForSelector("#workspace textarea");
- await page.click("#studyBack");
+ assert.equal(await page.locator("#studyBack svg circle").count(),3);
+ await page.click("#repoBrandHome");
  await page.waitForSelector("#studyMap");
  assert.equal(await page.locator(".studyBoard button").count(),2);
- const times=[];
+ const times=[],returns=[];
+ await page.evaluate(()=>{
+  window.timings={chat:[],map:[]};
+  document.addEventListener("pointerdown",event=>{
+   const chat=event.target.closest(".studyBoard button");
+   if(!chat&&!event.target.closest("#studyBack"))return;
+   const start=performance.now();
+   function ready(){
+    const el=document.querySelector(chat?".wsComposer textarea:enabled":"#studyMap");
+    if(!el?.getClientRects().length)return requestAnimationFrame(ready);
+    timings[chat?"chat":"map"].push(performance.now()-start);
+   }
+   requestAnimationFrame(ready);
+  },true);
+ });
  for(let i=0;i<30;i++){
   const start=performance.now();
   await page.locator(".studyBoard button").filter({hasText:"Limits"}).click();
   await page.waitForSelector(".wsComposer textarea:enabled");
   times.push(performance.now()-start);
+  const backStart=performance.now();
   await page.click("#studyBack");
   await page.waitForSelector("#studyMap");
+  returns.push(performance.now()-backStart);
   assert.equal(await page.locator("#studyMap").count(),1);
  }
+ await page.waitForFunction(()=>timings.map.length===30&&timings.chat.length===30);
+ returns.sort((a,b)=>a-b);
+ console.log("return 30 P50/P95 ms",returns[14],returns[28]);
+ console.log("first frame",await page.evaluate(()=>Object.values(timings).map(ts=>{ts.sort((a,b)=>a-b);return [ts.length,ts[14],ts[28]]})));
  times.sort((a,b)=>a-b);
  console.log("chat 30 P50/P95 ms",times[14],times[28]);
 
- await page.click("#studyMenu");
- await page.click(".studyPopup button");
+ await page.click("#repoBrandHome");
  await row.waitFor();
- await page.click("#repoBack");
+ await page.click("#repoAgent");
+ await page.waitForSelector('[data-feature="studyHome"]');
+ await page.click("#repoAgent");
+ await page.click("#repoBrandHome");
+ await page.getByText("General",{exact:true}).first().waitFor();
+ await page.click("#repoAgent");
+ await page.click('[data-feature="study"]');
+ await row.click();
+ await page.waitForSelector("#studyMap");
+ await page.click("#repoAgent");
+ await page.click('[data-feature="studyHome"]');
  await page.getByText("General",{exact:true}).first().waitFor();
  const report=await page.evaluate(async()=>{
   const suffix="?v="+fixture.version.replaceAll(".","");

@@ -1,5 +1,5 @@
-import {loggedFetch} from "./journal.js?v=0131";
-import {CORE} from "./linkcore.js?v=0131";
+import {loggedFetch} from "./journal.js?v=0132";
+import {CORE} from "./linkcore.js?v=0132";
 const {createMainRepoPicker,repoLabels,selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const P=CORE.agentAPI.pluginMCP;
 const translations={
@@ -61,7 +61,7 @@ export function initPluginMcp({t,record,choose,context,loginCredential,recoverLo
    actions(e.message==="local_unavailable"?t("studyOffline"):repoLabels()[7],t("studyRetry"),()=>quickPair(c,ticket));
   };
   async function verify(){
-   const {childRepositoryScope}=await import("./repositories.js?v=0131");
+   const {childRepositoryScope}=await import("./repositories.js?v=0132");
    let scope=c.localRoot;
    for(const id of target.ids)scope=await childRepositoryScope(scope,c.user.sub,id);
    if(!valid())throw Error("context_changed");

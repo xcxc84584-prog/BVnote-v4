@@ -2,26 +2,26 @@ export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
  for(const node of [back,root,agent,add,settings])header.append(node);
 }
-import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0131";
-import {readNavigation,writeNavigation} from "./navigation-state.js?v=0131";
-import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0131";
-import {performanceController} from "./performance-controller.js?v=0131";
-import {perf} from "./performance-monitor.js?v=0131";
-import {PriorityScheduler} from "./priority-scheduler.js?v=0131";
-import {initWorkspace} from "./workspace.js?v=0131";
-import {scrollY,scrollTo,viewportBottom} from "./agent-workspace/dock-scroll.js?v=0131";
-import {CORE} from "./linkcore.js?v=0131";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0131";
-import {errorCode} from "./task-scheduler.js?v=0131";
-import {initTableDirectory} from "./table-directory-ui.js?v=0131";
-import {directoryNode,invalidateDirectory} from "./table-directory-index.js?v=0131";
-import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories} from "./repositories.js?v=0131";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0131";
+import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0132";
+import {readNavigation,writeNavigation} from "./navigation-state.js?v=0132";
+import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0132";
+import {performanceController} from "./performance-controller.js?v=0132";
+import {perf} from "./performance-monitor.js?v=0132";
+import {PriorityScheduler} from "./priority-scheduler.js?v=0132";
+import {initWorkspace} from "./workspace.js?v=0132";
+import {scrollY,scrollTo,viewportBottom} from "./agent-workspace/dock-scroll.js?v=0132";
+import {CORE} from "./linkcore.js?v=0132";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0132";
+import {errorCode} from "./task-scheduler.js?v=0132";
+import {initTableDirectory} from "./table-directory-ui.js?v=0132";
+import {directoryNode,invalidateDirectory} from "./table-directory-index.js?v=0132";
+import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories} from "./repositories.js?v=0132";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0132";
 export function initRepositories({t,page,record,context:baseContext,authorizeStudy,status,repoAttention,agentStorage,getLocalWorkspace=()=>null,protectCloudDelete=()=>false}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false,moveCompletion=null;
  const branchScheduler=new PriorityScheduler(Math.min(cfg.explorer.readParallel,performanceController.config.parallel));performanceController.subscribe(c=>branchScheduler.configure(Math.min(cfg.explorer.readParallel,c.parallel)));let directoryY=0;let scope=null,parents=[],navigating=false,explorerEpoch=0,expanded=new Set(),branches=new Map(),explorerOwner="",explorerReturn=null;
- let study=null,map=null,studyRow=null;
+ let study=null,map=null,studyRow=null,parkedMap=null;
  const context=()=>{const c=baseContext();return study?{...c,root:study}:c};
  const scopedContext=()=>{const c=context();return {...c,root:scope||c.root}};
  let tableMode=cfg.tableDirectory.defaultMode==="table";
@@ -39,14 +39,16 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  let packCreate=null;
  const workspace=initWorkspace({t,record,aiConfig:agentStorage.aiConfig,workspaceContext:()=>agentStorage.workspaceContext(),onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!study&&(!parents.length||cfg.allowNestedSubRepositories),onPackCreate:openPackCreate});
  const makeNav=(id,key,path,fn)=>{const b=document.createElement("button");b.id=id;b.type="button";b.className="iconButton";b.hidden=true;b.dataset.label=key;b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';b.onclick=fn;$("settings").before(b);return b};
- const studyMenu=makeNav("studyMenu","study",'<path d="M3 4h5v16H3zM10 4h5v16h-5zM17 5l4-1 2 15-4 1z"/>');
+ const mapIcon='<path d="m12 2 4 4-4 4-4-4z M12 10v6 M4 16v-1.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V16"/><circle cx="4" cy="18.5" r="2.25"/><circle cx="12" cy="18.5" r="2.25"/><circle cx="20" cy="18.5" r="2.25"/>';
+ const studyMenu=makeNav("studyMenu","study",mapIcon);
  const studyEdit=makeNav("studyEdit","studyEdit",'<path d="M5 3l15 11-7 1-3 7z"/>');
- const mapBack=makeNav("studyBack","studyList","",()=>back());
- mapBack.textContent="MAP";
+ const mapBack=makeNav("studyBack","studyBack",mapIcon,()=>{if(studyRow&&!map)void openMap(studyRow)});
  function studyHeader(){
   if(!study&&!document.body.dataset.study)return;
   studyMenu.hidden=studyEdit.hidden=!map;
   mapBack.hidden=!studyRow||!!map;
+  brandHome.dataset.label=map?"studyToList":studyRow?"studyBack":study?"studyHome":navigation.homeLabel;
+  brandHome.title=t(brandHome.dataset.label);brandHome.setAttribute("aria-label",brandHome.title);
   if(study){
    document.body.dataset.study=map?"map":studyRow?"chat":"list";
    if(!studyRow){$("repoBack").hidden=!!table.management;$("repoBack").title=t(navigation.homeLabel);$("repoBack").setAttribute("aria-label",t(navigation.homeLabel))}
@@ -58,7 +60,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   }else delete document.body.dataset.study;
  }
  function resetStudy(){
-  map?.destroy();map=study=studyRow=null;studyHeader();
+  parkedMap?.destroy();parkedMap=null;map?.destroy();map=study=studyRow=null;studyHeader();
  }
  async function exitStudy(force=false){
   if(!study||(!force&&(navBusy()||map?.busy)))return;
@@ -73,7 +75,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   navigating=true;
   try{
    if(!await authorizeStudy(user.sub)||token!==generation)return;
-   const {studyRoot}=await import("./study-store.js?v=0131");
+   const {studyRoot}=await import("./study-store.js?v=0132");
    const next=await studyRoot(root,user.sub);
    if(token!==generation||baseContext().root!==root||!baseContext().developer)return;
    study=next;table.reset();$("repoSearch").value="";studyHeader();
@@ -83,16 +85,24 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   finally{navigating=false;syncMenuState()}
  }
  function listStudy(){
-  map?.destroy();map=studyRow=null;scope=selected=null;parents=[];rows=[];
+  parkedMap?.destroy();parkedMap=null;map?.destroy();map=studyRow=null;scope=selected=null;parents=[];rows=[];
   page("home");studyHeader();
  }
  async function openMap(row){
   if(navBusy()||table.management||!study||map)return;
+  if(parkedMap&&studyRow?.id===row.id&&baseContext().developer){
+   const started=performance.now(),nodeId=selected;
+   map=parkedMap;parkedMap=null;
+   scope=selected=null;parents=[];rows=[];
+   page("home");map.resume();syncMenuState();
+   record("ui","learning.chat.return_map",{chainId:crypto.randomUUID(),nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)});
+   return;
+  }
   const token=generation,root=study,{user}=context();
   const active=()=>generation===token&&root===study&&baseContext().developer&&baseContext().user===user;
   navigating=true;
   try{
-   const [{studyStore},{mountMap}]=await Promise.all([import("./study-store.js?v=0131"),import("./study-map.js?v=0131")]);
+   const [{studyStore},{mountMap}]=await Promise.all([import("./study-store.js?v=0132"),import("./study-map.js?v=0132")]);
    const store=await studyStore(root,user.sub,row,active);
    if(!active())return;
    if(studyRow)record("ui","learning.chat.return_map",{chainId:crypto.randomUUID(),nodeId:selected});
@@ -103,7 +113,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
     allowDelete:()=>{if(protectCloudDelete()){status("cloudManualRestricted");return false}return true},
     chat:(r,chainId)=>{
      if(!active()||!map||map.busy)return;
-     map.destroy();map=null;studyRow=store.rows.get(row.id);
+     map.suspend();parkedMap=map;map=null;studyRow=store.rows.get(row.id);
      const child=r.id!==row.id;
      scope=child?store.scope:null;parents=child?[{scope:null,row:studyRow,rows:[]}]:[];
      rows=[r];selected=r.id;
@@ -124,7 +134,14 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function enterChildren(){if(study)return;if(tableMode){if(navBusy()||!selected)return;const row=rows.find(r=>r.id===selected);if(row){table.navigate([...table.path,{id:row.id,name:row.name}]);returnDirectory()}return}if(navBusy()||!selected||parents.length&&!cfg.allowNestedSubRepositories)return;const {root,user}=scopedContext(),row=rows.find(r=>r.id===selected);if(!root||!user||!row)return;navigating=true;try{const next=await childRepositoryScope(root,user.sub,row.id);explorerReturn=null;parents.push({scope,row,rows:rows.slice(),search:$("repoSearch").value,y:directoryY});scope=next;selected=null;record("ui","repository_children_open");page("home");scrollTo(0);await loadScope(scope,user.sub);if(loaded)saveNavigation("home")}catch(e){record("error","repository_children_open",{code:errorCode(e)});status("failed")}finally{navigating=false;render()}}
  function returnDirectory(){if(studyRow){void openMap(studyRow);return}if(navBusy())return;if(tableMode){scope=null;parents=[];rows=[];selected=null;page("home");return}if(explorerReturn){const state=explorerReturn;explorerReturn=null;scope=state.scope;parents=state.parents;rows=state.rows;selected=null;generation++;avatarCache.clear();avatarPending.clear();rebuildTree();for(const [key,branch] of state.branches||[])branches.set(key,branch);$("repoSearch").value=state.search;page("home");requestAnimationFrame(()=>scrollTo(state.y));return}selected=null;record("ui","workspace_collection");page("home");requestAnimationFrame(()=>{scrollTo(directoryY);queueWindow()})}
  function returnParent(){explorerReturn=null;if(navBusy()||!parents.length)return;const frame=parents.pop();scope=frame.scope;rows=frame.rows;selected=frame.row.id;generation++;avatarCache.clear();avatarPending.clear();loaded=true;mode="";picks.clear();rebuildTree();$("repoSearch").value=frame.search;record("ui","repository_parent");page("workspace")}
- function returnRoot(source="navigation"){if(study){void exitStudy();return}
+ function returnRoot(source="navigation"){
+  if(study){
+   if(navBusy())return;
+   if(source==="brand"&&map)listStudy();
+   else if(source==="brand"&&studyRow)void openMap(studyRow);
+   else void exitStudy();
+   return;
+  }
   const current=document.body.dataset.page;
   if(tableMode&&(current==="home"||current==="workspace")){if(table.management)return;if(!navBusy()){table.navigate([]);if(current==="workspace")returnDirectory()}return}
   if(current!=="home"&&current!=="workspace")return;
@@ -225,7 +242,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function syncTableAttention(){if(!tableMode)return;repoAttention.update({loaded:loaded&&table.ready,empty:table.empty,visible:document.body.dataset.page==="home",available:!table.management&&!saving&&!refreshing&&!table.busy&&!context().busy})}
  function render(){if(map)return;list.hidden=tableMode;if(tableMode){$("repoEmpty").hidden=true;$("repoNoMatches").hidden=true;$("repoClearSearch").hidden=!$("repoSearch").value;$("repoManageTools").hidden=true;$("repoSearchBox").hidden=!!table.management;$("repoAdd").hidden=!!table.management||document.body.dataset.page!=="home";agentStorage.button.hidden=$("repoAdd").hidden;$("repoAdd").disabled=!loaded||saving||refreshing||table.busy;syncTableAttention();syncMenuState();if(document.body.dataset.page==="home"){table.show();table.updateManage()}else table.hide();if(dialog.open)preview();$("repoCreateStatus").textContent=createError?t(createError):"";return}table.hide();if(treeRows!==rows||treeLength!==rows.length)rebuildTree();$("repoEmpty").hidden=!loaded||rows.length!==0||!!mode;repoAttention.update({loaded,empty:rows.length===0,visible:document.body.dataset.page==="home",available:!mode&&!saving});$("repoAdd").disabled=!loaded||saving||refreshing||!!mode;toolbar();filterCards();if(dialog.open)preview();$("repoCreateStatus").textContent=createError?t(createError):""}
  window.addEventListener("scroll",queueWindow,{passive:true,capture:true});window.addEventListener("resize",queueWindow);window.visualViewport?.addEventListener("resize",queueWindow);window.visualViewport?.addEventListener("scroll",queueWindow);if(globalThis.ResizeObserver)new ResizeObserver(queueWindow).observe($("repoToolbar"));
- function beforeRoute(id){agentStorage.clearChatMatch?.();agentStorage.closeMenu("route");if(document.body.dataset.page==="workspace")workspace.close(id==="home"||id==="workspace")} function route(id){if(study&&id!=="home"&&id!=="workspace")resetStudy();if(tableMode&&id!=="home")table.hide();if(!tableMode&&loaded&&id==="home"&&!navigating)saveNavigation(id);if(id==="workspace"){const {root,user}=scopedContext();const row=rows.find(r=>r.id===selected);if(row&&root&&user){const token=generation;void workspace.open(root,user.sub,row,study?null:getLocalWorkspace([...parents.map(p=>p.row.id),row.id].join("/"))).then(ok=>{if(ok&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){if(!tableMode)saveNavigation(id);agentStorage.watchChatMatch?.([...parents.map(p=>p.row),row],(matched,label)=>workspace.setAgentMatch(matched,label))}})}}else {agentStorage.clearChatMatch?.();workspace.close(id==="home");}if(id!=="home"){contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;cancelPrefetch();prefetchRows=[];repoAttention.update({loaded:false,empty:false,visible:false,available:false});mode="";picks.clear();if(id!=="workspace"){for(const n of nodes.values()){releasePicture(n.av);n.wrap.remove()}nodes.clear();topSpace.style.height=bottomSpace.style.height="0px"}}$("repoAdd").hidden=id!=="home";$("repoBack").hidden=id!=="home"||!parents.length;brandHome.disabled=id!=="home"&&id!=="workspace";rootButton.hidden=id!=="home"||!parents.length;orderRepositoryHeader($("settings"),$("repoAdd"),agentStorage.button,rootButton,$("repoBack"));agentStorage.button.hidden=id!=="home"||!!mode;navLabels();if(id==="home")render();studyHeader()}
+ function beforeRoute(id){agentStorage.clearChatMatch?.();agentStorage.closeMenu("route");if(document.body.dataset.page==="workspace")workspace.close(id==="home"||id==="workspace")} function route(id){if(study&&id!=="home"&&id!=="workspace")resetStudy();if(tableMode&&id!=="home")table.hide();if(!tableMode&&loaded&&id==="home"&&!navigating)saveNavigation(id);if(id==="workspace"){const {root,user}=scopedContext();const row=rows.find(r=>r.id===selected);if(row&&root&&user){const token=generation;void workspace.open(root,user.sub,row,study?null:getLocalWorkspace([...parents.map(p=>p.row.id),row.id].join("/")),!!study).then(ok=>{if(ok&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){if(!tableMode)saveNavigation(id);agentStorage.watchChatMatch?.([...parents.map(p=>p.row),row],(matched,label)=>workspace.setAgentMatch(matched,label))}})}}else {agentStorage.clearChatMatch?.();workspace.close(id==="home");}if(id!=="home"){contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;cancelPrefetch();prefetchRows=[];repoAttention.update({loaded:false,empty:false,visible:false,available:false});mode="";picks.clear();if(id!=="workspace"){for(const n of nodes.values()){releasePicture(n.av);n.wrap.remove()}nodes.clear();topSpace.style.height=bottomSpace.style.height="0px"}}$("repoAdd").hidden=id!=="home";$("repoBack").hidden=id!=="home"||!parents.length;brandHome.disabled=id!=="home"&&id!=="workspace";rootButton.hidden=id!=="home"||!parents.length;orderRepositoryHeader($("settings"),$("repoAdd"),agentStorage.button,rootButton,$("repoBack"));agentStorage.button.hidden=id!=="home"||!!mode;navLabels();if(id==="home"&&!map)render();studyHeader()}
  async function load(root,owner){workspace.invalidate();tableMode=!!study||tablePreference(repositoryStorageIdentity(root,owner));if(tableMode){const token=++generation;clearCardDirectory();scope=null;parents=[];selected=null;loaded=false;loadFailure=null;render();const ok=await table.bind(repositoryStorageIdentity(root,owner));if(token!==generation||!tableMode)return;loaded=ok;if(!loaded)loadFailure={stage:tableCfg.events.build,reason:"index_unavailable"};render();return}table.reset();directoryY=0;const storageOwner=repositoryStorageIdentity(root,owner);restoreExpanded(storageOwner);explorerReturn=null;scope=null;parents=[];selected=null;$("repoBack").hidden=true;navigating=true;try{await loadScope(root,owner);const token=generation;if(!loaded)return;const saved=await readNavigation(storageOwner);if(token!==generation||explorerOwner!==storageOwner)return;if(!Array.isArray(saved?.path)||!saved.path.length||!saved.path.every(x=>/^repo_[0-9a-f-]{36}$/.test(x)))return;const valid=()=>token===generation&&explorerOwner===storageOwner&&document.body.dataset.page==="home";let current=root,currentRows=rows,frames=[],found=null;const target=saved.path.at(-1);for(let i=0;i<saved.path.length;i++){if(!valid())return;const row=currentRows.find(r=>r.id===saved.path[i]);if(!row)break;if(i===saved.path.length-1){found={current,currentRows,frames,row};break}const next=await childRepositoryScope(current,owner,row.id),children=await listRepositories(next,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(!valid())return;frames=[...frames,{scope:frames.length?current:null,row,rows:currentRows,search:"",y:0}];current=next;currentRows=children}if(!found){const queue=[{current:root,currentRows:rows,frames:[]}],seen=new Set();let inspected=0;while(queue.length&&valid()){const state=queue.shift();const match=state.currentRows.find(r=>r.id===target);if(match){found={...state,row:match};break}for(const row of state.currentRows){if(!valid())return;if(seen.has(row.id))continue;seen.add(row.id);if(++inspected>cfg.explorer.navigationSearchLimit)throw Error("navigation_search_limit");const next=await childRepositoryScope(state.current,owner,row.id),children=await listRepositories(next,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(!valid())return;if(children.length)queue.push({current:next,currentRows:children,frames:[...state.frames,{scope:state.frames.length?state.current:null,row,rows:state.currentRows,search:"",y:0}]})}}}if(!valid())return;if(found){current=found.current;currentRows=found.currentRows;frames=found.frames;if(saved.page==="workspace"){scope=frames.length?current:null;parents=frames;rows=currentRows;selected=found.row.id;rebuildTree();record("storage","repository_navigation_restore",{depth:frames.length+1});page("workspace");return}const next=await childRepositoryScope(current,owner,found.row.id),children=await listRepositories(next,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(!valid())return;frames=[...frames,{scope:frames.length?current:null,row:found.row,rows:currentRows,search:"",y:0}];current=next;currentRows=children}else record("storage","repository_navigation_fallback",{depth:frames.length});scope=frames.length?current:null;parents=frames;rows=currentRows;rebuildTree();render();$("repoBack").hidden=!frames.length;rootButton.hidden=!frames.length;saveNavigation("home")}catch{record("storage","repository_navigation_protected",{ok:false})}finally{navigating=false;render()}}
  let loadFailure=null;
  async function loadScope(root,owner){loadFailure=null;const token=++generation;refreshing=false;avatarCache.clear();avatarPending.clear();loaded=false;rows=[];mode="";picks.clear();notice="";details="";$("repoSearch").value="";render();try{const result=await listRepositories(root,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(token!==generation)return;rows=result;loaded=true;render();record("storage","repository_list",{ok:true})}catch(e){if(token!==generation)return;const reason=/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(e.message||"")?e.message:errorCode(e);loadFailure={stage:e.stage||"repository_list",reason,trace:e.diagnostic};record("storage","repository_list",{ok:false,...loadFailure});status(e.message==="mismatch"?"mismatch":"failed")}}

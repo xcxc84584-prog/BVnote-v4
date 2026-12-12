@@ -1,8 +1,8 @@
-import {bindRoot} from "./storage.js?v=0131";
-import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0131";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0131";
-import {workspaceDirectory,childRepositoryScope,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0131";
-import {limits as C,reconcile} from "./study-model.js?v=0131";
+import {bindRoot} from "./storage.js?v=0132";
+import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0132";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0132";
+import {workspaceDirectory,childRepositoryScope,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0132";
+import {limits as C,reconcile} from "./study-model.js?v=0132";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -79,5 +79,16 @@ export async function studyStore(root,owner,row,active){
   const changed=await updateRepository(id===row.id?root:scope,owner,id,{...rows.get(id),name,keepAvatar:true,avatar:null});
   rows.set(id,changed);
  }
- return {key,scope,rows,get graph(){return graph},commit,add,remove,rename};
+ async function refresh(valid){
+  const [data,children]=await Promise.all([metadata(dir,row.id),listRepositories(scope,owner,false,{readOnly:true})]);
+  if(!valid())return false;
+  if((data.revision||0)===graph.revision&&rows.size===children.length+1&&
+   children.every(r=>rows.get(r.id)?.name===r.name&&rows.get(r.id)?.updatedAt===r.updatedAt))return false;
+  const latest=[rows.get(row.id),...children];
+  const next=reconcile(latest,data);
+  rows.clear();for(const item of latest)rows.set(item.id,item);
+  graph=next;
+  return true;
+ }
+ return {key,scope,rows,refresh,get graph(){return graph},commit,add,remove,rename};
 }
