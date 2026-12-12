@@ -1,6 +1,6 @@
-import {loggedFetch} from "./journal.js?v=0132";
-import {CORE} from "./linkcore.js?v=0132";
-const {createMainRepoPicker,repoLabels,selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
+import {loggedFetch} from "./journal.js?v=0133";
+import {CORE} from "./linkcore.js?v=0133";
+const {createMainRepoPicker,repoLabels,selectedAgentRepo,bindAgentRepository,verifyAgentPath}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const P=CORE.agentAPI.pluginMCP;
 const translations={
 "zh-TW":["MCP Server URL","複製","前往 ChatGPT Plugins","配置教學","複製網址，加入自訂 MCP Server。完成 OAuth 帳號授權。","驗證連線","尚未驗證連線","返回","已複製","複製失敗"],
@@ -55,15 +55,13 @@ export function initPluginMcp({t,record,choose,context,loginCredential,recoverLo
    quick.replaceChildren(text,buttons);
   };
   const loading=()=>{quick.hidden=false;quick.textContent=repoLabels()[10]};
-  const fail=e=>{
+  const fail=()=>{
    if(!current())return;
-   trace("mcp.pair.fail",{ok:false,code:e.message==="local_unavailable"?"local_unavailable":"pair_failed"});
-   actions(e.message==="local_unavailable"?t("studyOffline"):repoLabels()[7],t("studyRetry"),()=>quickPair(c,ticket));
+   trace("mcp.pair.fail",{ok:false,code:"pair_failed"});
+   actions(repoLabels()[7],t("studyRetry"),()=>quickPair(c,ticket));
   };
   async function verify(){
-   const {childRepositoryScope}=await import("./repositories.js?v=0132");
-   let scope=c.localRoot;
-   for(const id of target.ids)scope=await childRepositoryScope(scope,c.user.sub,id);
+   await verifyAgentPath(c,target);
    if(!valid())throw Error("context_changed");
   }
   async function confirmPair(){
@@ -71,17 +69,16 @@ export function initPluginMcp({t,record,choose,context,loginCredential,recoverLo
    loading();trace("mcp.pair.confirm");
    try{
     await verify();trace("mcp.pair.request");
-    const result=await c.control.pair(target.path,valid,()=>bindAgentRepository(c,target.ids,target.names),chainId);
+    const result=bindAgentRepository(c,target.ids,target.names);
     if(!current())return;
-    if(!c.control.matched(target.path)||selectedAgentRepo(c)?.ids.join("/")!==target.path)throw Error("context_changed");
+    if(selectedAgentRepo(c)?.ids.join("/")!==target.path)throw Error("context_changed");
     trace("mcp.pair.commit",{ok:true});quick.hidden=true;showConfig(result);trace("mcp.config.open");
    }catch(e){fail(e)}
   }
   loading();
   try{
    await verify();
-   if(!c.control.connected())throw Error("local_unavailable");
-   const matched=prior===target.path&&c.control.matched(target.path);
+   const matched=prior===target.path;
    trace("mcp.pair.detect",{matched});
    if(matched){quick.hidden=true;showConfig(target);trace("mcp.config.open");return}
    trace("mcp.pair.prompt");

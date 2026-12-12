@@ -1,8 +1,8 @@
-import {bindRoot} from "./storage.js?v=0132";
-import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0132";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0132";
-import {workspaceDirectory,childRepositoryScope,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0132";
-import {limits as C,reconcile} from "./study-model.js?v=0132";
+import {bindRoot} from "./storage.js?v=0133";
+import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0133";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0133";
+import {workspaceDirectory,childRepositoryScope,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0133";
+import {limits as C,reconcile} from "./study-model.js?v=0133";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -45,14 +45,14 @@ export async function studyStore(root,owner,row,active){
   };
   return navigator.locks?navigator.locks.request(key,run):run();
  }
- async function add(name,parent){
+ async function add(input,parent){
   const next=structuredClone(graph);
   const p=next.nodes.find(n=>n.id===parent);
   let x=p.x,y=p.y+C.gapY;
   const taken=new Set(next.nodes.filter(n=>Math.abs(n.y-y)<C.height).map(n=>Math.round(n.x/C.gapX)));
   while(taken.has(Math.round(x/C.gapX)))x+=C.gapX;
   await commit(next,async()=>{
-   const chat=await createRepository(scope,owner,{name});
+   const chat=await createRepository(scope,owner,input);
    rows.set(chat.id,chat);
    next.nodes.push({id:chat.id,parent,x,y});
    return async()=>{await deleteRepositories(scope,owner,[chat.id]);rows.delete(chat.id)};
@@ -74,9 +74,9 @@ export async function studyStore(root,owner,row,active){
    rows.delete(id);
   }catch(e){await commit(before);throw e}
  }
- async function rename(id,name){
+ async function rename(id,input){
   check();
-  const changed=await updateRepository(id===row.id?root:scope,owner,id,{...rows.get(id),name,keepAvatar:true,avatar:null});
+  const changed=await updateRepository(id===row.id?root:scope,owner,id,input);
   rows.set(id,changed);
  }
  async function refresh(valid){
