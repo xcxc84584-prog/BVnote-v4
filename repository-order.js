@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0132";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0132";
+import {CORE} from "./linkcore.js?v=0133";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0133";
 const cfg=CORE.repositories;
 async function read(dir,name){try{return await readJsonFile(await dir.getFileHandle(name))}catch(e){if(e.name==="NotFoundError")return null;throw e}}
 async function write(dir,name,value){await writeStorageFile(dir,name,JSON.stringify(value))}

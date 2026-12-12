@@ -38,7 +38,7 @@ async function serve(){await page.route("**/*",async route=>{
  try{
   const data=await readFile(file);
   const type={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml"}[extname(file)];
-  await route.fulfill({contentType:type,body:file===resolve(root,"app.js")?data.toString()+"\n"+fixture:file===resolve(root,"agent-storage-ui.js")?data.toString().replace("control:pathControl","control:window.testControl||pathControl"):data});
+  await route.fulfill({contentType:type,body:file===resolve(root,"app.js")?data.toString()+"\n"+fixture:data});
  }catch{await route.fulfill({status:404})}
 });}
 async function start(developer){
@@ -60,37 +60,76 @@ try{
   await page.setViewportSize({width,height:width===844?390:740});
   await page.waitForTimeout(60);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.click("#studyMenu");
-  assert.ok(await page.evaluate(()=>document.querySelector(".studyPopup").getBoundingClientRect().right<=innerWidth));
-  await page.click("#studyMenu");
+  assert.equal(await page.locator("#studyMenu,#studyEdit,#studyBack").count(),0);
+  assert.equal(await page.locator(".studyTools button").count(),4);
+  assert.ok(await page.evaluate(()=>{
+   const bar=document.querySelector(".studyTools"),r=bar.getBoundingClientRect();
+   return Math.abs(r.bottom-innerHeight)<1&&r.width===innerWidth&&
+    [...bar.querySelectorAll("button")].every(b=>b.scrollWidth<=b.clientWidth+1);
+  }));
  }
  await page.setViewportSize({width:390,height:844});
- await page.click("#studyEdit");
- await page.evaluate(()=>{
-  document.querySelector("[data-root][data-node]").click();
-  const choices=[...document.querySelectorAll(".studyPopup button")];
-  if(!choices.length||choices.some(b=>!b.disabled))throw Error("node actions enabled immediately");
-  window.openedAt=performance.now();
- });
+ await page.click('[data-tool="studyFit"]');
+ await page.click('[data-tool="studyCurve"]');
+ await page.click('[data-tool="studyGrid"]');
+ await page.waitForSelector('[data-tool="studyCurve"][aria-pressed=true]');
+ await page.waitForSelector('[data-tool="studyGrid"][aria-pressed=false]');
+ const rootButton=page.locator("[data-root][data-node]");
+ await rootButton.hover();
+ await page.mouse.down();
+ await page.waitForFunction(()=>!!document.querySelector(".studyPopup button:disabled"));
+ await page.mouse.up();
  await page.waitForSelector(".studyPopup button:enabled");
- assert.ok(await page.evaluate(()=>performance.now()-openedAt>=195));
- page.once("dialog",d=>d.accept("Limits"));
  await page.click(".studyPopup button");
+ await page.waitForSelector("#repoCreateDialog[open]");
+ await page.fill("#repoName","Limits");
+ await page.click("#repoSubmit");
  await page.waitForSelector(".studyBoard button:nth-of-type(2)");
- await page.click("#studyEdit");
- await page.getByText("Limits",{exact:true}).first().click();
- await page.waitForSelector("#studyBack");
- await page.waitForSelector("#workspace textarea");
- assert.equal(await page.locator("#studyBack svg circle").count(),3);
+ await page.click('[data-tool="studyArrange"]');
+ await page.waitForSelector('[data-tool="studyArrange"][title="Undo layout"]');
+ await page.click('[data-tool="studyArrange"]');
+ await page.waitForSelector('[data-tool="studyArrange"][title="Auto arrange"]');
+ await page.getByText("Limits",{exact:true}).first().tap();
+ await page.waitForSelector("#workspace textarea:enabled");
+ assert.equal(await page.locator("#studyBack").count(),0);
  await page.click("#repoBrandHome");
  await page.waitForSelector("#studyMap");
  assert.equal(await page.locator(".studyBoard button").count(),2);
+ const session=await page.context().newCDPSession(page);
+ const touch=(type,touchPoints=[])=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
+ async function holdNode(name,drag=false){
+  const b=await page.locator(".studyBoard button").filter({hasText:name}).boundingBox();
+  const x=b.x+b.width/2,y=b.y+b.height/2;
+  await touch("touchStart",[{x,y}]);
+  if(drag)await touch("touchMove",[{x:x+22,y}]);
+  await page.waitForTimeout(530);
+  await touch("touchEnd");
+  if(drag){
+   assert.equal(await page.locator(".studyPopup:visible").count(),0);
+   assert.ok(await page.isVisible("#studyMap"));
+  }else await page.waitForSelector(".studyPopup button:enabled");
+ }
+ await holdNode("Limits",true);
+ for(const [name,action,next] of [["Limits","Copy with empty chat","Extra"],["Extra","Rename","Updated"]]){
+  await holdNode(name);
+  await page.locator(".studyPopup button").filter({hasText:action}).click();
+  await page.waitForSelector("#repoCreateDialog[open]");
+  assert.equal(await page.inputValue("#repoName"),name);
+  await page.fill("#repoName",next);
+  await page.click("#repoSubmit");
+  await page.locator(".studyBoard button").filter({hasText:next}).waitFor();
+ }
+ await holdNode("Updated");
+ await page.locator(".studyPopup button").filter({hasText:"Delete node"}).click();
+ await page.waitForSelector("#manageDeleteDialog[open]");
+ await page.click("#manageDeleteApply");
+ await page.waitForFunction(()=>document.querySelectorAll(".studyBoard button").length===2);
  const times=[],returns=[];
  await page.evaluate(()=>{
   window.timings={chat:[],map:[]};
   document.addEventListener("pointerdown",event=>{
    const chat=event.target.closest(".studyBoard button");
-   if(!chat&&!event.target.closest("#studyBack"))return;
+   if(!chat&&!event.target.closest("#repoBrandHome"))return;
    const start=performance.now();
    function ready(){
     const el=document.querySelector(chat?".wsComposer textarea:enabled":"#studyMap");
@@ -106,7 +145,7 @@ try{
   await page.waitForSelector(".wsComposer textarea:enabled");
   times.push(performance.now()-start);
   const backStart=performance.now();
-  await page.click("#studyBack");
+  await page.click("#repoBrandHome");
   await page.waitForSelector("#studyMap");
   returns.push(performance.now()-backStart);
   assert.equal(await page.locator("#studyMap").count(),1);
@@ -141,7 +180,7 @@ try{
    const rows=new Map(Array.from({length:count},(_,i)=>[String(i),{id:String(i),name:"Node "+i}]));
    const graph=reconcile([...rows.values()],{});
    graph.nodes.forEach((n,i)=>{n.x=(i%32)*158;n.y=Math.floor(i/32)*100});
-   const map=mountMap({store:{key:"bench"+count,graph,rows},t:fixture.t,record:(kind,event,data)=>{if(event==="learning.map.gesture.end")reports.push(data)},menu:document.querySelector("#studyMenu"),edit:document.querySelector("#studyEdit"),active:()=>true});
+   const map=mountMap({store:{key:"bench"+count,graph,rows},t:fixture.t,record:(kind,event,data)=>{if(event==="learning.map.gesture.end")reports.push(data)},active:()=>true});
    const board=document.querySelector(".studyBoard");
    const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
    await tick();await tick();
@@ -167,38 +206,19 @@ try{
   if(fixture.repoUI.study)throw Error("unexpected access");
   document.querySelector("dialog[open]")?.close();
   fixture.agentStorage.closeMenu();
-  const {createPathControlClient}=await import("./path-control-client.js?v="+fixture.version.replaceAll(".",""));
-  const localRoot=fixture.root;
-  window.testControl=createPathControlClient({
-   context:()=>({user:{sub:"fixture"},scope:{id:"root"},localRoot}),
-   loginCredential:async()=>({token:"fixture"}),
-   fetcher:async(url,{body})=>{
-    if(!url.startsWith("http://127.0.0.1:"))return Response.json({revision:1,policy:{enabled:false,rules:[]}});
-    if(url.endsWith("/sync")){
-     const {mainRepository}=JSON.parse(body);
-     if(mainRepository&&!window.retry)return Response.json({revision:1,mainRepository:"wrong"});
-     if(mainRepository)window.bound=mainRepository;
-     return Response.json({revision:1,mainRepository});
-    }
-    return Response.json({requests:[]});
-   }
-  });
-  await testControl.connect({port:18765,token:"0".repeat(64)});
+  const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+fixture.version.replaceAll(".",""));
+  window.bound=()=>selectedAgentRepo({user:{sub:"fixture"},localRoot:fixture.root});
  });
  await page.getByText("General",{exact:true}).first().click();
  await page.waitForSelector(".wsComposer textarea:enabled");
  await page.evaluate(()=>fixture.agentStorage.aiConfig.open());
  await page.click(".pluginMcpChoice:not(#aiAgentProfile)");
  await page.click(".studyPair button:first-child");
+ assert.equal(await page.evaluate(()=>window.bound()),null);
  await page.click(".pluginMcpChoice:not(#aiAgentProfile)");
  await page.click(".studyPair button:last-child");
- await page.waitForSelector(".studyPair button:last-child");
- assert.equal(await page.evaluate(()=>window.bound),undefined);
- await page.evaluate(()=>window.retry=true);
- await page.click(".studyPair button:last-child");
- await page.click(".studyPair button:last-child");
  await page.waitForSelector(".pluginRepoConfiguration");
- assert.ok(await page.evaluate(()=>!!window.bound));
+ assert.deepEqual(await page.evaluate(()=>window.bound().names),["General"]);
  await page.evaluate(()=>document.querySelector("#aiAgentConfigDialog").close());
  await page.waitForTimeout(60);
  await page.evaluate(()=>fixture.agentStorage.aiConfig.open());

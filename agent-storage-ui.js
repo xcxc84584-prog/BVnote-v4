@@ -1,15 +1,15 @@
-import {agentRenderPlan,patchText,patchAttr,patchDisabled,patchHidden,patchValue,reconcileGrantRows} from "./agent-render-state.js?v=0132";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0132";
-import {createPathControlClient} from "./path-control-client.js?v=0132";
-import {initLocalPS} from "./local-ps-ui.js?v=0132";
-import {initPermissionManager} from "./permission-manager-ui.js?v=0132";
-import {hasFullPowerShellGrant,prepareWorkspaceFullGrant} from "./agent-permission-policy.js?v=0132";
-import {initAiAgentConfig} from "./ai-agent-config.js?v=0132";
-import {CORE} from "./linkcore.js?v=0132";
-import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0132";
-import {perf} from "./performance-monitor.js?v=0132";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0132";
-const {selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
+import {agentRenderPlan,patchText,patchAttr,patchDisabled,patchHidden,patchValue,reconcileGrantRows} from "./agent-render-state.js?v=0133";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0133";
+import {createPathControlClient} from "./path-control-client.js?v=0133";
+import {initLocalPS} from "./local-ps-ui.js?v=0133";
+import {initPermissionManager} from "./permission-manager-ui.js?v=0133";
+import {hasFullPowerShellGrant,prepareWorkspaceFullGrant} from "./agent-permission-policy.js?v=0133";
+import {initAiAgentConfig} from "./ai-agent-config.js?v=0133";
+import {CORE} from "./linkcore.js?v=0133";
+import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0133";
+import {perf} from "./performance-monitor.js?v=0133";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0133";
+const {selectedAgentRepo,bindAgentRepository,verifyAgentPath}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const C=CORE.agentStorage,M=CORE.agentMenu;
 const ICONS=Object.freeze({grants:"<path d='M12 3 3 7v5c0 5 4 8 9 10 5-2 9-5 9-10V7Z m-4 9 3 3 5-6'/>",storage:"<rect x='3' y='4' width='18' height='16' rx='3'/><path d='M3 14h18M7 17h.01M11 17h.01'/>",ai:"<rect x='4' y='7' width='16' height='13' rx='3'/><path d='M12 7V3M9 13h.01M15 13h.01M8 17h8'/>",powershell:"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='m7 9 4 3-4 3m6 2h4'/>",workspace:"<path d='M3 7V5h6l3 3h9v12H3Z m5 6-2 2 2 2m8-4 2 2-2 2'/>"});
 export function initAgentStorage({t,record,context,openStudy,chatNavigation=null,loginCredential=async()=>null,recoverLogin=async()=>null,invalidateLogin=()=>{},closeOtherMenus=()=>{}}){
@@ -18,7 +18,7 @@ export function initAgentStorage({t,record,context,openStudy,chatNavigation=null
  const panel=document.createElement("nav");panel.id=M.panelId;panel.className="headerMenu agentMenu";panel.hidden=true;panel.dataset.label="agentTitle";panel.setAttribute("aria-label",t("agentTitle"));button.setAttribute("aria-controls",panel.id);button.setAttribute("aria-expanded","false");button.closest("header").append(panel);
  const L=M.layout;for(const [k,v] of Object.entries(L))if(!["timerMaxMs","tokenOutputRows"].includes(k))document.documentElement.style.setProperty("--agent-"+k.replace(/[A-Z]/g,x=>"-"+x.toLowerCase()),v+"px");
  let chatMatch=null,pathControl;
- const aiConfig=initAiAgentConfig({t,record,context:()=>({...context(),chatMatch,control:pathControl}),loginCredential,recoverLogin,invalidateLogin,trigger:button});
+ const aiConfig=initAiAgentConfig({t,record,context:()=>({...context(),chatMatch}),loginCredential,recoverLogin,invalidateLogin,trigger:button});
  let workspaceBinding=null;const workspaceContext=()=>{const c=context();return workspaceBinding&&workspaceBinding.owner===c.user?.sub&&workspaceBinding.root===c.storageRoot?{...c,pathScope:workspaceBinding.scope}:c};
  pathControl=createPathControlClient({context:workspaceContext,loginCredential,recoverLogin,record,glyph:name=>glyph(name)});
  const localPS=initLocalPS({t,record,context:workspaceContext,glyph:name=>glyph(name),pathControl,loginCredential,recoverLogin,openPermissions:()=>permissions.open("ps")});
@@ -72,11 +72,11 @@ export function initAgentStorage({t,record,context,openStudy,chatNavigation=null
  const words=()=>matchWords[document.documentElement.lang]||matchWords.en;
  function dismissMatch(){clearTimeout(matchTimer);matchTimer=null;matchToast?.remove();matchToast=null}
  function clearChatMatch(){dismissMatch();chatMatch=null}
- function paintChatMatch(){const s=chatMatch;if(!s)return;const matched=pathControl.matched(s.path);s.paint(matched,words()[matched?2:3]);if(matched&&matchToast)dismissMatch()}
+ function paintChatMatch(){const s=chatMatch;if(!s)return;const matched=selectedAgentRepo(context())?.ids.join("/")===s.path;s.paint(matched,words()[matched?2:3]);if(matched&&matchToast)dismissMatch()}
  function watchChatMatch(rows,paint){
   clearChatMatch();const c=context();if(!c.localRoot||!c.user?.sub)return paint(false,words()[3]);
   const ids=rows.map(r=>r.id),names=rows.map(r=>r.name),path=ids.join("/"),s={path,paint,ids,names};chatMatch=s;paintChatMatch();
-  if(selectedAgentRepo(c)?.ids.join("/")===path||!localPS.paired())return;
+  const previous=selectedAgentRepo(c);if(!previous||previous.ids.join("/")===path)return;
   const start=performance.now(),n=document.createElement("div"),title=document.createElement("strong"),x=document.createElement("button"),action=document.createElement("button"),line=document.createElement("div");
   n.className="agentMatchToast";n.setAttribute("role","status");n.style.cssText="position:fixed;z-index:90;box-sizing:border-box;max-width:calc(100vw - 24px);display:grid;gap:4px;border:1px solid currentColor;border-radius:8px;box-shadow:0 3px 12px #0002;background:var(--panel,var(--bg,Canvas));color:var(--text,CanvasText);font-size:12px";
   n.style.width=toastConfig.widthPx+"px";n.style.right=toastConfig.insetPx+"px";n.style.padding=toastConfig.paddingPx+"px";
@@ -87,7 +87,8 @@ export function initAgentStorage({t,record,context,openStudy,chatNavigation=null
    action.disabled=true;
    const valid=()=>chatMatch===s&&context().localRoot===c.localRoot&&context().user===c.user&&selectedAgentRepo(c)?.ids.join("/")===prior;
    try{
-    await pathControl.pair(path,valid,()=>bindAgentRepository(c,ids,names),chainId);
+    await verifyAgentPath(c,s);if(!valid())throw Error("context_changed");
+    bindAgentRepository(c,ids,names);
     if(chatMatch!==s)return;
     dismissMatch();record("ui","agent_repository_quick_match",{chainId,ok:true,depth:ids.length,durationMs:Math.round(performance.now()-began)})}catch{action.disabled=false;title.textContent=words()[5];record("error","agent_repository_quick_match",{chainId,ok:false})}};
   record("ui","agent_repository_mismatch_toast",{ok:true,depth:ids.length,durationMs:Math.round(performance.now()-start)});

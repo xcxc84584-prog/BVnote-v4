@@ -1,19 +1,28 @@
-import {CORE} from "./linkcore.js?v=0132";
-import {limits as C,zoomAt,arrange} from "./study-model.js?v=0132";
+import {CORE} from "./linkcore.js?v=0133";
+import {limits as C,zoomAt,arrange} from "./study-model.js?v=0133";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
 const distance=([a,b=a])=>Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]));
-export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete}){
+const toolIcons={
+ studyFit:'<path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><rect x="7" y="8" width="10" height="8" rx="1.5"/>',
+ studyArrange:'<path d="m12 2 4 4-4 4-4-4z M12 10v6 M4 16v-1.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V16"/><circle cx="4" cy="18.5" r="2.25"/><circle cx="12" cy="18.5" r="2.25"/><circle cx="20" cy="18.5" r="2.25"/>',
+ studyUndo:'<path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2"/>',
+ studyGrid:'<path stroke-width="3" d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01"/>',
+ studyCurve:'<circle cx="5" cy="18" r="2.25"/><circle cx="19" cy="6" r="2.25"/><path d="M7.25 18C18 18 6 6 16.75 6"/>'
+};
+export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete}){
  const start=performance.now(),chainId=crypto.randomUUID(),key="study.view."+store.key;
  const host=element("section"),board=element("div","studyBoard"),canvas=element("canvas"),layer=element("div","studyLayer"),info=element("div","studyInfo"),scale=element("div","studyScale"),popup=element("div","studyPopup");
- host.id="studyMap";popup.hidden=true;board.append(canvas,layer);host.append(board,info,scale,popup);document.body.append(host);
- const ctx=canvas.getContext("2d"),buttons=new Map(),points=new Map(),header=menu.closest("header");
- const v={s:1,x:0,y:0,grid:true,curve:false,edit:false};
+ host.id="studyMap";popup.hidden=true;const bar=element("div","studyTools wsComposerActionMenu");
+ bar.setAttribute("role","group");
+ board.append(canvas,layer,info,scale);host.append(board,bar,popup);document.body.append(host);
+ const ctx=canvas.getContext("2d"),buttons=new Map(),points=new Map(),header=document.querySelector("header");
+ const v={s:1,x:0,y:0,grid:true,curve:false};
  let restored=false;
  try{
   const saved=JSON.parse(localStorage.getItem(key));
-  if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){Object.assign(v,saved);restored=true}
+  if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){for(const k of Object.keys(v))if(typeof saved[k]===typeof v[k])v[k]=saved[k];restored=true}
  }catch{}
  let w,h,rect,frame,gesture,wheelTimer,busy=false,armed=null,undo=null,disposed=false,ink;
  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,repositoryId:store.graph.nodes[0].id,repositoryType:"LEARNING",...extra,durationMs:extra.durationMs===undefined?undefined:Math.round(extra.durationMs)});
@@ -28,7 +37,7 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
   layer.style.transform="translate("+v.x+"px,"+v.y+"px) scale("+s+")";
   ctx.clearRect(0,0,w,h);ctx.strokeStyle=ink;ctx.lineWidth=1.5;
   board.classList.toggle("grid",v.grid);
-  edit.setAttribute("aria-pressed",String(v.edit));
+  paintTools();
   scale.textContent=percent();
   info.textContent=armed?t(armed.link?"studyTarget":"studyMove"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length;
   for(const n of nodes){
@@ -41,6 +50,12 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
     b=element("button");b.dataset.node=n.id;if(!n.parent)b.dataset.root="";
     b.style.width=C.width+"px";b.style.height=C.height+"px";
     b.onclick=e=>{if(e.detail===0)select(n.id)};
+    b.setAttribute("aria-haspopup","menu");
+    b.onkeydown=e=>{
+     if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){
+      e.preventDefault();select(n.id,true);
+     }
+    };
     layer.append(b);buttons.set(n.id,b);
    }
    const name=byId(n.id).name;
@@ -104,24 +119,27 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
    for(const b of popup.querySelectorAll("button"))b.disabled=false;
   },delay);
  }
- async function run(op,fn){
+ async function run(op,fn,form=false){
   if(busy||!active())return;
   refreshId++;busy=true;const began=performance.now();
   try{
    await fn();if(disposed)return;
    if(op!=="layout")undo=null;
    trace(events[op],{ok:true,durationMs:performance.now()-began});queue();
-  }catch(e){trace(events[op],{ok:false});if(!disposed){alert(t(e.message==="studyConflict"?e.message:"failed"));leave()}}
+  }catch(e){
+   trace(events[op],{ok:false});
+   if(form)throw e;
+   if(!disposed)fail(e.message==="studyConflict"?e.message:"failed");
+  }
   finally{busy=false}
  }
  function change(op,fn){
   const next=structuredClone(store.graph);fn(next);
   return run(op,()=>store.commit(next));
  }
- function select(id){
+ function select(id,actions=false){
   if(busy||!active())return;
   const n=store.graph.nodes.find(n=>n.id===id),row=byId(id);
-  if(!v.edit){trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
   if(armed?.link){
    const a=armed.link;armed=null;queue();
    if(a!==id)void change("link",g=>{
@@ -131,40 +149,70 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
    return;
   }
   armed=null;
-  const ask=(key,parent,initial="")=>{
-   const name=prompt(t(key),initial)?.trim();if(!name)return;
-   if(key==="studyRename")void run("rename",()=>store.rename(id,name));
-   else void run(key==="studyCopy"?"copy":"add",()=>store.add(name,parent));
+  if(!actions){trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
+  const ask=(key,parent)=>{
+   const op=key==="studyRename"?"rename":key==="studyCopy"?"copy":"add";
+   editNode({key,row,scope:n.parent?store.scope:null,submit:input=>
+    run(op,()=>op==="rename"?store.rename(id,input):store.add(input,parent),true)});
   };
   const items=[[t("studyChild"),()=>ask("studyChild",id)]];
   if(n.parent)items.push([t("studyPeer"),()=>ask("studyPeer",n.parent)]);
-  items.push([t("studyRename"),()=>ask("studyRename",null,row.name)],[t("studyMove"),()=>{armed={move:id};queue()}],
-   [t("studyCopy"),()=>ask("studyCopy",n.parent||id,row.name)],[t("studyLink"),()=>{armed={link:id};queue()}]);
+  items.push([t("studyRename"),()=>ask("studyRename")],[t("studyMove"),()=>{armed={move:id};queue()}],
+   [t("studyCopy"),()=>ask("studyCopy",n.parent||id)],[t("studyLink"),()=>{armed={link:id};queue()}]);
   if(n.parent)items.push([t("studyDelete"),()=>{
    const count=store.graph.nodes.filter(m=>m.parent===id).length;
-   if(allowDelete()&&confirm(row.name+"\n"+t("studyWarn")+"\n"+t("studyChild")+" · "+count))void run("remove",()=>store.remove(id));
+   if(allowDelete())deleteNode(row,count,()=>run("remove",()=>store.remove(id)));
   }]);
   show(items,row.name);
  }
- function tools(){
-  const items=[[t("studyToList"),leave],[t("studyFit"),()=>center(true)],["100%",()=>center(false)],
-   [t("studyZoom")+" ›",()=>{
-    show([["‹ "+t("study"),tools]]);
-    const input=element("input");Object.assign(input,{type:"range",min:C.min,max:C.max,step:C.step,value:v.s});
-    input.setAttribute("aria-label",t("studyZoom"));
-    input.oninput=()=>{zoomAt(v,[w/2,h/2],[w/2,h/2],input.value/v.s);queue()};input.onchange=save;popup.append(input);
-   }],
-   [t("studyArrange"),()=>{undo=structuredClone(store.graph.nodes);void change("layout",g=>{arrange(g.nodes)}).then(()=>center(true))}],
-   [(v.grid?"✓ ":"")+t("studyGrid"),()=>{v.grid=!v.grid;queue();save()}],
-   [t("studyStyle")+" ›",()=>show([["‹ "+t("study"),tools],[(v.curve?"✓ ":"")+t("studyCurve"),()=>{v.curve=!v.curve;save();queue()}]])]];
-  if(undo)items.push([t("studyUndo"),()=>change("undo",g=>{g.nodes=undo})]);
-  show(items);
+ const config=CORE.workspace.composerActions;
+ const actions={
+  studyFit:()=>center(true),
+  studyArrange:async()=>{
+   if(undo){
+    await change("undo",g=>{g.nodes=undo});
+   }else{
+    undo=structuredClone(store.graph.nodes);
+    await change("layout",g=>arrange(g.nodes));
+   }
+   if(!disposed)center(true);
+  },
+  studyGrid:()=>{v.grid=!v.grid;queue();save()},
+  studyCurve:()=>{v.curve=!v.curve;queue();save()}
+ };
+ for(const [key,n] of Object.entries({padding:config.panelPaddingPx,gap:config.panelGapPx,touch:config.panelTouchPx,label:config.panelLabelPx})){
+  bar.style.setProperty("--ws-panel-"+key,n+"px");
  }
- menu.onclick=()=>{if(!busy)popup.hidden?tools():close()};
- edit.onclick=()=>{if(busy)return;close();armed=null;v.edit=!v.edit;trace("learning.map.mode.change",{edit:v.edit});queue();save()};
+ bar.style.setProperty("--ws-action-icon",config.iconPx+"px");
+ bar.style.setProperty("--ws-action-radius",config.menuRadiusPx+"px");
+ bar.style.setProperty("--ws-panel-columns",Object.keys(actions).length);
+ for(const [key,action] of Object.entries(actions)){
+  const b=element("button","wsComposerActionRow");b.type="button";b.dataset.tool=key;
+  b.onclick=()=>{if(!busy&&!gesture&&active()){close();armed=null;void action()}};
+  bar.append(b);
+ }
+ function paintTools(){
+  bar.setAttribute("aria-label",t("study"));
+  for(const b of bar.children){
+   const key=b.dataset.tool,icon=key==="studyArrange"&&undo?"studyUndo":key;
+   const label=t(icon);
+   if(b.title!==label){
+    b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">'+toolIcons[icon]+'</svg><span></span>';
+    b.title=b.lastElementChild.textContent=label;
+   }
+   if(key==="studyGrid"||key==="studyCurve")b.setAttribute("aria-pressed",String(key==="studyGrid"?v.grid:v.curve));
+  }
+ }
+ board.oncontextmenu=e=>{
+  const id=e.target.dataset.node;
+  if(!id)return;
+  e.preventDefault();
+  if(!gesture&&popup.hidden&&e.pointerType!=="touch")select(id,true);
+ };
  function finish(cancel=false){
   const g=gesture;if(!g)return;
-  gesture=null;points.clear();clearTimeout(wheelTimer);
+  gesture=null;points.clear();clearTimeout(wheelTimer);clearTimeout(g.hold);
+  if(g.held)return;
   if(g.node){
    const {x,y}=g.node;
    Object.assign(g.node,g.origin);armed=null;queue();
@@ -186,7 +234,16 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
   if(!gesture){
    const id=e.target.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
    gesture={...begin(),id,node,origin:node&&{x:node.x,y:node.y},first:p};
+   if(id&&!node&&!armed){
+    const g=gesture;
+    g.hold=setTimeout(()=>{
+     if(g!==gesture||g.drag||points.size!==1)return;
+     g.held=true;select(id,true);
+    },CORE.workspace.holdMs);
+   }
   }else{
+   clearTimeout(gesture.hold);
+   if(gesture.held){gesture.held=false;close()}
    gesture.drag=true;
    if(gesture.node){Object.assign(gesture.node,gesture.origin);gesture.node=null;queue()}
   }
@@ -194,8 +251,9 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
  board.onpointermove=e=>{
   if(!points.has(e.pointerId))return;
   const before=[...points.values()],p=point(e),g=gesture;
+  if(g.held)return;
   if(!g.drag&&Math.hypot(p[0]-g.first[0],p[1]-g.first[1])<C.tap)return;
-  g.drag=true;points.set(e.pointerId,p);
+  clearTimeout(g.hold);g.drag=true;points.set(e.pointerId,p);
   const after=[...points.values()];
   if(g.node){g.node.x=g.origin.x+(p[0]-g.first[0])/v.s;g.node.y=g.origin.y+(p[1]-g.first[1])/v.s}
   else zoomAt(v,midpoint(before),midpoint(after),distance(after)/distance(before));
@@ -216,7 +274,7 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
  });
  observer.observe(board);observer.observe(header);
  const theme=new MutationObserver(resize);theme.observe(document.documentElement,{attributes:true,attributeFilter:["style","lang"]});
- const outside=e=>{if(!popup.contains(e.target)&&!menu.contains(e.target)&&!board.contains(e.target))close()};
+ const outside=e=>{if(!popup.contains(e.target)&&!board.contains(e.target))close()};
  document.addEventListener("pointerdown",outside);
  resize();if(!restored)center(true);cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
@@ -241,11 +299,11 @@ export function mountMap({store,t,record,menu,edit,leave,chat,active,allowDelete
       undo=null;armed=null;close();queue();
      }
     }catch{
-     if(valid()){trace("learning.map.restore",{ok:false});leave()}
+     if(valid()){trace("learning.map.restore",{ok:false});fail("failed")}
     }
    });
   },
-  back(){if(!popup.hidden)close();else if(!busy)leave()},destroy(){
-  disposed=true;close();finish(true);save();observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);cancelAnimationFrame(frame);host.remove();menu.onclick=edit.onclick=null;
+  back(){if(!popup.hidden)close();else if(!busy)list()},destroy(){
+  disposed=true;close();finish(true);save();observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);cancelAnimationFrame(frame);host.remove();
  }};
 }

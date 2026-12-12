@@ -1,6 +1,6 @@
-import {el,buttonFactory,word,pagedShell,paletteFilter,applyViewerPalette,read,write} from "./document-viewer-core.js?v=0132";
-import {createDocumentColorSwitch} from "./document-color.js?v=0132";
-import {CORE} from "./linkcore.js?v=0132";
+import {el,buttonFactory,word,pagedShell,paletteFilter,applyViewerPalette,read,write} from "./document-viewer-core.js?v=0133";
+import {createDocumentColorSwitch} from "./document-color.js?v=0133";
+import {CORE} from "./linkcore.js?v=0133";
 const C=CORE.pdf;
 const cdn="https://cdn.jsdelivr.net/npm/pdfjs-dist@"+C.version+"/";
 let enginePromise;
