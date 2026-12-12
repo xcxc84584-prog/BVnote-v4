@@ -74,6 +74,10 @@ try{
  await page.click('[data-tool="studyGrid"]');
  await page.waitForSelector('[data-tool="studyCurve"][aria-pressed=true]');
  await page.waitForSelector('[data-tool="studyGrid"][aria-pressed=false]');
+ assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".studyTools svg")].every(svg=>{
+  const css=getComputedStyle(svg);
+  return css.backgroundColor==="rgba(0, 0, 0, 0)"&&css.boxShadow==="none"&&svg.getAttribute("stroke-width")==="1.7";
+ })));
  const rootButton=page.locator("[data-root][data-node]");
  await rootButton.hover();
  await page.mouse.down();
@@ -110,6 +114,29 @@ try{
   }else await page.waitForSelector(".studyPopup button:enabled");
  }
  await holdNode("Limits",true);
+ // Exercise the actual touch path at a non-unit zoom, then verify the final
+ // position remains stable across persistence and a chat/map round trip.
+ await page.click('[data-tool="studyFit"]');
+ const limitNode=page.locator(".studyBoard button").filter({hasText:"Limits"});
+ const beforeMove=await limitNode.evaluate(b=>[b.worldX,b.worldY]);
+ await holdNode("Limits");
+ await page.getByRole("button",{name:"Move node",exact:true}).click();
+ const pos=await limitNode.boundingBox(),px=pos.x+pos.width/2,py=pos.y+pos.height/2;
+ await touch("touchStart",[{x:px,y:py}]);
+ await touch("touchMove",[{x:px+36,y:py-24}]);
+ await page.waitForFunction(([x,y])=>{
+  const b=[...document.querySelectorAll(".studyBoard button")].find(b=>b.textContent==="Limits");
+  return b.worldX>x&&b.worldY<y;
+ },beforeMove);
+ const duringMove=await limitNode.evaluate(b=>[b.worldX,b.worldY]);
+ await touch("touchEnd");
+ await page.waitForTimeout(120);
+ assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));
+ await limitNode.tap();
+ await page.waitForSelector(".wsComposer textarea:enabled");
+ await page.click("#repoBrandHome");
+ await page.waitForSelector("#studyMap");
+ assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));
  for(const [name,action,next] of [["Limits","Copy with empty chat","Extra"],["Extra","Rename","Updated"]]){
   await holdNode(name);
   await page.locator(".studyPopup button").filter({hasText:action}).click();
@@ -176,6 +203,54 @@ try{
   const {mountMap}=await import("./study-map.js"+suffix);
   const {reconcile}=await import("./study-model.js"+suffix);
   const reports=[];
+  {
+   const rows=new Map([["root",{id:"root",name:"Root"}],["child",{id:"child",name:"Child"}]]);
+   let graph=reconcile([...rows.values()],{}),releaseCommit,rejectCommit,failures=0;
+   const store={key:"drag-regression",rows,get graph(){return graph},commit:next=>new Promise((resolve,reject)=>{
+    releaseCommit=()=>{graph=next;resolve()};rejectCommit=reject;
+   })};
+   const map=mountMap({store,t:fixture.t,record:()=>{},fail:()=>failures++,active:()=>true});
+   const board=document.querySelector(".studyBoard"),node=board.querySelector('[data-node="child"]');
+   board.setPointerCapture=()=>{};
+   const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+   const verify=(ok,message)=>{if(!ok)throw Error(message)};
+   const original=()=>{const n=graph.nodes.find(n=>n.id==="child");return [n.x,n.y]};
+   const rendered=()=>[node.worldX,node.worldY];
+   const same=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<.001);
+   const arm=async()=>{
+    node.onkeydown({key:"ContextMenu",preventDefault(){}});
+    await new Promise(r=>setTimeout(r,250));
+    [...document.querySelectorAll(".studyPopup button")].find(b=>b.textContent===fixture.t("studyMove")).click();
+    await tick();
+   };
+   const event=(x,y)=>({button:0,target:node,pointerId:1,clientX:x,clientY:y});
+   const drag=async()=>{
+    await arm();
+    const b=node.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+    board.onpointerdown(event(x,y));
+    board.onpointermove(event(x+30,y-15));
+    await tick();
+    return {x,y};
+   };
+   const base=original(),{x,y}=await drag();
+   verify(!same(rendered(),base)&&same(original(),base),"drag must not mutate graph");
+   board.onpointerup(event(x+42,y-20));
+   await tick();
+   const pending=rendered(),zoom=Number(document.querySelector(".studyLayer").style.transform.match(/scale\\(([^)]+)\\)/)[1]);
+   verify(same(pending,[base[0]+42/zoom,base[1]-20/zoom]),"pointerup must use final coordinates");
+   await tick();
+   verify(same(rendered(),pending)&&same(original(),base),"pending commit must not snap back");
+   releaseCommit();await tick();await tick();
+   verify(same(original(),pending)&&same(rendered(),pending),"commit must preserve rendered position");
+   const stable=original(),next=await drag();
+   board.onpointercancel(event(next.x+30,next.y-15));await tick();
+   verify(same(original(),stable)&&same(rendered(),stable),"cancel must restore committed position");
+   const failed=await drag();
+   board.onpointerup(event(failed.x+30,failed.y-15));await tick();
+   rejectCommit(Error("fixture storage error"));await tick();await tick();
+   verify(failures===1&&same(original(),stable)&&same(rendered(),stable),"failed save must restore committed position");
+   map.destroy();
+  }
   for(const count of [100,1000]){
    const rows=new Map(Array.from({length:count},(_,i)=>[String(i),{id:String(i),name:"Node "+i}]));
    const graph=reconcile([...rows.values()],{});
