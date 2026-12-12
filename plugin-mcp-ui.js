@@ -1,6 +1,6 @@
-import {loggedFetch} from "./journal.js?v=0130";
-import {CORE} from "./linkcore.js?v=0130";
-const {createMainRepoPicker,repoLabels,selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
+import {loggedFetch} from "./journal.js?v=0131";
+import {CORE} from "./linkcore.js?v=0131";
+const {createMainRepoPicker,repoLabels,selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const P=CORE.agentAPI.pluginMCP;
 const translations={
 "zh-TW":["MCP Server URL","複製","前往 ChatGPT Plugins","配置教學","複製網址，加入自訂 MCP Server。完成 OAuth 帳號授權。","驗證連線","尚未驗證連線","返回","已複製","複製失敗"],
@@ -37,8 +37,59 @@ export function initPluginMcp({t,record,choose,context,loginCredential,recoverLo
  const statusLabels={"zh-TW":["連線狀態","授權有效期限"],en:["Connection","Authorization expiry"],fr:["Connexion","Expiration"],ja:["接続状態","認可期限"],es:["Conexión","Vencimiento"],hi:["कनेक्शन","अनुमति समाप्ति"]};
  const paint=()=>{if(configuredRepo){bindingName.textContent=repoLabels()[9]+": "+configuredRepo.names.join(" / ");change.textContent=repoLabels()[6]}const a=translations[document.documentElement.lang]||translations.en;for(const n of panel.querySelectorAll("[data-p]"))n.textContent=a[Number(n.dataset.p)];const labels=platformLabels[document.documentElement.lang]||platformLabels.en;const index=P.platforms.indexOf(platform);group.setAttribute("aria-label",labels[8]);platformButtons.forEach((b,i)=>{b.textContent=i===0?"ChatGPT":i===1?"Claude":labels[0];b.setAttribute("aria-pressed",String(i===index))});auth.firstElementChild.textContent=labels[1];auth.lastElementChild.textContent=P.authorizationLabel;el(3).textContent=labels[2+index];el(4).textContent=labels[5+index];el(2).hidden=platform!=="chatgpt";el(12).hidden=platform!=="claude";status.textContent=a[statusIndex];input.value=P.url;const sl=statusLabels[document.documentElement.lang]||statusLabels.en;for(const n of panel.querySelectorAll("[data-s]"))n.textContent=sl[Number(n.dataset.s)];panel.querySelector(".pluginCopyStatus").textContent=copyIndex===null?"":a[copyIndex];const expiry=panel.querySelector(".pluginExpiry");expiry.textContent=grantError?m()[5]:!grants?"—":!grants.length?m()[1]:grants.some(g=>!g.expires_at)?m()[2]:new Date(Math.max(...grants.map(g=>Date.parse(g.expires_at)))).toLocaleString(document.documentElement.lang);for(const n of panel.querySelectorAll("[data-m]"))n.textContent=m()[Number(n.dataset.m)];list.replaceChildren();if(grantError||!grants?.length){list.textContent=grantError?m()[5]:grants?m()[1]:"—"}else for(const g of grants){const row=document.createElement("p");row.textContent=g.expires_at?new Date(g.expires_at).toLocaleString(document.documentElement.lang):m()[2];list.append(row)}revoke.hidden=!grants?.length};
  const dialog=panel.closest("dialog");for(const [k,v] of Object.entries(P.layout))dialog.style.setProperty("--plugin-"+k,v+"px");const heading=dialog.querySelector("h2");const originalTitle=heading.dataset.t;const headingText=()=>{if(!panel.hidden){heading.removeAttribute("data-t");heading.replaceChildren(button.querySelector("svg").cloneNode(true),document.createTextNode(P.label))}};
- const close=()=>{epoch++;configuredRepo=null;grants=null;grantError=false;panel.hidden=true;picker.close();details.open=false;guide.open=false;panel.closest("dialog").classList.remove("pluginMcpActive");if(!heading.hasAttribute("data-t")){heading.dataset.t=originalTitle;heading.textContent=t(originalTitle);}statusIndex=6;copyIndex=null;el(5).disabled=false;paint()};
- button.onclick=async()=>{choose.hidden=true;panel.hidden=false;configuration.hidden=true;panel.closest("dialog").classList.add("pluginMcpActive");headingText();record("ui",P.events.open);paint();const ticket=epoch;try{if(await picker.open()&&ticket===epoch&&!panel.hidden){const v=selectedAgentRepo(context());if(v)showConfig({...v,names:picker.current()})}}catch{if(ticket===epoch){close();onBack();record("error","plugin_repo_restore",{ok:false})}}};
+ const quick=document.createElement("div");quick.className="studyPair";quick.hidden=true;panel.prepend(quick);
+ const close=()=>{quick.hidden=true;epoch++;configuredRepo=null;grants=null;grantError=false;panel.hidden=true;picker.close();details.open=false;guide.open=false;panel.closest("dialog").classList.remove("pluginMcpActive");if(!heading.hasAttribute("data-t")){heading.dataset.t=originalTitle;heading.textContent=t(originalTitle);}statusIndex=6;copyIndex=null;el(5).disabled=false;paint()};
+ async function quickPair(c,ticket){
+  const target=c.chatMatch,chainId=crypto.randomUUID(),started=performance.now();
+  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,durationMs:Math.round(performance.now()-started),...extra});
+  const current=()=>ticket===epoch&&!panel.hidden&&context().user?.sub===c.user.sub&&context().localRoot===c.localRoot&&context().chatMatch===target;
+  const previous=selectedAgentRepo(c),prior=previous?.ids.join("/");
+  const valid=()=>current()&&selectedAgentRepo(c)?.ids.join("/")===prior;
+  const cancel=()=>{trace("mcp.pair.cancel");close();onBack()};
+  const actions=(message,label,action)=>{
+   const text=document.createElement("p"),buttons=document.createElement("div");
+   text.textContent=message;buttons.className="pluginRepoActions";
+   for(const [name,fn] of [[t("repoCancel"),cancel],[label,action]]){
+    const b=document.createElement("button");b.type="button";b.textContent=name;b.onclick=fn;buttons.append(b);
+   }
+   quick.replaceChildren(text,buttons);
+  };
+  const loading=()=>{quick.hidden=false;quick.textContent=repoLabels()[10]};
+  const fail=e=>{
+   if(!current())return;
+   trace("mcp.pair.fail",{ok:false,code:e.message==="local_unavailable"?"local_unavailable":"pair_failed"});
+   actions(e.message==="local_unavailable"?t("studyOffline"):repoLabels()[7],t("studyRetry"),()=>quickPair(c,ticket));
+  };
+  async function verify(){
+   const {childRepositoryScope}=await import("./repositories.js?v=0131");
+   let scope=c.localRoot;
+   for(const id of target.ids)scope=await childRepositoryScope(scope,c.user.sub,id);
+   if(!valid())throw Error("context_changed");
+  }
+  async function confirmPair(){
+   if(!current())return;
+   loading();trace("mcp.pair.confirm");
+   try{
+    await verify();trace("mcp.pair.request");
+    const result=await c.control.pair(target.path,valid,()=>bindAgentRepository(c,target.ids,target.names),chainId);
+    if(!current())return;
+    if(!c.control.matched(target.path)||selectedAgentRepo(c)?.ids.join("/")!==target.path)throw Error("context_changed");
+    trace("mcp.pair.commit",{ok:true});quick.hidden=true;showConfig(result);trace("mcp.config.open");
+   }catch(e){fail(e)}
+  }
+  loading();
+  try{
+   await verify();
+   if(!c.control.connected())throw Error("local_unavailable");
+   const matched=prior===target.path&&c.control.matched(target.path);
+   trace("mcp.pair.detect",{matched});
+   if(matched){quick.hidden=true;showConfig(target);trace("mcp.config.open");return}
+   trace("mcp.pair.prompt");
+   const describe=r=>r.names.join(" / ")+" · "+r.ids.at(-1).slice(-8);
+   actions(repoLabels()[9]+" · "+describe(target)+"\n"+t("studyPrevious")+" · "+(previous?describe(previous):t("studyNone")),t("studyPair"),confirmPair);
+  }catch(e){fail(e)}
+ }
+ button.onclick=async()=>{choose.hidden=true;panel.hidden=false;configuration.hidden=true;panel.closest("dialog").classList.add("pluginMcpActive");headingText();record("ui",P.events.open);paint();const ticket=++epoch,c=context();if(c.chatMatch&&c.localRoot)return quickPair(c,ticket);try{if(await picker.open()&&ticket===epoch&&!panel.hidden){const v=selectedAgentRepo(context());if(v)showConfig({...v,names:picker.current()})}}catch{if(ticket===epoch){close();onBack();record("error","plugin_repo_restore",{ok:false})}}};
  el(7).onclick=()=>{close();onBack()};
  el(1).onclick=async()=>{try{await navigator.clipboard.writeText(P.url);copyIndex=8;record("ui",P.events.copy,{ok:true})}catch{copyIndex=9;record("ui",P.events.error,{ok:false})}paint()};
  el(2).onclick=()=>{record("ui",P.events.redirect,{provider:"chatgpt"});window.open(P.chatgptUrl,"_blank","noopener,noreferrer")};

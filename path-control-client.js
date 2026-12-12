@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0130";
-import {createPathApprovalDialog} from "./path-approval-ui.js?v=0130";
+import {CORE} from "./linkcore.js?v=0131";
+import {createPathApprovalDialog} from "./path-approval-ui.js?v=0131";
 const {REPOSITORY_AGENT}=await import("./remote-agent-protocol.js?v="+CORE.version.replaceAll(".",""));
 const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const A=CORE.agentAPI,C=A.permissionPolicy;
@@ -11,19 +11,48 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  async function post(s,action,body={},chainId){
  const start=performance.now();let status=null,bytesIn=0,bytesOut=0,ok=false;
  try{const payload=JSON.stringify(body);bytesIn=new TextEncoder().encode(payload).length;
- const res=await fetcher("http://127.0.0.1:"+s.port+"/v1/control/"+action,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",targetAddressSpace:"loopback",headers:{Authorization:"Bearer "+s.token,"Content-Type":"application/json"},body:payload,signal:AbortSignal.timeout(action===A.workspaceUI.endpoint&&body.operation===A.workspaceUI.methods["root.pick"]?A.workspaceUI.explorer.pickerTimeoutMs+C.timeoutMs:action===A.workspaceUI.endpoint&&body.operation===A.workspaceUI.methods["root.locations"]?A.workspaceUI.explorer.locationsTimeoutMs:C.timeoutMs)});status=res.status;const raw=await res.text();bytesOut=new TextEncoder().encode(raw).length;if(!res.ok){let code="control_http";try{const v=JSON.parse(raw).error;if(typeof v==="string"&&/^[a-z_]{1,50}$/.test(v))code=v}catch{}throw Error(code)}ok=true;return JSON.parse(raw);
+ const res=await fetcher("http://127.0.0.1:"+s.port+"/v1/control/"+action,{method:"POST",mode:"cors",credentials:"omit",cache:"no-store",redirect:"error",targetAddressSpace:"loopback",headers:{Authorization:"Bearer "+s.token,"Content-Type":"application/json"},body:payload,signal:AbortSignal.timeout(action===A.workspaceUI.endpoint&&body.operation===A.workspaceUI.methods["root.pick"]?A.workspaceUI.explorer.pickerTimeoutMs+C.timeoutMs:action===A.workspaceUI.endpoint&&body.operation===A.workspaceUI.methods["root.locations"]?A.workspaceUI.explorer.locationsTimeoutMs:C.timeoutMs)});status=res.status;const raw=await res.text();bytesOut=new TextEncoder().encode(raw).length;if(!res.ok){let code="control_http";try{const v=JSON.parse(raw).error;if(typeof v==="string"&&/^[a-z_]{1,50}$/.test(v))code=v}catch{}throw Error(code)}const value=JSON.parse(raw);
+ if(value?.error||value?.ok===false||action==="sync"&&Object.hasOwn(value,"mainRepository")&&value.mainRepository!==body.mainRepository)throw Error("control_rejected");
+ ok=true;return value;
  }finally{const durationMs=Math.round(performance.now()-start);record("http",action===A.workspaceUI.endpoint?A.workspaceUI.events.http:"path_control_http",{chainId,operation:action,status,ok,durationMs,bytesIn,bytesOut,KBps:durationMs>0?(bytesIn+bytesOut)*1000/1024/durationMs:undefined})}
  }
  async function disconnect(){const s=session;session=null;epoch++;clearTimeout(timer);timer=null;approval=null;dialog.cancel();dirty=false;if(s)try{await post(s,"disconnect")}catch{}}
- async function refresh(s){
+ async function refresh(s,pair){
  let c=await loginCredential(s.owner);if(!c?.token)c=await recoverLogin(s.owner);if(!active(s)||!c?.token)throw Error("unauthorized");
  const res=await fetcher(CORE.apiOrigin+C.path,{method:"POST",cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},body:JSON.stringify({scope:s.scope,action:"list"}),signal:AbortSignal.timeout(C.timeoutMs)});
  if(!active(s))throw Error("context_changed");if(!res.ok){let code="policy_unavailable";try{const v=await res.json();if(typeof v.error==="string"&&/^[a-z_]{1,50}$/.test(v.error))code=v.error}catch{}throw Object.assign(Error(code),{status:res.status,stage:"permission_sync"})}const b=await res.json();if(!active(s))throw Error("context_changed");
  if(!Number.isSafeInteger(b.revision)||!b.policy)throw Error("invalid_policy");
  if(s.revision!==b.revision){approval=null;dialog.cancel()}
- const mainRepository=selectedAgentRepo(context())?.ids.join("/")||null;const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository,...(b.transferSettings?{transferSettings:b.transferSettings}:{})});if(ack.revision!==b.revision)throw Error("revision_conflict");s.revision=b.revision;s.mainRepository=mainRepository;document.dispatchEvent(new Event("agentrepositorysync"));
+ if(pair&&!pair.valid())throw Error("context_changed");
+ const sent=performance.now();
+ const mainRepository=pair?.path??(selectedAgentRepo(context())?.ids.join("/")||null);const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository,...(b.transferSettings?{transferSettings:b.transferSettings}:{})},pair?.chainId);if(!active(s))throw Error("context_changed");if(ack.revision!==b.revision)throw Error("revision_conflict");if(pair&&(ack.mainRepository!==mainRepository||!pair.valid()))throw Error("context_changed");
+ s.validUntil=sent+C.timeoutMs;
+ s.revision=b.revision;s.mainRepository=mainRepository;document.dispatchEvent(new Event("agentrepositorysync"));
  }
- async function poll(initial=false){
+ // Serialize explicit repository changes with the existing policy poll.
+ async function pair(path,valid,commit,chainId){
+  const s=session;
+  if(!s||!active(s)||s.revision<0)throw Error("local_unavailable");
+  if(s.pairing)throw Error("pair_busy");
+  s.pairing=true;
+  try{
+   await s.polling;
+   if(!active(s)||!valid())throw Error("context_changed");
+   clearTimeout(timer);
+   await refresh(s,{path,valid,chainId});
+   if(!active(s)||!valid())throw Error("context_changed");
+   return commit();
+  }finally{
+   s.pairing=false;
+   if(active(s))changed();
+  }
+ }
+ function poll(initial=false){
+  const s=session;
+  if(!s||s.pairing)return;
+  return s.polling=runPoll(initial);
+ }
+ async function runPoll(initial=false){
  const s=session;if(!s||running)return;if(!active(s)){await disconnect();return}running=true;const id=epoch;
  try{await refresh(s);if(!active(s)||id!==epoch)return;const b=await post(s,"list");if(!active(s)||id!==epoch)return;
  if(approval&&!b.requests?.some(x=>x.id===approval.id)){approval=null;dialog.cancel()}
@@ -36,5 +65,5 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){approval=null;dialog.cancel()}if(session)changed()});window.addEventListener("pagehide",()=>{void disconnect()});
  async function cloudTransfer(s,method,args,chainId){const start=performance.now();let status=null,ok=false,bytesIn=0,bytesOut=0;try{let c=await loginCredential(s.owner);if(!c?.token)c=await recoverLogin(s.owner);if(!active(s)||!c?.token)throw Error("unauthorized");const body=JSON.stringify({action:method==="transfer.settings.status"?"status":"configure",...args});bytesIn=new TextEncoder().encode(body).length;const res=await fetcher(CORE.apiOrigin+A.transferSettings.path,{method:"POST",cache:"no-store",redirect:"error",headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json"},body,signal:AbortSignal.timeout(C.timeoutMs)});status=res.status;const raw=await res.text();bytesOut=new TextEncoder().encode(raw).length;if(!res.ok||!active(s))throw Error("transfer_settings_unavailable");const v=JSON.parse(raw);if(!Number.isSafeInteger(v.revision)||!Number.isSafeInteger(v.throughputMiB)||!A.transferSettings.limitsMiB.includes(v.limitMiB))throw Error("invalid_response");ok=true;let localSyncPending=false;try{await post(s,A.workspaceUI.endpoint,{operation:"transfer.settings.sync",args:{throughputMiB:v.throughputMiB,limitMiB:v.limitMiB,revision:v.revision}},chainId)}catch{localSyncPending=true;record("error",A.workspaceUI.events.action,{chainId,operation:"transfer.settings.sync",ok:false})}if(!active(s))throw Error("context_changed");return {...v,localSyncPending}}finally{record("http",A.workspaceUI.events.http,{chainId,operation:method,status,ok,durationMs:Math.round(performance.now()-start),bytesIn,bytesOut})}}
  async function workspaceRequest(method,args={},chainId){const s=session;if(!s||!active(s)||s.revision<0)throw Error("local_unavailable");const operation=A.workspaceUI.methods[method];if(!Object.hasOwn(A.workspaceUI.methods,method))throw Error("invalid_operation");if(method==="transfer.settings.status"||method==="transfer.settings.configure")return cloudTransfer(s,method,args,chainId);const result=await post(s,A.workspaceUI.endpoint,{operation,args},chainId);if(!active(s))throw Error("context_changed");return result}
- return {connect,disconnect,changed,workspaceRequest,matched:path=>!!session&&active(session)&&session.revision>=0&&session.mainRepository===path,connected:()=>!!session&&session.revision>=0&&active(session)};
+ return {connect,disconnect,changed,pair,workspaceRequest,matched:path=>!!session&&active(session)&&session.revision>=0&&performance.now()<session.validUntil&&session.mainRepository===path,connected:()=>!!session&&session.revision>=0&&active(session)};
 }

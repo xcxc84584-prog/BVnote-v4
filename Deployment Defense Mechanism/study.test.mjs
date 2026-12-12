@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {featureAllowed} from '../feature-access.js';
+import {CORE} from '../linkcore.js';
+import {words,zoomAt,reconcile,arrange,limits} from '../study-model.js';
+
+test('study access remains independent of public MCP and membership',()=>{
+ for(const member of [true,false])for(const developer of [true,false])for(const blocked of [true,false]){
+  const account={member,developer,blocked};
+  assert.equal(featureAllowed('study',account),developer&&!blocked);
+  assert.equal(featureAllowed('mcpAgent',account),!blocked);
+ }
+ for(const group of Object.values(words))assert.ok(group.length===CORE.languages.length&&group.every(Boolean));
+});
+test('pinch preserves focal point even at clamp',()=>{
+ const v={x:10,y:20,s:1};
+ zoomAt(v,[30,50],[100,120],100);
+ assert.equal(v.s,limits.max);
+ assert.equal(v.x+20*v.s,100);
+ assert.equal(v.y+30*v.s,120);
+});
+test('reconcile orphans without reviving deleted chats or cycles',()=>{
+ const rows=[{id:'a'},{id:'b'},{id:'c'}];
+ const g=reconcile(rows,{nodes:[{id:'b',parent:'c'},{id:'c',parent:'b'}],links:[['b','gone']]});
+ assert.equal(g.links.length,0);
+ assert.equal(g.nodes.length,3);
+ assert.ok(g.nodes.some(n=>n.parent==='a'));
+});
+for(const count of [100,1000])test('layout '+count,()=>{
+ const rows=Array.from({length:count},(_,id)=>({id:String(id)}));
+ const graph=reconcile(rows,{});
+ arrange(graph.nodes);
+ assert.equal(new Set(graph.nodes.map(n=>[n.x,n.y].join())).size,count);
+});
+
+import {encodeStudyEvent} from '../agent-journal-event.js';
+import {decodePermissionEvent} from '../permission-log-view.js';
+test('map telemetry survives journal transport without chat data',()=>{
+ const chainId=crypto.randomUUID(),event='learning.map.gesture.end';
+ const raw=encodeStudyEvent({chainId,event,fps:59.9,frameIntervalP95Ms:17.1,totalNodeCount:1000,visibleNodeCount:20,text:'private'});
+ assert.ok(raw.length<=100&&!raw.includes('private'));
+ assert.deepEqual(decodePermissionEvent(raw),{event,chainId,fps:60,p95:17,total:1000,visible:20});
+});
