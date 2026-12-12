@@ -1,5 +1,8 @@
 export const limits=Object.freeze({min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",version:1});
 export const words={
+ studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
+ studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
+ studyToList:["返回學習倉庫","Back to study repositories","Retour aux dépôts d’étude","学習リポジトリに戻る","Volver a los repositorios de estudio","अध्ययन रिपॉज़िटरी पर लौटें"],
  study:["討論學習區","Study & Discussion","Étude et discussion","学習・ディスカッション","Estudio y debate","अध्ययन और चर्चा"],
  studyList:["學習倉庫","Study repositories","Dépôts d’étude","学習リポジトリ","Repositorios de estudio","अध्ययन रिपॉज़िटरी"],
  studyEdit:["操作模式","Edit mode","Mode édition","編集モード","Modo de edición","संपादन मोड"],

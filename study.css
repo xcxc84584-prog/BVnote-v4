@@ -1,7 +1,7 @@
 body[data-study=map]{overflow:hidden}
 body[data-study=map] :is(#home,#repoAdd,#repoBack,#wsRoot,footer,#status),
 body[data-study] #repoMenuDirectory,body[data-study=chat] #wsCloud{display:none!important}
-body[data-study=map] header>button:not(#settings,#studyMenu,#studyEdit,#repoBrandHome){display:none!important}
+body[data-study=map] header>button:not(#repoAgent):not(#settings,#studyMenu,#studyEdit,#repoBrandHome){display:none!important}
 #studyMap{position:fixed;inset:var(--study-top) 0 0;background:var(--bg);overflow:hidden;isolation:isolate}
 .studyBoard{position:absolute;inset:0;touch-action:none;user-select:none;overflow:hidden}
 .studyBoard.grid{background-image:radial-gradient(color-mix(in srgb,var(--border) 48%,transparent) 1px,transparent 1px);background-size:19px 19px}
