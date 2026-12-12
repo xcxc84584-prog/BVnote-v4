@@ -17,7 +17,10 @@ body[data-study=map] header>button:not(#repoAgent):not(#settings,#repoBrandHome)
 .studyTools.wsComposerActionMenu{flex:none;margin:0;border-top:1px solid var(--border);padding-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))}
 .studyTools .wsComposerActionRow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ws-panel-gap);min-width:0;min-height:var(--ws-panel-touch);padding:0 2px;border:0;border-radius:var(--ws-action-radius);font-size:var(--ws-panel-label);line-height:1.2;background:transparent}
 .studyTools svg{height:var(--ws-action-icon);width:var(--ws-action-icon);flex:none}
-.studyTools button[aria-pressed=true] svg{background:var(--surface);box-shadow:0 0 0 3px var(--surface);border-radius:4px}
+.studyTools button[aria-pressed] svg{background:transparent;box-shadow:none;border-radius:0}
+.studyTools button[aria-pressed=false] svg{opacity:.6}
+.studyTools button[aria-pressed=true] svg{opacity:1}
+.studyTools button[data-tool=studyGrid][aria-pressed=true] svg circle{fill:currentColor}
 .studyTools button:active,.studyTools button:focus-visible{background:var(--surface)}
 .studyTools span{max-width:100%;overflow-wrap:normal;word-break:keep-all}
 #manageDeleteText{white-space:pre-line;overflow-wrap:anywhere}
