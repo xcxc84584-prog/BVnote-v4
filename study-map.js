@@ -8,8 +8,8 @@ const toolIcons={
  studyFit:'<path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><rect x="7" y="8" width="10" height="8" rx="1.5"/>',
  studyArrange:'<path d="m12 2 4 4-4 4-4-4z M12 10v6 M4 16v-1.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V16"/><circle cx="4" cy="18.5" r="2.25"/><circle cx="12" cy="18.5" r="2.25"/><circle cx="20" cy="18.5" r="2.25"/>',
  studyUndo:'<path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2"/>',
- studyGrid:'<path stroke-width="3" d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01"/>',
- studyCurve:'<circle cx="5" cy="18" r="2.25"/><circle cx="19" cy="6" r="2.25"/><path d="M7.25 18C18 18 6 6 16.75 6"/>'
+ studyGrid:'<circle cx="5" cy="5" r="1.2"/><circle cx="12" cy="5" r="1.2"/><circle cx="19" cy="5" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="19" r="1.2"/><circle cx="12" cy="19" r="1.2"/><circle cx="19" cy="19" r="1.2"/>',
+ studyCurve:'<circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/><path d="M6 19C19 19 5 5 18 5"/>'
 };
 export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete}){
  const start=performance.now(),chainId=crypto.randomUUID(),key="study.view."+store.key;
@@ -24,7 +24,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const saved=JSON.parse(localStorage.getItem(key));
   if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){for(const k of Object.keys(v))if(typeof saved[k]===typeof v[k])v[k]=saved[k];restored=true}
  }catch{}
- let w,h,rect,frame,gesture,wheelTimer,busy=false,armed=null,undo=null,disposed=false,ink;
+ let w,h,rect,frame,gesture,wheelTimer,busy=false,armed=null,undo=null,disposed=false,ink,movePreview=null;
  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,repositoryId:store.graph.nodes[0].id,repositoryType:"LEARNING",...extra,durationMs:extra.durationMs===undefined?undefined:Math.round(extra.durationMs)});
  const save=()=>{try{localStorage.setItem(key,JSON.stringify(v))}catch{trace("learning.map.restore",{ok:false})}};
  const formatter=new Intl.NumberFormat(document.documentElement.lang,{style:"percent"});
@@ -41,7 +41,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   scale.textContent=percent();
   info.textContent=armed?t(armed.link?"studyTarget":"studyMove"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length;
   for(const n of nodes){
-   const x=n.x*s+v.x,y=n.y*s+v.y;
+   const pos=movePreview?.id===n.id?movePreview:n;
+   const x=pos.x*s+v.x,y=pos.y*s+v.y;
    index.set(n.id,[x,y]);
    if(x< -C.width*s||x>w+C.width*s||y< -C.height*s||y>h+C.height*s)continue;
    visible.add(n.id);
@@ -60,9 +61,9 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    }
    const name=byId(n.id).name;
    if(b.title!==name)b.title=b.textContent=name;
-   if(b.worldX!==n.x||b.worldY!==n.y){
-    b.worldX=n.x;b.worldY=n.y;
-    b.style.transform="translate("+(n.x-C.width/2)+"px,"+(n.y-C.height/2)+"px)";
+   if(b.worldX!==pos.x||b.worldY!==pos.y){
+    b.worldX=pos.x;b.worldY=pos.y;
+    b.style.transform="translate("+(pos.x-C.width/2)+"px,"+(pos.y-C.height/2)+"px)";
    }
   }
   for(const [id,b] of buttons)if(!visible.has(id)){b.remove();buttons.delete(id)}
@@ -214,9 +215,16 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   gesture=null;points.clear();clearTimeout(wheelTimer);clearTimeout(g.hold);
   if(g.held)return;
   if(g.node){
-   const {x,y}=g.node;
-   Object.assign(g.node,g.origin);armed=null;queue();
-   if(!cancel&&g.drag)void change("move",graph=>Object.assign(graph.nodes.find(n=>n.id===g.id),{x,y}));
+   armed=null;
+   const pending=movePreview;
+   if(!cancel&&g.drag&&pending){
+    // The same transient position drives nodes and edges until storage commits.
+    // Never mutate the authoritative graph or restore its old position mid-save.
+    void change("move",graph=>Object.assign(graph.nodes.find(n=>n.id===g.id),{x:pending.x,y:pending.y})).finally(()=>{
+     if(movePreview===pending){movePreview=null;if(!disposed)queue()}
+    });
+   }else movePreview=null;
+   queue();
   }
   if(g.drag){
    save();const a=g.samples.sort((x,y)=>x-y),ms=a.reduce((x,y)=>x+y,0);
@@ -224,11 +232,15 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }else if(!cancel&&g.id&&!g.node)select(g.id);
  }
  const point=e=>[e.clientX-rect.left,e.clientY-rect.top];
+ function previewMove(g,p){
+  movePreview={id:g.id,x:g.origin.x+(p[0]-g.first[0])/v.s,y:g.origin.y+(p[1]-g.first[1])/v.s};
+ }
  const begin=()=>({samples:[],start:performance.now()});
  board.onpointerdown=e=>{
   if(busy||e.button!==0)return;
   if(!popup.hidden){close();return}
   if(gesture?.wheel)finish();
+  if(!gesture)rect=board.getBoundingClientRect();
   board.setPointerCapture(e.pointerId);
   const p=point(e);points.set(e.pointerId,p);
   if(!gesture){
@@ -245,7 +257,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    clearTimeout(gesture.hold);
    if(gesture.held){gesture.held=false;close()}
    gesture.drag=true;
-   if(gesture.node){Object.assign(gesture.node,gesture.origin);gesture.node=null;queue()}
+   if(gesture.node){movePreview=null;gesture.node=null;armed=null;queue()}
   }
  };
  board.onpointermove=e=>{
@@ -255,11 +267,21 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(!g.drag&&Math.hypot(p[0]-g.first[0],p[1]-g.first[1])<C.tap)return;
   clearTimeout(g.hold);g.drag=true;points.set(e.pointerId,p);
   const after=[...points.values()];
-  if(g.node){g.node.x=g.origin.x+(p[0]-g.first[0])/v.s;g.node.y=g.origin.y+(p[1]-g.first[1])/v.s}
+  if(g.node)previewMove(g,p)
   else zoomAt(v,midpoint(before),midpoint(after),distance(after)/distance(before));
   queue();
  };
- board.onpointerup=e=>{if(points.delete(e.pointerId)&&!points.size)finish()};
+ board.onpointerup=e=>{
+  if(!points.has(e.pointerId))return;
+  const g=gesture;
+  if(g?.node&&!g.held&&points.size===1){
+   const p=point(e);
+   if(g.drag||Math.hypot(p[0]-g.first[0],p[1]-g.first[1])>=C.tap){
+    g.drag=true;previewMove(g,p);
+   }
+  }
+  if(points.delete(e.pointerId)&&!points.size)finish();
+ };
  board.onpointercancel=board.onlostpointercapture=e=>{if(points.has(e.pointerId))finish(true)};
  board.onwheel=e=>{
   e.preventDefault();if(points.size||busy)return;
