@@ -1,0 +1,18 @@
+body[data-study=map]{overflow:hidden}
+body[data-study=map] :is(#home,#repoAdd,#repoBack,#wsRoot,footer,#status),
+body[data-study] #repoMenuDirectory,body[data-study=chat] #wsCloud{display:none!important}
+body[data-study=map] header>button:not(#settings,#studyMenu,#studyEdit,#repoBrandHome){display:none!important}
+#studyMap{position:fixed;inset:var(--study-top) 0 0;background:var(--bg);overflow:hidden;isolation:isolate}
+.studyBoard{position:absolute;inset:0;touch-action:none;user-select:none;overflow:hidden}
+.studyBoard.grid{background-image:radial-gradient(color-mix(in srgb,var(--border) 48%,transparent) 1px,transparent 1px);background-size:19px 19px}
+.studyBoard canvas{position:absolute;inset:0;pointer-events:none}
+.studyBoard button{position:absolute;left:0;top:0;transform-origin:0 0;padding:0 9px;border-radius:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit}
+.studyBoard button[data-root],#studyEdit[aria-pressed=true],.studyBoard button:focus-visible{background:var(--hover);box-shadow:inset 0 0 0 1px var(--text)}
+.studyInfo,.studyScale{position:absolute;pointer-events:none;padding:6px 10px;background:var(--bg);border-radius:8px;font-size:.85rem}
+.studyInfo{top:8px;left:6px;max-width:85%;white-space:pre-line;overflow-wrap:anywhere;max-height:25%;overflow:hidden}
+.studyScale{bottom:env(safe-area-inset-bottom,0);right:6px}
+.studyPopup{position:absolute;right:8px;top:6px;max-width:calc(100% - 16px);max-height:calc(100% - 18px);overflow:auto;overscroll-behavior:contain;display:grid;min-width:min(14rem,90%);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px;box-shadow:0 6px 18px color-mix(in srgb,var(--text) 12%,transparent)}
+.studyPopup :is(button,strong){padding:10px;border:none;text-align:start;overflow-wrap:anywhere;white-space:normal}
+.studyPopup input{width:100%;min-height:44px}
+.studyPair{display:grid;gap:10px;white-space:pre-line;overflow-wrap:anywhere}
+.studyLayer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}

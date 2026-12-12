@@ -148,3 +148,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f server/developer-access-regression.sql
           psql -v ON_ERROR_STOP=1 -f server/migrations/20261210-neon-backup.sql
           psql -v ON_ERROR_STOP=1 -f server/backup-regression.sql
+          psql -v ON_ERROR_STOP=1 -f server/migrations/20261213-study-backup.sql
+          psql -v ON_ERROR_STOP=1 -f server/study-backup-regression.sql

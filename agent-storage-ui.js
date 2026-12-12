@@ -1,25 +1,26 @@
-import {agentRenderPlan,patchText,patchAttr,patchDisabled,patchHidden,patchValue,reconcileGrantRows} from "./agent-render-state.js?v=0130";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0130";
-import {createPathControlClient} from "./path-control-client.js?v=0130";
-import {initLocalPS} from "./local-ps-ui.js?v=0130";
-import {initPermissionManager} from "./permission-manager-ui.js?v=0130";
-import {hasFullPowerShellGrant,prepareWorkspaceFullGrant} from "./agent-permission-policy.js?v=0130";
-import {initAiAgentConfig} from "./ai-agent-config.js?v=0130";
-import {CORE} from "./linkcore.js?v=0130";
-import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0130";
-import {perf} from "./performance-monitor.js?v=0130";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0130";
+import {agentRenderPlan,patchText,patchAttr,patchDisabled,patchHidden,patchValue,reconcileGrantRows} from "./agent-render-state.js?v=0131";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0131";
+import {createPathControlClient} from "./path-control-client.js?v=0131";
+import {initLocalPS} from "./local-ps-ui.js?v=0131";
+import {initPermissionManager} from "./permission-manager-ui.js?v=0131";
+import {hasFullPowerShellGrant,prepareWorkspaceFullGrant} from "./agent-permission-policy.js?v=0131";
+import {initAiAgentConfig} from "./ai-agent-config.js?v=0131";
+import {CORE} from "./linkcore.js?v=0131";
+import {parseGrantResponse,verificationMemory} from "./agent-verification-memory.js?v=0131";
+import {perf} from "./performance-monitor.js?v=0131";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0131";
 const {selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const C=CORE.agentStorage,M=CORE.agentMenu;
 const ICONS=Object.freeze({grants:"<path d='M12 3 3 7v5c0 5 4 8 9 10 5-2 9-5 9-10V7Z m-4 9 3 3 5-6'/>",storage:"<rect x='3' y='4' width='18' height='16' rx='3'/><path d='M3 14h18M7 17h.01M11 17h.01'/>",ai:"<rect x='4' y='7' width='16' height='13' rx='3'/><path d='M12 7V3M9 13h.01M15 13h.01M8 17h8'/>",powershell:"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='m7 9 4 3-4 3m6 2h4'/>",workspace:"<path d='M3 7V5h6l3 3h9v12H3Z m5 6-2 2 2 2m8-4 2 2-2 2'/>"});
-export function initAgentStorage({t,record,context,chatNavigation=null,loginCredential=async()=>null,recoverLogin=async()=>null,invalidateLogin=()=>{},closeOtherMenus=()=>{}}){
+export function initAgentStorage({t,record,context,openStudy,chatNavigation=null,loginCredential=async()=>null,recoverLogin=async()=>null,invalidateLogin=()=>{},closeOtherMenus=()=>{}}){
  const button=document.createElement("button");button.id=M.triggerId;button.type="button";button.className="iconButton";button.hidden=true;button.dataset.label="agentTitle";button.innerHTML='<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="8" width="38" height="32" rx="5"/><path d="M12 17 L19 24 L12 31 M24 31 H33 M33 13 V23 M28 18 H38"/></svg>';
  document.querySelector("#repoAdd").before(button);
  const panel=document.createElement("nav");panel.id=M.panelId;panel.className="headerMenu agentMenu";panel.hidden=true;panel.dataset.label="agentTitle";panel.setAttribute("aria-label",t("agentTitle"));button.setAttribute("aria-controls",panel.id);button.setAttribute("aria-expanded","false");button.closest("header").append(panel);
  const L=M.layout;for(const [k,v] of Object.entries(L))if(!["timerMaxMs","tokenOutputRows"].includes(k))document.documentElement.style.setProperty("--agent-"+k.replace(/[A-Z]/g,x=>"-"+x.toLowerCase()),v+"px");
- const aiConfig=initAiAgentConfig({t,record,context,loginCredential,recoverLogin,invalidateLogin,trigger:button});
+ let chatMatch=null,pathControl;
+ const aiConfig=initAiAgentConfig({t,record,context:()=>({...context(),chatMatch,control:pathControl}),loginCredential,recoverLogin,invalidateLogin,trigger:button});
  let workspaceBinding=null;const workspaceContext=()=>{const c=context();return workspaceBinding&&workspaceBinding.owner===c.user?.sub&&workspaceBinding.root===c.storageRoot?{...c,pathScope:workspaceBinding.scope}:c};
- const pathControl=createPathControlClient({context:workspaceContext,loginCredential,recoverLogin,record,glyph:name=>glyph(name)});
+ pathControl=createPathControlClient({context:workspaceContext,loginCredential,recoverLogin,record,glyph:name=>glyph(name)});
  const localPS=initLocalPS({t,record,context:workspaceContext,glyph:name=>glyph(name),pathControl,loginCredential,recoverLogin,openPermissions:()=>permissions.open("ps")});
  const permissions=initPermissionManager({t,record,context,loginCredential,recoverLogin,invalidateLogin,openLegacy:()=>openStorage("grants"),openAI:()=>aiConfig.open(),driveVerified:()=>{const c=context();return !!(c.user&&c.scope&&memory.get(c.user.sub,c.scope.id))},serviceGlyph:name=>glyph(name),openLocalPS:()=>localPS.open(),localPSPaired:()=>localPS.paired(),onPolicyChanged:()=>pathControl.changed()});
  let quickGrantBusy=false;
@@ -67,30 +68,46 @@ export function initAgentStorage({t,record,context,chatNavigation=null,loginCred
  ja:["Agent のパス不一致","今すぐ一致","一致しました","未一致","閉じる","一致に失敗"],
  es:["Ruta Agent distinta","Vincular","Repositorio vinculado","Repositorio no vinculado","Cerrar","Error"],
  hi:["Agent पथ अलग है","अभी मिलाएँ","रिपॉजिटरी मिल गई","रिपॉजिटरी नहीं मिली","बंद करें","मिलान विफल"]};
- let chatMatch=null,matchToast=null,matchTimer=null;
+ let matchToast=null,matchTimer=null;
  const words=()=>matchWords[document.documentElement.lang]||matchWords.en;
  function dismissMatch(){clearTimeout(matchTimer);matchTimer=null;matchToast?.remove();matchToast=null}
  function clearChatMatch(){dismissMatch();chatMatch=null}
  function paintChatMatch(){const s=chatMatch;if(!s)return;const matched=pathControl.matched(s.path);s.paint(matched,words()[matched?2:3]);if(matched&&matchToast)dismissMatch()}
  function watchChatMatch(rows,paint){
   clearChatMatch();const c=context();if(!c.localRoot||!c.user?.sub)return paint(false,words()[3]);
-  const ids=rows.map(r=>r.id),names=rows.map(r=>r.name),path=ids.join("/"),s={path,paint};chatMatch=s;paintChatMatch();
+  const ids=rows.map(r=>r.id),names=rows.map(r=>r.name),path=ids.join("/"),s={path,paint,ids,names};chatMatch=s;paintChatMatch();
   if(selectedAgentRepo(c)?.ids.join("/")===path||!localPS.paired())return;
   const start=performance.now(),n=document.createElement("div"),title=document.createElement("strong"),x=document.createElement("button"),action=document.createElement("button"),line=document.createElement("div");
   n.className="agentMatchToast";n.setAttribute("role","status");n.style.cssText="position:fixed;z-index:90;box-sizing:border-box;max-width:calc(100vw - 24px);display:grid;gap:4px;border:1px solid currentColor;border-radius:8px;box-shadow:0 3px 12px #0002;background:var(--panel,var(--bg,Canvas));color:var(--text,CanvasText);font-size:12px";
   n.style.width=toastConfig.widthPx+"px";n.style.right=toastConfig.insetPx+"px";n.style.padding=toastConfig.paddingPx+"px";
   const input=document.querySelector("#wsInput"),bottom=input?.getBoundingClientRect().top;n.style.bottom=(bottom?Math.max(toastConfig.bottomGapPx,window.innerHeight-bottom+toastConfig.bottomGapPx):64)+"px";
   line.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:4px";title.textContent=words()[0];x.type=action.type="button";x.textContent="×";x.setAttribute("aria-label",words()[4]);x.style.cssText="padding:0 4px;min-height:0;border:0;background:transparent;color:inherit";x.onclick=dismissMatch;line.append(title,x);action.textContent=words()[1];action.style.cssText="align-self:end;justify-self:end;min-height:0;padding:3px 6px;font-size:12px";n.append(line,action);document.body.append(n);matchToast=n;matchTimer=setTimeout(dismissMatch,toastConfig.durationMs);
-  action.onclick=()=>{if(chatMatch!==s)return;const began=performance.now();try{bindAgentRepository(context(),ids,names);pathControl.changed();dismissMatch();record("ui","agent_repository_quick_match",{ok:true,depth:ids.length,durationMs:Math.round(performance.now()-began)})}catch{title.textContent=words()[5];record("error","agent_repository_quick_match",{ok:false})}};
+  action.onclick=async()=>{if(chatMatch!==s||action.disabled)return;
+   const began=performance.now(),chainId=crypto.randomUUID(),prior=selectedAgentRepo(c)?.ids.join("/");
+   action.disabled=true;
+   const valid=()=>chatMatch===s&&context().localRoot===c.localRoot&&context().user===c.user&&selectedAgentRepo(c)?.ids.join("/")===prior;
+   try{
+    await pathControl.pair(path,valid,()=>bindAgentRepository(c,ids,names),chainId);
+    if(chatMatch!==s)return;
+    dismissMatch();record("ui","agent_repository_quick_match",{chainId,ok:true,depth:ids.length,durationMs:Math.round(performance.now()-began)})}catch{action.disabled=false;title.textContent=words()[5];record("error","agent_repository_quick_match",{chainId,ok:false})}};
   record("ui","agent_repository_mismatch_toast",{ok:true,depth:ids.length,durationMs:Math.round(performance.now()-start)});
  }
  document.addEventListener("agentrepositorysync",paintChatMatch);document.addEventListener("agentmainrepochange",paintChatMatch);document.addEventListener("localechange",paintChatMatch);
  const menuItems=new Map(),memory=verificationMemory(()=>globalThis.localStorage);let memoryScope="",memoryValue=null;
  for(const item of M.items){if(item.separator)panel.append(document.createElement("hr"));const el=document.createElement("button");el.type="button";el.disabled=!item.enabled;el.dataset.feature=item.id;el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[item.id]+'</svg>';const label=document.createElement("span");label.dataset.t=item.label;label.textContent=t(item.label);el.append(label);if(item.id==="storage"){const hint=document.createElement("small");hint.className="agentMemoryHint";hint.hidden=true;el.append(hint)}if(!item.enabled){const note=document.createElement("small");note.dataset.t="agentUnavailable";note.textContent=t("agentUnavailable");el.append(note)}el.onclick=()=>{if(!item.enabled||button.disabled||!context().scope)return;const chain=beginInteraction(record,M.eventPrefix+"_select");closeMenu("select");record("ui",M.eventPrefix+"_select",{feature:item.id,chainId:chain.chainId});if(item.id==="storage")openStorage();else if(item.id==="grants")permissions.open();else if(item.id==="ai")aiConfig.open();else if(item.id==="powershell")localPS.open();else if(item.id==="workspace")void openWorkspace();observeFrame(record,chain,()=>document.visibilityState==="visible");finishInteraction(record,chain)};panel.append(el);menuItems.set(item.id,el)}
+ const studyButton=document.createElement("button");
+ studyButton.type="button";studyButton.dataset.feature="study";
+ studyButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4H6v4m6-4h6v4"/></svg><span data-t="study"></span>';
+ studyButton.onclick=()=>{if(!button.disabled&&context().scope){closeMenu("select");void openStudy()}};
+ menuItems.get("workspace").before(studyButton);
  function placeMenu(){if(panel.hidden)return;const v=window.visualViewport,edge=L.edge,header=button.closest("header").getBoundingClientRect(),anchor=button.getBoundingClientRect(),left=v?.offsetLeft||0,top=v?.offsetTop||0,width=v?.width||window.innerWidth,height=v?.height||window.innerHeight;const maxWidth=Math.max(0,width-edge*2);panel.style.maxWidth=Math.min(L.menuMax,maxWidth)+"px";panel.style.minWidth=Math.min(L.menuMin,maxWidth)+"px";const rect=panel.getBoundingClientRect();const x=Math.max(left+edge,Math.min(anchor.right-rect.width,left+width-edge-rect.width));const below=Math.max(0,top+height-edge-anchor.bottom-L.menuGap),above=Math.max(0,anchor.top-top-edge-L.menuGap),up=below<panel.scrollHeight&&above>below;panel.style.maxHeight=(up?above:below)+"px";panel.style.left=(x-header.left)+"px";panel.style.right="auto";panel.style.top=(up?anchor.top-header.top-L.menuGap-panel.getBoundingClientRect().height:anchor.bottom-header.top+L.menuGap)+"px"}
  function closeMenu(reason="dismiss",focus=false){if(panel.hidden)return false;const chain=beginInteraction(record,M.eventPrefix+"_close");panel.hidden=true;button.setAttribute("aria-expanded","false");record("ui",M.eventPrefix+"_close",{reason,chainId:chain.chainId});if(focus&&!button.disabled&&!button.hidden)button.focus();observeFrame(record,chain,()=>panel.hidden);finishInteraction(record,chain);return true}
  function syncVerification(){void localPS.restore();const c=context(),key=c.user&&c.scope?JSON.stringify([c.user.sub,c.scope.id]):"";if(key!==memoryScope){memoryScope=key;memoryValue=key?memory.get(c.user.sub,c.scope.id):null;if(key)record("storage","agent_verification_memory",{ok:!!memoryValue})}const hint=menuItems.get("storage")?.querySelector(".agentMemoryHint");if(!hint)return;const v=key?memoryValue:null;hint.hidden=!v;hint.textContent=v?t("agentRememberedVerification"):""}
- function toggleMenu(){if(!panel.hidden){closeMenu("toggle",true);return}if(button.hidden||button.disabled||!context().scope||busy)return;closeOtherMenus();syncVerification();const chain=beginInteraction(record,M.eventPrefix+"_open");panel.hidden=false;button.setAttribute("aria-expanded","true");placeMenu();record("ui",M.eventPrefix+"_open",{chainId:chain.chainId});observeFrame(record,chain,()=>!panel.hidden);finishInteraction(record,chain)}
+ function toggleMenu(){
+  studyButton.hidden=!context().accountAccess?.developer||!!context().study;
+  studyButton.lastElementChild.textContent=t("study");
+  menuItems.get("workspace").hidden=!!context().study;
+ if(!panel.hidden){closeMenu("toggle",true);return}if(button.hidden||button.disabled||!context().scope||busy)return;closeOtherMenus();syncVerification();const chain=beginInteraction(record,M.eventPrefix+"_open");panel.hidden=false;button.setAttribute("aria-expanded","true");placeMenu();record("ui",M.eventPrefix+"_open",{chainId:chain.chainId});observeFrame(record,chain,()=>!panel.hidden);finishInteraction(record,chain)}
  document.addEventListener("click",e=>{if(!panel.hidden&&!panel.contains(e.target)&&!button.contains(e.target))closeMenu("outside")});
  document.addEventListener("keydown",e=>{if(panel.hidden)return;if(e.key==="Escape"){e.preventDefault();closeMenu("escape",true);return}if(!["ArrowDown","ArrowUp","Home","End"].includes(e.key)||!(panel.contains(document.activeElement)||document.activeElement===button))return;const items=[...menuItems.values()].filter(x=>!x.disabled);if(!items.length)return;e.preventDefault();const i=items.indexOf(document.activeElement),n=e.key==="Home"?0:e.key==="End"?items.length-1:e.key==="ArrowDown"?(i+1)%items.length:(i<0?items.length-1:(i-1+items.length)%items.length);items[n].focus()});
  let layoutFrame=0;function queueLayout(){if(layoutFrame||(panel.hidden&&!dialog.open))return;layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;placeMenu();if(dialog.open)layoutDialog()})}window.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("scroll",queueLayout,{passive:true});
