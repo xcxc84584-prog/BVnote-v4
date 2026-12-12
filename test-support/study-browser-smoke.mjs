@@ -114,7 +114,7 @@ try{
   }else await page.waitForSelector(".studyPopup button:enabled");
  }
  await holdNode("Limits",true);
- // Exercise the actual touch path at a non-unit zoom, then verify the final
+ // Exercise the actual touch path, then verify the final
  // position remains stable across persistence and a chat/map round trip.
  await page.click('[data-tool="studyFit"]');
  const limitNode=page.locator(".studyBoard button").filter({hasText:"Limits"});
@@ -209,6 +209,7 @@ try{
    const store={key:"drag-regression",rows,get graph(){return graph},commit:next=>new Promise((resolve,reject)=>{
     releaseCommit=()=>{graph=next;resolve()};rejectCommit=reject;
    })};
+   localStorage.setItem("study.view."+store.key,JSON.stringify({s:.75,x:195,y:240,grid:true,curve:true}));
    const map=mountMap({store,t:fixture.t,record:()=>{},fail:()=>failures++,active:()=>true});
    const board=document.querySelector(".studyBoard"),node=board.querySelector('[data-node="child"]');
    board.setPointerCapture=()=>{};
@@ -236,7 +237,7 @@ try{
    verify(!same(rendered(),base)&&same(original(),base),"drag must not mutate graph");
    board.onpointerup(event(x+42,y-20));
    await tick();
-   const pending=rendered(),zoom=Number(document.querySelector(".studyLayer").style.transform.match(/scale\\(([^)]+)\\)/)[1]);
+   const pending=rendered(),zoom=Number(document.querySelector(".studyLayer").style.transform.split("scale(")[1].split(")")[0]);
    verify(same(pending,[base[0]+42/zoom,base[1]-20/zoom]),"pointerup must use final coordinates");
    await tick();
    verify(same(rendered(),pending)&&same(original(),base),"pending commit must not snap back");
@@ -249,7 +250,7 @@ try{
    board.onpointerup(event(failed.x+30,failed.y-15));await tick();
    rejectCommit(Error("fixture storage error"));await tick();await tick();
    verify(failures===1&&same(original(),stable)&&same(rendered(),stable),"failed save must restore committed position");
-   map.destroy();
+   map.destroy();localStorage.removeItem("study.view."+store.key);
   }
   for(const count of [100,1000]){
    const rows=new Map(Array.from({length:count},(_,i)=>[String(i),{id:String(i),name:"Node "+i}]));
