@@ -50,6 +50,20 @@ test('model self-claim cannot take MAP or trigger leases, but delegated agents m
  assert.ok(collaborationTools(true,true).some(t=>t.name==='task_claim'));
  assert.ok(!collaborationTools(true,true).some(t=>t.name==='agent_trigger'||t.name==='agent_set_level'));
 });
+test('unknown result stays in recovery and retains blocked dependencies',()=>{
+ const {run}=fixture();
+ const p=run('task_publish',{operation_id:'p',prompt:'parent'});
+ const c=run('task_publish',{operation_id:'c',prompt:'child',dependencies:p.id});
+ const {task}=run('task_claim',{},h);
+ const ref={task_id:task.id,lease_id:task.lease};
+ assert.equal(run('task_uncertain',{...ref,result:'unknown'},h).state,'RECOVERY');
+ assert.throws(()=>run('task_complete',{...ref,result:'late'},h));
+ assert.equal(run('task_get',{task_id:c.id},h).state,'WAITING');
+ assert.equal(run('task_claim',{},h).task,null);
+ const encoded=encodeTaskResult({data:'a'.repeat(config.maxResult*2)});
+ assert.ok(encoded.length<=config.maxResult);
+ assert.equal(JSON.parse(encoded).truncated,true);
+});
 test('cancelling running work preserves uncertainty and blocks stale completion',()=>{
  const {run}=fixture();
  const parent=run('task_publish',{operation_id:'work',prompt:'write'});
@@ -61,7 +75,7 @@ test('cancelling running work preserves uncertainty and blocks stale completion'
 });
 import {pluginMcp} from '../server/plugin-mcp.js';
 import {hostRequest,boardRequest} from '../server/aci-service.js';
-import {executeTask} from '../aci.js';
+import {executeTask,encodeTaskResult} from '../aci.js';
 import {CORE} from '../linkcore.js';
 import {planCommand} from '../cli/cluster.mjs';
 function fakeNamespace(){
