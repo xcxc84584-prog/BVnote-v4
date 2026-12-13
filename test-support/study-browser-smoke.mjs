@@ -98,6 +98,7 @@ try{
  assert.ok(await page.locator(".studyLoading progress").evaluate(b=>b.value>0&&b.value<b.max));
  await releaseWrites();
  await page.waitForSelector(".studyLoading",{state:"detached"});
+ await page.waitForSelector("#studyMap:not([data-verifying])");
  for(const width of [320,360,390,430,844,1280]){
   await page.setViewportSize({width,height:width===844?390:740});
   await page.waitForTimeout(60);
@@ -231,10 +232,13 @@ try{
  await page.evaluate(()=>document.querySelector(".aciBoard").close());
  await blockWrites();
  await page.click("#repoBrandHome");
- await assertFullLoading(".studyLoading[open]");
+ await page.waitForSelector("#studyMap[data-verifying=true]");
+ assert.equal(await page.locator(".cnLoadingScreen[open]").count(),0);
  assert.equal(await page.locator(".studyBoard button").count(),2);
+ assert.ok(await page.isVisible("#studyMap"));
+ // Canvas is visible while the actual read lock is held, without permitting stale edits.
  await releaseWrites();
- await page.waitForSelector(".studyLoading",{state:"detached"});
+ await page.waitForSelector("#studyMap:not([data-verifying])");
  const session=await page.context().newCDPSession(page);
  const touch=(type,touchPoints=[])=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
  async function holdNode(name,drag=false){
@@ -271,7 +275,7 @@ try{
  await limitNode.tap();
  await page.waitForSelector(".wsComposer textarea:enabled");
  await page.click("#repoBrandHome");
- await page.waitForSelector("#studyMap");
+ await page.waitForSelector("#studyMap:not([data-verifying])");
  assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));
  for(const [name,action,next] of [["Limits","Copy with empty chat","Extra"],["Extra","Rename","Updated"]]){
   await holdNode(name);
@@ -362,7 +366,7 @@ try{
  // the existing navigation/latency test.
  await page.click("#repoBrandHome");
  await row.waitFor();await row.click();
- await attachment.waitFor();await page.click('[data-tool="studyFit"]');
+ await attachment.waitFor();await page.waitForSelector("#studyMap:not([data-verifying])");await page.click('[data-tool="studyFit"]');
  await holdNode("sample.png");
  await page.getByRole("button",{name:"Delete node",exact:true}).click();
  await page.waitForSelector("#manageDeleteDialog[open]");
@@ -394,6 +398,7 @@ try{
   await page.waitForSelector("#studyMap");
   returns.push(performance.now()-backStart);
   assert.equal(await page.locator("#studyMap").count(),1);
+  await page.waitForSelector("#studyMap:not([data-verifying])");
  }
  await page.waitForFunction(()=>timings.map.length===30&&timings.chat.length===30);
  returns.sort((a,b)=>a-b);
