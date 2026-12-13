@@ -75,8 +75,9 @@ test('reconnect deduplicates operation across actors; only host may reconcile un
  const repair={task_id:task.id,resolution:'PENDING',result:'Verified no side effects'};
  assert.throws(()=>run('task_reconcile',repair,m));
  assert.ok(!collaborationTools(true,false).some(t=>t.name==='task_reconcile'));
- assert.equal(run('task_reconcile',repair,another).state,'PENDING');
- const next=run('task_claim',{},another).task;
+ assert.throws(()=>run('task_reconcile',repair,another),/lease_still_active/);
+ assert.equal(run('task_reconcile',repair,another,11+config.lease).state,'PENDING');
+ const next=run('task_claim',{},another,12+config.lease).task;
  assert.notEqual(next.lease,task.lease);
  assert.equal(next.attempt,2);
  assert.throws(()=>run('task_complete',{...ref,result:'old'},h));
