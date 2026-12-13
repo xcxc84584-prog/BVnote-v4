@@ -133,10 +133,21 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  }
  async function run(op,fn,form=false){
   if(busy||!active())return;
+  const previousIds=op==="attachment"?new Set(store.graph.nodes.map(n=>n.id)):null;
   refreshId++;busy=true;const began=performance.now();
   try{
    await fn();if(disposed)return;
    if(op!=="layout")undo=null;
+   if(previousIds){
+    const n=store.graph.nodes.find(n=>!previousIds.has(n.id));
+    if(n){
+     const [nw,nh]=dims(n),x=n.x*v.s+v.x,y=n.y*v.s+v.y;
+     if(x-nw*v.s/2<0||x+nw*v.s/2>w||y-nh*v.s/2<0||y+nh*v.s/2>h)center(true);
+     // In large maps the minimum fit zoom can still leave the new node offscreen.
+     const px=n.x*v.s+v.x,py=n.y*v.s+v.y;
+     if(px-nw*v.s/2<0||px+nw*v.s/2>w||py-nh*v.s/2<0||py+nh*v.s/2>h){v.x=w/2-n.x*v.s;v.y=h/2-n.y*v.s;save()}
+    }
+   }
    trace(events[op],{ok:true,durationMs:performance.now()-began});queue();
   }catch(e){
    trace(events[op],{ok:false});
