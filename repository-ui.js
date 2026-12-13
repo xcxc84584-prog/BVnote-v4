@@ -108,7 +108,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function exitStudy(force=false){
   if(!study||(!force&&(navBusy()||map?.busy)))return;
   const {root,user}=baseContext();
-  const reuse=!force&&!!view&&view.base===root&&view.maps===study&&tableMode&&baseContext().developer;
+  const reuse=!!view&&view.base===root&&view.maps===study&&tableMode&&baseContext().developer;
   resetStudy();generation++;scope=null;parents=[];selected=null;rows=[];
   if(reuse){const started=performance.now();page("home");record("ui","repository.directory.return",{cacheHit:true,durationMs:Math.round(performance.now()-started)});return}
   table.reset();workspace.invalidate();if(root&&user){page("home");await load(root,user.sub)}
@@ -138,7 +138,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   return openMap(row);
  }
  function listStudy(){
-  if(study&&view?.maps===study){void exitStudy();return}
+  if(study&&view?.maps===study){void exitStudy(true);return}
   mapLoading?.close();
   parkedMap?.destroy();parkedMap=null;map?.destroy();map=studyRow=null;scope=selected=null;parents=[];rows=[];
   page("home");studyHeader();
