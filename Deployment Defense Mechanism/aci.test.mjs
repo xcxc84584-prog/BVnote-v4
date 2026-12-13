@@ -64,6 +64,23 @@ test('unknown result stays in recovery and retains blocked dependencies',()=>{
  assert.ok(encoded.length<=config.maxResult);
  assert.equal(JSON.parse(encoded).truncated,true);
 });
+test('reconnect deduplicates operation across actors; only host may reconcile uncertain work',()=>{
+ const {run}=fixture(),p={operation_id:'same-operation',prompt:'prepare'},another={id:'new-host',host:true};
+ const old=run('task_publish',p,h);
+ assert.equal(run('task_publish',p,another).id,old.id);
+ assert.equal(run('task_publish',p,m).id,old.id);
+ assert.throws(()=>run('task_publish',{...p,prompt:'different'},another));
+ const {task}=run('task_claim',{},h),ref={task_id:task.id,lease_id:task.lease};
+ run('task_uncertain',{...ref,result:'unknown'},h);
+ const repair={task_id:task.id,resolution:'PENDING',result:'Verified no side effects'};
+ assert.throws(()=>run('task_reconcile',repair,m));
+ assert.ok(!collaborationTools(true,false).some(t=>t.name==='task_reconcile'));
+ assert.equal(run('task_reconcile',repair,another).state,'PENDING');
+ const next=run('task_claim',{},another).task;
+ assert.notEqual(next.lease,task.lease);
+ assert.equal(next.attempt,2);
+ assert.throws(()=>run('task_complete',{...ref,result:'old'},h));
+});
 test('cancelling running work preserves uncertainty and blocks stale completion',()=>{
  const {run}=fixture();
  const parent=run('task_publish',{operation_id:'work',prompt:'write'});
