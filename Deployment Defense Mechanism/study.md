@@ -39,3 +39,10 @@
 | 聊天室 → MAP | 29.8 / 32.3 | 13.3 / 14.7 |
 
 執行 node test-support/study-browser-smoke.mjs 可驗證節點選單初始鎖定、逐層 Logo、工具選單直達首頁、圖標、往返計時與既有角色限制。只保留當前學習倉庫的 MAP。返回列表、切換資料根目錄或失去權限時銷毀。
+
+
+## Full-screen loading regression
+
+- Initial MAP load, cached MAP return, chat entry and first chat creation use the same opaque login-branded top-layer screen. A blocked real storage operation must leave the header, canvas, toolbar and composer invisible and inaccessible; Escape cannot cancel an active load.
+- The screen is removed only after storage/render milestones complete, or on error/cancellation; verify no residual modal or hidden app after release.
+- Preserve actual stage-driven progress, six-language labels, palette and event timing. No artificial minimum display duration.
