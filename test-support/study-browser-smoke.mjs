@@ -22,7 +22,7 @@ window.startStudyTest=async developer=>{
  await bindRoot(root,user.sub,true,{persist:false});
  registerStorageRoot(root,storageDescriptor({provider:"local",owner:user.sub,rootId:"fixture"}));
  await createRepository(root,user.sub,{name:"General"});
- if(developer){
+ {
   const study=await studyRoot(root,user.sub);
   await createRepository(study,user.sub,{name:"Calculus"});
  }
@@ -88,7 +88,7 @@ async function assertFullLoading(selector){
 }
 try{
  await serve();
- await start(true);
+ await start(false);
  await page.click("#repoAgent");
  const row=page.getByText("Calculus",{exact:true}).first();
  await row.waitFor();
@@ -433,7 +433,11 @@ try{
  await page.click('button:has(span[data-t="repoAdd"])');
  await page.waitForSelector("#repoType:visible");
  await page.fill("#repoName","New map");
- await page.selectOption("#repoType","Map");
+ await page.click("#repoType");
+ await page.waitForSelector("#repoTypeMenu:visible");
+ assert.ok(await page.evaluate(()=>{const a=document.querySelector("#repoType").getBoundingClientRect(),b=document.querySelector("#repoName").getBoundingClientRect();return Math.abs(a.height-b.height)<1&&Math.abs(a.top-b.top)<1}));
+ await page.getByRole("menuitemradio",{name:"Map",exact:true}).click();
+ assert.equal(await page.locator("#repoType").textContent(),"Map");
  assert.equal(await page.inputValue("#repoName"),"New map");
  await page.click("#repoSubmit");
  await page.getByText("New map",{exact:true}).first().waitFor();
@@ -543,9 +547,7 @@ try{
  await serve();
  await start(false);
  await page.evaluate(async()=>{
-  await fixture.repoUI.enterStudy();
-  if(fixture.repoUI.study)throw Error("unexpected access");
-  document.querySelector("dialog[open]")?.close();
+  if(!document.body.innerText.includes("Calculus"))throw Error("public MAP missing");
   fixture.agentStorage.closeMenu();
   const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+fixture.version.replaceAll(".",""));
   window.bound=()=>selectedAgentRepo({user:{sub:"fixture"},localRoot:fixture.root});

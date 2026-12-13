@@ -57,7 +57,7 @@ export const repositories = Object.freeze({
     homeLabel:"repoHome",
     checkPath:"m5 12 4 4L19 6"
   }),
-  form: Object.freeze({gapPx:8,coverHeightPx:36,coverPaddingPx:6,iconPx:18,togglePx:44,viewportInsetPx:8}),
+  form: Object.freeze({gapPx:8,coverHeightPx:36,coverPaddingPx:6,iconPx:18,togglePx:44,viewportInsetPx:8,types:Object.freeze({chat:"Chat",map:"Map"}),typeMenu:Object.freeze({radiusPx:9,paddingPx:4,rowPx:44,events:Object.freeze({open:"repository_type_open",select:"repository_type_select"})})}),
   directory: "repositories",
   manifest: "repository.json",
   order: "order.json",

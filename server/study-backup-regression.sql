@@ -5,7 +5,7 @@ DO $$
 DECLARE u text:='study-access-test'; result jsonb;
 BEGIN
  result:=cn_study_backup_op(u,'status','{}',3,9,99,20,8,3600);
- IF result->>'error' IS DISTINCT FROM 'developer_required' THEN RAISE EXCEPTION 'developer check'; END IF;
+ IF result IS DISTINCT FROM '{"revision":null}'::jsonb THEN RAISE EXCEPTION 'member without developer must have access'; END IF;
  UPDATE cn_users SET developer_since=now(),member_since=NULL WHERE id=u;
  result:=cn_study_backup_op(u,'status','{}',3,9,99,20,8,3600);
  IF result->>'error' IS DISTINCT FROM 'member_required' THEN RAISE EXCEPTION 'membership check'; END IF;

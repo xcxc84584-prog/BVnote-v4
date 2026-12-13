@@ -125,7 +125,7 @@ test('MCP / CLI → authorized active host → single claimant → result; no au
  const env={REMOTE_AGENT:fakeNamespace()},client=crypto.randomUUID(),grant=crypto.randomUUID();
  const c={role:"plugin_mcp",sub:"owner",jti:grant,scope:"root",permissions:["read","write","execute"]};
  let revoked=false;
- const sql=async parts=>parts[0].includes("cn_users")?[{developer:true}]:revoked?[]:[{permissions:c.permissions}];
+ const sql=async parts=>parts[0].includes("cn_users")?[{developer:false,member:false,blocked:false}]:revoked?[]:[{permissions:c.permissions}];
  const request=(path,body)=>new Request("https://example.org"+path,{method:"POST",body:JSON.stringify(body)});
  const browser=(name,args={},extra={})=>hostRequest(request(config.path,{name,args,map:true,level:8,client,grant,scope:"a".repeat(64),...extra}),env,sql,{sub:c.sub});
  const mcp=(name,args={},extra={})=>pluginMcp(request(CORE.agentAPI.pluginMCP.apiPath,{name,arguments:args}),env,sql,{...c,...extra});
