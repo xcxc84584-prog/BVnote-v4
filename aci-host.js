@@ -21,16 +21,20 @@ const labels={
  recoverFailed:["確認失敗","Verified failure","Échec vérifié","失敗確認済み","Fallo verificado","विफलता सत्यापित"],
  recoverRetry:["確認已停止且無副作用，重排","Verified stopped with no side effects; requeue","Arrêt sans effet vérifié ; relancer","停止と副作用なしを確認し再登録","Parada sin efectos verificada; reencolar","रुकना और दुष्प्रभाव न होना सत्यापित; फिर कतार में डालें"],
  recoveryWait:["舊租約尚未到期，暫不能重新指派","Previous lease has not expired; wait before reassignment","Le bail précédent est encore actif","以前のリースがまだ有効です","La concesión anterior sigue activa","पिछला लीज़ अभी सक्रिय है"],
- recoveryError:["查證提交失敗，請重新整理","Verification update failed; refresh","Échec de la vérification ; actualiser","確認結果の送信に失敗しました","Error de verificación; actualiza","सत्यापन विफल; रीफ़्रेश करें"]
+ recoveryError:["查證提交失敗，請重新整理","Verification update failed; refresh","Échec de la vérification ; actualiser","確認結果の送信に失敗しました","Error de verificación; actualiza","सत्यापन विफल; रीफ़्रेश करें"],
+ recent:["近期有 MCP 回應","Recent MCP activity","Activité MCP récente","最近の MCP 応答","Actividad reciente de MCP","हाल की MCP गतिविधि"],
+ solo:["未偵測到近期 MCP 回應，可自行執行","No recent MCP response; self-execution available","Pas de réponse MCP récente ; exécution autonome","最近の MCP 応答なし・単独実行可能","Sin respuesta MCP reciente; ejecución autónoma","हाल की MCP प्रतिक्रिया नहीं; स्वयं चलाएँ"],
+ previous:["上一頁","Previous","Précédent","前へ","Anterior","पिछला"],
+ next:["下一頁","Next","Suivant","次へ","Siguiente","अगला"]
 };
 const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
 export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host}){
- const trigger=el("button"),dialog=el("dialog"),head=el("div"),title=el("h2"),close=el("button","×"),hint=el("p"),grant=el("select"),toggle=el("button"),list=el("div"),refresh=el("button"),status=el("p");
+ const trigger=el("button"),dialog=el("dialog"),head=el("div"),title=el("h2"),close=el("button","×"),hint=el("p"),grant=el("select"),toggle=el("button"),list=el("div"),refresh=el("button"),status=el("p"),summary=el("small"),pages=el("div"),prev=el("button"),next=el("button"),pageLabel=el("span");
  trigger.type="button";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
  document.getElementById("wsAgentResponseToggle").closest("label").after(trigger);
- dialog.append(head,hint,grant,toggle,status,list,refresh);document.body.append(dialog);
- let session=null,items=[],loading=false,listSignature="",recoveryDrafts=new Map();
+ pages.className="aciPages";pages.append(prev,pageLabel,next);dialog.append(head,hint,grant,toggle,status,summary,list,pages,refresh);document.body.append(dialog);
+ let session=null,items=[],loading=false,listSignature="",recoveryDrafts=new Map(),cursor=0,total=0,boardInfo={};
  const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&context().accountAccess?.developer&&
   host.enabled()&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
  function paint(){
@@ -38,6 +42,9 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   toggle.textContent=word(session?"leave":"join");refresh.textContent=word("refresh");hint.textContent=word("hint");
   grant.setAttribute("aria-label",word("board"));grant.hidden=!!session;toggle.disabled=loading||!session&&!grant.value;
   status.textContent=session?session.match.names.join(" / ")+" · L"+host.level():!grant.value?word("unavailable"):"";
+  summary.hidden=!session;summary.textContent=word(boardInfo.mcpRecentlySeen?"recent":"solo");
+  pages.hidden=!session||total<=C.page;prev.textContent=word("previous");next.textContent=word("next");prev.disabled=cursor===0;next.disabled=cursor+C.page>=total;
+  pageLabel.textContent=new Intl.NumberFormat(document.documentElement.lang).format(Math.min(cursor+1,total))+"–"+new Intl.NumberFormat(document.documentElement.lang).format(Math.min(cursor+C.page,total))+" / "+new Intl.NumberFormat(document.documentElement.lang).format(total);
   const signature=JSON.stringify([document.documentElement.lang,items,items.map(task=>task.state==="RECOVERY"&&task.expires>Date.now())]);if(signature===listSignature)return;listSignature=signature;
   list.replaceChildren(...items.map(task=>{
    const line=el("article"),state=el("strong",word(task.state.toLowerCase()));
@@ -134,7 +141,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   await Promise.allSettled(claims.map(ref=>request(s,"task_uncertain",{...ref,result:"turn_ended_without_result"})));
  }
  function stop(){
-  const s=session;session=null;items=[];recoveryDrafts.clear();grant.replaceChildren();
+  const s=session;session=null;items=[];cursor=total=0;boardInfo={};recoveryDrafts.clear();grant.replaceChildren();
   if(s){
    clearTimeout(s.timer);clearInterval(s.beat);clearInterval(s.modelBeat);s.claims.clear();host.abort();
    void post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,name:"disconnect"}).catch(()=>{});
@@ -166,7 +173,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   }catch{if(s===session)stop()}
  }
  async function update(){
-  if(session){items=(await request(session,"task_list")).items}
+  if(session){const s=session,requested=cursor;const data=await request(s,"task_list",{cursor:requested,limit:C.page});if(s!==session||requested!==cursor)return;items=data.items;total=data.total??items.length;boardInfo=data;if(cursor>=total&&cursor>0){cursor=Math.max(0,Math.floor((total-1)/C.page)*C.page);return update()}}
   else{
    grant.replaceChildren();const c=context(),m=match();
    if(c.user&&c.localRoot&&m&&c.accountAccess?.developer&&host.enabled()&&selectedAgentRepo(c)?.ids.join("/")===m.path){
@@ -189,6 +196,8 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    session=s;await request(s,"connect");void poll(s);
   }catch{stop()}finally{loading=false;paint()}
  };
+ prev.onclick=()=>{cursor=Math.max(0,cursor-C.page);void update().catch(stop)};
+ next.onclick=()=>{if(cursor+C.page<total){cursor+=C.page;void update().catch(stop)}};
  refresh.onclick=()=>void update().catch(stop);
  close.onclick=()=>dialog.close();
  trigger.onclick=()=>{paint();dialog.showModal();void update().catch(stop)};
