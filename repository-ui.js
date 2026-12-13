@@ -42,7 +42,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  let study=null,map=null,studyRow=null,parkedMap=null,mapLoading=null;
  function mapProgress(cached){
   mapLoading?.close();
-  const started=performance.now(),chainId=crypto.randomUUID(),dock=dockScrollHost(),screen=createAppLoadingScreen(t,"studyLoading"),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
+  const started=performance.now(),chainId=crypto.randomUUID(),dock=dockScrollHost(),screen=createAppLoadingScreen(t,"studyLoading",{dockScoped:true}),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
   let frame,closed=false,stage=0;
   const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frame);screen.destroy();if(mapLoading===progress)mapLoading=null};
   const progress={close,update(i){if(closed||i<stage)return;stage=i;screen.update(i*25,keys[Math.min(i,keys.length-1)])},ready(cacheHit,nodeId){
