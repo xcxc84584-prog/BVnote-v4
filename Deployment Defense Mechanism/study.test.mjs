@@ -4,10 +4,13 @@ import {featureAllowed} from '../feature-access.js';
 import {CORE} from '../linkcore.js';
 import {words,zoomAt,reconcile,withoutNode,arrange,limits,isAttachment,attachmentRows} from '../study-model.js';
 
-test('study access remains independent of public MCP and membership',()=>{
+test('MAP and MCP are public independently of developer status and membership',()=>{
  for(const member of [true,false])for(const developer of [true,false])for(const blocked of [true,false]){
   const account={member,developer,blocked};
-  assert.equal(featureAllowed('study',account),developer&&!blocked);
+  assert.equal(featureAllowed('study',account),!blocked);
+  assert.equal(featureAllowed('collaboration',account),!blocked);
+  assert.equal(featureAllowed('aiKey',account),!blocked);
+  assert.equal(featureAllowed('repositoryBackup',account),member&&!blocked);
   assert.equal(featureAllowed('mcpAgent',account),!blocked);
  }
  for(const group of Object.values(words))assert.ok(group.length===CORE.languages.length&&group.every(Boolean));
