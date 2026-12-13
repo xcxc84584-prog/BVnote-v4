@@ -47,9 +47,9 @@ body[data-study=map] header>button:not(#repoAgent):not(#settings,#repoBrandHome)
 .studyAttachmentActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .studyAttachmentActions button{width:100%;min-width:0;padding-inline:6px;white-space:normal;overflow-wrap:anywhere}
 .studyAttachmentActions button:disabled,.studyFileChoose:disabled{cursor:default}
-.studyLoading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--text);padding:clamp(16px,5vw,40px);z-index:var(--study-loading-layer,1000)}
+
 dialog.studyPending{visibility:hidden}
 dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
-.studyRefreshing{pointer-events:none;background:transparent}
-.studyRefreshing .awLoadingContent{background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(60vw,200px)}
-.studyRefreshing .brand-logo{width:48px;height:48px}
+
+
+

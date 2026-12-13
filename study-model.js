@@ -36,6 +36,8 @@ export const words={
  studyAttachmentWarn:["刪除此附件節點及其文件？","Delete this attachment and file?","Supprimer ce nœud et son fichier ?","添付ノードとファイルを削除しますか？","¿Eliminar nodo y archivo?","नोड और फ़ाइल हटाएँ?"],
  studyUnsupported:["此文件類型不支援檢視，請下載","Preview unavailable; download the file","Aperçu indisponible ; téléchargez le fichier","プレビュー不可。ダウンロードしてください","Vista previa no disponible; descarga el archivo","पूर्वावलोकन उपलब्ध नहीं; डाउनलोड करें"],
  studyCreating:["建立聊天室中","Creating chat","Création du chat","チャットを作成中","Creando chat","चैट बन रही है"],
+ studyStageVerifyRepo:["驗證倉庫","Verify repository","Vérifier le dépôt","リポジトリを確認","Verificar repositorio","रिपॉज़िटरी सत्यापित करें"],
+ studyStageMapData:["載入節點與關聯","Load nodes and links","Charger les nœuds et liens","ノードとリンクを読み込む","Cargar nodos y enlaces","नोड और लिंक लोड करें"],
  studyMapOpening:["載入心智圖","Loading map","Chargement de la carte","マップを読み込み中","Cargando mapa","नक्शा लोड हो रहा है"],
  studyOpening:["初始化聊天室中","Initializing chat","Initialisation du chat","チャットを初期化中","Inicializando chat","चैट शुरू हो रही है"],
  studyStageCreate:["建立聊天室","Create chat","Créer le chat","チャットを作成","Crear chat","चैट बनाएँ"],
