@@ -730,7 +730,7 @@ Staged document generation
 
 MAP 指令與 agent_trigger 都回傳任務 id。以 task_result 查詢 task_id。PENDING 代表尚未執行。RECOVERY 代表結果未確認，請先核對實際資料。相同操作重送沿用原 operation_id。附件內容使用 base64，讀取使用 offset、limit。map_link_nodes 的 action 使用 add 或 remove。
 
-task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_claim 成功會回傳 lease，後續使用 lease_id 及 task_id 續約或提交。不可轉交租約。協作者離線時自行處理能完成的工作。 API Key Agent 可在當前回合自行領取一般待辦及執行 MAP 操作；委派回合亦可發布子任務，但不能遞迴觸發新付費回合或修改自主等級。未知副作用使用 task_uncertain，取消執行中任務或未完成回合進入 RECOVERY，不得盲目重送。
+task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_claim 成功會回傳 lease，後續使用 lease_id 及 task_id 續約或提交。不可轉交租約。協作者離線時自行處理能完成的工作。 API Key Agent 可在當前回合自行領取一般待辦及執行 MAP 操作；委派回合亦可發布子任務，但不能遞迴觸發新付費回合或修改自主等級。未知副作用使用 task_uncertain，取消執行中任務或未完成回合進入 RECOVERY，不得盲目重送。 使用者核對資料後可在看板確認完成／失敗，或確認無副作用後重排；Agent 不可自行操作這個人工查證入口。
 
 ## 10. MCP / CLI 完整相容工具清單
 
