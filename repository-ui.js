@@ -8,8 +8,7 @@ import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0
 import {performanceController} from "./performance-controller.js?v=0134";
 import {perf} from "./performance-monitor.js?v=0134";
 import {PriorityScheduler} from "./priority-scheduler.js?v=0134";
-import {limits as studyLimits} from "./study-model.js?v=0134";
-import {initWorkspace,operationProgress} from "./workspace.js?v=0134";
+import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0134";
 import {scrollY,scrollTo,viewportBottom} from "./agent-workspace/dock-scroll.js?v=0134";
 import {CORE} from "./linkcore.js?v=0134";
 import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0134";
@@ -25,27 +24,14 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  let study=null,map=null,studyRow=null,parkedMap=null,mapLoading=null;
  function mapProgress(cached){
   mapLoading?.close();
-  const started=performance.now(),chainId=crypto.randomUUID();
-  let panel,bar,stage=0,frame;
-  const timer=setTimeout(()=>{
-   panel=document.createElement("div");panel.className="studyLoading";
-   if(cached)panel.classList.add("studyRefreshing");
-   const content=document.createElement("div");content.className="awLoadingContent";
-   const logo=brandHome.querySelector(".brand-logo").cloneNode(true);
-   bar=document.createElement("progress");bar.max=4;bar.value=stage;
-   bar.dataset.label="studyMapOpening";bar.setAttribute("aria-label",t("studyMapOpening"));
-   content.append(logo,bar);panel.append(content);document.body.append(panel);
-  },studyLimits.loadingDelayMs);
-  const close=()=>{document.removeEventListener("pointerdown",close,true);clearTimeout(timer);cancelAnimationFrame(frame);panel?.remove();if(mapLoading===progress)mapLoading=null};
-  const progress={close,update(i){stage=i;if(bar)bar.value=i},ready(cacheHit,nodeId){
-   progress.update(4);
-   frame=requestAnimationFrame(()=>{
-    close();
-    record("ui","learning.map.ready",{chainId,nodeId,cacheHit,durationMs:Math.round(performance.now()-started)});
-   });
+  const started=performance.now(),chainId=crypto.randomUUID(),screen=createAppLoadingScreen(t,"studyLoading"),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
+  let frame,closed=false,stage=0;
+  const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frame);screen.destroy();if(mapLoading===progress)mapLoading=null};
+  const progress={close,update(i){if(closed||i<stage)return;stage=i;screen.update(i*25,keys[Math.min(i,keys.length-1)])},ready(cacheHit,nodeId){
+   if(closed)return;progress.update(4);
+   frame=requestAnimationFrame(()=>{close();record("ui","learning.map.ready",{chainId,nodeId,cacheHit,durationMs:Math.round(performance.now()-started)})});
   }};
-  if(cached)document.addEventListener("pointerdown",close,true);
-  mapLoading=progress;
+  screen.update(0,keys[0]);screen.show();mapLoading=progress;
   return progress;
  }
  const context=()=>{const c=baseContext();return study?{...c,root:study}:c};
@@ -112,17 +98,17 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function enterStudy(){
   const {root,user}=baseContext(),token=generation;
   if(!agentAvailable()||study||!root)return;
-  navigating=true;
+  navigating=true;const progress=operationProgress(t,record,"studyList",["studyStageVerifyRepo","studyStageRepo","studyStageView"]);let ok=false;
   try{
    if(!await authorizeStudy(user.sub)||token!==generation)return;
    const {studyRoot}=await import("./study-store.js?v=0134");
-   const next=await studyRoot(root,user.sub);
+   progress.update(1);const next=await studyRoot(root,user.sub);
    if(token!==generation||baseContext().root!==root||!baseContext().developer)return;
    study=next;void import("./study-map.js?v=0134").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
-   await load(study,user.sub);
+   progress.update(2);await load(study,user.sub);ok=loaded;
    record("ui","learning.repo.list",{chainId:crypto.randomUUID(),ok:loaded});
   }catch{status("failed");record("error","learning.repo.list",{ok:false})}
-  finally{navigating=false;syncMenuState()}
+  finally{progress.finish(ok);navigating=false;syncMenuState()}
  }
  function listStudy(){
   mapLoading?.close();
