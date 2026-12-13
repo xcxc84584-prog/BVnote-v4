@@ -15,6 +15,12 @@ const byId=(s,owner,id)=>request(s.index("node").get([owner,id]));
 const branch=(s,owner,path)=>request(s.get(branchKey(owner,path)));
 const setBranch=(s,owner,path,count)=>s.put({owner,path,count});
 function deleteRange(s,key){return request(s.delete(key))}
+// Check only the already published root ID keys, not individual JSON manifests.
+export async function directoryRootMatches(owner,ids){try{return await tx(all,"readonly",async t=>{
+ const state=await request(t.objectStore(C.state).get(owner));if(!state?.ready)return false;
+ const s=t.objectStore(C.rows),key=physical(owner,state.active),actual=await request(s.getAll(range(key,"")));
+ return actual.length===ids.size&&actual.every(row=>ids.has(row.id));
+})}catch{return false}}
 export async function directoryReady(owner){return tx([C.state],"readonly",async t=>(await request(t.objectStore(C.state).get(owner)))?.ready===true)}
 // Physical generation keys are arrays, distinct from legacy string account keys.
 const physical=(owner,generation)=>generation?[owner,generation]:owner;

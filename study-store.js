@@ -1,7 +1,8 @@
 import {bindRoot} from "./storage.js?v=0135";
-import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0135";
+import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0135";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0135";
-import {workspaceDirectory,readChildSnapshot,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0135";
+import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0135";
+import {applyDirectoryChange} from "./table-directory-index.js?v=0135";
 import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,nodePosition} from "./study-model.js?v=0135";
 
 export async function studyRoot(base,owner){
@@ -21,18 +22,23 @@ async function metadata(dir,repo){
 }
 // Each live chat manifest is authoritative. The separate graph only stores
 // presentation and links. Missing positions recover as children of the root.
-export async function studyStore(root,owner,row,active,progress=()=>{}){
- const {scope,dir,data,children}=await readChildSnapshot(root,owner,row.id,dir=>{
+export async function studyStore(root,owner,row,active,progress=()=>{},cachedChildren=null){
+ const {scope,dir,data,children,row:verifiedRow}=await readChildSnapshot(root,owner,row.id,dir=>{
   if(!active())throw Error("mismatch");
   progress(2);
   return metadata(dir,row.id);
- });
+ },cachedChildren);
  progress(3);
  const key=JSON.stringify([repositoryStorageIdentity(root,owner),row.id]);
- const rows=new Map([row,...children,...attachmentRows(data)].map(r=>[r.id,r]));
+ const rows=new Map([verifiedRow,...children,...attachmentRows(data)].map(r=>[r.id,r]));
  let graph=reconcile([...rows.values()],data);
 
  const check=()=>{if(!active())throw Error("mismatch")};
+ // The unified table uses the existing JSON index; update its affected branch
+ // when a MAP mutation commits on the separate physical storage root.
+ const descriptor=registeredStorageDescriptor(root);let combinedIdentity=null;
+ try{const [kind,baseId]=JSON.parse(descriptor.rootId);if(kind===C.folder)combinedIdentity=storageIdentity({...descriptor,rootId:JSON.stringify(["combined",baseId])})}catch{}
+ const patchDirectory=(path,kind,value)=>combinedIdentity?applyDirectoryChange(combinedIdentity,path,kind,value):Promise.resolve();
  async function commit(next,mutate){
   const run=async()=>{
    check();
@@ -52,12 +58,13 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
  async function add(input,parent,onProgress){
   const next=structuredClone(graph);
   const {x,y}=nodePosition(next.nodes,parent);
-  await commit(next,async()=>{
-   const chat=await createRepository(scope,owner,input,onProgress);
+  let created;await commit(next,async()=>{
+   const chat=created=await createRepository(scope,owner,input,onProgress);
    rows.set(chat.id,chat);
    next.nodes.push({id:chat.id,parent,x,y});
    return async()=>{await deleteRepositories(scope,owner,[chat.id]);rows.delete(chat.id)};
   });
+  await patchDirectory(row.id,"create",created);
  }
  async function addAttachment(file,parent,onProgress){
   check();if(!(file instanceof Blob)||!file.name)throw Error("repoInvalid");
@@ -96,6 +103,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
    if(!result.deleted.includes(id))throw Error("failed");
    rows.delete(id);onProgress?.(2);
   }catch(e){await commit(before);throw e}
+  await patchDirectory(row.id,"delete",[id]);
  }
  async function rename(id,input){
   check();
@@ -108,18 +116,20 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
   }
   const changed=await updateRepository(id===row.id?root:scope,owner,id,input);
   rows.set(id,changed);
+  await patchDirectory(id===row.id?"":row.id,"update",changed);
  }
  async function refresh(valid){
-  const [data,children]=await Promise.all([metadata(dir,row.id),listRepositories(scope,owner,false,{readOnly:true})]);
+  const {data,children,row:latestRoot,dir:latestDir}=await readChildSnapshot(root,owner,row.id,d=>metadata(d,row.id));
+  if(dir.isSameEntry&&!await dir.isSameEntry(latestDir))throw Error("mismatch");
   if(!valid())return false;
   const attachments=attachmentRows(data);
   if((data.revision||0)===graph.revision&&rows.size===children.length+attachments.length+1&&
-   children.every(r=>rows.get(r.id)?.name===r.name&&rows.get(r.id)?.updatedAt===r.updatedAt))return false;
-  const latest=[rows.get(row.id),...children,...attachments];
+   [latestRoot,...children].every(r=>rows.get(r.id)?.name===r.name&&rows.get(r.id)?.updatedAt===r.updatedAt))return false;
+  const latest=[latestRoot,...children,...attachments];
   const next=reconcile(latest,data);
   rows.clear();for(const item of latest)rows.set(item.id,item);
   graph=next;
   return true;
  }
- return {key,scope,rows,refresh,get graph(){return graph},commit,add,remove,rename,addAttachment,readAttachment};
+ return {key,scope,rows,refresh,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,readAttachment};
 }

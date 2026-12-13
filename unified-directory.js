@@ -22,8 +22,8 @@ export async function directoryView(base,owner){
  const ids=new Set();
  for await(const [id,dir] of source.entries())if(dir.kind==="directory"&&/^repo_[a-f0-9-]{36}$/.test(id))ids.add(id);
  if(!ids.size)return null;
- const normal=await optional(base,folder);
- if(normal)for await(const [id] of normal.entries())if(ids.has(id))throw Error("repoInvalid");
+ const normal=await optional(base,folder),rootIds=new Set(ids);
+ if(normal)for await(const [id,dir] of normal.entries())if(dir.kind==="directory"&&/^repo_[0-9a-f-]{36}$/.test(id)){if(ids.has(id))throw Error("repoInvalid");rootIds.add(id)}
  const root=overlay(base,{async getDirectoryHandle(name,options){
   if(name!==folder)return base.getDirectoryHandle(name,options);
   const main=await base.getDirectoryHandle(folder,{create:true});
@@ -35,5 +35,5 @@ export async function directoryView(base,owner){
  }});
  const d=registeredStorageDescriptor(base);
  registerStorageRoot(root,{...d,rootId:JSON.stringify(["combined",d.rootId])});
- return {root,base,maps,ids};
+ return {root,base,maps,ids,rootIds};
 }
