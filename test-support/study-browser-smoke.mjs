@@ -155,14 +155,30 @@ try{
  await page.waitForSelector("#workspace textarea:enabled");
  assert.equal(await page.locator("#studyBack").count(),0);
  // A real child chat uses the verified MAP root. Replace only network and paid provider.
- const ids=await page.evaluate(async()=>{
+ const grantId=await page.evaluate(()=>crypto.randomUUID());
+ await page.route("**/user/agent/plugin/status",route=>route.fulfill({json:{storageReady:true,oauthReady:true,grants:[{id:grantId,permissions:["read","write","execute"],created_at:new Date().toISOString()}]}}));
+ let sent=false,complete=false,modelClaim=false,mapClaim=false,mapOnlyConnected=false;
+ await page.route("**/user/aci",route=>{
+  const {name,args,workOnly,mapOnly}=route.request().postDataJSON();
+  let json={};
+  if(name==="connect"&&mapOnly)mapOnlyConnected=true;
+  if(name==="task_list")json={items:[]};
+  if(name==="task_publish")json={id:"self-work",state:"PENDING"};
+  if(name==="map_info")json={id:"self-map",state:"PENDING"};
+  if(name==="task_claim"&&args?.task_id==="self-work"){modelClaim=workOnly===true;json={task:{id:"self-work",lease:"work-lease",name:"task_publish",args:{prompt:"prepare"}}}}
+  else if(name==="task_claim"&&args?.task_id==="self-map"){mapClaim=workOnly!==true;json={task:{id:"self-map",lease:"map-lease",name:"map_info",args:{operation_id:"self-map"}}}}
+  else if(name==="task_claim"&&!mapOnly&&!sent){sent=true;json={task:{id:"t",lease:"l",name:"agent_trigger",args:{prompt:"test prompt",level:6}}}}
+  if(name==="task_complete"){if(args.task_id==="t")complete=args.result==="test answer";json={id:args.task_id,state:"DONE",result:args.result}}
+  return route.fulfill({json});
+ });
+ await page.evaluate(async()=>{
   const {repoUI,agentStorage,version,userSessions}=fixture;
   const suffix="?v="+version.replaceAll(".","");
   const {bindAgentRepository}=await import("./plugin-repository-picker.js"+suffix);
   const {listRepositories}=await import("./repositories.js"+suffix);
   const root=repoUI.study,owner="fixture",row=(await listRepositories(root,owner,false))[0];
-  bindAgentRepository({localRoot:root,user:{sub:owner}},[row.id],[row.name]);
   userSessions.get=async()=>({token:"fixture"});
+  bindAgentRepository({localRoot:root,user:{sub:owner}},[row.id],[row.name]);
   const config=agentStorage.aiConfig;
   config.ready=()=>true;
   window.turns=[];
@@ -201,26 +217,10 @@ try{
   }
   await invoke("map_delete_node",{node_id:file.id});
   await invoke("map_delete_node",{node_id:n.id});
-  return {root:row.id,grant:crypto.randomUUID()};
- });
- let sent=false,complete=false,modelClaim=false,mapClaim=false;
- await page.route("**/user/agent/grants",route=>route.fulfill({json:{grants:[{id:ids.grant,permissions:["read","write","execute"],created_at:new Date().toISOString()}]}}));
- await page.route("**/user/aci",route=>{
-  const {name,args,workOnly}=route.request().postDataJSON();
-  let json={};
-  if(name==="task_list")json={items:[]};
-  if(name==="task_publish")json={id:"self-work",state:"PENDING"};
-  if(name==="map_info")json={id:"self-map",state:"PENDING"};
-  if(name==="task_claim"&&args?.task_id==="self-work"){modelClaim=workOnly===true;json={task:{id:"self-work",lease:"work-lease",name:"task_publish",args:{prompt:"prepare"}}}}
-  else if(name==="task_claim"&&args?.task_id==="self-map"){mapClaim=workOnly!==true;json={task:{id:"self-map",lease:"map-lease",name:"map_info",args:{operation_id:"self-map"}}}}
-  else if(name==="task_claim"&&!sent){sent=true;json={task:{id:"t",lease:"l",name:"agent_trigger",args:{prompt:"test prompt",level:6}}}}
-  if(name==="task_complete"){
-   if(args.task_id==="t")complete=args.result==="test answer";
-   json={id:args.task_id,state:"DONE",result:args.result};
-  }
-  return route.fulfill({json});
  });
  await page.evaluate(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Task board").click());
+ await page.waitForFunction(()=>document.querySelector(".aciBoard").innerText.includes("MAP connected"));
+ assert.ok(mapOnlyConnected);assert.equal(await page.evaluate(()=>window.turns.length),0);
  await page.getByRole("button",{name:"Enable collaboration"}).click();
  await page.waitForFunction(()=>window.turns.length===1);
  await page.waitForFunction(()=>document.body.innerText.includes("Stop collaboration"));
@@ -601,13 +601,14 @@ try{
  await page.locator(".awChatScroll #studyMap [data-root]").click();
  await page.locator(".awChatScroll .wsComposer textarea:enabled").waitFor();
  assert.ok(await page.evaluate(()=>!document.querySelector(".awChatScroll").inert&&!document.querySelector(".awChatHead").inert));
- await page.locator(".awChatHead [data-aw-label=chatBack]").click();
+ await page.locator(".awChatHead [data-aw-label=chatHome]").click();
  await page.locator(".awChatScroll #studyMap:not([data-verifying])").waitFor();
  assert.ok(await page.evaluate(()=>window.testWorkspace.opened()));
+ await page.locator(".awChatHead [data-aw-label=chatHome]").click();
+ await page.locator(".awChatScroll #home").waitFor();
+ assert.equal(await page.locator("#studyMap").count(),0);
+ await page.getByText("General",{exact:true}).first().waitFor();
  await page.evaluate(()=>window.testWorkspace.clear());
- await page.locator("body > #studyMap").waitFor();
- assert.equal(await page.locator("#studyMap").count(),1);
- await page.click("#repoBrandHome");
  await page.getByText("Calculus",{exact:true}).first().waitFor();
  assert.deepEqual(errors,[]);
  console.log("Study workflow passed");
