@@ -21,14 +21,18 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  board.append(canvas,layer,info,scale,mini);host.append(board,bar,popup);mountTarget().append(host);
  const ctx=canvas.getContext("2d"),buttons=new Map(),points=new Map(),header=document.querySelector("header");
  const v={s:1,x:0,y:0,grid:true,curve:false};
- let restored=false,initialFit=false;
+ let restored=false,surface=null;
+ const inDock=()=>!!host.closest(".awChatScroll[data-mounted]");
  try{
   const saved=JSON.parse(localStorage.getItem(key));
-  if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){for(const k of Object.keys(v))if(typeof saved[k]===typeof v[k])v[k]=saved[k];restored=true}
+  if(saved){for(const k of ["grid","curve"])if(typeof saved[k]==="boolean")v[k]=saved[k];if([saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){Object.assign(v,{x:saved.x,y:saved.y,s:saved.s});restored=true}}
  }catch{}
  let w,h,rect,frame,gesture,wheelTimer,busy=false,verifying=false,armed=null,undo=null,disposed=false,ink,movePreview=null;
  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,repositoryId:store.graph.nodes[0].id,repositoryType:"LEARNING",...extra,durationMs:extra.durationMs===undefined?undefined:Math.round(extra.durationMs)});
- const save=()=>{try{localStorage.setItem(key,JSON.stringify(v))}catch{trace("learning.map.restore",{ok:false})}};
+ const save=()=>{if(surface===null)return;try{
+  if(surface){const previous=JSON.parse(localStorage.getItem(key))||{};localStorage.setItem(key,JSON.stringify({...previous,grid:v.grid,curve:v.curve}));localStorage.setItem(key+".dock",JSON.stringify(v))}
+  else localStorage.setItem(key,JSON.stringify(v));
+ }catch{trace("learning.map.restore",{ok:false})}};
  let formatLocale="",formatter,sizeFormatter;
  function formats(){const locale=document.documentElement.lang;if(locale!==formatLocale||!formatter){formatLocale=locale;formatter=new Intl.NumberFormat(locale,{style:"percent"});sizeFormatter=new Intl.NumberFormat(locale,{maximumFractionDigits:2})}}
  const percent=()=>{formats();return formatter.format(v.s)};
@@ -110,6 +114,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  }
  function queue(){if(!frame)frame=requestAnimationFrame(draw)}
  function center(fit){
+  if(!w||!h)return;
   const {nodes}=preview?.graph||store.graph;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
   for(const n of nodes){const [nw,nh]=dims(n);left=Math.min(left,n.x-nw/2);right=Math.max(right,n.x+nw/2);top=Math.min(top,n.y-nh/2);bottom=Math.max(bottom,n.y+nh/2)}
@@ -126,9 +131,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(host.hidden||disposed)return;
   host.style.setProperty("--study-top",header.getBoundingClientRect().bottom+"px");
   const next=board.getBoundingClientRect();if(!next.width||!next.height)return;
-  if(w>0&&h>0){v.x+=(next.width-w)/2;v.y+=(next.height-h)/2}
-  rect=next;w=rect.width;h=rect.height;
-  if(!restored&&!initialFit){initialFit=true;center(true)}
+  const dock=inDock(),first=surface===null,changed=!first&&surface!==dock;
+  if(!first&&!changed&&w>0&&h>0){v.x+=(next.width-w)/2;v.y+=(next.height-h)/2}
+  rect=next;w=rect.width;h=rect.height;surface=dock;
+  // A stored desktop camera is not valid for the narrow sidebar. Fit exactly
+  // once when entering a new presentation, after its actual bounds exist.
+  if(changed||first&&(dock||!restored)){const began=performance.now();center(true);trace("learning.map.initial_fit",{dock,width:Math.round(w),height:Math.round(h),durationMs:performance.now()-began})}
   const d=Math.min(devicePixelRatio,2);
   if(canvas.width!==Math.floor(w*d)||canvas.height!==Math.floor(h*d)){
    canvas.width=w*d;canvas.height=h*d;
@@ -401,7 +409,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  let resizeFrame,appearance;
  const observer=new ResizeObserver(()=>{
   if(host.hidden||disposed)return;
-  if(rect&&board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&Math.abs(board.getBoundingClientRect().top-rect.top)<1&&Math.abs(board.getBoundingClientRect().left-rect.left)<1)return;
+  if(surface===inDock()&&rect&&board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&Math.abs(board.getBoundingClientRect().top-rect.top)<1&&Math.abs(board.getBoundingClientRect().left-rect.left)<1)return;
   if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{
    resizeFrame=0;if(!disposed&&!host.hidden){finish(true);resize()}
   });
@@ -413,7 +421,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  resize();cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
  if(store.provisional)reconcileVisible();
- return {get busy(){return busy},
+ return {initializeViewport(){resize()},get busy(){return busy},
   async external(fn){
    if(disposed||!host.hidden||busy||!active())throw Error("unavailable");
    busy=true;
