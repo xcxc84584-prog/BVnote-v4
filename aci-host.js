@@ -15,7 +15,11 @@ const labels={
  cancelled:["已取消","Cancelled","Annulé","キャンセル済み","Cancelado","रद्द"],
  recovery:["待查證","Needs verification","À vérifier","要確認","Por verificar","जाँच आवश्यक"],
  waiting:["等待相依任務","Waiting for dependencies","En attente de dépendances","依存タスク待ち","En espera","निर्भरता की प्रतीक्षा"],
- refresh:["重新整理","Refresh","Actualiser","更新","Actualizar","रीफ़्रेश"]
+ refresh:["重新整理","Refresh","Actualiser","更新","Actualizar","रीफ़्रेश"],
+ recoveryNote:["先核對實際資料，再填寫查證結果","Verify actual data, then describe the finding","Vérifiez les données puis indiquez le résultat","実データを確認して結果を記入","Verifica los datos e indica el resultado","वास्तविक डेटा जाँचकर परिणाम लिखें"],
+ recoverDone:["確認已完成","Verified completed","Terminé et vérifié","完了確認済み","Finalización verificada","पूर्णता सत्यापित"],
+ recoverFailed:["確認失敗","Verified failure","Échec vérifié","失敗確認済み","Fallo verificado","विफलता सत्यापित"],
+ recoverRetry:["確認無副作用，重排","Verified no side effects; requeue","Aucun effet vérifié ; relancer","副作用なしを確認し再登録","Sin efectos verificados; reencolar","कोई दुष्प्रभाव नहीं; फिर कतार में डालें"]
 };
 const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
@@ -24,7 +28,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  trigger.type="button";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
  document.getElementById("wsAgentResponseToggle").closest("label").after(trigger);
  dialog.append(head,hint,grant,toggle,status,list,refresh);document.body.append(dialog);
- let session=null,items=[],loading=false;
+ let session=null,items=[],loading=false,listSignature="",recoveryDrafts=new Map();
  const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&context().accountAccess?.developer&&
   host.enabled()&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
  function paint(){
@@ -32,6 +36,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   toggle.textContent=word(session?"leave":"join");refresh.textContent=word("refresh");hint.textContent=word("hint");
   grant.setAttribute("aria-label",word("board"));grant.hidden=!!session;toggle.disabled=loading||!session&&!grant.value;
   status.textContent=session?session.match.names.join(" / ")+" · L"+host.level():!grant.value?word("unavailable"):"";
+  const signature=JSON.stringify([document.documentElement.lang,items]);if(signature===listSignature)return;listSignature=signature;
   list.replaceChildren(...items.map(task=>{
    const line=el("article"),state=el("strong",word(task.state.toLowerCase()));
    line.append(state,el("div",task.prompt||task.name),el("small",task.id));
@@ -39,6 +44,17 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    if(task.state==="RUNNING"){const p=el("progress");p.max=100;if(task.progress!=null)p.value=task.progress;line.append(p)}
    if(["RUNNING","PENDING","WAITING"].includes(task.state)){
     const b=el("button",t("cancel"));b.onclick=()=>void request(session,"task_cancel",{task_id:task.id}).then(update).catch(stop);line.append(b);
+   }
+   if(task.state==="RECOVERY"){
+    const note=el("textarea");note.placeholder=word("recoveryNote");note.setAttribute("aria-label",word("recoveryNote"));note.maxLength=C.maxResult;note.value=recoveryDrafts.get(task.id)||"";
+    const actions=el("div");const buttons=[["DONE","recoverDone"],["FAILED","recoverFailed"],["PENDING","recoverRetry"]].map(([resolution,label])=>{
+     const b=el("button",word(label));b.type="button";b.disabled=!note.value.trim();b.onclick=async()=>{
+      if(!note.value.trim()||!session)return;
+      for(const btn of actions.children)btn.disabled=true;
+      try{await request(session,"task_reconcile",{task_id:task.id,resolution,result:note.value.trim()});recoveryDrafts.delete(task.id);await update()}
+      catch{for(const btn of actions.children)btn.disabled=false}
+     };return b;
+    });actions.append(...buttons);note.oninput=()=>{recoveryDrafts.set(task.id,note.value);for(const b of buttons)b.disabled=!note.value.trim()};line.append(note,actions);
    }
    return line;
   }));
@@ -116,7 +132,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   await Promise.allSettled(claims.map(ref=>request(s,"task_uncertain",{...ref,result:"turn_ended_without_result"})));
  }
  function stop(){
-  const s=session;session=null;items=[];grant.replaceChildren();
+  const s=session;session=null;items=[];recoveryDrafts.clear();grant.replaceChildren();
   if(s){
    clearTimeout(s.timer);clearInterval(s.beat);clearInterval(s.modelBeat);s.claims.clear();host.abort();
    void post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,name:"disconnect"}).catch(()=>{});
