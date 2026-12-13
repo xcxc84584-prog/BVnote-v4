@@ -304,11 +304,11 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  if(nodeForm){
   const request=nodeForm;
   if(!map||request.map!==map)return;
-  if(request.key!=="studyRename"){progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);input.onProgress=progress.update}
-  if(request.key==="studyRename")dialog.classList.add("studyPending");
+  if(request.key!=="studyRename"){nodeForm=null;dialog.close()}
+  else dialog.classList.add("studyPending");
   try{await request.submit(input)}finally{dialog.classList.remove("studyPending")}
   if(token!==generation||map!==request.map)return;
-  formOutcome="complete";nodeForm=null;dialog.close();return;
+  formOutcome="complete";nodeForm=null;if(dialog.open)dialog.close();return;
  }
  if(packCreate){const p=packCreate;const r=await createRepository(p.scope,user.sub,input);if(token!==generation||packCreate!==p)return;packCreate=null;p.loc.remove();dialog.close();resetBranches();explorerReturn?.branches?.clear();record("storage","repository_pack_create",{ok:true});p.resolve(r);return}if(!wasEditing)progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);const r=wasEditing?await updateRepository(root,user.sub,wasEditing,input):await createRepository(root,user.sub,input,progress.update);if(token!==generation)return;workspace.invalidate();if(!tableMode){if(wasEditing)rows=rows.map(x=>x.id===r.id?r:x);else rows.push(r)}avatarCache.delete(r.id);record("storage",wasEditing?"repository_update":"repository_create",{ok:true,...(tableFormChain?{chainId:tableFormChain.chainId}:{})});formOutcome="complete";dialog.close();render()}catch(e){if(token!==generation)return;err(["repoInvalid","repoImageInvalid","mismatch","studyConflict"].includes(e.message)?e.message:"failed");record("storage",editing?"repository_update":"repository_create",{ok:false,...(tableFormChain?{chainId:tableFormChain.chainId}:{})});record("error","repository_form_save",{code:errorCode(e)})}finally{progress?.finish(formOutcome==="complete");saving=false;finishInteraction(record,tableFormChain,token===generation?formOutcome:"cancelled");$("repoSubmit").disabled=false;$("repoCancel").disabled=false;dialog.querySelector(".close").disabled=false;render()}};
 
