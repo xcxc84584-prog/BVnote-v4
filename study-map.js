@@ -116,6 +116,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   v.s=fit?Math.max(C.min,Math.min(1,(w-C.margin)/(right-left),(h-C.margin)/(bottom-top))):1;
   v.x=(w-(left+right)*v.s)/2;v.y=(h-(top+bottom)*v.s)/2;queue();save();
  }
+ function revealNode(n){
+  const [nw,nh]=dims(n);
+  const outside=()=>{const x=n.x*v.s+v.x,y=n.y*v.s+v.y;return x-nw*v.s/2<0||x+nw*v.s/2>w||y-nh*v.s/2<0||y+nh*v.s/2>h};
+  if(outside())center(true);
+  if(outside()){v.x=w/2-n.x*v.s;v.y=h/2-n.y*v.s;save();queue()}
+ }
  function resize(){
   host.style.setProperty("--study-top",header.getBoundingClientRect().bottom+"px");
   rect=board.getBoundingClientRect();w=rect.width;h=rect.height;
@@ -153,7 +159,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   refreshId++;busy=true;const began=performance.now();let progress=null,ok=false;
   try{
    if(pending){
-    preview=pending;host.setAttribute("aria-busy","true");queue();
+    preview=pending;host.setAttribute("aria-busy","true");if(pending.creating){const n=pending.graph.nodes.find(n=>n.id===pending.pendingId);if(n)revealNode(n)}queue();
    }
    if(progressSpec)progress=nodeProgress(op,progressSpec.name,progressSpec.keys);
    await fn(progress?.update);if(disposed)return;
@@ -161,13 +167,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    if(previousIds){
     preview=null;
     const n=store.graph.nodes.find(n=>!previousIds.has(n.id));
-    if(n){
-     const [nw,nh]=dims(n),x=n.x*v.s+v.x,y=n.y*v.s+v.y;
-     if(x-nw*v.s/2<0||x+nw*v.s/2>w||y-nh*v.s/2<0||y+nh*v.s/2>h)center(true);
-     // In large maps the minimum fit zoom can still leave the new node offscreen.
-     const px=n.x*v.s+v.x,py=n.y*v.s+v.y;
-     if(px-nw*v.s/2<0||px+nw*v.s/2>w||py-nh*v.s/2<0||py+nh*v.s/2>h){v.x=w/2-n.x*v.s;v.y=h/2-n.y*v.s;save()}
-    }
+    if(n)revealNode(n);
    }
    ok=true;trace(events[op],{ok:true,durationMs:performance.now()-began});queue();
   }catch(e){
