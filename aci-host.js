@@ -19,7 +19,9 @@ const labels={
  recoveryNote:["先核對實際資料，再填寫查證結果","Verify actual data, then describe the finding","Vérifiez les données puis indiquez le résultat","実データを確認して結果を記入","Verifica los datos e indica el resultado","वास्तविक डेटा जाँचकर परिणाम लिखें"],
  recoverDone:["確認已完成","Verified completed","Terminé et vérifié","完了確認済み","Finalización verificada","पूर्णता सत्यापित"],
  recoverFailed:["確認失敗","Verified failure","Échec vérifié","失敗確認済み","Fallo verificado","विफलता सत्यापित"],
- recoverRetry:["確認無副作用，重排","Verified no side effects; requeue","Aucun effet vérifié ; relancer","副作用なしを確認し再登録","Sin efectos verificados; reencolar","कोई दुष्प्रभाव नहीं; फिर कतार में डालें"]
+ recoverRetry:["確認已停止且無副作用，重排","Verified stopped with no side effects; requeue","Arrêt sans effet vérifié ; relancer","停止と副作用なしを確認し再登録","Parada sin efectos verificada; reencolar","रुकना और दुष्प्रभाव न होना सत्यापित; फिर कतार में डालें"],
+ recoveryWait:["舊租約尚未到期，暫不能重新指派","Previous lease has not expired; wait before reassignment","Le bail précédent est encore actif","以前のリースがまだ有効です","La concesión anterior sigue activa","पिछला लीज़ अभी सक्रिय है"],
+ recoveryError:["查證提交失敗，請重新整理","Verification update failed; refresh","Échec de la vérification ; actualiser","確認結果の送信に失敗しました","Error de verificación; actualiza","सत्यापन विफल; रीफ़्रेश करें"]
 };
 const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
@@ -36,7 +38,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   toggle.textContent=word(session?"leave":"join");refresh.textContent=word("refresh");hint.textContent=word("hint");
   grant.setAttribute("aria-label",word("board"));grant.hidden=!!session;toggle.disabled=loading||!session&&!grant.value;
   status.textContent=session?session.match.names.join(" / ")+" · L"+host.level():!grant.value?word("unavailable"):"";
-  const signature=JSON.stringify([document.documentElement.lang,items]);if(signature===listSignature)return;listSignature=signature;
+  const signature=JSON.stringify([document.documentElement.lang,items,items.map(task=>task.state==="RECOVERY"&&task.expires>Date.now())]);if(signature===listSignature)return;listSignature=signature;
   list.replaceChildren(...items.map(task=>{
    const line=el("article"),state=el("strong",word(task.state.toLowerCase()));
    line.append(state,el("div",task.prompt||task.name),el("small",task.id));
@@ -47,14 +49,14 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    }
    if(task.state==="RECOVERY"){
     const note=el("textarea");note.placeholder=word("recoveryNote");note.setAttribute("aria-label",word("recoveryNote"));note.maxLength=C.maxResult;note.value=recoveryDrafts.get(task.id)||"";
-    const actions=el("div");const buttons=[["DONE","recoverDone"],["FAILED","recoverFailed"],["PENDING","recoverRetry"]].map(([resolution,label])=>{
-     const b=el("button",word(label));b.type="button";b.disabled=!note.value.trim();b.onclick=async()=>{
-      if(!note.value.trim()||!session)return;
+    const actions=el("div");actions.className="aciRecoveryActions";const error=el("small");const canResolve=()=>!task.expires||task.expires<=Date.now();if(!canResolve())error.textContent=word("recoveryWait");const buttons=[["DONE","recoverDone"],["FAILED","recoverFailed"],["PENDING","recoverRetry"]].map(([resolution,label])=>{
+     const b=el("button",word(label));b.type="button";b.disabled=!note.value.trim()||!canResolve();b.onclick=async()=>{
+      if(!note.value.trim()||!session||!canResolve())return;
       for(const btn of actions.children)btn.disabled=true;
       try{await request(session,"task_reconcile",{task_id:task.id,resolution,result:note.value.trim()});recoveryDrafts.delete(task.id);await update()}
-      catch{for(const btn of actions.children)btn.disabled=false}
+      catch{error.textContent=word("recoveryError");for(const btn of actions.children)btn.disabled=!canResolve()}
      };return b;
-    });actions.append(...buttons);note.oninput=()=>{recoveryDrafts.set(task.id,note.value);for(const b of buttons)b.disabled=!note.value.trim()};line.append(note,actions);
+    });actions.append(...buttons);note.oninput=()=>{recoveryDrafts.set(task.id,note.value);for(const b of buttons)b.disabled=!note.value.trim()||!canResolve()};line.append(note,error,actions);
    }
    return line;
   }));
