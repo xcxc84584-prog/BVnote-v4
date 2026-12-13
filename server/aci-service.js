@@ -60,6 +60,7 @@ export async function boardRequest(storage,req){
    if(actor.host&&actor.workOnly&&name!=="task_claim")throw Error("invalid_arguments");
    if(!actor.host&&name==="connect")throw Error("forbidden");
    if(actor.host&&["agent_trigger","agent_set_level"].includes(name))throw Error("forbidden");
+   if(!actor.host)board.mcpSeen=now;
    const op=name==="connect"?"agent_status":name;
    const result=applyBoard(board,actor,op,args,now);
    if(result.task&&actor.host&&!permissions.includes(permission(result.task.name)))throw Error("forbidden");
