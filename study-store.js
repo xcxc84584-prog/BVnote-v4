@@ -2,7 +2,7 @@ import {bindRoot} from "./storage.js?v=0134";
 import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0134";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0134";
 import {workspaceDirectory,readChildSnapshot,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0134";
-import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows} from "./study-model.js?v=0134";
+import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,nodePosition} from "./study-model.js?v=0134";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -51,11 +51,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
  }
  async function add(input,parent,onProgress){
   const next=structuredClone(graph);
-  const p=next.nodes.find(n=>n.id===parent);
-  if(!p||isAttachment(p))throw Error("repoInvalid");
-  let x=p.x,y=p.y+C.gapY;
-  const taken=new Set(next.nodes.filter(n=>Math.abs(n.y-y)<C.height).map(n=>Math.round(n.x/C.gapX)));
-  while(taken.has(Math.round(x/C.gapX))||next.nodes.some(n=>isAttachment(n)&&Math.abs(n.y-y)<C.attachmentHeight&&Math.abs(n.x-x)<(C.attachmentWidth+C.width)/2))x+=C.gapX;
+  const {x,y}=nodePosition(next.nodes,parent);
   await commit(next,async()=>{
    const chat=await createRepository(scope,owner,input,onProgress);
    rows.set(chat.id,chat);
@@ -65,13 +61,11 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
  }
  async function addAttachment(file,parent,onProgress){
   check();if(!(file instanceof Blob)||!file.name)throw Error("repoInvalid");
-  const next=structuredClone(graph),p=next.nodes.find(n=>n.id===parent);
-  if(!p||isAttachment(p))throw Error("repoInvalid");
-  const id="att_"+crypto.randomUUID(),node={id,parent,kind:"attachment",name:file.name,size:file.size,mime:file.type||"application/octet-stream",x:p.x,y:p.y+C.gapY};
-  while(next.nodes.some(n=>Math.abs(n.y-node.y)<C.attachmentHeight&&Math.abs(n.x-node.x)<C.attachmentWidth))node.x+=C.attachmentWidth+C.gapX-C.width;
+  const next=structuredClone(graph);
+  const id="att_"+crypto.randomUUID(),node={id,parent,kind:"attachment",name:file.name,size:file.size,mime:file.type||"application/octet-stream",...nodePosition(next.nodes,parent,true)};
   await commit(next,async()=>{
-   const folder=await dir.getDirectoryHandle(C.attachments,{create:true});
-   try{await writeStorageFile(folder,id,file);onProgress?.();next.nodes.push(node);rows.set(id,node)}
+   const folder=await dir.getDirectoryHandle(C.attachments,{create:true});onProgress?.(1);
+   try{await writeStorageFile(folder,id,file);onProgress?.(2);next.nodes.push(node);rows.set(id,node)}
    catch(e){try{await folder.removeEntry(id)}catch{}throw e}
    return async()=>{rows.delete(id);await folder.removeEntry(id)};
   });
@@ -84,23 +78,23 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
   if(f.size!==n.size)throw Error("repoInvalid");
   return new File([f],n.name,{type:n.mime,lastModified:f.lastModified});
  }
- async function remove(id){
+ async function remove(id,onProgress){
   if(id===row.id)throw Error("repoInvalid");
   const next=withoutNode(graph,id),target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
-   const before={...graph};await commit(next);
-   try{check();const folder=await dir.getDirectoryHandle(C.attachments);await folder.removeEntry(id);rows.delete(id)}
+   const before={...graph};await commit(next);onProgress?.(1);
+   try{check();const folder=await dir.getDirectoryHandle(C.attachments);await folder.removeEntry(id);rows.delete(id);onProgress?.(2)}
    catch(e){await commit(before);throw e}
    return;
   }
   // Publish the reversible change first. Failed deletion restores the graph.
   const before={...graph};
-  await commit(next);
+  await commit(next);onProgress?.(1);
   try{
    check();
    const result=await deleteRepositories(scope,owner,[id]);
    if(!result.deleted.includes(id))throw Error("failed");
-   rows.delete(id);
+   rows.delete(id);onProgress?.(2);
   }catch(e){await commit(before);throw e}
  }
  async function rename(id,input){
