@@ -1,7 +1,7 @@
 import {bindRoot} from "./storage.js?v=0135";
 import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0135";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0135";
-import {workspaceDirectory,readChildSnapshot,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0135";
+import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0135";
 import {applyDirectoryChange} from "./table-directory-index.js?v=0135";
 import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,nodePosition} from "./study-model.js?v=0135";
 
