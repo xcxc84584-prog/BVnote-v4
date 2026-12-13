@@ -38,7 +38,14 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const extension=n=>n.includes(".")?n.split(".").at(-1).toLowerCase():"";
 // Shared full-screen top-layer loader. Native modal isolation prevents pointer
 // and keyboard interaction while the underlying UI remains laid out for rendering.
-export function createAppLoadingScreen(t,extraClass=""){
+const dockLoadingLocks=new WeakMap();
+function lockDockContent(node){
+ const lock=dockLoadingLocks.get(node)||{count:0,inert:node.inert};lock.count++;dockLoadingLocks.set(node,lock);node.inert=true;
+ return ()=>{if(--lock.count===0){node.inert=lock.inert;dockLoadingLocks.delete(node)}};
+}
+// Repository/Chat/MAP progress can use the same visual content without a
+// native modal. Only the dock's content and navigation are inert in this mode.
+export function createAppLoadingScreen(t,extraClass="",{dockScoped=false}={}){
  const dialog=el("dialog","cnLoadingScreen "+extraClass),content=el("div","cnLoadingContent"),login=document.getElementById("login");
  const logo=login.querySelector(".logo").cloneNode(true),heading=login.querySelector("h1").cloneNode(true);
  heading.removeAttribute("id");heading.textContent=CORE.name;logo.removeAttribute("id");
@@ -49,10 +56,24 @@ export function createAppLoadingScreen(t,extraClass=""){
  function update(value,key){bar.value=Math.max(0,Math.min(100,value));percent.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent",maximumFractionDigits:0}).format(bar.value/100);if(key){status.dataset.t=key;status.textContent=t(key)}}
  const locale=()=>{if(dialog.open)update(bar.value,status.dataset.t)};
  document.addEventListener("localechange",locale);
- return {dialog,status,bar,update,show(){if(dialog.open)return;dialog.hidden=false;dialog.showModal()},hide(){if(dialog.open)dialog.close();dialog.hidden=true},destroy(){this.hide();dialog.remove();document.removeEventListener("localechange",locale)}};
+ let dock=null,releases=[],watch=null;
+ function unlock(){for(const release of releases)release();releases=[]}
+ function position(){
+  const next=dockScoped?dockScrollHost()?.closest(".awChatDock"):null;
+  if(dialog.open&&next===dock)return;
+  if(dialog.open)dialog.close();unlock();dock=next||null;
+  if(dock){
+   dock.append(dialog);dialog.dataset.scope="dock";
+   releases=[...dock.children].filter(n=>n.matches(".awChatHead,.awChatScroll")).map(lockDockContent);
+   dialog.hidden=false;dialog.setAttribute("open",""); // non-modal, no focus stealing
+  }else{
+   document.body.append(dialog);delete dialog.dataset.scope;dialog.hidden=false;dialog.showModal();
+  }
+ }
+ return {dialog,status,bar,update,show(){if(dialog.open)return;position();if(dockScoped){watch=new MutationObserver(position);watch.observe(document.body,{attributes:true,attributeFilter:["data-agent-workspace"]})}},hide(){watch?.disconnect();watch=null;if(dialog.open)dialog.close();unlock();dock=null;dialog.hidden=true;document.body.append(dialog);delete dialog.dataset.scope},destroy(){this.hide();dialog.remove();document.removeEventListener("localechange",locale)}};
 }
 export function operationProgress(t,record,title,keys){
- const screen=createAppLoadingScreen(t,"wsOperationProgress"),chainId=crypto.randomUUID(),start=performance.now();
+ const screen=createAppLoadingScreen(t,"wsOperationProgress",{dockScoped:true}),chainId=crypto.randomUUID(),start=performance.now();
  let closed=false,step=-1;
  const update=i=>{if(closed||i<step)return;step=i;const value=Math.round(Math.min(i,keys.length)/keys.length*100);screen.update(value,i===0?title:keys[Math.min(i,keys.length-1)]);record("ui","workspace_operation_stage",{chainId,stage:i,progress:value,durationMs:Math.round(performance.now()-start)})};
  update(0);screen.show();
@@ -85,7 +106,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,workspa
  const title=el("h2","wsTitle"),search=el("div","wsSearch"),select=el("select"),query=el("input"),from=el("input"),to=el("input"),ext=el("select"),list=el("div","wsList"),notice=el("p"),composer=el("form","wsComposer"),input=el("textarea"),pick=el("input");
  notice.id="wsStatus";notice.setAttribute("role","status");query.type="search";from.type=to.type="date";pick.type="file";pick.multiple=true;pick.hidden=true;input.rows=1;
  const zipPick=el("input");zipPick.type="file";zipPick.accept=".zip,application/zip";zipPick.hidden=true;let zipGeneration=null,chatFileDialog=null;
- const openingScreen=createAppLoadingScreen(t,"wsOpening"),splash=openingScreen.dialog,splashStatus=openingScreen.status;
+ const openingScreen=createAppLoadingScreen(t,"wsOpening",{dockScoped:true}),splash=openingScreen.dialog,splashStatus=openingScreen.status;
  const stages=C.openingStages,openKeys=["studyStageVerify","studyStageRepo","studyStageFiles","studyStageView"];
  let loadChain=null,loadStart=0;
  function beginLoad(){loadChain=crypto.randomUUID();loadStart=performance.now();record("ui","workspace_load_start",{chainId:loadChain})}
