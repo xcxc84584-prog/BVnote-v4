@@ -125,7 +125,9 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function resize(){
   if(host.hidden||disposed)return;
   host.style.setProperty("--study-top",header.getBoundingClientRect().bottom+"px");
-  rect=board.getBoundingClientRect();w=rect.width;h=rect.height;
+  const next=board.getBoundingClientRect();if(!next.width||!next.height)return;
+  if(w>0&&h>0){v.x+=(next.width-w)/2;v.y+=(next.height-h)/2}
+  rect=next;w=rect.width;h=rect.height;
   const d=Math.min(devicePixelRatio,2);
   if(canvas.width!==Math.floor(w*d)||canvas.height!==Math.floor(h*d)){
    canvas.width=w*d;canvas.height=h*d;
@@ -393,7 +395,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  };
  board.onpointercancel=board.onlostpointercapture=e=>{if(points.has(e.pointerId))finish(true)};
  board.onwheel=e=>{
-  e.preventDefault();if(points.size||busy&&!miniActive)return;
+  e.preventDefault();if(points.size||busy&&!miniActive)return;close();
   gesture??={...begin(),wheel:true,drag:true};
   zoomAt(v,point(e),point(e),Math.exp(-e.deltaY*C.wheelFactor));queue();
   clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>finish(),C.wheelDelay);
@@ -401,7 +403,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  let resizeFrame,appearance;
  const observer=new ResizeObserver(()=>{
   if(host.hidden||disposed)return;
-  if(board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&Math.abs(board.getBoundingClientRect().top-rect.top)<1&&Math.abs(board.getBoundingClientRect().left-rect.left)<1)return;
+  if(rect&&board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&Math.abs(board.getBoundingClientRect().top-rect.top)<1&&Math.abs(board.getBoundingClientRect().left-rect.left)<1)return;
   if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{
    resizeFrame=0;if(!disposed&&!host.hidden){finish(true);resize()}
   });
