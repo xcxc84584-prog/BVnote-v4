@@ -1,4 +1,4 @@
-export const limits=Object.freeze({min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",version:1});
+export const limits=Object.freeze({min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
@@ -28,6 +28,19 @@ export const words={
  studyNone:["尚未配對","Unpaired","Non associé","未設定","Sin vincular","अनपेयर"],
  studyRetry:["重試","Retry","Réessayer","再試行","Reintentar","पुनः प्रयास"],
  studyOffline:["請先連接 Local Agent","Connect Local Agent first","Connectez Local Agent","Local Agent に接続してください","Conecta Local Agent","पहले Local Agent जोड़ें"],
+ studyAttachment:["建立附件節點","Add attachment node","Ajouter une pièce jointe","添付ノードを作成","Añadir nodo adjunto","अटैचमेंट नोड जोड़ें"],
+ studyChooseFile:["選擇文件","Choose file","Choisir un fichier","ファイルを選択","Elegir archivo","फ़ाइल चुनें"],
+ studySingleFile:["每個附件節點僅包含一個文件","One file per attachment node","Un fichier par nœud","添付ノードごとに1ファイル","Un archivo por nodo","प्रति नोड एक फ़ाइल"],
+ studyAttachmentWarn:["刪除此附件節點及其文件？","Delete this attachment and file?","Supprimer ce nœud et son fichier ?","添付ノードとファイルを削除しますか？","¿Eliminar nodo y archivo?","नोड और फ़ाइल हटाएँ?"],
+ studyUnsupported:["此文件類型不支援檢視，請下載","Preview unavailable; download the file","Aperçu indisponible ; téléchargez le fichier","プレビュー不可。ダウンロードしてください","Vista previa no disponible; descarga el archivo","पूर्वावलोकन उपलब्ध नहीं; डाउनलोड करें"],
+ studyCreating:["建立聊天室中","Creating chat","Création du chat","チャットを作成中","Creando chat","चैट बन रही है"],
+ studyOpening:["初始化聊天室中","Initializing chat","Initialisation du chat","チャットを初期化中","Inicializando chat","चैट शुरू हो रही है"],
+ studyStageCreate:["建立聊天室","Create chat","Créer le chat","チャットを作成","Crear chat","चैट बनाएँ"],
+ studyStageRepo:["初始化倉庫","Initialize repository","Initialiser le dépôt","リポジトリ初期化","Inicializar repositorio","रिपॉज़िटरी शुरू करें"],
+ studyStageFiles:["載入訊息與文件","Load messages and files","Charger messages et fichiers","メッセージとファイルを読み込む","Cargar mensajes y archivos","संदेश और फ़ाइलें लोड करें"],
+ studyStageView:["同步介面","Prepare interface","Préparer l’interface","画面を準備","Preparar interfaz","इंटरफ़ेस तैयार करें"],
+ studyStageVerify:["驗證聊天室","Verify chat","Vérifier le chat","チャットを確認","Verificar chat","चैट सत्यापित करें"],
+ studyStageSave:["儲存附件","Save attachment","Enregistrer le fichier","添付を保存","Guardar adjunto","अटैचमेंट सहेजें"],
  studyConflict:["資料已變更，請重新開啟","Data changed. Reopen to refresh.","Données modifiées. Rouvrez la carte.","データが変更されました。再度開いてください。","Datos modificados. Vuelve a abrir.","डेटा बदला है। फिर खोलें।"]
 };
 export function zoomAt(v,[x,y],[nx,ny],factor){
@@ -36,11 +49,13 @@ export function zoomAt(v,[x,y],[nx,ny],factor){
  v.y=ny-(y-v.y)*s/v.s;
  v.s=s;
 }
+export const isAttachment=n=>n?.kind==="attachment"&&/^att_[0-9a-f-]{36}$/.test(n.id)&&typeof n.name==="string"&&n.name.length>0&&Number.isSafeInteger(n.size)&&n.size>=0&&typeof n.mime==="string";
+export function attachmentRows(data){return (data.nodes||[]).filter(isAttachment).map(n=>({id:n.id,name:n.name,size:n.size,mime:n.mime,kind:"attachment"}))}
 export function reconcile(rows,data){
  const old=new Map(data.nodes?.map(n=>[n.id,n])),root=rows[0].id;
- const nodes=rows.map(({id},i)=>{
+ const nodes=rows.map(({id,...row},i)=>{
   const n=old.get(id);
-  return {id,parent:i?n?.parent||root:null,x:Number.isFinite(n?.x)?n.x:i*limits.gapX,y:Number.isFinite(n?.y)?n.y:i?limits.gapY:0};
+  return {id,parent:i?n?.parent||root:null,x:Number.isFinite(n?.x)?n.x:i*limits.gapX,y:Number.isFinite(n?.y)?n.y:i?limits.gapY:0,...(isAttachment({id,...row})?{kind:"attachment",name:row.name,size:row.size,mime:row.mime}:{})};
  });
  const index=new Map(nodes.map(n=>[n.id,n])),valid=new Set([root]);
  for(const node of nodes){
@@ -48,7 +63,7 @@ export function reconcile(rows,data){
   const path=new Set();
   while(!valid.has(n.id)){
    path.add(n.id);
-   if(!index.has(n.parent)||path.has(n.parent)){n.parent=root;break}
+   if(!index.has(n.parent)||isAttachment(index.get(n.parent))||path.has(n.parent)){n.parent=root;break}
    n=index.get(n.parent);
   }
   for(const id of path)valid.add(id);
@@ -62,10 +77,10 @@ export function arrange(nodes){
  for(const n of nodes)if(n.parent)children.get(n.parent).push(n);
  const order=[nodes[0]];order[0].y=0;
  for(const n of order)for(const child of children.get(n.id)){child.y=n.y+limits.gapY;order.push(child)}
- let x=0;
+ let x=0;const gap=nodes.some(isAttachment)?Math.max(limits.gapX,limits.attachmentWidth+limits.gapX-limits.width):limits.gapX;
  for(const n of order.reverse()){
   const group=children.get(n.id);
   if(group.length)n.x=(group[0].x+group.at(-1).x)/2;
-  else {n.x=x;x+=limits.gapX}
+  else {n.x=x;x+=gap}
  }
 }

@@ -49,7 +49,20 @@ body[data-page="workspace"] header{flex-direction:row;justify-content:space-betw
 
 .wsImageButton .wsThumb[hidden]{display:none!important}.wsImageLoading{cursor:pointer}.wsVirtualGrid .wsImageLoading{aspect-ratio:1;min-height:0}
 
-.wsOpening[hidden]{display:none!important}.wsOpening{position:fixed;inset:0;z-index:20000;background:var(--bg);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px}.wsOpening .logo{width:100px;height:100px;flex:none}.wsOpening h1{margin:0}.wsOpeningStatus{font-size:13px;color:var(--muted)}body[data-workspace-opening] header,body[data-workspace-opening] main,body[data-workspace-opening] footer{visibility:hidden;pointer-events:none}body[data-workspace-opening]{overflow:hidden}.wsContext button:disabled{opacity:.65;cursor:default}
+.wsOpening[hidden]{display:none!important}.wsOpening{position:fixed;inset:0;z-index:20000;background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--text);display:flex;align-items:center;justify-content:center;padding:18px}
+.wsOpeningPanel{box-sizing:border-box;width:min(100%,420px);background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;text-align:start;min-width:0;max-height:90dvh;overflow:auto}
+.wsOpeningPanel h2{font-size:1.1rem;margin:0 0 4px;color:var(--text)}
+.wsOpeningNumbers{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.wsOpeningSteps{display:grid;gap:7px}
+.wsOpeningStep{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.85rem}
+.wsOpeningStep i{width:16px;height:16px;border:1px solid var(--border);border-radius:50%;display:grid;place-items:center;flex:none;font-style:normal;font-size:10px}
+.wsOpeningStep.done i{background:var(--text);color:var(--bg)}
+.wsOpeningStep.current{color:var(--text)}
+.wsOpeningStep.current i{border:3px double var(--text)}
+.wsOperationProgress{border:0;background:transparent;padding:0;width:min(calc(100% - 36px),420px);color:var(--text);max-height:90dvh}
+.wsOperationProgress::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.wsOpeningPanel progress{width:100%;height:7px;accent-color:var(--text)}
+.wsOpening .wsOpeningPanel progress{width:100%;height:7px}.wsOpening .logo{width:100px;height:100px;flex:none}.wsOpening h1{margin:0}.wsOpeningStatus{font-size:13px;color:var(--muted)}body[data-workspace-opening] header,body[data-workspace-opening] main,body[data-workspace-opening] footer{pointer-events:none}body[data-workspace-opening]{overflow:hidden}.wsContext button:disabled{opacity:.65;cursor:default}
 
 /* Keep short chats at full viewport height; preserve document-based virtual scrolling. */
 body[data-page="workspace"] main{flex:1 0 auto}

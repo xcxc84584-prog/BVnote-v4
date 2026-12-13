@@ -151,6 +151,33 @@ try{
  await page.waitForSelector("#manageDeleteDialog[open]");
  await page.click("#manageDeleteApply");
  await page.waitForFunction(()=>document.querySelectorAll(".studyBoard button").length===2);
+ // Create image as a single attachment node; no thumbnail or child chat.
+ await page.click('[data-tool="studyFit"]');
+ await holdNode("Calculus");
+ await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
+ await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from([137,80,78,71])});
+ await page.locator(".studyAttachmentDialog button[type=submit]").click();
+ const attachment=page.locator(".studyBoard button.studyAttachment");
+ await attachment.waitFor();
+ assert.ok(await attachment.evaluate(b=>{const r=b.getBoundingClientRect(),a=b.closest(".studyBoard").getBoundingClientRect();return r.left>=a.left-1&&r.right<=a.right+1&&r.top>=a.top-1&&r.bottom<=a.bottom+1}),"new attachment must be inside the viewport without manual fit");
+ assert.equal(await attachment.locator("svg text").textContent(),"PNG");
+ assert.equal(await attachment.locator("img").count(),0);
+ assert.ok((await attachment.textContent()).includes("sample.png"));
+ await page.click('[data-tool="studyFit"]');
+ await holdNode("sample.png");
+ await page.getByRole("button",{name:"Download",exact:true}).waitFor();
+ await page.getByRole("button",{name:"View",exact:true}).waitFor();
+ assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),0);
+ // Reopen map to prove persistence, then delete the attachment before
+ // the existing navigation/latency test.
+ await page.click("#repoBrandHome");
+ await row.waitFor();await row.click();
+ await attachment.waitFor();await page.click('[data-tool="studyFit"]');
+ await holdNode("sample.png");
+ await page.getByRole("button",{name:"Delete node",exact:true}).click();
+ await page.waitForSelector("#manageDeleteDialog[open]");
+ await page.click("#manageDeleteApply");
+ await attachment.waitFor({state:"detached"});
  const times=[],returns=[];
  await page.evaluate(()=>{
   window.timings={chat:[],map:[]};

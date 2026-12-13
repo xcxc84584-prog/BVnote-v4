@@ -26,3 +26,15 @@ body[data-study=map] header>button:not(#repoAgent):not(#settings,#repoBrandHome)
 #manageDeleteText{white-space:pre-line;overflow-wrap:anywhere}
 .studyPair{display:grid;gap:10px;white-space:pre-line;overflow-wrap:anywhere}
 .studyLayer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+.studyBoard button.studyAttachment{display:flex;align-items:center;gap:8px;text-align:start;white-space:normal;padding:8px}
+.studyAttachment .wsFileIcon{width:32px;height:38px}
+.studyAttachment .wsFileName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:.78rem;line-height:1.25}
+.studyAttachmentSize{display:block;color:var(--muted);font-size:.7rem;margin-top:3px}
+.studyAttachmentDialog{width:min(calc(100% - 36px),420px);max-height:90dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:18px}
+.studyAttachmentDialog::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.studyAttachmentDialog form{display:grid;gap:12px}
+.studyAttachmentDialog h2,.studyAttachmentDialog p{margin:0;overflow-wrap:anywhere}
+.studyAttachmentDialog input{width:100%;min-width:0}
+.studyAttachmentPreview{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.studyAttachmentActions{display:flex;gap:8px}
+.studyAttachmentActions button{flex:1}

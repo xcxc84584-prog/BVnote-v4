@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {featureAllowed} from '../feature-access.js';
 import {CORE} from '../linkcore.js';
-import {words,zoomAt,reconcile,arrange,limits} from '../study-model.js';
+import {words,zoomAt,reconcile,arrange,limits,isAttachment,attachmentRows} from '../study-model.js';
 
 test('study access remains independent of public MCP and membership',()=>{
  for(const member of [true,false])for(const developer of [true,false])for(const blocked of [true,false]){
@@ -40,4 +40,24 @@ test('map telemetry survives journal transport without chat data',()=>{
  const raw=encodeStudyEvent({chainId,event,fps:59.9,frameIntervalP95Ms:17.1,totalNodeCount:1000,visibleNodeCount:20,text:'private'});
  assert.ok(raw.length<=100&&!raw.includes('private'));
  assert.deepEqual(decodePermissionEvent(raw),{event,chainId,fps:60,p95:17,total:1000,visible:20});
+});
+
+test("attachment metadata survives reconciliation, leaf constraint and arrangement",()=>{
+ const id="att_12345678-1234-1234-1234-123456789abc";
+ const att={id,kind:"attachment",name:"photo.png",size:42,mime:"image/png",parent:"root",x:100,y:100};
+ const data={nodes:[att,{id:"child",parent:id}],links:[[id,"child"]]};
+ const rows=[{id:"root"},{id:"child"},...attachmentRows(data)];
+ const g=reconcile(rows,data);
+ const n=g.nodes.find(n=>n.id===id);
+ assert.ok(isAttachment(n));
+ assert.equal(n.name,"photo.png");assert.equal(n.size,42);assert.equal(n.parent,"root");
+ assert.equal(g.nodes.find(n=>n.id==="child").parent,"root");
+ assert.deepEqual(g.links,[[id,"child"]]);
+ arrange(g.nodes);
+ assert.ok(Math.abs(g.nodes.find(n=>n.id==="child").x-n.x)>=limits.attachmentWidth);
+});
+test("image extensions use typed file icons",()=>{
+ for(const [extension,label] of [["png","PNG"],["jpeg","JPG"],["jpg","JPG"],["webp","WEBP"]]){
+  assert.equal(CORE.workspace.fileIcons.find(x=>x.extensions.includes(extension))?.label,label);
+ }
 });
