@@ -58,7 +58,7 @@ export async function routeRemote(req,env,sql,claims){
  if(operation.startsWith("ps_"))taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+claims.sub+":"+String(claims.jti||""):"user:"+claims.sub};
  let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:taskArguments}))}catch{return fail("invalid_operation",400)}
  const response=await target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
- if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported;value.value={...value.value,fullCommandAuthorized:ready,executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)}};return json(value,response.status)}
+ if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported;const modern=Object.hasOwn(value.value,"engineReady"),authorized=ready||(!value.value.fullCommandAuthorized&&!!value.value.authorized),recordAllowed=claims.role==="user"||claims.permissions?.includes("read")&&claims.permissions?.includes("write");value.value={...value.value,fullCommandAuthorized:ready,...(modern?{authorized,executionReady:authorized&&value.value.engineReady&&value.value.auditReady&&recordAllowed,authorizationRequired:!authorized}:{executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)})}};return json(value,response.status)}
  return response;
 }
 export class RemoteAgentChannel{

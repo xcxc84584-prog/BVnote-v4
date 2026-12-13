@@ -82,7 +82,7 @@ export function initAgentStorage({t,record,context,openStudy,chatNavigation=null
   const s=same?Object.assign(chatMatch,{paint,names}):{path,paint,ids,names,root:c.localRoot,owner:c.user.sub};
   chatMatch=s;paintChatMatch();if(!same)document.dispatchEvent(new Event("agentchatmatchchange"));
   if(!notify)return;
-  const previous=selectedAgentRepo(c);if(!previous||previous.ids.join("/")===path)return;
+  const previous=selectedAgentRepo(c);if(previous?.ids.join("/")===path)return;
   const start=performance.now(),n=document.createElement("div"),title=document.createElement("strong"),x=document.createElement("button"),action=document.createElement("button"),line=document.createElement("div");
   n.className="agentMatchToast";n.setAttribute("role","status");n.style.cssText="position:fixed;z-index:90;box-sizing:border-box;max-width:calc(100vw - 24px);display:grid;gap:4px;border:1px solid currentColor;border-radius:8px;box-shadow:0 3px 12px #0002;background:var(--panel,var(--bg,Canvas));color:var(--text,CanvasText);font-size:12px";
   n.style.width=toastConfig.widthPx+"px";n.style.right=toastConfig.insetPx+"px";n.style.padding=toastConfig.paddingPx+"px";

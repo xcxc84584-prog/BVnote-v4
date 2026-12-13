@@ -17,7 +17,8 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
-   const schema=name==="repo_ps_record"&&actor?.internal?{record:{type:"string"},root:{type:"string"},path:{type:"string"}}:S.schemas[name];if((!Object.hasOwn(S.schemas,name)&&!(name==="repo_ps_record"&&actor?.internal))||!schema||!args||typeof args!=="object"||Array.isArray(args)||(S.required[name]||["record"]).some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
+   const internalAudit=actor?.internal&&["repo_ps_record","repo_ps_probe"].includes(name);
+   const schema=internalAudit?{...(name==="repo_ps_record"?{record:{type:"string"}}:{}),root:{type:"string"},path:{type:"string"}}:S.schemas[name];if((!Object.hasOwn(S.schemas,name)&&!internalAudit)||!schema||!args||typeof args!=="object"||Array.isArray(args)||(S.required[name]||(name==="repo_ps_probe"?["root","path"]:["record"])).some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
    const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner||actor.valid&&!actor.valid())throw fail("local_repository_not_bound");
    const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker||b.mainRepository!==context.mainRepository&&!(name==="repo_ps_record"&&actor.internal&&actor.auditPath===args.path)||actor.valid&&!actor.valid())throw fail("scope_expired")};
    async function discoverRoot(){
@@ -56,7 +57,7 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    const readJson=async p=>{let offset=0,size=null,version=null;const chunks=[];do{const r=await call("fs_read",p,{offset,length:A.ai.readBytes,encoding:"base64"});if(r.size>A.ai.jsonBytes||size!==null&&(r.size!==size||r.version!==version))throw fail("file_changed");size=r.size;version=r.version;chunks.push(Buffer.from(r.content,"base64"));if(r.next!==null&&r.next<=offset)throw fail("invalid_range");offset=r.next}while(offset!==null);const data=Buffer.concat(chunks);if(data.length!==size)throw fail("invalid_entry");return {value:JSON.parse(data.toString("utf8")),version}};
    const [{value:marker},{value:manifest}]=await readBatch([path.win32.join(root,S.markerFile),path.win32.join(root,CORE.storage.manifest)],readJson);
    if(marker.marker!==context.marker||marker.owner!==context.owner||manifest.owner!==context.owner||manifest.schema!==CORE.schema)throw fail("outside_scope");
-   let current=root;for(const id of ids){current=path.win32.join(current,R.directory,id);const m=(await readJson(path.win32.join(current,R.manifest))).value;if(m.id!==id||m.owner!==context.owner||m.schema!==R.schema)throw fail("owner_mismatch")}
+   let current=root;for(const id of ids){current=path.win32.join(current,R.directory,id);let m;try{m=(await readJson(path.win32.join(current,R.manifest))).value}catch(e){if(e.code==="ENOENT"&&internalAudit)throw fail("repository_not_found");throw e}if(m.id!==id||m.owner!==context.owner||m.schema!==R.schema)throw fail("owner_mismatch")}
    if(name!=="repo_list"&&!ids.length)throw fail("repository_required");
    const entries=path.win32.join(repo,W.entries),files=path.win32.join(repo,R.files);
    const entryPath=id=>{if(!uuid(id))throw fail("invalid_id");return path.win32.join(entries,id+".json")};
@@ -92,6 +93,12 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
       transfers.delete(args.session);result={id:row.id,role:row.role,agentName:row.agentName,kind:row.kind,createdAt:row.createdAt,size:row.size,done:true};try{await dirty()}catch{result.indexRefreshRequired=true}
      }else throw fail("invalid_operation");
     }
+   }else if(name==="repo_ps_probe"){
+    if(!actor.internal||actor.auditPath!==args.path)throw fail("forbidden");
+    const logDir=path.win32.join(repo,W.psLog.directory),target=path.win32.join(logDir,"0-00000000-0000-4000-8000-000000000000.json");
+    guard();const policy=await loadPolicy();if(previewPermission(policy,[{path:target,mask:4}]).decision!=="auto")throw fail("audit_permission_required");
+    try{const meta=await call("fs_stat",logDir);if(meta.kind!=="directory")throw fail("not_directory")}catch(e){if(!missing(e))throw e;if(previewPermission(policy,[{path:logDir,mask:4}]).decision!=="auto")throw fail("audit_permission_required")}
+    guard();result={repositoryMatched:true,auditReady:true};
    }else if(name==="repo_ps_record"){
     if(!actor.internal)throw fail("forbidden");const log=JSON.parse(args.record);if(log?.type!=="powershell"||!uuid(log.id)||typeof log.state!=="string"||typeof log.command!=="string"||!Array.isArray(log.streams)||Buffer.byteLength(args.record)>A.ai.jsonBytes/2)throw fail("invalid_ps_record");if(!Number.isFinite(log.started)||log.started<0)throw fail("invalid_ps_record");const stamp=Number.isFinite(log.submitted)&&log.submitted>=0?log.submitted:log.started;const row={id:log.id,agentName:actor.name,createdAt:new Date(stamp).toISOString(),psRecord:log};const logDir=path.win32.join(repo,W.psLog.directory);await ensure(logDir);const target=path.win32.join(logDir,String(stamp)+"-"+log.id+".json");let previous=null;try{previous=await readJson(target)}catch(e){if(!missing(e))throw e}if(previous){if(previous.value.id!==log.id||(previous.value.psRecord?.submitted??previous.value.psRecord?.started)!==stamp||!["queued","running"].includes(previous.value.psRecord?.state)||previous.value.psRecord?.state==="running"&&["queued","running"].includes(log.state))throw fail("file_conflict");await call("fs_write",target,{version:previous.version,content:JSON.stringify(row),encoding:"utf8"})}else await call("fs_create",target,{content:JSON.stringify(row),encoding:"utf8"});result={id:row.id,role:W.messages.roles.agent};bytes=Buffer.byteLength(args.record);
    }else if(name==="repo_list"){
@@ -120,5 +127,5 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    guard();ok=true;return result;
   }finally{const durationMs=Math.round(performance.now()-start);record({event:"authorized_repository_operation",trace,operation:name,ok,durationMs,bytes,KBps:durationMs>0?bytes*1000/1024/durationMs:0})}
  }
- return {tools,call(name,args,actor){return queue.run(S.permissions[name]==="read",()=>execute(name,args,actor))}};
+ return {tools,call(name,args,actor){return queue.run(S.permissions[name]==="read"||name==="repo_ps_probe",()=>execute(name,args,actor))}};
 }

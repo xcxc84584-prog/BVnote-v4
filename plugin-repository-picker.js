@@ -17,6 +17,7 @@ export async function verifyAgentPath(c,target){
  for(const id of target.ids)scope=await childRepositoryScope(scope,c.user.sub,id);
 }
 export function selectedAgentRepo(c){try{if(!c.localRoot||!c.user?.sub)return null;const v=JSON.parse(localStorage.getItem(key(c)));return validPath(v?.ids)?v:null}catch{return null}}
+export function clearMissingAgentRepository(c,expected){if(!expected||selectedAgentRepo(c)?.ids.join("/")!==expected)return false;try{localStorage.removeItem(key(c));document.dispatchEvent(new Event("agentmainrepochange"));return true}catch{return false}}
 export function bindAgentRepository(c,ids,names){if(!c.localRoot||!c.user?.sub||!validPath(ids)||!Array.isArray(names)||names.length!==ids.length)throw Error("invalid_repository");const v={ids:[...ids],names:[...names]};localStorage.setItem(key(c),JSON.stringify(v));document.dispatchEvent(new Event("agentmainrepochange"));return v}
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
 const btn=(text,fn)=>{const b=node("button",text);b.type="button";b.onclick=fn;return b};
