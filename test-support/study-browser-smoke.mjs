@@ -584,12 +584,13 @@ try{
  await page.locator(".awChatScroll #home").waitFor();
  await blockWrites();
  await page.getByText("Calculus",{exact:true}).first().click();
- await page.locator(".awChatScroll .studyDockLoading").waitFor();
- assert.equal(await page.locator(".studyLoading[open]").count(),0);
- assert.ok(await page.locator(".awMain").isVisible());
+ await assertFullLoading(".studyLoading[open]");
+ assert.ok(await page.evaluate(()=>{const dialog=document.querySelector(".studyLoading[open]");return [".awExplorer",".awMain",".awChatDock"].every(selector=>{const e=document.querySelector(selector),r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility==="hidden"&&dialog.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})}));
  await releaseWrites(false);
  await page.locator(".awChatScroll #studyMap:not([data-verifying])").waitFor();
- await page.waitForSelector(".studyDockLoading",{state:"detached"});
+ await page.waitForSelector(".studyLoading",{state:"detached"});
+ assert.ok(await page.locator(".awMain").isVisible());
+ assert.ok(await page.evaluate(()=>{const b=document.querySelector(".studyBoard").getBoundingClientRect(),nodes=[...document.querySelectorAll(".studyBoard [data-node]")];return nodes.length>=1&&nodes.every(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1&&s.borderTopStyle==="solid"&&parseFloat(s.borderTopWidth)>=1})}));
  await page.locator(".awChatScroll #studyMap [data-root]").click();
  await page.locator(".awChatScroll .wsComposer textarea:enabled").waitFor();
  await page.locator(".awChatHead [data-aw-label=chatBack]").click();
