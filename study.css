@@ -66,6 +66,7 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 
 
 .repoNameRow:has(#repoTypeWrap:not([hidden])){grid-template-columns:auto minmax(0,1fr) auto}
+.repoNameRow:has(#repoTypeWrap:not([hidden])) #repoName{align-self:stretch;min-width:0}
 #repoTypeWrap:not([hidden]){position:relative;align-self:stretch;display:flex;min-width:0}
 #repoType{display:flex;align-items:center;justify-content:space-between;gap:var(--repo-form-gap);min-width:0;min-height:0;padding:0 var(--repo-form-gap);font:inherit;font-size:16px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:var(--type-radius)}
 #repoType svg{width:var(--repo-form-icon);height:var(--repo-form-icon);flex:none}
