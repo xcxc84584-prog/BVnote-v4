@@ -13,7 +13,7 @@ const definitions={
  task_publish:"operation_id prompt priority? dependencies?",task_claim:"task_id?",task_list:"cursor? limit?",
  task_get:"task_id",task_result:"task_id",task_cancel:"task_id",task_report:"task_id lease_id progress",
  task_heartbeat:"task_id lease_id",task_release:"task_id lease_id",task_complete:"task_id lease_id result",
- task_fail:"task_id lease_id result",
+ task_fail:"task_id lease_id result",task_uncertain:"task_id lease_id result",
  map_info:"",map_list_nodes:"cursor? limit? parent_id?",map_get_node:"node_id",
  map_create_node:"parent_id name",map_copy_node:"source_id parent_id name",map_delete_node:"node_id",
  map_rename_node:"node_id name",map_move_node:"node_id x y",map_link_nodes:"source_id target_id action",
@@ -114,8 +114,8 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  }else{
   check(task.state==="RUNNING"&&task.owner===actor.id&&task.lease===args.lease_id,"stale_lease");
   if(name==="task_report"){check(args.progress>=0&&args.progress<=100);task.progress=args.progress}
-  if(name==="task_complete"||name==="task_fail"){
-   task.state=name==="task_complete"?"DONE":"FAILED";task.result=args.result;delete task.lease;
+  if(["task_complete","task_fail","task_uncertain"].includes(name)){
+   task.state=name==="task_complete"?"DONE":name==="task_uncertain"?"RECOVERY":"FAILED";task.result=args.result;delete task.lease;
   }else if(name==="task_release"){
    check(task.name==="task_publish");task.state="PENDING";delete task.lease;delete task.owner;
   }else task.expires=now+C.lease;
@@ -126,6 +126,13 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
 export function collaborationTools(map,delegated){
  return tools.filter(t=>!["agent_trigger","agent_set_level"].includes(t.name)&&
   (!isMap(t.name)||map));
+}
+// Keep JSON results parseable: never silently cut a serialized object in half.
+export function encodeTaskResult(output){
+ const text=typeof output==="string"?output:JSON.stringify(output);
+ if(!text)return "ok";
+ if(text.length<=C.maxResult)return text;
+ return JSON.stringify({truncated:true,originalChars:text.length,preview:text.slice(0,Math.floor(C.maxResult/4))});
 }
 export async function executeTask(task,host){
  const a=task.args;
