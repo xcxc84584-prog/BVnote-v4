@@ -262,7 +262,14 @@ try{
  const session=await page.context().newCDPSession(page);
  const touch=(type,touchPoints=[])=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
  async function holdNode(name,drag=false){
-  const b=await page.locator(".studyBoard button").filter({hasText:name}).boundingBox();
+  await page.waitForSelector("#studyMap:not([aria-busy]):not([data-verifying])");
+  const node=page.locator(".studyBoard button:not(.studyNodePending):enabled").filter({hasText:name});
+  // A just-created node can be culled for one frame when its preview is replaced.
+  // Fit the committed canvas before sampling the actual touch coordinates.
+  await page.click('[data-tool="studyFit"]');
+  await node.waitFor({state:"visible"});
+  const b=await node.boundingBox();
+  assert.ok(b,"Visible committed node: "+name);
   const x=b.x+b.width/2,y=b.y+b.height/2;
   await touch("touchStart",[{x,y}]);
   if(drag)await touch("touchMove",[{x:x+22,y}]);
