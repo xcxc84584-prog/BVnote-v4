@@ -2,7 +2,7 @@ import {boardRequest} from "./aci-service.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
 import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
-import {REMOTE_AGENT as C,REPOSITORY_AGENT,PATH_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
+import {REMOTE_AGENT as C,TRANSFER_PROFILE as P,REPOSITORY_AGENT,PATH_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
 import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
 export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
 const protocol="cluster-remote-v1";
@@ -19,7 +19,7 @@ export async function routeRemote(req,env,sql,claims){
   const offers=(req.headers.get("Sec-WebSocket-Protocol")||"").split(",").map(x=>x.trim());
   const credential=offers.find(x=>x.startsWith("credential."))?.slice(11);
   if(!owner||owner.length>160||!validRemoteId(id)||!validRemoteCredential(credential)||!offers.includes(protocol)||!await authenticateRemoteDevice(sql,owner,id,credential))return fail("unauthorized",401);
-  return stub(env,owner,id).fetch("https://internal/connect",{headers:{Upgrade:"websocket","X-Remote-Owner":owner,"X-Remote-Device":id,"X-Remote-Digest":await credentialDigest(credential)}});
+  return stub(env,owner,id).fetch("https://internal/connect",{headers:{Upgrade:"websocket","X-Remote-Owner":owner,"X-Remote-Device":id,"X-Remote-Digest":await credentialDigest(credential),"X-Remote-Capacity":u.searchParams.get("capacity")===String(P.revision)?String(P.revision):"1"}});
  }
  if(!claims?.sub)return fail("unauthorized",401);
  if(req.method!=="POST")return fail("method_not_allowed",405);
@@ -37,12 +37,13 @@ export async function routeRemote(req,env,sql,claims){
  if(Object.hasOwn(PATH_AGENT.schemas,operation)){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(PATH_AGENT.permissions[operation])))return fail("forbidden",403);
   const schema=PATH_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||PATH_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="fs_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);
-  if(operation==="fs_read"){if(taskArguments.length!==undefined&&(taskArguments.length<1||taskArguments.length>C.pathChunkBytes))return fail("invalid_range",400);taskArguments={...taskArguments,length:taskArguments.length??C.pathChunkBytes}}if(operation==="fs_upload_chunk"&&taskArguments.content.length>Math.ceil(C.pathChunkBytes/3)*4)return fail("too_large",413);
+  if(operation==="fs_read"){if(taskArguments.length!==undefined&&(taskArguments.length<1||taskArguments.length>C.pathChunkBytes))return fail("invalid_range",400);taskArguments={...taskArguments,length:taskArguments.length??P.legacy.fsBytes}}if(operation==="fs_upload_chunk"&&taskArguments.content.length>Math.ceil(C.pathChunkBytes/3)*4)return fail("too_large",413);
   taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+claims.sub+":"+String(claims.jti||""):"user:"+claims.sub};
  }
  if(repository){
   if(claims.role!=="user"&&(claims.role!=="plugin_mcp"||!claims.permissions?.includes(CORE.agentAPI.pluginMCP.executePermission)||!claims.permissions.includes("read")||!claims.permissions.includes(REPOSITORY_AGENT.permissions[operation])))return fail("forbidden",403);
   const schema=REPOSITORY_AGENT.schemas[operation];if(!taskArguments||typeof taskArguments!=="object"||Array.isArray(taskArguments)||Object.keys(taskArguments).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(taskArguments[k]):typeof taskArguments[k]!==schema[k].type))||REPOSITORY_AGENT.required[operation].some(k=>!Object.hasOwn(taskArguments,k))||operation==="repo_delete"&&taskArguments.confirm!==true)return fail("invalid_arguments",400);
+  if(operation==="repo_read_attachment"&&taskArguments.length===undefined)taskArguments={...taskArguments,length:P.legacy.repoBytes};
   let name="Local Agent";if(claims.role==="plugin_mcp"){name="Agent "+String(claims.jti||"").slice(0,8);try{const [client]=await sql`SELECT c.redirect_uri FROM cn_plugin_oauth_refresh r JOIN cn_plugin_oauth_clients c ON c.id=r.client_id WHERE r.grant_id=${claims.jti}::uuid LIMIT 1`;const oauth=CORE.agentAPI.pluginMCP.oauth;const provider=client?.redirect_uri===oauth.callback?"ChatGPT":client?.redirect_uri===oauth.claudeCallback?"Claude":null;if(provider)name=provider+" · "+String(claims.jti||"").slice(0,8)}catch{}}
   taskArguments={...taskArguments,agentIdentity:name};
  }
@@ -75,7 +76,7 @@ export class RemoteAgentChannel{
   const path=new URL(req.url).pathname;
   if(path==="/aci")return boardRequest(this.boardStorage,req);
   if(path==="/connect"){
-   const c={owner:req.headers.get("X-Remote-Owner"),id:req.headers.get("X-Remote-Device"),digest:req.headers.get("X-Remote-Digest")};
+   const c={owner:req.headers.get("X-Remote-Owner"),id:req.headers.get("X-Remote-Device"),digest:req.headers.get("X-Remote-Digest"),expanded:req.headers.get("X-Remote-Capacity")===String(P.revision)};
    if(!await this.valid(c))return fail("unauthorized",401);
    if(this.connection)this.disconnect(this.connection,"connection_replaced");
    const pair=new WebSocketPair();const [client,ws]=Object.values(pair);c.ws=ws;ws.accept();this.connection=c;this.lastSeen=Date.now();
@@ -86,13 +87,16 @@ export class RemoteAgentChannel{
   const c=this.connection;
   if(path==="/invalidate"){if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");return json({ok:true})}
   if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");else if(c&&Date.now()-this.lastSeen>C.heartbeatMs*3)this.disconnect(c,"device_stale");
-  if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null,pending:this.pending.size,capacity:C.maxPending});
+  if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null,pending:this.pending.size,capacity:c?.expanded?C.maxPending:P.legacy.pending,transferProfile:c?.expanded?P.revision:1,fsChunkBytes:c?.expanded?P.fsBytes:P.legacy.fsBytes,repoChunkBytes:c?.expanded?P.repoBytes:P.legacy.repoBytes});
   if(path!=="/task")return fail("not_found",404);
   if(!c||this.connection!==c)return fail("device_offline",503);
-  if(this.pending.size>=C.maxPending)return fail("task_busy",429);
+  const capacity=c.expanded?C.maxPending:P.legacy.pending;
+  if(this.pending.size>=capacity)return fail("task_busy",429);
   let task;try{task=parseRemoteMessage(await req.text());if(task.type!=="task")throw Error()}catch{return fail("invalid_task",400)}
   if(this.connection!==c)return fail("device_offline",503);
-  if(this.pending.size>=C.maxPending||this.pending.has(task.id))return fail("task_busy",429);
+  if(this.pending.size>=capacity||this.pending.has(task.id))return fail("task_busy",429);
+  // Do not send oversized frames or request large replies from a legacy agent.
+  if(!c.expanded&&(new TextEncoder().encode(JSON.stringify(task)).length>P.legacy.frameBytes||(task.operation==="fs_read"&&task.arguments.length>P.legacy.fsBytes)||(task.operation==="repo_read_attachment"&&task.arguments.length>P.legacy.repoBytes)))return fail("runtime_upgrade_required",409);
   return new Promise(resolve=>{
    const start=Date.now();const timer=setTimeout(()=>{this.pending.delete(task.id);resolve(json({id:task.id,ok:false,error:"task_timeout",outcome:"unknown"},504));console.info("remote_agent_task",{trace:task.id,status:504,durationMs:Date.now()-start})},C.taskTimeoutMs);
    this.pending.set(task.id,{resolve,timer,start});

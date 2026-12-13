@@ -1,5 +1,6 @@
+import {TRANSFER_PROFILE as P} from "../remote-agent-protocol.js";
 // Read-only benchmark: no file modifications, no model calls, no hidden retries.
-export const benchmarkConfig=Object.freeze({maxCount:16,maxParallel:4,defaultCount:5,defaultParallel:1,readTools:Object.freeze(["status","remote_status","workspace_roots","fs_list","fs_stat","fs_read","repo_context","repo_list","repo_entries","repo_read","repo_read_attachment","metadata","download_chunk"])});
+export const benchmarkConfig=Object.freeze({maxCount:P.benchmarkCount,maxParallel:P.parallel,defaultCount:5,defaultParallel:1,readTools:Object.freeze(["status","remote_status","workspace_roots","fs_list","fs_stat","fs_read","repo_context","repo_list","repo_entries","repo_read","repo_read_attachment","metadata","download_chunk"])});
 export const byteLength=value=>Buffer.byteLength(value,"utf8");
 export function transferMetrics(bytes,durationMs){return {bytes,durationMs:Math.round(durationMs),KiBps:durationMs>0?Math.round(bytes/1024*1000/durationMs*100)/100:null}}
 function payload(v){if(typeof v?.contentBase64==="string")return Buffer.from(v.contentBase64,"base64").length;if(typeof v?.content==="string")return v.encoding==="base64"?Buffer.from(v.content,"base64").length:byteLength(v.content);if(typeof v?.text==="string")return byteLength(v.text);return 0}

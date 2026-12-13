@@ -1,5 +1,5 @@
 import {CORE} from "../linkcore.js";
-import {REPOSITORY_AGENT,REMOTE_AGENT} from "../remote-agent-protocol.js";
+import {REPOSITORY_AGENT,REMOTE_AGENT,TRANSFER_PROFILE} from "../remote-agent-protocol.js";
 import {createHash} from "node:crypto";
 import {benchmark,byteLength,transferMetrics} from "../cli/mcp-performance.mjs";
 import {downloadFile,uploadChunk,sourceFingerprint} from "../cli/file-transfer.mjs";
@@ -43,8 +43,11 @@ else{
   const result=await call("repo_upload_finish",{...scope,session:sid});console.error(JSON.stringify({event:"cli_upload",recoveries,...transferMetrics(st.size-initialOffset,performance.now()-transferStart)}));console.log(JSON.stringify(result,null,2));
   }catch(e){if(sid)console.error("Resume session: "+sid);throw e}finally{await h.close()}
  }else if(name==="repo_download"||name==="fs_download"){
-  const {file,parallel=4,...scope}=args;
-  const tool=name==="repo_download"?"repo_read_attachment":"fs_read",length=name==="repo_download"?REPOSITORY_AGENT.fileBytes:REMOTE_AGENT.pathChunkBytes;
+  const {file,parallel=TRANSFER_PROFILE.parallel,...scope}=args;
+  const tool=name==="repo_download"?"repo_read_attachment":"fs_read";
+  const device=await call("remote_status",{deviceId:scope.deviceId});
+  const profile=device.transferProfile===TRANSFER_PROFILE.revision?TRANSFER_PROFILE:TRANSFER_PROFILE.legacy;
+  const length=name==="repo_download"?profile.repoBytes:profile.fsBytes;
   const read=(offset,length)=>call(tool,{...scope,offset,length,...(tool==="fs_read"?{encoding:"base64"}:{})});
   const result=await downloadFile({file,parallel,length,read,maxBytes:CORE.agentAPI.allowallMaxBytes});
   console.log(JSON.stringify({ok:true,...result}));

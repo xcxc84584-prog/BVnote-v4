@@ -1,6 +1,6 @@
 // Pure transaction shared by the Durable Object and the offline test harness.
-export const config=Object.freeze({path:"/user/aci",poll:3000,activePoll:500,idlePoll:6000,heartbeat:5000,retry:750,retryMax:6000,offline:30000,lease:60000,timeout:10000,
- retention:7*86400000,maxTasks:96,maxBytes:110000,maxPrompt:6000,maxResult:8000,age:30000,maxLevel:7,page:20,maxDepth:12});
+export const config=Object.freeze({path:"/user/aci",poll:1500,activePoll:250,idlePoll:6000,heartbeat:5000,retry:375,retryMax:6000,offline:30000,lease:60000,timeout:10000,
+ retention:7*86400000,maxTasks:192,maxBytes:110000,maxPrompt:12000,maxResult:16000,age:30000,maxLevel:7,page:40,maxDepth:12});
 const C=config;
 function check(ok,code="invalid_arguments"){if(!ok)throw Error(code)}
 export function levelForAgent(value){

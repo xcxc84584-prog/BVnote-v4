@@ -3,12 +3,12 @@ import {randomUUID} from "node:crypto";
 import {createReadWriteQueue} from "../agent-toolbox.js";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission} from "../agent-permission-policy.js";
-import {REPOSITORY_AGENT as S} from "../remote-agent-protocol.js";
+import {REPOSITORY_AGENT as S,TRANSFER_PROFILE as P} from "../remote-agent-protocol.js";
 import {createRagSource,callRag,isRagText} from "../agent-rag.js";
 const W=CORE.workspace,R=CORE.repositories,A=CORE.agentAPI,fail=code=>Object.assign(Error(code),{code});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 const repoId=s=>typeof s==="string"&&s.startsWith("repo_")&&uuid(s.slice(5));
-const readParallel=4;
+const readParallel=P.parallel;
 // Bound in-flight work and drain a batch before surfacing an error.
 async function readBatch(items,fn){const out=[];for(let i=0;i<items.length;i+=readParallel){const results=await Promise.allSettled(items.slice(i,i+readParallel).map(fn));const error=results.find(x=>x.status==="rejected");if(error)throw error.reason;out.push(...results.map(x=>x.value))}return out}
 export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false,rules:[]}),record=()=>{},resolveRoot=async()=>null,transferPolicy=null,rootStore=null}){

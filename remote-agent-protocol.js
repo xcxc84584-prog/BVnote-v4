@@ -1,6 +1,8 @@
 const str={type:"string"},num={type:"integer"},bool={type:"boolean"};
 const scope={root:str,path:str};
-export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-root.json",fileBytes:24576,textChars:8000,
+// Shared capacity profile. Version 1 peers retain the original transport limits.
+export const TRANSFER_PROFILE=Object.freeze({revision:2,parallel:8,benchmarkCount:32,legacy:Object.freeze({frameBytes:65536,fsBytes:32768,repoBytes:24576,pending:16}),frameBytes:131072,fsBytes:65536,repoBytes:49152,pending:32});
+export const REPOSITORY_AGENT=Object.freeze({markerFile:".cluster-note-agent-root.json",fileBytes:TRANSFER_PROFILE.repoBytes,textChars:8000,
  schemas:Object.freeze({repo_context:{},repo_list:{...scope,offset:num},repo_entries:{...scope,offset:num},repo_read:{...scope,id:str,offset:num},repo_read_attachment:{...scope,id:str,offset:num,length:num},repo_rag_read:{...scope,id:str,offset:num,version:str},repo_rag_search:{...scope,id:str,query:str,offset:num,limit:num,version:str},repo_rag_json_summary:{...scope,id:str,pointer:str,groupBy:str,version:str},repo_comment:{...scope,text:str},repo_upload:{...scope,name:str,mime:str,content:str},repo_upload_start:{...scope,name:str,mime:str,total:num,sha256:str},repo_upload_chunk:{...scope,session:str,offset:num,content:str,sha256:str},repo_upload_status:{...scope,session:str},repo_upload_finish:{...scope,session:str},repo_upload_abort:{...scope,session:str},repo_delete:{...scope,id:str,version:str,confirm:bool}}),
  required:Object.freeze({repo_context:[],repo_list:[],repo_entries:[],repo_read:["id"],repo_read_attachment:["id"],repo_rag_read:["id"],repo_rag_search:["id","query"],repo_rag_json_summary:["id"],repo_comment:["text"],repo_upload:["name","mime","content"],repo_upload_start:["name","mime","total","sha256"],repo_upload_chunk:["session","offset","content","sha256"],repo_upload_status:["session"],repo_upload_finish:["session"],repo_upload_abort:["session"],repo_delete:["id","version","confirm"]}),
  permissions:Object.freeze({repo_context:"read",repo_list:"read",repo_entries:"read",repo_read:"read",repo_read_attachment:"read",repo_rag_read:"read",repo_rag_search:"read",repo_rag_json_summary:"read",repo_comment:"write",repo_upload:"write",repo_upload_start:"write",repo_upload_chunk:"write",repo_upload_status:"write",repo_upload_finish:"write",repo_upload_abort:"write",repo_delete:"trash"})
@@ -13,8 +15,8 @@ export const PATH_AGENT=Object.freeze({
 });
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.
 export const REMOTE_AGENT=Object.freeze({
- version:1, deviceActions:Object.freeze({list:"list",issue:"issue",revoke:"revoke",reset:"reset"}), resetEvent:"remote_device_reset", paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:65536,pathChunkBytes:32768, heartbeatMs:20000, reconnectMinMs:1000,
- reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:16,
+ version:1, deviceActions:Object.freeze({list:"list",issue:"issue",revoke:"revoke",reset:"reset"}), resetEvent:"remote_device_reset", paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:TRANSFER_PROFILE.frameBytes,pathChunkBytes:TRANSFER_PROFILE.fsBytes, heartbeatMs:20000, reconnectMinMs:1000,
+ reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:TRANSFER_PROFILE.pending,
  credentialBytes:32, maxGrantMinutes:1440,
  operations:Object.freeze(["workspace_roots","ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history","ps_session_list","ps_session_close",...Object.keys(REPOSITORY_AGENT.schemas),...Object.keys(PATH_AGENT.schemas)])
 });

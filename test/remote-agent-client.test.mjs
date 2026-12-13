@@ -9,5 +9,5 @@ test("remote client sends credentials in offered protocol, not URL",()=>{
  let captured;
  class MockSocket extends EventTarget{constructor(url,protocols){super();captured={url:String(url),protocols}}close(){}}
  const c=createRemoteClient({endpoint:"wss://example.invalid/remote-agent/connect",owner:"owner",deviceId:id,credential:"a".repeat(64),call:()=>{},WebSocketImpl:MockSocket});
- try{assert.ok(!captured.url.includes("a".repeat(64)));assert.equal(captured.protocols[1],"credential."+"a".repeat(64));assert.equal(new URL(captured.url).searchParams.get("device"),id)}finally{c.close()}
+ try{assert.ok(!captured.url.includes("a".repeat(64)));assert.equal(captured.protocols[1],"credential."+"a".repeat(64));assert.equal(new URL(captured.url).searchParams.get("device"),id);assert.equal(new URL(captured.url).searchParams.get("capacity"),"2")}finally{c.close()}
 });

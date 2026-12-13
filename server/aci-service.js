@@ -50,7 +50,7 @@ export async function boardRequest(storage,req){
    const {ids,...meta}=state;
    const keyFor=id=>key+":"+id;
    // One bounded storage read rather than one call per task.
-   const records=ids.length?await tx.get(ids.map(keyFor)):new Map();
+   const records=new Map();for(let i=0;i<ids.length;i+=96){const batch=await tx.get(ids.slice(i,i+96).map(keyFor));for(const [k,v] of batch)records.set(k,v)}
    const tasks=ids.map(id=>records.get(keyFor(id))).filter(Boolean);
    const retained=new Set(tasks.flatMap(t=>t.dependencies));
    const board={...meta,tasks:tasks.filter(t=>!["DONE","FAILED","CANCELLED"].includes(t.state)||now-t.updated<C.retention||retained.has(t.id))};

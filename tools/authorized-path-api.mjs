@@ -5,7 +5,7 @@ import {promisify} from "node:util";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import {createRagSource,callRag,isRagText} from "../agent-rag.js";
-import {PATH_AGENT} from "../remote-agent-protocol.js";
+import {PATH_AGENT,TRANSFER_PROFILE as P} from "../remote-agent-protocol.js";
 import {createReadWriteQueue} from "../agent-toolbox.js";
 import {CORE} from "../linkcore.js";
 import {normalizePath,previewPermission,ruleExpired} from "../agent-permission-policy.js";
@@ -68,7 +68,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(target.version===undefined){await publishNewFile(tmp,target.path,{revalidate:async()=>{await checkTemp();guard();if(!same(identity,await stat(tmp))||(await realpath(tmp)).toLowerCase()!==tmp.toLowerCase())throw deny("file_changed")}})}else await rename(tmp,target.path);published=true;return metadata(target.path,await stat(target.path));
  }finally{await h.close().catch(()=>{});if(!published)await unlink(tmp).catch(()=>{})}
  }});
- const queue=createReadWriteQueue(4),envAliases=new Map();
+ const queue=createReadWriteQueue(P.parallel),envAliases=new Map();
  try{const saved=envStore?.load();if(Array.isArray(saved)){for(const pair of saved.slice(0,128)){if(!Array.isArray(pair)||typeof pair[0]!=="string"||pair[0].length>256||!Array.isArray(pair[1]))continue;const entries=new Map();for(const row of pair[1].slice(0,64)){try{if(!Array.isArray(row)||typeof row[0]!=="string"||row[0].length>512)continue;const p=normalizePath(row[1]);if(p==="ALL"||row[0]!==p&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(row[0]))continue;entries.set(row[0],p)}catch{}}if(entries.size)envAliases.set(pair[0],entries)}}}catch{record({event:"ctl_environment_load",ok:false})}
  const saveAliases=()=>{if(envStore&&envStore.save([...envAliases].map(([actor,entries])=>[actor,[...entries]]))===false)throw deny("environment_persist_failed")};
  async function call(name,args={},checkScope=()=>{},actor="local"){

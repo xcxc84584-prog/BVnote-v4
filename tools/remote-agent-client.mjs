@@ -1,8 +1,8 @@
-import {REMOTE_AGENT as C,parseRemoteMessage,validRemoteId,validRemoteCredential} from "../remote-agent-protocol.js";
+import {REMOTE_AGENT as C,TRANSFER_PROFILE as P,parseRemoteMessage,validRemoteId,validRemoteCredential} from "../remote-agent-protocol.js";
 export function createRemoteClient({endpoint,owner,deviceId,credential,call,record=()=>{},onDisconnect=()=>{},WebSocketImpl=globalThis.WebSocket}){
  const url=new URL(endpoint);
  if(url.protocol!=="wss:"||url.username||url.password||url.search||url.hash||typeof owner!=="string"||!owner||owner.length>160||!validRemoteId(deviceId)||!validRemoteCredential(credential))throw Error("invalid_remote_config");
- url.searchParams.set("owner",owner);url.searchParams.set("device",deviceId);
+ url.searchParams.set("owner",owner);url.searchParams.set("device",deviceId);url.searchParams.set("capacity",String(P.revision));
  let socket=null,retry=null,heartbeat=null,closed=false,delay=C.reconnectMinMs,lastSeen=0,active=0,attempts=0,pingAt=0;
  const emit=(event,extra={})=>record({event,...extra});
  function connect(){
