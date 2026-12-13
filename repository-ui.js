@@ -15,7 +15,7 @@ import {CORE} from "./linkcore.js?v=0135";
 import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0135";
 import {errorCode} from "./task-scheduler.js?v=0135";
 import {initTableDirectory} from "./table-directory-ui.js?v=0135";
-import {directoryNode,invalidateDirectory} from "./table-directory-index.js?v=0135";
+import {directoryNode,invalidateDirectory,directoryRootMatches} from "./table-directory-index.js?v=0135";
 import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories} from "./repositories.js?v=0135";
 import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0135";
 export function initRepositories({t,page,record,context:baseContext,authorizeStudy,status,repoAttention,agentStorage,getLocalWorkspace=()=>null,protectCloudDelete=()=>false}){
@@ -108,8 +108,10 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function exitStudy(force=false){
   if(!study||(!force&&(navBusy()||map?.busy)))return;
   const {root,user}=baseContext();
-  resetStudy();generation++;scope=null;parents=[];selected=null;rows=[];table.reset();workspace.invalidate();
-  if(root&&user){page("home");await load(root,user.sub)}
+  const reuse=!force&&!!view&&view.base===root&&view.maps===study&&tableMode&&baseContext().developer;
+  resetStudy();generation++;scope=null;parents=[];selected=null;rows=[];
+  if(reuse){const started=performance.now();page("home");record("ui","repository.directory.return",{cacheHit:true,durationMs:Math.round(performance.now()-started)});return}
+  table.reset();workspace.invalidate();if(root&&user){page("home");await load(root,user.sub)}
  }
  document.addEventListener("featureaccesschange",()=>{if(study&&!baseContext().developer)void exitStudy(true)});
  async function enterStudy(){
@@ -136,7 +138,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   return openMap(row);
  }
  function listStudy(){
-  if(study&&view?.maps===study){void exitStudy(true);return}
+  if(study&&view?.maps===study){void exitStudy();return}
   mapLoading?.close();
   parkedMap?.destroy();parkedMap=null;map?.destroy();map=studyRow=null;scope=selected=null;parents=[];rows=[];
   page("home");studyHeader();
@@ -144,19 +146,20 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function openMap(row){
   if(navBusy()||parkedMap?.busy||table.management||!study||map)return;
   const cached=!!parkedMap&&studyRow?.id===row.id&&baseContext().developer;
-  const progress=mapProgress(cached);
   if(cached){
    const started=performance.now(),nodeId=selected;
    map=parkedMap;parkedMap=null;
    scope=selected=null;parents=[];rows=[];
    try{
-    progress.update(2);page("home");
-    map.resume(()=>{if(mapLoading===progress)progress.ready(true,nodeId)});
-    progress.update(3);syncMenuState();
+    page("home");
+    const restored=map,chainId=crypto.randomUUID();
+    map.resume(()=>{if(map===restored)record("ui","learning.map.ready",{chainId,nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)})});
+    syncMenuState();
    }catch{listStudy();status("failed");return}
    record("ui","learning.chat.return_map",{chainId:crypto.randomUUID(),nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)});
    return;
   }
+  const progress=mapProgress(false);
   const token=generation,root=study,{user}=context();
   const active=()=>generation===token&&root===study&&baseContext().developer&&baseContext().user===user;
   navigating=true;
@@ -313,7 +316,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
     const combined=await directoryView(root,owner);
     if(ticket!==generation||root!==baseContext().root||!baseContext().developer)return;
     view=combined;
-    if(view){root=view.root;await invalidateDirectory(repositoryStorageIdentity(root,owner));if(ticket!==generation)return}
+    if(view){root=view.root;const started=performance.now(),identity=repositoryStorageIdentity(root,owner),hit=await directoryRootMatches(identity,view.rootIds);if(ticket!==generation)return;if(!hit)await invalidateDirectory(identity);if(ticket!==generation)return;record("storage","repository.combined.index",{cacheHit:hit,count:view.rootIds.size,durationMs:Math.round(performance.now()-started)})}
    }
   }
   tableMode=!!study||tablePreference(repositoryStorageIdentity(root,owner));if(tableMode){const token=++generation;clearCardDirectory();scope=null;parents=[];selected=null;loaded=false;loadFailure=null;render();const ok=await table.bind(repositoryStorageIdentity(root,owner));if(token!==generation||!tableMode)return;loaded=ok;if(!loaded)loadFailure={stage:tableCfg.events.build,reason:"index_unavailable"};render();return}table.reset();directoryY=0;const storageOwner=repositoryStorageIdentity(root,owner);restoreExpanded(storageOwner);explorerReturn=null;scope=null;parents=[];selected=null;$("repoBack").hidden=true;navigating=true;try{await loadScope(root,owner);const token=generation;if(!loaded)return;const saved=await readNavigation(storageOwner);if(token!==generation||explorerOwner!==storageOwner)return;if(!Array.isArray(saved?.path)||!saved.path.length||!saved.path.every(x=>/^repo_[0-9a-f-]{36}$/.test(x)))return;const valid=()=>token===generation&&explorerOwner===storageOwner&&document.body.dataset.page==="home";let current=root,currentRows=rows,frames=[],found=null;const target=saved.path.at(-1);for(let i=0;i<saved.path.length;i++){if(!valid())return;const row=currentRows.find(r=>r.id===saved.path[i]);if(!row)break;if(i===saved.path.length-1){found={current,currentRows,frames,row};break}const next=await childRepositoryScope(current,owner,row.id),children=await listRepositories(next,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(!valid())return;frames=[...frames,{scope:frames.length?current:null,row,rows:currentRows,search:"",y:0}];current=next;currentRows=children}if(!found){const queue=[{current:root,currentRows:rows,frames:[]}],seen=new Set();let inspected=0;while(queue.length&&valid()){const state=queue.shift();const match=state.currentRows.find(r=>r.id===target);if(match){found={...state,row:match};break}for(const row of state.currentRows){if(!valid())return;if(seen.has(row.id))continue;seen.add(row.id);if(++inspected>cfg.explorer.navigationSearchLimit)throw Error("navigation_search_limit");const next=await childRepositoryScope(state.current,owner,row.id),children=await listRepositories(next,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(!valid())return;if(children.length)queue.push({current:next,currentRows:children,frames:[...state.frames,{scope:state.frames.length?state.current:null,row,rows:state.currentRows,search:"",y:0}]})}}}if(!valid())return;if(found){current=found.current;currentRows=found.currentRows;frames=found.frames;if(saved.page==="workspace"){scope=frames.length?current:null;parents=frames;rows=currentRows;selected=found.row.id;rebuildTree();record("storage","repository_navigation_restore",{depth:frames.length+1});page("workspace");return}const next=await childRepositoryScope(current,owner,found.row.id),children=await listRepositories(next,owner,false,{readOnly:true,onWarning:(stage,count,detail)=>record("error","repository_json_recovery",{stage,count,...detail,ok:false,version:CORE.version})});if(!valid())return;frames=[...frames,{scope:frames.length?current:null,row:found.row,rows:currentRows,search:"",y:0}];current=next;currentRows=children}else record("storage","repository_navigation_fallback",{depth:frames.length});scope=frames.length?current:null;parents=frames;rows=currentRows;rebuildTree();render();$("repoBack").hidden=!frames.length;rootButton.hidden=!frames.length;saveNavigation("home")}catch{record("storage","repository_navigation_protected",{ok:false})}finally{navigating=false;render()}}
