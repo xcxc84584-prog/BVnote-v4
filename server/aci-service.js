@@ -21,7 +21,7 @@ export async function hostRequest(req,env,sql,c){
  if(!access.developer||access.blocked)return fail("developer_required");
  const [grant]=await sql`SELECT g.permissions FROM cn_agent_grants g JOIN cn_drive_bindings d ON d.owner=g.owner AND d.scope=g.scope AND d.folder_id=g.folder_id WHERE g.owner=${c.sub} AND g.id=${b.grant}::uuid AND g.scope='root' AND (g.expires_at IS NULL OR g.expires_at>now())`;
  if(!["read","write","execute"].every(p=>grant?.permissions?.includes(p)))return fail("grant_revoked");
- return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true}});
+ return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true,workOnly:b.workOnly===true}});
 }
 export async function mcpRequest(env,sql,c,name,args){
  if(!permitted(c,name)||!uuid(c.jti))return {status:403,data:{error:"forbidden"}};
@@ -56,6 +56,7 @@ export async function boardRequest(storage,req){
    }else if(route.until<=now&&name!=="agent_status")throw Error("host_offline");
    if(isMap(name)&&!board.map)throw Error("not_map");
    if(actor.host&&isMap(name)&&!permissions.includes(permission(name)))throw Error("forbidden");
+   if(actor.host&&actor.workOnly&&name!=="task_claim")throw Error("invalid_arguments");
    if(!actor.host&&name==="connect")throw Error("forbidden");
    if(actor.host&&["agent_trigger","agent_set_level"].includes(name))throw Error("forbidden");
    const op=name==="connect"?"agent_status":name;
