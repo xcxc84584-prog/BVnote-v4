@@ -67,7 +67,9 @@ async function assertMiniProgress(title){
  assert.equal(await panel.locator("strong").textContent(),title);
  assert.equal(await page.locator(".cnLoadingScreen[open],#repoCreateDialog[open],#manageDeleteDialog[open],.studyAttachmentDialog[open]").count(),0);
  assert.ok(await panel.evaluate(d=>{const r=d.getBoundingClientRect(),b=d.closest(".studyBoard").getBoundingClientRect();return getComputedStyle(d).pointerEvents==="none"&&r.left>=b.left&&r.left-b.left<24&&r.bottom<=b.bottom&&b.bottom-r.bottom<24&&getComputedStyle(document.querySelector("header")).visibility==="visible"}));
- const grid=page.locator('[data-tool="studyGrid"]'),before=await grid.getAttribute("aria-pressed");await grid.click();assert.notEqual(await grid.getAttribute("aria-pressed"),before);await grid.click();
+ const grid=page.locator('[data-tool="studyGrid"]'),before=await grid.getAttribute("aria-pressed");await grid.click();
+ await page.waitForFunction(previous=>document.querySelector('[data-tool="studyGrid"]').getAttribute("aria-pressed")!==previous,before);
+ await grid.click();await page.waitForFunction(previous=>document.querySelector('[data-tool="studyGrid"]').getAttribute("aria-pressed")===previous,before);
 }
 async function assertFullLoading(selector){
  const loading=page.locator(selector);
