@@ -60,3 +60,9 @@
 - For a cold MAP open, verify the root and graph sidecar, optionally preload a bounded complete child row set from the existing JSON index, then reconcile against authoritative child manifests in the background. A missing or oversized index falls back to the verified scan. Cached rows never authorize an operation.
 - A parked MAP becomes visible immediately on chat return, without a full-screen overlay. During reconciliation camera/presentation tools remain available; node activation and graph mutations wait until verified. The full-screen screen remains for cold initialization.
 - Browser tests hold the real structural lock during warm MAP and unified directory return; verify visible canvas and directory, stale-node protection, layout persistence, and the indexed child count. First-frame and storage reconciliation timings are distinct; 30 chat/MAP round-trips report P50/P95. No new SQL or persistent format.
+
+## Public access and unified type menu
+
+- Current MAP, API Key Agent and ACI preview features are now public to verified non-blocked accounts. Test all membership/developer/blacklist combinations; keep existing grant, path, lease and provider-key verification intact. The historical developer-only assertions above describe earlier releases.
+- MAP backup remains member-only: apply `server/migrations/20261213-public-map.sql` after the study backup migration. Verify idempotence, non-developer member access, non-member denial and blacklist precedence. No role records or backup data are changed.
+- Use Chat/Map as invariant type names across locales. The creation selector is a themed anchored menu (not OS select), with name field alignment, outside-click dismissal, keyboard navigation and localized accessible names. Existing cover choices and JSON directory preload are unchanged. Menu interactions use shared event chains and frame timing; no network request on selection. Existing Agent HTTP/throughput telemetry remains in place.
