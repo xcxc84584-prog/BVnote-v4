@@ -45,7 +45,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   host.className="studyDockLoading";host.setAttribute("role","status");host.setAttribute("aria-live","polite");bar.max=100;
   host.append(label,bar);let key="studyMapOpening";
   const paint=()=>{label.textContent=t(key);bar.setAttribute("aria-label",t(key))};
-  return {update(value,next){key=next;bar.value=value;paint()},show(){dock.append(host);document.addEventListener("localechange",paint);paint()},destroy(){document.removeEventListener("localechange",paint);host.remove()}};
+  return {update(value,next){key=next;bar.value=value;paint()},show(){dock.scrollTop=0;dock.append(host);document.addEventListener("localechange",paint);paint()},destroy(){document.removeEventListener("localechange",paint);host.remove()}};
  }
  function mapProgress(cached){
   mapLoading?.close();
