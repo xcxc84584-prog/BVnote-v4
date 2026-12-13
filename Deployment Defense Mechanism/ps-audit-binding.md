@@ -13,3 +13,5 @@ MCP command reached Local Agent and created a task, then failed with ENOENT, no 
 
 ## Verification
 Run node --test test/ps-task-contract.test.mjs test/repository-agent.test.mjs test/remote-agent-client.test.mjs and full CI/browser/Windows tests. Exercise audit store failure, exact repository preflight, fallback start/finish and engine unavailable. After Worker and Local Agent update, test generic PS while unpaired, then explicitly rematch and verify repository log creation, output, status and named sessions. No production command execution or deployment claimed by this source change.
+
+Installer source bundle budget: 256 KiB → 272 KiB (+16 KiB), retains enforced capacity and embedded runtime hash verification. First CI reported 267391 raw source bytes; actual final bundle rechecked by CI. Named sessions preserve their own working directory after startup. Failure stage and audit destination are retained in task checkpoints.
