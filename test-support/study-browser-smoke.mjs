@@ -27,7 +27,7 @@ window.startStudyTest=async developer=>{
   await createRepository(study,user.sub,{name:"Calculus"});
  }
  page("home");await repoUI.load(root,user.sub);
- window.fixture={root,version:CORE.version,repoUI,agentStorage,record,t};
+ window.fixture={root,userSessions,version:CORE.version,repoUI,agentStorage,record,t};
 };
 `;
 async function serve(){await page.route("**/*",async route=>{
@@ -47,7 +47,7 @@ async function start(developer){
  await page.evaluate(d=>window.startStudyTest(d),developer);
  await page.getByText("General",{exact:true}).first().waitFor();
  await page.evaluate(()=>fixture.agentStorage.button.click());
- assert.equal(await page.locator('[data-feature="study"]').isVisible(),developer);
+ assert.equal(await page.locator('[data-feature="study"]').count(),0);
 }
 // Hold OPFS work at the real repository lock, independent of device speed.
 async function blockWrites(){
@@ -89,7 +89,7 @@ async function assertFullLoading(selector){
 try{
  await serve();
  await start(true);
- await page.locator('[data-feature="study"]').click();
+ await page.click("#repoAgent");
  const row=page.getByText("Calculus",{exact:true}).first();
  await row.waitFor();
  await blockWrites();
@@ -153,6 +153,82 @@ try{
  await page.waitForSelector(".wsOpening[open]",{state:"detached"});
  await page.waitForSelector("#workspace textarea:enabled");
  assert.equal(await page.locator("#studyBack").count(),0);
+ // A real child chat uses the verified MAP root. Replace only network and paid provider.
+ const ids=await page.evaluate(async()=>{
+  const {repoUI,agentStorage,version,userSessions}=fixture;
+  const suffix="?v="+version.replaceAll(".","");
+  const {bindAgentRepository}=await import("./plugin-repository-picker.js"+suffix);
+  const {listRepositories}=await import("./repositories.js"+suffix);
+  const root=repoUI.study,owner="fixture",row=(await listRepositories(root,owner,false))[0];
+  bindAgentRepository({localRoot:root,user:{sub:owner}},[row.id],[row.name]);
+  userSessions.get=async()=>({token:"fixture"});
+  const config=agentStorage.aiConfig;
+  config.ready=()=>true;
+  window.turns=[];
+  config.ask=async({prompt,level,delegated,board,signal})=>{
+   turns.push({prompt,level,delegated});
+   // The model is deliberately still busy. Its own pending dependency and
+   // MAP command must complete without waiting for the idle-only poller.
+   const p=await board.call("task_publish",{operation_id:"self-work",prompt:"prepare"},signal);
+   const {task}=await board.call("task_claim",{task_id:p.id},signal);
+   if(task?.id!==p.id)throw Error("self claim failed");
+   const done=await board.call("task_complete",{task_id:task.id,lease_id:task.lease,result:"prepared"},signal);
+   if(done.state!=="DONE")throw Error("dependency completion failed");
+   const info=await board.call("map_info",{operation_id:"self-map"},signal);
+   if(info.state!=="DONE"||!JSON.parse(info.result).rootId)throw Error("MAP self execution failed");
+   window.selfDone=true;
+   return "test answer";
+  };
+  document.getElementById("wsAgentResponseToggle").checked=true;
+  document.getElementById("wsAgentResponseToggle").onchange();
+  const {studyStore}=await import("./study-store.js"+suffix),{mapCommand}=await import("./map-agent.js"+suffix);
+  const store=await studyStore(root,owner,row,()=>true);
+  const invoke=(name,args)=>mapCommand({store,root,owner,valid:()=>true,invalidate:()=>{}},name,args);
+  const n=await invoke("map_create_node",{parent_id:row.id,name:"Temporary"});
+  await invoke("map_move_node",{node_id:n.id,x:30,y:44});
+  await invoke("map_rename_node",{node_id:n.id,name:"Temporary2"});
+  await invoke("map_link_nodes",{source_id:n.id,target_id:row.id,action:"add"});
+  await invoke("map_send_message",{node_id:n.id,content:"test"});
+  const messages=await invoke("map_list_messages",{node_id:n.id});
+  if(messages.items[0]?.text!=="test")throw Error("message");
+  const file=await invoke("map_create_attachment",{parent_id:n.id,filename:"a.txt",content:"aGk="});
+  if((await invoke("map_read_attachment",{node_id:file.id})).content!=="aGk=")throw Error("attachment");
+  for(const id of [row.id,"not-a-member"]){
+   let rejected=false;
+   try{await invoke("map_delete_node",{node_id:id})}catch{rejected=true}
+   if(!rejected)throw Error("invalid delete accepted");
+  }
+  await invoke("map_delete_node",{node_id:file.id});
+  await invoke("map_delete_node",{node_id:n.id});
+  return {root:row.id,grant:crypto.randomUUID()};
+ });
+ let sent=false,complete=false,modelClaim=false,mapClaim=false;
+ await page.route("**/user/agent/grants",route=>route.fulfill({json:{grants:[{id:ids.grant,permissions:["read","write","execute"],created_at:new Date().toISOString()}]}}));
+ await page.route("**/user/aci",route=>{
+  const {name,args,workOnly}=route.request().postDataJSON();
+  let json={};
+  if(name==="task_list")json={items:[]};
+  if(name==="task_publish")json={id:"self-work",state:"PENDING"};
+  if(name==="map_info")json={id:"self-map",state:"PENDING"};
+  if(name==="task_claim"&&args?.task_id==="self-work"){modelClaim=workOnly===true;json={task:{id:"self-work",lease:"work-lease",name:"task_publish",args:{prompt:"prepare"}}}}
+  else if(name==="task_claim"&&args?.task_id==="self-map"){mapClaim=workOnly!==true;json={task:{id:"self-map",lease:"map-lease",name:"map_info",args:{operation_id:"self-map"}}}}
+  else if(name==="task_claim"&&!sent){sent=true;json={task:{id:"t",lease:"l",name:"agent_trigger",args:{prompt:"test prompt",level:6}}}}
+  if(name==="task_complete"){
+   if(args.task_id==="t")complete=args.result==="test answer";
+   json={id:args.task_id,state:"DONE",result:args.result};
+  }
+  return route.fulfill({json});
+ });
+ await page.evaluate(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Task board").click());
+ await page.getByRole("button",{name:"Enable collaboration"}).click();
+ await page.waitForFunction(()=>window.turns.length===1);
+ await page.waitForFunction(()=>document.body.innerText.includes("Stop collaboration"));
+ assert.deepEqual(await page.evaluate(()=>window.turns),[{prompt:"test prompt",level:6,delegated:true}]);
+ for(let i=0;i<40&&!complete;i++)await page.waitForTimeout(50);
+ assert.ok(complete);
+ assert.ok(modelClaim&&mapClaim&&await page.evaluate(()=>window.selfDone===true));
+ await page.getByRole("button",{name:"Stop collaboration"}).click();
+ await page.evaluate(()=>document.querySelector(".aciBoard").close());
  await blockWrites();
  await page.click("#repoBrandHome");
  await assertFullLoading(".studyLoading[open]");
@@ -328,13 +404,15 @@ try{
 
  await page.click("#repoBrandHome");
  await row.waitFor();
- await page.click("#repoAgent");
- await page.waitForSelector('[data-feature="studyHome"]');
- await page.click("#repoAgent");
- await page.click("#repoBrandHome");
  await page.getByText("General",{exact:true}).first().waitFor();
- await page.click("#repoAgent");
- await page.click('[data-feature="study"]');
+ await page.click("#repoAdd");
+ await page.click('button:has(span[data-t="repoAdd"])');
+ await page.waitForSelector("#repoType:visible");
+ await page.fill("#repoName","New map");
+ await page.selectOption("#repoType","Map");
+ assert.equal(await page.inputValue("#repoName"),"New map");
+ await page.click("#repoSubmit");
+ await page.getByText("New map",{exact:true}).first().waitFor();
  await row.click();
  await page.waitForSelector("#studyMap");
  await page.click("#repoAgent");

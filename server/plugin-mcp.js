@@ -1,3 +1,5 @@
+import {mcpRequest} from "./aci-service.js";
+import {catalog} from "../aci.js";
 import {createCTL,CTL_TOOLS} from "../agent-toolbox.js";
 import {checkAgentGrant} from "./agent-grants.js";
 import {CORE} from "../linkcore.js";
@@ -23,6 +25,7 @@ export async function pluginMcp(req,env,sql,claims){
  if(!Object.hasOwn(schemas,name)||!args||typeof args!=="object"||Array.isArray(args))return {error:"invalid_operation"};
  if(!allowed(claims,name))return {status:403,data:{error:"forbidden"}};
  if(Object.keys(args).some(k=>!Object.hasOwn(schemas[name],k)||(schemas[name][k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schemas[name][k].type))||(required[name]??[]).some(k=>!Object.hasOwn(args,k))||(["trash","repo_delete","fs_delete"].includes(name)&&args.confirm!==true))return {error:"invalid_arguments"};
+ if(Object.hasOwn(catalog,name))return mcpRequest(env,sql,claims,name,args);
  if(remote(name)){
   if(name==="ps_execute"&&(args.confirm!==true||!args.command.trim()))return {status:400,data:{error:"invalid_command_or_confirmation"}};
   const {deviceId,confirm,...parameters}=args;if(name==="repo_delete"||name==="fs_delete")parameters.confirm=confirm;

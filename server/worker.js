@@ -1,3 +1,5 @@
+import {hostRequest} from "./aci-service.js";
+import {config as aciConfig} from "../aci.js";
 import {repositoryBackup} from "./repository-backup.js";
 import {accountLists,accountAccess} from "./account-lists.js";
 import {featureDenial} from "../feature-access.js";
@@ -55,6 +57,7 @@ async function handle(req,env){
  if(path==="/health"&&method==="GET"){const sql=neon(env.DATABASE_URL);const [r]=await sql`SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('cn_users','cn_logs','cn_receipts','cn_requests','cn_settings','cn_admin_attempts','cn_feedback','cn_feedback_latest','cn_perf_logs','cn_perf_latest','cn_feedback_receipts','cn_feedback_backup_receipts','cn_feedback_attachments','cn_admin_audit','cn_drive_credentials','cn_drive_bindings','cn_drive_oauth_states','cn_agent_grants','cn_agent_approvals','cn_agent_permission_policies')`;const [s]=await sql`SELECT retention_days,log_poll_seconds,read_attachment_hours FROM cn_settings WHERE id=true`;if(r.tables!==20||!validAdminSettings(s))return fail("schema_not_ready",503);const tsacManual=(CORE.storageProvider.manualTransfer.enabled||CORE.storageProvider.localCommit.enabled)&&await receiptSchemaReady(sql);if(CORE.storageProvider.localCommit.enabled&&!tsacManual)return fail("schema_not_ready",503);return json({ok:true,schema:true,...releaseInfo(env),tsac:CORE.storageProvider.localCommit.enabled,tsacManual})}
  const sql=neon(env.DATABASE_URL);
  if(req.headers.has("Authorization")){const c=await claims(req,env,"user")||await claims(req,env,"drive")||await claims(req,env,"agent_storage")||await claims(req,env,"plugin_mcp");if(c&&(await accountAccess(sql,c.sub)).blocked)return fail("account_blocked",403)}
+ if(path===aciConfig.path)return hostRequest(req,env,sql,await claims(req,env,"user"));
  if(oauthPaths.includes(path))return pluginOAuth(req,env,sql,{user:await claims(req,env,"user"),sign:(payload,seconds)=>token(env,payload,seconds)});
  if(Object.values(REMOTE_PATHS).includes(path)){const c=path===REMOTE_PATHS.connect?null:await claims(req,env,"user");return routeRemote(req,env,sql,c)}
  if(path===REMOTE_DEVICE_PATH){const c=await claims(req,env,"user");if(!c)return fail("unauthorized",401);return remoteDeviceControl(req,sql,c,id=>invalidateRemote(env,c.sub,id))}

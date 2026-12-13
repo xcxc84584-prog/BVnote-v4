@@ -1,12 +1,12 @@
-import {CORE} from "./linkcore.js?v=0134";
-import {directoryPage} from "./table-directory-index.js?v=0134";
-import {TableSelection} from "./table-directory/selection.js?v=0134";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0134";
+import {CORE} from "./linkcore.js?v=0135";
+import {directoryPage} from "./table-directory-index.js?v=0135";
+import {TableSelection} from "./table-directory/selection.js?v=0135";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0135";
 const C=CORE.repositories.tableDirectory;
 const element=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const button=(text,fn,cls)=>{const b=element("button",cls,text);b.type="button";b.onclick=fn;return b};
 const pathOf=path=>path.map(r=>r.id).join("/");
-export function initTableDirectory({study=()=>false,t,record,ensure,open,onNavigate,onState,canNavigate,canManage,onMode,edit,remove,move}){
+export function initTableDirectory({mapRow=()=>false,study=()=>false,t,record,ensure,open,onNavigate,onState,canNavigate,canManage,onMode,edit,remove,move}){
  const host=element("section","repoTableDirectory");host.hidden=true;host.id="repoTableDirectory";
  const nav=element("div","repoTableBreadcrumb"),head=element("div","repoTableHead"),viewport=element("div","repoTableViewport"),canvas=element("div","repoTableCanvas"),status=element("p","repoTableStatus");
  nav.setAttribute("role","navigation");viewport.tabIndex=0;viewport.setAttribute("role","region");status.setAttribute("role","status");
@@ -51,9 +51,9 @@ export function initTableDirectory({study=()=>false,t,record,ensure,open,onNavig
  // stay unchanged. A new query, navigation or edit invalidates the key.
  let renderedSlice;
  function clearRows(){renderedSlice=null;ready=false;canvas.replaceChildren();canvas.style.height="0px";total=0;onState?.()}
- function row(r,i){const line=element("div","repoTableRow");line.dataset.id=r.id;line.dataset.rank=String(i);line.style.top=i*C.rowPx+"px";const name=element("span","repoTableName"),icon=element("span","repoTableIcon");icon.setAttribute("aria-hidden","true");icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4Z"/></svg>';if(study())icon.querySelector("path").setAttribute("d","M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4H6v4m6-4h6v4");name.append(icon,management?element("span","repoTablePlainName",r.name):button(r.name,()=>open(r),"repoTableLink"));const type=element("span","",study()?"MAP":t("tableChat")),items=element("span","repoTableItems");
+ function row(r,i){const line=element("div","repoTableRow");line.dataset.id=r.id;line.dataset.rank=String(i);line.style.top=i*C.rowPx+"px";const name=element("span","repoTableName"),icon=element("span","repoTableIcon");icon.setAttribute("aria-hidden","true");icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4Z"/></svg>';if(study()||mapRow(r))icon.querySelector("path").setAttribute("d","M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4H6v4m6-4h6v4");name.append(icon,management?element("span","repoTablePlainName",r.name):button(r.name,()=>open(r),"repoTableLink"));const type=element("span","",study()||mapRow(r)?"Map":t("tableChat")),items=element("span","repoTableItems");
  if(management==="edit"){const b=button("✎",()=>void runManagement(C.events.edit,()=>edit(r)),"repoTableExpand");b.setAttribute("aria-label",t("manageEdit")+" "+r.name);items.append(b)}
- else if(management||study()){items.textContent=String(r.childCount+(study()?1:0))}
+ else if(management||study()||mapRow(r)){items.textContent=String(r.childCount+(study()||mapRow(r)?1:0))}
  else {const link=button(String(r.childCount)+" ›",()=>navigate([...path,{id:r.id,name:r.name}]),"repoTableExpand");link.setAttribute("aria-label",t("tableItems")+" "+r.name);items.append(link)}
  if(management==="delete"||management==="move"){const cell=element("span","repoTablePick"),check=element("input","");check.type="checkbox";check.setAttribute("aria-label",r.name);check.checked=selection.has(r.id);check.onchange=()=>pick(r,i);cell.append(check);if(management==="move"){const grip=button("⋮",()=>{},"repoTableGrip");grip.setAttribute("aria-label",t("manageMove")+" "+r.name);grip.onpointerdown=e=>startDrag(e,r,i);cell.append(grip)}line.append(cell)}
  line.append(name,type,items);return line}

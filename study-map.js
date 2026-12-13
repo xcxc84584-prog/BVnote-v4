@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0134";
-import {limits as C,zoomAt,arrange,isAttachment,nodePosition} from "./study-model.js?v=0134";
-import {fileIcon} from "./workspace.js?v=0134";
+import {CORE} from "./linkcore.js?v=0135";
+import {limits as C,zoomAt,arrange,isAttachment,nodePosition} from "./study-model.js?v=0135";
+import {fileIcon} from "./workspace.js?v=0135";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -402,6 +402,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  resize();if(!restored)center(true);cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
  return {get busy(){return busy},
+  async external(fn){
+   if(disposed||!host.hidden||busy||!active())throw Error("unavailable");
+   busy=true;
+   try{return await fn(store)}
+   finally{busy=false;undo=null;if(appearance)appearance.dirty=true}
+  },
   suspend(){
    refreshId++;close();finish(true);
    appearance={lang:document.documentElement.lang,style:document.documentElement.style.cssText,ratio:devicePixelRatio,dirty:!!armed||!!frame};
