@@ -22,15 +22,15 @@ async function metadata(dir,repo){
 }
 // Each live chat manifest is authoritative. The separate graph only stores
 // presentation and links. Missing positions recover as children of the root.
-export async function studyStore(root,owner,row,active,progress=()=>{}){
- const {scope,dir,data,children}=await readChildSnapshot(root,owner,row.id,dir=>{
+export async function studyStore(root,owner,row,active,progress=()=>{},cachedChildren=null){
+ const {scope,dir,data,children,row:verifiedRow}=await readChildSnapshot(root,owner,row.id,dir=>{
   if(!active())throw Error("mismatch");
   progress(2);
   return metadata(dir,row.id);
- });
+ },cachedChildren);
  progress(3);
  const key=JSON.stringify([repositoryStorageIdentity(root,owner),row.id]);
- const rows=new Map([row,...children,...attachmentRows(data)].map(r=>[r.id,r]));
+ const rows=new Map([verifiedRow,...children,...attachmentRows(data)].map(r=>[r.id,r]));
  let graph=reconcile([...rows.values()],data);
 
  const check=()=>{if(!active())throw Error("mismatch")};
@@ -119,16 +119,17 @@ export async function studyStore(root,owner,row,active,progress=()=>{}){
   await patchDirectory(id===row.id?"":row.id,"update",changed);
  }
  async function refresh(valid){
-  const [data,children]=await Promise.all([metadata(dir,row.id),listRepositories(scope,owner,false,{readOnly:true})]);
+  const {data,children,row:latestRoot,dir:latestDir}=await readChildSnapshot(root,owner,row.id,d=>metadata(d,row.id));
+  if(dir.isSameEntry&&!await dir.isSameEntry(latestDir))throw Error("mismatch");
   if(!valid())return false;
   const attachments=attachmentRows(data);
   if((data.revision||0)===graph.revision&&rows.size===children.length+attachments.length+1&&
-   children.every(r=>rows.get(r.id)?.name===r.name&&rows.get(r.id)?.updatedAt===r.updatedAt))return false;
-  const latest=[rows.get(row.id),...children,...attachments];
+   [latestRoot,...children].every(r=>rows.get(r.id)?.name===r.name&&rows.get(r.id)?.updatedAt===r.updatedAt))return false;
+  const latest=[latestRoot,...children,...attachments];
   const next=reconcile(latest,data);
   rows.clear();for(const item of latest)rows.set(item.id,item);
   graph=next;
   return true;
  }
- return {key,scope,rows,refresh,get graph(){return graph},commit,add,remove,rename,addAttachment,readAttachment};
+ return {key,scope,rows,refresh,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,readAttachment};
 }
