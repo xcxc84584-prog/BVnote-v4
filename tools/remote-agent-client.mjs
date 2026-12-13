@@ -22,7 +22,7 @@ export function createRemoteClient({endpoint,owner,deviceId,credential,call,reco
    let result;try{result=JSON.stringify({version:C.version,type:"result",id:m.id,ok,value})}catch{ok=false}
    if(!result||new TextEncoder().encode(result).length>C.maxMessageBytes){ok=false;result=JSON.stringify({version:C.version,type:"result",id:m.id,ok:false,value:{error:"result_too_large"}})}
    try{ws.send(result)}catch{ws.close();return}
-   emit("remote_agent_task",{trace:m.id,ok,durationMs:Date.now()-start,bytes:new TextEncoder().encode(result).length});
+   const durationMs=Date.now()-start,bytes=new TextEncoder().encode(result).length;emit("remote_agent_task",{trace:m.id,operation:m.operation,ok,durationMs,bytes,KBps:durationMs>0?Math.round(bytes/1024*1000/durationMs):null,active,capacity:C.maxPending});
   });
   ws.addEventListener("error",()=>{try{ws.close()}catch{}});
   ws.addEventListener("close",event=>{if(socket!==ws)return;socket=null;clearInterval(heartbeat);emit("remote_agent_disconnected");onDisconnect();if(event.code===1008){closed=true;return}schedule()});
