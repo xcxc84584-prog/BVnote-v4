@@ -21,7 +21,7 @@ const definitions={
  map_create_attachment:"parent_id filename content",map_read_attachment:"node_id offset? limit?"
 };
 export const isMap=name=>name.startsWith("map_");
-export const permission=name=>name==="map_delete_node"?"trash":/^map_(info|list_nodes|get_node|list_messages|read_attachment)$/.test(name)?"read":"write";
+export const permission=name=>name==="map_delete_node"?"trash":/^(map_(info|list_nodes|get_node|list_messages|read_attachment)|agent_(status|context|list)|task_(board_info|list|get|result))$/.test(name)?"read":"write";
 export const tools=Object.entries(definitions).map(([name,fields])=>{
  const keys=fields?fields.split(" "):[];
  if(isMap(name))keys.unshift("operation_id");
@@ -56,6 +56,7 @@ function validate(name,args){
 }
 export function applyBoard(board,actor,name,args={},now=Date.now()){
  validate(name,args);
+ if(board.mapOnly&&["agent_trigger","agent_set_level","task_publish"].includes(name))throw Error("collaboration_required");
  const tasks=board.tasks??=[];
  board.revision??=0;
  const touch=t=>{t.revision=++board.revision;t.updated=now};
@@ -72,7 +73,7 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  const mcpRecentlySeen=board.mcpSeen!=null&&now-board.mcpSeen<C.offline;
  const counts=()=>tasks.reduce((a,t)=>{a[t.state]=(a[t.state]||0)+1;return a},{});
  if(["agent_list","agent_context","agent_status","task_board_info"].includes(name)){
-  return {online,mcpRecentlySeen,revision:board.revision,level:board.level,map:board.map,scope:board.scope,
+  return {online,mcpRecentlySeen,revision:board.revision,level:board.level,map:board.map,mapOnly:board.mapOnly===true,scope:board.scope,
    counts:counts()};
  }
  if(name==="task_list"){
@@ -98,7 +99,7 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  if(name==="task_claim"){
   const score=t=>t.priority+Math.floor((now-t.created)/C.age);
   const task=tasks.filter(t=>t.state==="PENDING"&&(!args.task_id||args.task_id===t.id)&&
-   (!actor.workOnly||t.name==="task_publish")&&
+   (!board.mapOnly||isMap(t.name))&&(!actor.workOnly||t.name==="task_publish")&&
    (t.name==="task_publish"||actor.host&&(!isMap(t.name)||board.map)))
    .sort((a,b)=>score(b)-score(a)||a.created-b.created)[0];
   if(!task)return {task:null};

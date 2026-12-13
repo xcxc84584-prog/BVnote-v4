@@ -26,23 +26,35 @@ const labels={
  recent:["近期有 MCP 回應","Recent MCP activity","Activité MCP récente","最近の MCP 応答","Actividad reciente de MCP","हाल की MCP गतिविधि"],
  solo:["未偵測到近期 MCP 回應，可自行執行","No recent MCP response; self-execution available","Pas de réponse MCP récente ; exécution autonome","最近の MCP 応答なし・単独実行可能","Sin respuesta MCP reciente; ejecución autónoma","हाल की MCP प्रतिक्रिया नहीं; स्वयं चलाएँ"],
  previous:["上一頁","Previous","Précédent","前へ","Anterior","पिछला"],
+ mapJoin:["連接 MAP","Connect MAP","Connecter MAP","MAP に接続","Conectar MAP","MAP जोड़ें"],
+ mapLeave:["中斷 MAP 連線","Disconnect MAP","Déconnecter MAP","MAP 接続解除","Desconectar MAP","MAP डिस्कनेक्ट करें"],
+ mapOnline:["MAP 已連接","MAP connected","MAP connecté","MAP 接続済み","MAP conectado","MAP जुड़ा है"],
+ mapChoose:["請選擇當前 MCP 授權","Select the current MCP grant","Sélectionnez l’autorisation MCP","現在の MCP 認可を選択","Selecciona la autorización MCP","वर्तमान MCP अनुमति चुनें"],
+ mapHint:["MAP 連線不會啟用付費 Agent。付費協作須另外啟用。","MAP connection does not enable paid Agent calls. Enable collaboration separately.","La connexion MAP n’active pas les appels payants. Activez la collaboration séparément.","MAP 接続では有料 Agent を有効にしません。協力は別途有効にしてください。","La conexión MAP no activa llamadas de pago. Activa la colaboración por separado.","MAP कनेक्शन सशुल्क Agent चालू नहीं करता। सहयोग अलग से चालू करें।"],
+ mapUnavailable:["請配對當前 MAP 並確認 MCP 讀取與執行授權。","Pair the current MAP and verify MCP read and execute permissions.","Associez la carte et vérifiez les droits MCP de lecture et d’exécution.","現在の MAP をペアリングし、MCP の読み取り・実行権限を確認してください。","Vincula el MAP y verifica los permisos MCP de lectura y ejecución.","MAP जोड़ें और MCP पढ़ने व निष्पादन की अनुमति जाँचें।"],
+ pairError:["連線失敗","Connection failed","Échec de connexion","接続失敗","Error de conexión","कनेक्शन विफल"],
  next:["下一頁","Next","Suivant","次へ","Siguiente","अगला"]
 };
 const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
 export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host}){
  const trigger=el("button"),dialog=el("dialog"),head=el("div"),title=el("h2"),close=el("button","×"),hint=el("p"),grant=el("select"),toggle=el("button"),list=el("div"),refresh=el("button"),status=el("p"),summary=el("small"),pages=el("div"),prev=el("button"),next=el("button"),pageLabel=el("span");
- trigger.type="button";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
- document.getElementById("wsAgentResponseToggle").closest("label").after(trigger);
+ trigger.type="button";trigger.id="wsAgentTaskBoard";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
+ const rematch=document.getElementById("wsAgentRematch"),actions=el("div");actions.className="wsAgentMatchActions";rematch.before(actions);actions.append(trigger,rematch);actions.parentElement.classList.add("wsAgentMatchRow");
  pages.className="aciPages";pages.append(prev,pageLabel,next);dialog.append(head,hint,grant,toggle,status,summary,list,pages,refresh);document.body.append(dialog);
- let session=null,items=[],loading=false,listSignature="",recoveryDrafts=new Map(),cursor=0,total=0,boardInfo={};
+ let session=null,items=[],loading=false,listSignature="",recoveryDrafts=new Map(),cursor=0,total=0,boardInfo={},lastError="",epoch=0,closing=Promise.resolve(),autoTimer=null,suppressed=null,autoChecking=false;
+ const preferred=new Map(),mapJoin=el("button");mapJoin.type="button";toggle.before(mapJoin);
+ const matched=(c,m)=>!!c.user&&!!c.localRoot&&!!m&&!featureDenial("collaboration",c.accountAccess)&&selectedAgentRepo(c)?.ids.join("/")===m.path;
+ const mapReady=(c,m)=>matched(c,m)&&c.study&&host.mapAvailable();
+ const identity=(c,m)=>JSON.stringify([repositoryStorageIdentity(c.localRoot,c.user.sub),m.ids]);
  const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&!featureDenial("collaboration",context().accountAccess)&&
-  host.enabled()&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
+  (s.mapOnly?host.mapAvailable():host.enabled())&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
  function paint(){
   trigger.textContent=title.textContent=word("board");close.setAttribute("aria-label",t("close"));
-  toggle.textContent=word(session?"leave":"join");refresh.textContent=word("refresh");hint.textContent=word("hint");
-  grant.setAttribute("aria-label",word("board"));grant.hidden=!!session;toggle.disabled=loading||!session&&!grant.value;
-  status.textContent=session?session.match.names.join(" / ")+" · L"+host.level():!grant.value?word("unavailable"):"";
+  toggle.textContent=word(session&&!session.mapOnly?"leave":"join");refresh.textContent=word("refresh");hint.textContent=(context().study?word("mapHint")+" ":"")+word("hint");
+  mapJoin.textContent=word(session?.mapOnly?"mapLeave":"mapJoin");mapJoin.hidden=!!session&&!session.mapOnly||!mapReady(context(),match());mapJoin.disabled=loading||!session&&!grant.value;
+  grant.setAttribute("aria-label",word("board"));grant.hidden=!!session;toggle.disabled=loading||session?.mapOnly&&!host.enabled()||!session&&(!grant.value||!host.enabled());
+  status.textContent=lastError?word("pairError")+" · "+lastError:session?session.match.names.join(" / ")+" · "+(session.mapOnly?word("mapOnline"):"L"+host.level()):grant.options.length>1&&!grant.value?word("mapChoose"):!grant.value?word(context().study?"mapUnavailable":"unavailable"):"";
   summary.hidden=!session;summary.textContent=word(boardInfo.mcpRecentlySeen?"recent":"solo");
   pages.hidden=!session||total<=C.page;prev.textContent=word("previous");next.textContent=word("next");prev.disabled=cursor===0;next.disabled=cursor+C.page>=total;
   pageLabel.textContent=new Intl.NumberFormat(document.documentElement.lang).format(Math.min(cursor+1,total))+"–"+new Intl.NumberFormat(document.documentElement.lang).format(Math.min(cursor+C.page,total))+" / "+new Intl.NumberFormat(document.documentElement.lang).format(total);
@@ -69,19 +81,19 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    return line;
   }));
  }
- async function post(user,path,body){
+ async function post(user,path,body,method="POST"){
   const credential=await loginCredential(user.sub);
   if(!credential?.token||context().user!==user)throw Error("unauthorized");
   const started=performance.now(),chainId=crypto.randomUUID();
-  const r=await loggedFetch("aci",CORE.apiOrigin+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},body:JSON.stringify(body),signal:AbortSignal.timeout(C.timeout),redirect:"error",cache:"no-store"},{chainId});
+  const r=await loggedFetch("aci",CORE.apiOrigin+path,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},...(method==="POST"?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(C.timeout),redirect:"error",cache:"no-store"},{chainId});
   const data=await r.json(),ok=r.ok&&!data.error;
   const bytes=new TextEncoder().encode(JSON.stringify(data)).length,ms=performance.now()-started;
   record(ok?"ui":"error","aci.request",{chainId,operation:body.name,ok,status:r.status,durationMs:Math.round(ms),bytesIn:bytes,KBps:ms>0?Math.round(bytes/ms):undefined});
-  if(!ok)throw Error("unavailable");return data;
+  if(!ok)throw Error(typeof data.error==="string"?data.error:"unavailable");return data;
  }
  async function request(s,name,args={},workOnly=false){
   if(!valid(s))throw Error("unpaired");
-  const result=await post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,map:s.map,level:host.level(),name,args,...(workOnly?{workOnly:true}:{})});
+  const result=await post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,map:s.map,mapOnly:s.mapOnly,level:host.level(),name,args,...(workOnly?{workOnly:true}:{})});
   if(!valid(s))throw Error("unpaired");
   return result;
  }
@@ -142,10 +154,11 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   await Promise.allSettled(claims.map(ref=>request(s,"task_uncertain",{...ref,result:"turn_ended_without_result"})));
  }
  function stop(){
+  epoch++;clearTimeout(autoTimer);autoTimer=null;
   const s=session;session=null;items=[];cursor=total=0;boardInfo={};recoveryDrafts.clear();grant.replaceChildren();
   if(s){
    clearTimeout(s.timer);clearInterval(s.beat);clearInterval(s.modelBeat);s.claims.clear();host.abort();
-   void post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,name:"disconnect"}).catch(()=>{});
+   closing=closing.then(()=>s.connecting?.catch(()=>{})).then(()=>post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,map:s.map,mapOnly:s.mapOnly,name:"disconnect"})).catch(()=>{});
   }
   paint();
  }
@@ -171,37 +184,74 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    }
    if(dialog.open)await update();
    if(valid(s))s.timer=setTimeout(()=>poll(s),C.poll);else if(s===session)stop();
-  }catch{if(s===session)stop()}
+  }catch(e){
+   if(s!==session)return;lastError=e.message;record("error","aci.poll.fail",{ok:false,code:e.message});
+   if(!valid(s)||["grant_revoked","forbidden","host_busy","unauthorized"].includes(e.message)){stop();return}
+   paint();s.timer=setTimeout(async()=>{if(s!==session)return;if(!valid(s)){stop();return}
+    try{s.connecting=request(s,"connect");await s.connecting;lastError="";void poll(s)}
+    catch(err){if(s===session){lastError=err.message;stop();if(s.mapOnly&&err.message==="host_busy")scheduleMap(C.offline)}}
+   },C.poll)
+  }
  }
  async function update(){
   if(session){const s=session,requested=cursor;const data=await request(s,"task_list",{cursor:requested,limit:C.page});if(s!==session||requested!==cursor)return;items=data.items;total=data.total??items.length;boardInfo=data;if(cursor>=total&&cursor>0){cursor=Math.max(0,Math.floor((total-1)/C.page)*C.page);return update()}}
   else{
    grant.replaceChildren();const c=context(),m=match();
-   if(c.user&&c.localRoot&&m&&!featureDenial("collaboration",c.accountAccess)&&host.enabled()&&selectedAgentRepo(c)?.ids.join("/")===m.path){
-    const {grants}=await post(c.user,CORE.agentAPI.grantsPath,{scope:"root"});
-    if(m!==match()||session)return;
-    for(const g of grants)if(["read","write","execute"].every(p=>g.permissions.includes(p)))grant.add(new Option(g.id.slice(0,8)+" · "+new Date(g.created_at).toLocaleString(),g.id));
+   if(matched(c,m)&&(host.enabled()||mapReady(c,m))){
+    const grants=(await eligible(c)).filter(g=>c.study||g.permissions.includes("write"));if(m!==match()||session)return;
+    if(grants.length>1)grant.add(new Option(word("mapChoose"),""));
+    for(const g of grants)grant.add(new Option(g.id.slice(0,8)+" · "+new Date(g.created_at).toLocaleString(),g.id));
+    const prior=preferred.get(identity(c,m));if(prior&&grants.some(g=>g.id===prior))grant.value=prior;
    }
   }
   paint();
  }
- toggle.onclick=async()=>{
-  if(session){stop();return}
-  const c=context(),m=match();if(!m||!grant.value||loading)return;
-  loading=true;paint();
+ async function eligible(c){
+  const data=await post(c.user,CORE.agentAPI.pluginMCP.oauth.status,{},"GET");
+  return (data.grants||[]).filter(g=>["read","execute"].every(p=>g.permissions?.includes(p)));
+ }
+ async function connect(c,m,id,mapOnly,explicit=false){
+  if(loading||session||!id||!matched(c,m)||!(mapOnly?mapReady(c,m):host.enabled()))return;
+  const ticket=++epoch;loading=true;lastError="";paint();let s;
   try{
-   await verifyAgentPath(c,m);
-   const key=JSON.stringify([repositoryStorageIdentity(c.localRoot,c.user.sub),m.ids]);
-   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
-   const s={claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:grant.value,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:c.study};
-   session=s;await request(s,"connect");void poll(s);
-  }catch{stop()}finally{loading=false;paint()}
- };
+   await closing;await verifyAgentPath(c,m);
+   const grants=await eligible(c),g=grants.find(x=>x.id===id);
+   if(!g||!mapOnly&&!g.permissions.includes("write"))throw Error("grant_revoked");
+   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity(c,m)));
+   if(ticket!==epoch||m!==match()||context().user!==c.user||context().localRoot!==c.localRoot||!matched(context(),m)||!(mapOnly?mapReady(context(),m):host.enabled()))return;
+   s={claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:id,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:!!c.study,mapOnly};
+   session=s;s.connecting=request(s,"connect");await s.connecting;
+   if(ticket!==epoch||!valid(s))return;
+   if(explicit)preferred.set(identity(c,m),id);
+   record("ui","aci.pair.ready",{ok:true,mapOnly});void poll(s);
+  }catch(e){if(ticket===epoch){lastError=e.message;record("error","aci.pair.fail",{ok:false,code:e.message});if(s&&s===session)stop();if(mapOnly&&e.message==="host_busy")scheduleMap(C.offline)}}
+  finally{loading=false;paint();if(ticket!==epoch&&match()!==m)scheduleMap()}
+ }
+ async function autoMap(){
+  const c=context(),m=match();if(autoChecking||session||loading||suppressed===m||!mapReady(c,m))return;autoChecking=true;
+  try{const grants=await eligible(c);if(m!==match()||session||loading||suppressed===m||!mapReady(context(),m))return;
+   const prior=preferred.get(identity(c,m)),id=grants.length===1?grants[0].id:grants.find(g=>g.id===prior)?.id;
+   if(id)await connect(c,m,id,true);else if(dialog.open)await update();
+  }catch(e){lastError=e.message;paint()}finally{autoChecking=false;if(m!==match())scheduleMap()}
+ }
+ function scheduleMap(delay=0){clearTimeout(autoTimer);autoTimer=setTimeout(()=>void autoMap(),delay)}
+ function syncMap(){if(session&&!valid(session))stop();if(!session)scheduleMap()}
+ async function switchMode(mapOnly){
+  const c=context(),m=match(),id=session?.grant||grant.value;if(loading||!id)return;
+  if(session?.mapOnly===mapOnly){suppressed=mapOnly?m:null;stop();if(!mapOnly)scheduleMap();else void update().catch(()=>paint());return}
+  if(!mapOnly&&!host.enabled())return;
+  if(session){if(!host.idle()||session.beat||session.claims.size){lastError="host_busy";paint();return}stop()}
+  suppressed=null;await connect(c,m,id,mapOnly,true);
+ }
+ toggle.onclick=()=>void switchMode(false);
+ mapJoin.onclick=()=>void switchMode(true);
+ grant.onchange=()=>paint();
+ for(const event of ["agentmainrepochange","agentchatmatchchange","agentrepositorysync","featureaccesschange","aiagentchange"])document.addEventListener(event,syncMap);
  prev.onclick=()=>{cursor=Math.max(0,cursor-C.page);void update().catch(stop)};
  next.onclick=()=>{if(cursor+C.page<total){cursor+=C.page;void update().catch(stop)}};
  refresh.onclick=()=>void update().catch(stop);
  close.onclick=()=>dialog.close();
  trigger.onclick=()=>{paint();dialog.showModal();void update().catch(stop)};
  document.addEventListener("localechange",paint);paint();
- return {stop(){if(dialog.open)dialog.close();stop()},map:()=>!!session?.map,active:()=>valid(session),call:modelCall,finishTurn};
+ return {stop(){if(dialog.open)dialog.close();stop()},sync:syncMap,disablePaid(){if(session&&!session.mapOnly)stop();scheduleMap()},map:()=>!!session?.map,active:()=>valid(session),paid:()=>valid(session)&&!session.mapOnly,call:modelCall,finishTurn};
 }

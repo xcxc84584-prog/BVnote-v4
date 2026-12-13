@@ -421,12 +421,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  resize();cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
  if(store.provisional)reconcileVisible();
- return {initializeViewport(){resize()},get busy(){return busy},
+ return {initializeViewport(){resize()},get busy(){return busy},get externalReady(){return !disposed&&!busy&&!verifying&&active()},
   async external(fn){
-   if(disposed||!host.hidden||busy||!active())throw Error("unavailable");
+   if(disposed||busy||verifying||!active())throw Error("unavailable");
    busy=true;
    try{return await fn(store)}
-   finally{busy=false;undo=null;if(appearance)appearance.dirty=true}
+   finally{busy=false;undo=null;if(appearance)appearance.dirty=true;if(!disposed&&!host.hidden){close();queue()}}
   },
   suspend(){
    refreshId++;verifying=false;delete host.dataset.verifying;close();finish(true);

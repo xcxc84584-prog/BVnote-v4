@@ -21,8 +21,9 @@ export async function hostRequest(req,env,sql,c){
  const access=await accountAccess(sql,c.sub);
  const reason=featureDenial("collaboration",access);if(reason)return fail(reason);
  const [grant]=await sql`SELECT g.permissions FROM cn_agent_grants g JOIN cn_drive_bindings d ON d.owner=g.owner AND d.scope=g.scope AND d.folder_id=g.folder_id WHERE g.owner=${c.sub} AND g.id=${b.grant}::uuid AND g.scope='root' AND (g.expires_at IS NULL OR g.expires_at>now())`;
- if(!["read","write","execute"].every(p=>grant?.permissions?.includes(p)))return fail("grant_revoked");
- return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true,workOnly:b.workOnly===true}});
+ if(b.mapOnly===true&&b.map!==true)return fail("invalid_arguments",400);
+ if(!(b.mapOnly===true?["read","execute"]:["read","write","execute"]).every(p=>grant?.permissions?.includes(p)))return fail("grant_revoked");
+ return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,mapOnly:b.mapOnly===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true,workOnly:b.workOnly===true}});
 }
 export async function mcpRequest(env,sql,c,name,args){
  if(!permitted(c,name)||!uuid(c.jti))return {status:403,data:{error:"forbidden"}};
@@ -33,7 +34,7 @@ export async function mcpRequest(env,sql,c,name,args){
 }
 // One binding per active grant. Never pick a new ROOT for a queued operation.
 export async function boardRequest(storage,req){
- const {name,args,actor,scope,map,level,permissions}=await req.json();
+ const {name,args,actor,scope,map,mapOnly,level,permissions}=await req.json();
  const started=Date.now();let outcome="error",code,taskId;
  try{
   const result=await storage.transaction(async tx=>{
@@ -41,7 +42,7 @@ export async function boardRequest(storage,req){
    let route=await tx.get("route");
    if(actor.host&&name==="connect"){
     if(route&&route.client!==actor.id&&route.until>now)throw Error("host_busy");
-    route={scope,client:actor.id,until:now+C.offline};
+    route={scope,client:actor.id,until:now+C.offline,mapOnly:mapOnly===true};
    }
    if(!route||actor.host&&(scope!==route.scope||route.client!==actor.id))throw Error("unpaired");
    const key="board:"+route.scope;
@@ -54,7 +55,8 @@ export async function boardRequest(storage,req){
    for(const t of tasks)if(!board.tasks.includes(t))await tx.delete(keyFor(t.id));
    if(actor.host){
     if(name==="disconnect"){await tx.delete("route");return {ok:true}}
-    board.map=map;board.level=level;board.seen=now;route.until=now+C.offline;await tx.put("route",route);
+    if((route.mapOnly===true)!==(mapOnly===true))throw Error("forbidden");
+    board.map=map;board.mapOnly=route.mapOnly===true;board.level=level;board.seen=now;route.until=now+C.offline;await tx.put("route",route);
    }else if(route.until<=now&&name!=="agent_status")throw Error("host_offline");
    if(isMap(name)&&!board.map)throw Error("not_map");
    if(actor.host&&isMap(name)&&!permissions.includes(permission(name)))throw Error("forbidden");
@@ -75,6 +77,6 @@ export async function boardRequest(storage,req){
   });
   outcome="ok";taskId=result.task?.id||result.id||args?.task_id;return Response.json(result);
  }catch(e){
-  code=e.message;return fail(["invalid_arguments","invalid_level","host_busy","host_offline","unpaired","unknown_task","stale_lease","forbidden","not_map","operation_conflict","unknown_dependency","board_full","lease_still_active"].includes(e.message)?e.message:"board_error",409);
+  code=e.message;return fail(["invalid_arguments","invalid_level","host_busy","host_offline","unpaired","unknown_task","stale_lease","forbidden","not_map","collaboration_required","operation_conflict","unknown_dependency","board_full","lease_still_active"].includes(e.message)?e.message:"board_error",409);
  }finally{console.info("aci_board",{operation:Object.hasOwn(catalog,name)?name:"route",outcome,taskId:typeof taskId==="string"&&uuid(taskId)?taskId:undefined,errorCode:code&&/^[a-z_]{1,64}$/.test(code)?code:undefined,durationMs:Date.now()-started})}
 }

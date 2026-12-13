@@ -67,14 +67,14 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function openTableChat(row){if(mapRow(row))return enterMap(row);if(study)return openMap(row);if(navBusy()||table.busy||table.management||!tableMode)return;const chain=beginInteraction(record,tableCfg.events.open),token=generation;let outcome="error";navigating=true;const loading=createAppLoadingScreen(t);loading.update(0,"studyStageVerify");loading.show();try{const target=await tableScope();if(token!==generation||!tableMode)return;scope=target.frames.length?target.current:null;parents=target.frames;rows=[row];selected=row.id;record("ui",tableCfg.events.open,{chainId:chain.chainId,depth:parents.length});loading.destroy();page("workspace");outcome="complete"}catch(e){record("error",tableCfg.events.open,{chainId:chain.chainId,code:errorCode(e)});status("failed")}finally{loading.destroy();navigating=false;finishInteraction(record,chain,outcome)}}
  async function toggleDirectory(target=!tableMode){if(study)return;if(navBusy()||table.busy||table.management||!loaded||mode||document.body.dataset.page!=="home"||target===tableMode)return false;const {root,user}=context();if(!root||!user)return false;const identity=repositoryStorageIdentity(root,user.sub),chain=beginInteraction(record,tableCfg.events.toggle);let outcome="error";navigating=true;try{if(target){const savedPath=parents.map(p=>({id:p.row.id,name:p.row.name}));tableMode=true;clearCardDirectory();scope=null;parents=[];selected=null;$("repoSearch").value="";render();if(!await table.bind(identity,savedPath)){tableMode=false;table.reset();await loadScope(root,user.sub);return false}}else{const path=table.path;tableMode=false;table.reset();restoreExpanded(identity);scope=null;parents=[];selected=null;let current=root;for(const part of path){const siblings=await listRepositories(current,user.sub,false,{readOnly:true}),row=siblings.find(x=>x.id===part.id);if(!row)break;const next=await childRepositoryScope(current,user.sub,row.id);parents.push({scope:parents.length?current:null,row,rows:siblings,search:"",y:0});current=next}scope=parents.length?current:null;await loadScope(current,user.sub)}saveTablePreference(identity);outcome="complete";record("ui",tableCfg.events.toggle,{chainId:chain.chainId,mode:tableMode?"table":"card"});return true}catch(e){record("error",tableCfg.events.toggle,{chainId:chain.chainId,code:errorCode(e)});status("failed");return false}finally{navigating=false;render();finishInteraction(record,chain,outcome)}}
  let packCreate=null;
- const workspace=initWorkspace({t,record,installBoard:agentStorage.installBoard,mapCommand:async(name,args,valid,append,invalidate)=>{
-  const target=parkedMap,root=study,owner=baseContext().user?.sub,current=selected;
-  const live=()=>valid()&&!!target&&target===parkedMap&&study===root&&baseContext().mapAllowed&&selected===current;
+ const workspace=initWorkspace({t,record,installBoard:agentStorage.installBoard,mapAvailable:()=>!!(map||parkedMap)&&!!studyRow&&baseContext().mapAllowed,mapIdle:()=>!(map||parkedMap)||!!(map||parkedMap).externalReady,mapCommand:async(name,args,valid,append,invalidate)=>{
+  const target=map||parkedMap,root=study,owner=baseContext().user?.sub,current=parkedMap?selected:null;
+  const live=()=>valid()&&!!target&&target===(map||parkedMap)&&study===root&&baseContext().mapAllowed&&(parkedMap?selected:null)===current;
   if(!live()||target.busy||protectCloudDelete()&&name==="map_delete_node")throw Error("unavailable");
   const {mapCommand}=await import("./map-agent.js?v=0135");
   return target.external(async store=>{
    await store.refresh(live);
-   if(!store.rows.has(current)||!live())throw Error("mismatch");
+   if(current&&!store.rows.has(current)||!live())throw Error("mismatch");
    return mapCommand({store,root,owner,current,valid:live,append,invalidate},name,args);
   });
  },aiConfig:agentStorage.aiConfig,workspaceContext:()=>agentStorage.workspaceContext(),onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!study&&(!parents.length||cfg.allowNestedSubRepositories),onPackCreate:openPackCreate});
@@ -165,6 +165,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
     page("home");
     const restored=map,chainId=crypto.randomUUID();
     map.resume(()=>{if(map===restored)record("ui","learning.map.ready",{chainId,nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)})});
+    agentStorage.watchChatMatch?.([studyRow],()=>{},false);
     agentStorage.workspaceRoute?.();syncMenuState();
    }catch{listStudy();status("failed");return}
    record("ui","learning.chat.return_map",{chainId:crypto.randomUUID(),nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)});
@@ -197,7 +198,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
      record("ui","learning.chat.navigate",{chainId,nodeId:r.id,repositoryId:row.id});
      page("workspace");
     }});
-   studyHeader();agentStorage.workspaceRoute?.();map.initializeViewport();progress.ready(false,row.id);
+   agentStorage.watchChatMatch?.([studyRow],()=>{},false);studyHeader();agentStorage.workspaceRoute?.();map.initializeViewport();progress.ready(false,row.id);
   }catch{progress.close();if(active()){listStudy();status("failed");record("error","learning.map.open",{ok:false})}}
   finally{navigating=false;syncMenuState()}
  }
@@ -214,9 +215,8 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function returnRoot(source="navigation"){
   if(study){
    if(navBusy())return;
-   if(source==="brand"&&map)listStudy();
-   else if(source==="brand"&&studyRow)void openMap(studyRow);
-   else void exitStudy();
+   if(document.body.dataset.page==="workspace"&&studyRow&&parkedMap){record("ui","learning.home.return_map",{source});void openMap(studyRow)}
+   else{record("ui","learning.home.return_root",{source});void exitStudy()}
    return;
   }
   const current=document.body.dataset.page;
