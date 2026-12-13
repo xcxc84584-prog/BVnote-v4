@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyBoard,config,levelForAgent,tools} from '../aci.js';
+import {applyBoard,config,levelForAgent,tools,collaborationTools} from '../aci.js';
 const m={id:'mcp',host:false},h={id:'api',host:true};
 function fixture(){
  const board={};
@@ -39,6 +39,26 @@ test('agents may take their own dependency tasks but cannot take a live lease',(
  assert.equal(run('task_claim').task.id,b.id);
 });
 
+test('model self-claim cannot take MAP or trigger leases, but delegated agents may publish work',()=>{
+ const {run}=fixture(),model={...h,workOnly:true};
+ const map=run('map_create_node',{operation_id:'map',parent_id:'root',name:'child'},h);
+ const p=run('task_publish',{operation_id:'work',prompt:'prepare'},h);
+ assert.equal(run('task_claim',{task_id:map.id},model).task,null);
+ assert.equal(run('task_claim',{},model).task.id,p.id);
+ assert.equal(run('task_claim',{},model).task,null);
+ assert.ok(collaborationTools(true,true).some(t=>t.name==='task_publish'));
+ assert.ok(collaborationTools(true,true).some(t=>t.name==='task_claim'));
+ assert.ok(!collaborationTools(true,true).some(t=>t.name==='agent_trigger'||t.name==='agent_set_level'));
+});
+test('cancelling running work preserves uncertainty and blocks stale completion',()=>{
+ const {run}=fixture();
+ const parent=run('task_publish',{operation_id:'work',prompt:'write'});
+ const child=run('task_publish',{operation_id:'after',prompt:'after',dependencies:parent.id});
+ const {task}=run('task_claim',{},h);
+ assert.equal(run('task_cancel',{task_id:task.id},h).state,'RECOVERY');
+ assert.throws(()=>run('task_complete',{task_id:task.id,lease_id:task.lease,result:'late'},h));
+ assert.equal(run('task_get',{task_id:child.id},h).state,'WAITING');
+});
 import {pluginMcp} from '../server/plugin-mcp.js';
 import {hostRequest,boardRequest} from '../server/aci-service.js';
 import {executeTask} from '../aci.js';
