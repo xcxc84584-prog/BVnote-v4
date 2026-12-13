@@ -77,10 +77,10 @@ export function arrange(nodes){
  for(const n of nodes)if(n.parent)children.get(n.parent).push(n);
  const order=[nodes[0]];order[0].y=0;
  for(const n of order)for(const child of children.get(n.id)){child.y=n.y+limits.gapY;order.push(child)}
- let x=0;
+ let x=0;const gap=nodes.some(isAttachment)?Math.max(limits.gapX,limits.attachmentWidth+limits.gapX-limits.width):limits.gapX;
  for(const n of order.reverse()){
   const group=children.get(n.id);
   if(group.length)n.x=(group[0].x+group.at(-1).x)/2;
-  else {n.x=x;x+=Math.max(limits.gapX,limits.attachmentWidth+limits.gapX-limits.width)}
+  else {n.x=x;x+=gap}
  }
 }
