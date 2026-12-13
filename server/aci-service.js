@@ -33,6 +33,7 @@ export async function mcpRequest(env,sql,c,name,args){
 // One binding per active grant. Never pick a new ROOT for a queued operation.
 export async function boardRequest(storage,req){
  const {name,args,actor,scope,map,level,permissions}=await req.json();
+ const started=Date.now();let outcome="error",code,taskId;
  try{
   const result=await storage.transaction(async tx=>{
    const now=Date.now();
@@ -70,8 +71,8 @@ export async function boardRequest(storage,req){
    await tx.put(key,{...header,ids:current.map(t=>t.id)});
    return result;
   });
-  return Response.json(result);
+  outcome="ok";taskId=result.task?.id||result.id||args?.task_id;return Response.json(result);
  }catch(e){
-  return fail(["invalid_arguments","invalid_level","host_busy","host_offline","unpaired","unknown_task","stale_lease","forbidden","not_map","operation_conflict","unknown_dependency","board_full"].includes(e.message)?e.message:"board_error",409);
- }
+  code=e.message;return fail(["invalid_arguments","invalid_level","host_busy","host_offline","unpaired","unknown_task","stale_lease","forbidden","not_map","operation_conflict","unknown_dependency","board_full","lease_still_active"].includes(e.message)?e.message:"board_error",409);
+ }finally{console.info("aci_board",{operation:Object.hasOwn(catalog,name)?name:"route",outcome,taskId:typeof taskId==="string"&&uuid(taskId)?taskId:undefined,errorCode:code&&/^[a-z_]{1,64}$/.test(code)?code:undefined,durationMs:Date.now()-started})}
 }
