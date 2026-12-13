@@ -155,3 +155,28 @@ test('MCP / CLI → authorized active host → single claimant → result; no au
  assert.equal(await executeTask(adjust,{setLevel:n=>n}),4);
  revoked=true;assert.equal((await browser("task_claim")).status,403);
 });
+
+test("MAP-only route reads MAP without paid Agent and cannot execute old paid work",async()=>{
+ const env={REMOTE_AGENT:fakeNamespace()},client=crypto.randomUUID(),grant=crypto.randomUUID();
+ const c={role:"plugin_mcp",sub:"owner",jti:grant,scope:"root",permissions:["read","execute"]};
+ const sql=async parts=>parts[0].includes("cn_users")?[{developer:false,member:false,blocked:false}]:[{permissions:c.permissions}];
+ const request=(path,body)=>new Request("https://example.org"+path,{method:"POST",body:JSON.stringify(body)});
+ const host=(name,args={},extra={})=>hostRequest(request(config.path,{name,args,map:true,mapOnly:true,level:7,client,grant,scope:"b".repeat(64),...extra}),env,sql,{sub:c.sub});
+ const mcp=(name,args={})=>pluginMcp(request(CORE.agentAPI.pluginMCP.apiPath,{name,arguments:args}),env,sql,c);
+ assert.equal((await mcp("map_info",{operation_id:"before"})).status,409);
+ assert.equal((await host("connect")).status,200);
+ assert.equal((await (await mcp("agent_status")).json()).mapOnly,true);
+ const q=await (await mcp("map_info",{operation_id:"read"})).json();
+ const {task}=await (await host("task_claim")).json();assert.equal(task.id,q.id);
+ assert.equal((await host("task_complete",{task_id:task.id,lease_id:task.lease,result:"map"})).status,200);
+ assert.equal((await (await mcp("task_result",{task_id:task.id})).json()).result,"map");
+ assert.equal((await mcp("map_create_node",{operation_id:"write",parent_id:"r",name:"x"})).status,403);
+ assert.equal((await host("connect",{},{mapOnly:false})).status,403);
+ assert.equal((await host("agent_status",{},{mapOnly:false})).status,403);
+ const {board,run}=fixture();board.map=true;
+ const old=run("agent_trigger",{operation_id:"old",prompt:"paid"});board.mapOnly=true;
+ assert.throws(()=>run("agent_trigger",{operation_id:"new",prompt:"paid"}),/collaboration_required/);
+ assert.throws(()=>run("agent_set_level",{operation_id:"level",level:7}),/collaboration_required/);
+ assert.throws(()=>run("task_publish",{operation_id:"work",prompt:"paid"}),/collaboration_required/);
+ assert.equal(run("task_claim",{},h).task,null);assert.equal(run("task_get",{task_id:old.id}).state,"PENDING");
+});
