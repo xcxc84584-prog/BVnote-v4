@@ -1,5 +1,5 @@
 import {CORE} from "./linkcore.js?v=0134";
-import {limits as C,zoomAt,arrange,withoutNode,isAttachment,nodePosition} from "./study-model.js?v=0134";
+import {limits as C,zoomAt,arrange,isAttachment,nodePosition} from "./study-model.js?v=0134";
 import {fileIcon} from "./workspace.js?v=0134";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
@@ -35,7 +35,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  let preview=null,miniTimer,miniActive=false;
  function nodeProgress(op,name,keys){
   clearTimeout(miniTimer);miniActive=true;mini.hidden=false;mini.dataset.state="working";miniBar.hidden=false;miniName.textContent=name;let step=-1;const deleting=op==="remove",title=deleting?"studyNodeDeleting":"studyNodeCreating";localize(miniTitle,title);miniBar.dataset.label=title;miniBar.setAttribute("aria-label",t(title));
-  const update=i=>{if(disposed||i<step)return;step=i;miniBar.value=Math.round(100*Math.min(i,keys.length)/keys.length);miniValue.textContent=miniBar.value+"%";localize(miniStage,keys[Math.min(i,keys.length-1)]);trace(events[op],{phase:"progress",stage:i,progress:miniBar.value})};update(0);
+  const update=i=>{if(disposed||i<step)return;step=i;miniBar.value=Math.round(100*Math.min(i,keys.length)/keys.length);miniValue.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent"}).format(miniBar.value/100);localize(miniStage,keys[Math.min(i,keys.length-1)]);trace(events[op],{phase:"progress",stage:i,progress:miniBar.value})};update(0);
   return {update,finish(ok){miniActive=false;if(disposed)return;if(ok)update(keys.length);mini.dataset.state=ok?"complete":"failed";localize(miniTitle,ok?(deleting?"studyNodeDeleted":"studyNodeCreated"):(deleting?"studyNodeDeleteFailed":"studyNodeCreateFailed"));miniValue.textContent=ok?"✓":"!";miniStage.textContent="";delete miniStage.dataset.t;miniBar.hidden=true;miniTimer=setTimeout(()=>{mini.hidden=true},ok?C.nodeNoticeSuccessMs:C.nodeNoticeFailureMs)}};
  }
  function createNode(op,input,parent,file=null){
@@ -110,7 +110,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  }
  function queue(){if(!frame)frame=requestAnimationFrame(draw)}
  function center(fit){
-  const {nodes}=store.graph;
+  const {nodes}=preview?.graph||store.graph;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
   for(const n of nodes){const [nw,nh]=dims(n);left=Math.min(left,n.x-nw/2);right=Math.max(right,n.x+nw/2);top=Math.min(top,n.y-nh/2);bottom=Math.max(bottom,n.y+nh/2)}
   v.s=fit?Math.max(C.min,Math.min(1,(w-C.margin)/(right-left),(h-C.margin)/(bottom-top))):1;
@@ -148,7 +148,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   },delay);
  }
  async function run(op,fn,form=false,pending=null,progressSpec=null){
-  if(busy||!active())return;
+  if(busy||!active()){if(form)throw Error("failed");return}
   const previousIds=progressSpec&&op!=="remove"?new Set(store.graph.nodes.map(n=>n.id)):null;
   refreshId++;busy=true;const began=performance.now();let progress=null,ok=false;
   try{
@@ -159,6 +159,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    await fn(progress?.update);if(disposed)return;
    if(op!=="layout")undo=null;
    if(previousIds){
+    preview=null;
     const n=store.graph.nodes.find(n=>!previousIds.has(n.id));
     if(n){
      const [nw,nh]=dims(n),x=n.x*v.s+v.x,y=n.y*v.s+v.y;
@@ -183,7 +184,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }
  }
  function remove(id){
-  return run("remove",progress=>store.remove(id,progress),false,{removedId:id},{name:byId(id).name,keys:["studyNodePrepare","studyNodeRemoveLinks","studyStageView"]});
+  return run("remove",progress=>store.remove(id,progress),false,{removedId:id,row:byId(id),graph:store.graph},{name:byId(id).name,keys:["studyNodePrepare","studyNodeRemoveLinks","studyStageView"]});
  }
  function renameNode(id,input){
   const row={...byId(id),name:input.name.trim()};
