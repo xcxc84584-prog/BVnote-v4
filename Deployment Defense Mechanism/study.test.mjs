@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {featureAllowed} from '../feature-access.js';
 import {CORE} from '../linkcore.js';
-import {words,zoomAt,reconcile,withoutNode,arrange,limits,isAttachment,attachmentRows} from '../study-model.js';
+import {words,zoomAt,reconcile,withoutNode,arrange,limits,isAttachment,attachmentRows,contextMenuPosition} from '../study-model.js';
 
 test('MAP and MCP are public independently of developer status and membership',()=>{
  for(const member of [true,false])for(const developer of [true,false])for(const blocked of [true,false]){
@@ -14,6 +14,18 @@ test('MAP and MCP are public independently of developer status and membership',(
   assert.equal(featureAllowed('mcpAgent',account),!blocked);
  }
  for(const group of Object.values(words))assert.ok(group.length===CORE.languages.length&&group.every(Boolean));
+});
+test('node menu anchors within desktop and offset narrow dock bounds',()=>{
+ const bounds={left:800,right:1200,top:80,bottom:700},size={width:210,height:250};
+ const a={left:850,right:930,top:160,bottom:200};
+ assert.deepEqual(contextMenuPosition(a,bounds,size),{x:938,y:160});
+ const b={left:1090,right:1180,top:640,bottom:680};
+ const p=contextMenuPosition(b,bounds,size);
+ assert.equal(p.x,872);assert.equal(p.y,444);
+ const narrow={left:870,right:1200,top:80,bottom:700};
+ const n={left:970,right:1100,top:100,bottom:150};
+ const q=contextMenuPosition(n,narrow,size);
+ assert.equal(q.y,158);assert.ok(q.x>=narrow.left&&q.x+size.width<=narrow.right);
 });
 test('pinch preserves focal point even at clamp',()=>{
  const v={x:10,y:20,s:1};
