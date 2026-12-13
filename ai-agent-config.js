@@ -64,7 +64,7 @@ export function initAiAgentConfig({t,record,context,loginCredential,recoverLogin
  const available=delegated?chatTools.filter(t=>["list_entries","search_entries","read_entry"].includes(t.name)):chatTools;
  const bridge={call(name,args){
   if(!current())throw agentError("cancelled");
-  if(Object.hasOwn(catalog,name)&&extras.some(t=>t.name===name))return board.call(name,args);
+  if(Object.hasOwn(catalog,name)&&extras.some(t=>t.name===name))return board.call(name,args,signal);
   if(delegated&&!available.some(t=>t.name===name))throw agentError("forbidden");
   return runtime.call(name,args);
  }};
