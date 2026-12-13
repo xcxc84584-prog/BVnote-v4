@@ -7,9 +7,9 @@ body[data-agent-workspace] #home,body[data-agent-workspace] #repoAgent,body[data
 .awHead,.awFooter,.awRow,.awTabs,.awCrumb{display:flex;align-items:center;gap:6px;min-width:0}
 .awHead,.awFooter,.awCrumb{padding:6px;border-bottom:1px solid var(--border)}
 .awHead strong,.awCrumb,.awRow>button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:start}
-.aw button,.awTools button{min-width:0;min-height:28px;padding:4px 6px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.aw button:hover,.aw button[aria-selected=true]{background:var(--hover)}
-.aw button:disabled{opacity:.5;cursor:default}
+.aw button:where(:not(.studyBoard button)),.awTools button{min-width:0;min-height:28px;padding:4px 6px;border:0;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.aw button:where(:not(.studyBoard button)):hover,.aw button:where(:not(.studyBoard button))[aria-selected=true]{background:var(--hover)}
+.aw button:where(:not(.studyBoard button)):disabled{opacity:.5;cursor:default}
 .awTree,.awEditor{overflow:auto;min-height:0;min-width:0;overscroll-behavior:contain}
 .awTree{flex:1}
 .awTree details{padding-inline-start:8px}
@@ -265,12 +265,10 @@ body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #rep
 .awToolsPage>button{width:100%;text-align:start}.awCapacityBox[hidden]{display:none!important}.awCapacityLabel{flex-wrap:wrap}.awCapacityLabel>span{min-width:0;overflow-wrap:anywhere}.awCapacityLabel output{white-space:nowrap}.awCapacityInput:focus-visible{outline:1px solid var(--text);outline-offset:3px}
 
 /* MAP shares the real mobile repository/chat dock, never the editor viewport. */
-body[data-agent-workspace] .awChatScroll[data-map-active=true]{overflow:hidden}
-body[data-agent-workspace] .awChatScroll[data-map-active=true] #home{display:none!important}
+body[data-agent-workspace] .awChatScroll:has(> #studyMap:not([hidden])){overflow:hidden}
+body[data-agent-workspace] .awChatScroll:has(> #studyMap:not([hidden])) :is(#home,#workspace){display:none!important}
 body[data-agent-workspace] .awChatScroll #studyMap{position:relative;inset:auto;flex:1 1 0;min-width:0;min-height:0;width:100%;height:100%;align-self:stretch;max-width:none}
 .awChatScroll #studyMap .studyTools{margin:0;padding-inline:0}
 .awChatScroll #studyMap .studyPopup{max-width:calc(100% - 16px)}
 
 .awChatScroll{position:relative}
-.studyDockLoading{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ws-panel-gap);padding:var(--ws-panel-padding);background:var(--bg);color:var(--text);text-align:center;overflow-wrap:anywhere}
-.studyDockLoading progress{width:min(80%,14rem);accent-color:var(--text)}
