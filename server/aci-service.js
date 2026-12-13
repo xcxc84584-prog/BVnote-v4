@@ -1,3 +1,4 @@
+import {featureDenial} from "../feature-access.js";
 import {catalog,config as C,applyBoard,isMap,permission} from "../aci.js";
 import {accountAccess} from "./account-lists.js";
 import {bounded} from "./agent-storage.js";
@@ -18,7 +19,7 @@ export async function hostRequest(req,env,sql,c){
  try{b=JSON.parse(new TextDecoder().decode(await bounded(req.body,C.maxBytes)))}catch{return fail("invalid_request",400)}
  if(!uuid(b?.grant)||!uuid(b.client)||typeof b.scope!=="string"||!/^[0-9a-f]{64}$/.test(b.scope)||typeof b.name!=="string")return fail("invalid_request",400);
  const access=await accountAccess(sql,c.sub);
- if(!access.developer||access.blocked)return fail("developer_required");
+ const reason=featureDenial("collaboration",access);if(reason)return fail(reason);
  const [grant]=await sql`SELECT g.permissions FROM cn_agent_grants g JOIN cn_drive_bindings d ON d.owner=g.owner AND d.scope=g.scope AND d.folder_id=g.folder_id WHERE g.owner=${c.sub} AND g.id=${b.grant}::uuid AND g.scope='root' AND (g.expires_at IS NULL OR g.expires_at>now())`;
  if(!["read","write","execute"].every(p=>grant?.permissions?.includes(p)))return fail("grant_revoked");
  return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true,workOnly:b.workOnly===true}});
@@ -26,7 +27,7 @@ export async function hostRequest(req,env,sql,c){
 export async function mcpRequest(env,sql,c,name,args){
  if(!permitted(c,name)||!uuid(c.jti))return {status:403,data:{error:"forbidden"}};
  const a=await accountAccess(sql,c.sub);
- if(a.blocked||!a.developer)return {status:403,data:{error:"developer_required"}};
+ const reason=featureDenial("collaboration",a);if(reason)return {status:403,data:{error:reason}};
  const r=await dispatch(env,c.sub,c.jti,{name,args,actor:{id:"mcp",host:false}});
  return {status:r.status,data:await r.json()};
 }
