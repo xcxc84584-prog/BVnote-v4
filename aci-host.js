@@ -50,14 +50,45 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   const r=await loggedFetch("aci",CORE.apiOrigin+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},body:JSON.stringify(body),signal:AbortSignal.timeout(C.timeout),redirect:"error",cache:"no-store"},{chainId});
   const data=await r.json(),ok=r.ok&&!data.error;
   const bytes=new TextEncoder().encode(JSON.stringify(data)).length,ms=performance.now()-started;
-  record(ok?"ui":"error","aci.request",{chainId,operation:body.name,ok,status:r.status,durationMs:Math.round(ms),bytesIn:bytes,KBps:ms>0?Math.round(bytes*1000/1024/ms):undefined});
+  record(ok?"ui":"error","aci.request",{chainId,operation:body.name,ok,status:r.status,durationMs:Math.round(ms),bytesIn:bytes,KBps:ms>0?Math.round(bytes/ms):undefined});
   if(!ok)throw Error("unavailable");return data;
  }
- async function request(s,name,args={}){
+ async function request(s,name,args={},workOnly=false){
   if(!valid(s))throw Error("unpaired");
-  const result=await post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,map:s.map,level:host.level(),name,args});
+  const result=await post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,map:s.map,level:host.level(),name,args,...(workOnly?{workOnly:true}:{})});
   if(!valid(s))throw Error("unpaired");
   return result;
+ }
+ // Execute an operation published by the current model turn without waiting
+ // for the idle-only background poller. The authoritative board still issues
+ // the lease; the model never obtains the lease for a privileged MAP command.
+ async function modelCall(name,args){
+  const s=session;
+  if(name==="task_claim")return request(s,name,args,true);
+  if(!name.startsWith("map_"))return request(s,name,args);
+  const queued=await request(s,name,args);
+  if(queued.state==="DONE")return queued;
+  if(queued.state!=="PENDING")return queued;
+  const {task}=await request(s,"task_claim",{task_id:queued.id});
+  if(!task)return request(s,"task_result",{task_id:queued.id});
+  const ref={task_id:task.id,lease_id:task.lease},started=performance.now();
+  let leaseLost=false;
+  const beat=setInterval(()=>request(s,"task_heartbeat",ref).catch(()=>{leaseLost=true}),C.poll);
+  try{
+   await verifyAgentPath(context(),s.match);await request(s,"task_heartbeat",ref);
+   if(!valid(s)||leaseLost)throw Error("unpaired");
+   const output=await host.mapCommand(task.name,task.args);
+   const result=(typeof output==="string"?output:JSON.stringify(output))?.slice(0,C.maxResult)||"ok";
+   if(leaseLost)throw Error("stale_lease");
+   const done=await request(s,"task_complete",{...ref,result});
+   record("ui","aci.self.claim",{chainId:task.id,operation:task.name,ok:true,durationMs:Math.round(performance.now()-started)});
+   return done;
+  }catch{
+   // A failed storage/transport operation may have committed; leave the lease
+   // for recovery rather than falsely claiming the mutation did not occur.
+   record("error","aci.self.claim",{chainId:task.id,operation:task.name,ok:false,durationMs:Math.round(performance.now()-started)});
+   return request(s,"task_result",{task_id:task.id});
+  }finally{clearInterval(beat)}
  }
  function stop(){
   const s=session;session=null;items=[];grant.replaceChildren();
@@ -119,5 +150,5 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  close.onclick=()=>dialog.close();
  trigger.onclick=()=>{paint();dialog.showModal();void update().catch(stop)};
  document.addEventListener("localechange",paint);paint();
- return {stop(){if(dialog.open)dialog.close();stop()},map:()=>!!session?.map,active:()=>valid(session),call:(name,args)=>request(session,name,args)};
+ return {stop(){if(dialog.open)dialog.close();stop()},map:()=>!!session?.map,active:()=>valid(session),call:modelCall};
 }
