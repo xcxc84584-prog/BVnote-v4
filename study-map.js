@@ -56,7 +56,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   board.classList.toggle("grid",v.grid);
   paintTools();
   scale.textContent=percent();
-  info.textContent=armed?t(armed.link?"studyTarget":"studyMove"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length;
+  info.textContent=armed?t(armed.link?"studyTarget":"studyMove"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
   for(const n of nodes){
    const pos=movePreview?.id===n.id?movePreview:n;
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
@@ -401,6 +401,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  document.addEventListener("pointerdown",outside);
  resize();if(!restored)center(true);cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
+ if(store.provisional)reconcileVisible();
  return {get busy(){return busy},
   async external(fn){
    if(disposed||!host.hidden||busy||!active())throw Error("unavailable");
@@ -423,7 +424,13 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    // The parked canvas retains pixels and node positions. ResizeObserver handles geometry changes.
    if(appearance.dirty||appearance.lang!==document.documentElement.lang||
       appearance.style!==document.documentElement.style.cssText||appearance.ratio!==devicePixelRatio)resize();
-   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";
+   reconcileVisible(onRefreshed);
+  },
+  back(){if(!popup.hidden)close();else if(!busy)list()},destroy(){
+  disposed=true;clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
+ }};
+ function reconcileVisible(onRefreshed=()=>{}){
+   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";queue();
    const began=performance.now(),valid=()=>!disposed&&!host.hidden&&ticket===refreshId&&active()&&!busy;
    // Reveal the retained canvas on the first frame; the full storage check is
    // outside the navigation critical path. Writes and node activation wait for it.
@@ -431,10 +438,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     let ok=false,changed=false;
     try{if(!valid())return;changed=await store.refresh(valid);if(changed&&valid()){undo=null;armed=null;close();queue()}ok=true}
     catch{if(valid()){trace("learning.map.restore",{ok:false});fail("failed")}}
-    finally{if(ticket===refreshId){verifying=false;delete host.dataset.verifying;trace("learning.map.reconcile",{ok,changed,durationMs:performance.now()-began})}}
+    finally{if(ticket===refreshId&&!disposed){verifying=false;delete host.dataset.verifying;queue();trace("learning.map.reconcile",{ok,changed,durationMs:performance.now()-began})}}
    },0)});
-  },
-  back(){if(!popup.hidden)close();else if(!busy)list()},destroy(){
-  disposed=true;clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
- }};
+ }
 }
