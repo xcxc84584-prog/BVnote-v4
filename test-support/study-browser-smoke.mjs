@@ -237,6 +237,11 @@ try{
  assert.equal(await page.locator(".studyBoard button").count(),2);
  assert.ok(await page.isVisible("#studyMap"));
  // Canvas is visible while the actual read lock is held, without permitting stale edits.
+ const grid=page.locator('[data-tool="studyGrid"]'),gridBefore=await grid.getAttribute("aria-pressed");
+ await grid.click();await page.waitForFunction(v=>document.querySelector('[data-tool="studyGrid"]').getAttribute("aria-pressed")!==v,gridBefore);
+ await page.locator(".studyBoard button").filter({hasText:"Limits"}).click();
+ assert.equal(await page.locator(".studyLoading[open],.wsOpening[open]").count(),0);
+ assert.equal(await page.locator("#studyMap[data-verifying=true]").count(),1);
  await releaseWrites();
  await page.waitForSelector("#studyMap:not([data-verifying])");
  const session=await page.context().newCDPSession(page);
@@ -407,9 +412,23 @@ try{
  times.sort((a,b)=>a-b);
  console.log("chat 30 P50/P95 ms",times[14],times[28]);
 
+ // Returning to the shared directory uses published JSON rows, not an OPFS rebuild.
+ await blockWrites();
  await page.click("#repoBrandHome");
  await row.waitFor();
  await page.getByText("General",{exact:true}).first().waitFor();
+ assert.equal(await page.locator(".cnLoadingScreen[open]").count(),0);
+ assert.ok(await page.evaluate(async()=>{
+  const suffix="?v="+fixture.version.replaceAll(".","");
+  const {storageIdentity,registeredStorageDescriptor}=await import("./storage-provider.js"+suffix);
+  const {directoryPage,directoryRootMatches}=await import("./table-directory-index.js"+suffix);
+  const descriptor=registeredStorageDescriptor(fixture.root);
+  const identity=storageIdentity({...descriptor,rootId:JSON.stringify(["combined",descriptor.rootId])});
+  const root=await directoryPage(identity,"",0,20),map=root.rows.find(x=>x.name==="Calculus");
+  const children=await directoryPage(identity,map.id,0,20);
+  return map.childCount===1&&children.total===1&&children.rows[0].name==="Limits"&&await directoryRootMatches(identity,new Set(root.rows.map(r=>r.id)));
+ }));
+ await releaseWrites();
  await page.click("#repoAdd");
  await page.click('button:has(span[data-t="repoAdd"])');
  await page.waitForSelector("#repoType:visible");
