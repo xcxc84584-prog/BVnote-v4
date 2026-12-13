@@ -61,6 +61,14 @@ async function releaseWrites(){
  await page.evaluate(()=>window.releaseLock());
  await page.waitForSelector("#studyMap:not([aria-busy])");
 }
+async function assertMiniProgress(title){
+ const panel=page.locator('.studyNodeProgress[data-state="working"]');
+ await panel.waitFor();
+ assert.equal(await panel.locator("strong").textContent(),title);
+ assert.equal(await page.locator(".cnLoadingScreen[open],#repoCreateDialog[open],#manageDeleteDialog[open],.studyAttachmentDialog[open]").count(),0);
+ assert.ok(await panel.evaluate(d=>{const r=d.getBoundingClientRect(),b=d.closest(".studyBoard").getBoundingClientRect();return getComputedStyle(d).pointerEvents==="none"&&r.left>=b.left&&r.left-b.left<24&&r.bottom<=b.bottom&&b.bottom-r.bottom<24&&getComputedStyle(document.querySelector("header")).visibility==="visible"}));
+ const grid=page.locator('[data-tool="studyGrid"]'),before=await grid.getAttribute("aria-pressed");await grid.click();assert.notEqual(await grid.getAttribute("aria-pressed"),before);await grid.click();
+}
 async function assertFullLoading(selector){
  const loading=page.locator(selector);
  await loading.waitFor();
@@ -121,9 +129,10 @@ try{
  await page.fill("#repoName","Limits");
  await blockWrites();
  await page.click("#repoSubmit");
- await assertFullLoading(".wsOperationProgress[open]");
+ await assertMiniProgress("Creating node");
+ await page.waitForSelector(".studyNodeCreating:disabled");
  await releaseWrites();
- await page.waitForSelector(".wsOperationProgress[open]",{state:"detached"});
+ await page.waitForSelector('.studyNodeProgress[data-state="complete"]');
  await page.waitForSelector(".studyBoard button:nth-of-type(2)");
  await page.click('[data-tool="studyArrange"]');
  await page.waitForSelector('[data-tool="studyArrange"][title="Undo layout"]');
@@ -198,16 +207,18 @@ try{
   if(action==="Rename"){
    assert.equal(await page.isVisible("#repoCreateDialog"),false);
    await releaseWrites();
-  }
+  }else await page.waitForSelector("#studyMap:not([aria-busy])");
  }
  await holdNode("Updated");
  await page.locator(".studyPopup button").filter({hasText:"Delete node"}).click();
  await page.waitForSelector("#manageDeleteDialog[open]");
  await blockWrites();
  await page.click("#manageDeleteApply");
- await page.waitForFunction(()=>document.querySelectorAll(".studyBoard button").length===2);
+ await assertMiniProgress("Deleting node");
+ await page.waitForSelector(".studyNodePending:disabled");
  assert.equal(await page.locator("#studyMap").getAttribute("aria-busy"),"true");
  await releaseWrites();
+ await page.waitForFunction(()=>document.querySelectorAll(".studyBoard button").length===2);
  // Create image as a single attachment node; no thumbnail or child chat.
  await page.click('[data-tool="studyFit"]');
  await holdNode("Calculus");
@@ -247,7 +258,17 @@ try{
  assert.equal(await page.locator(".studyFileChoose").textContent(),"更換文件");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
+ await page.evaluate(()=>{
+  const proto=FileSystemDirectoryHandle.prototype,original=proto.getDirectoryHandle;
+  let release;const gate=new Promise(resolve=>{release=resolve});
+  proto.getDirectoryHandle=async function(name,options){if(name==="study-attachments")await gate;return original.call(this,name,options)};
+  window.releaseAttachment=()=>{proto.getDirectoryHandle=original;release()};
+ });
  await page.locator(".studyAttachmentDialog button[type=submit]").click();
+ await assertMiniProgress("Creating node");
+ await page.waitForSelector(".studyNodeCreating.studyAttachment");
+ await page.evaluate(()=>window.releaseAttachment());
+ await page.waitForSelector("#studyMap:not([aria-busy])");
  const attachment=page.locator(".studyBoard button.studyAttachment");
  await attachment.waitFor();
  assert.ok(await attachment.evaluate(b=>{const r=b.getBoundingClientRect(),a=b.closest(".studyBoard").getBoundingClientRect();return r.left>=a.left-1&&r.right<=a.right+1&&r.top>=a.top-1&&r.bottom<=a.bottom+1}),"new attachment must be inside the viewport without manual fit");
@@ -386,10 +407,10 @@ try{
    rejectSave(Error("failed"));await rename;await tick();
    verify(child().textContent==="Child","rename rollback");
    await choose("studyDelete");
-   const deletion=remove();await tick();verify(!child(),"delete pending");
+   const deletion=remove();await tick();verify(child()?.disabled&&child().classList.contains("studyNodePending"),"delete pending");
    rejectSave(Error("failed"));await deletion;await tick();
    verify(child().textContent==="Child","delete rollback");
-   document.querySelector(".studyAttachmentDialog[open]").close();
+   verify(document.querySelector(".studyNodeProgress").dataset.state==="failed"&&!child().disabled,"delete failure restores node and shows notice");
    rollback.destroy();
   }
   for(const count of [100,1000]){
