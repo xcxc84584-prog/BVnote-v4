@@ -36,11 +36,12 @@ export const tools=Object.entries(definitions).map(([name,fields])=>{
   name==="agent_trigger"?"Start the paired API Key Agent asynchronously. Optional integer level 1–7. Poll task_result.":
   name==="agent_set_level"?"Set the active chat autonomy to L1–L7 when idle. L8 is user-only.":
   name==="task_publish"?"Publish shared work. Dependencies are comma-separated existing task IDs. Priority 0–9.":
-  name==="agent_message"?"Post an informational message without execution.":"Shared task board: "+name;
+  name==="agent_message"?"Post an informational message without execution.":
+  name==="task_claim"?"Atomically claim eligible shared work. API agents can claim task_publish work, including their own pending dependencies. Execute it within the current turn and report with its lease; never wait indefinitely for another agent.":"Shared task board: "+name;
  return {name,description,inputSchema:{type:"object",properties,required,additionalProperties:false}};
 });
 export const catalog=Object.fromEntries(tools.map(t=>[t.name,t]));
-const terminal=t=>["DONE","FAILED","CANCELLED","RECOVERY"].includes(t.state);
+const terminal=t=>["DONE","FAILED","CANCELLED"].includes(t.state);
 const summary=({lease,args,signature,...t})=>t;
 function validate(name,args){
  check(Object.hasOwn(catalog,name)&&args&&typeof args==="object"&&!Array.isArray(args));
@@ -95,6 +96,7 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  if(name==="task_claim"){
   const score=t=>t.priority+Math.floor((now-t.created)/C.age);
   const task=tasks.filter(t=>t.state==="PENDING"&&(!args.task_id||args.task_id===t.id)&&
+   (!actor.workOnly||t.name==="task_publish")&&
    (t.name==="task_publish"||actor.host&&(!isMap(t.name)||board.map)))
    .sort((a,b)=>score(b)-score(a)||a.created-b.created)[0];
   if(!task)return {task:null};
@@ -105,8 +107,10 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  const task=find(args.task_id);check(task,"unknown_task");
  if(name==="task_get"||name==="task_result")return summary(task);
  if(name==="task_cancel"){
-  check(!terminal(task)&&(actor.host||task.author===actor.id),"forbidden");
-  task.state="CANCELLED";delete task.lease;
+  check(!terminal(task)&&task.state!=="RECOVERY"&&(actor.host||task.author===actor.id),"forbidden");
+  // A live executor may already have committed a side effect. Do not report a
+  // clean cancellation until it is known that no work was performed.
+  task.state=task.state==="RUNNING"?"RECOVERY":"CANCELLED";delete task.lease;
  }else{
   check(task.state==="RUNNING"&&task.owner===actor.id&&task.lease===args.lease_id,"stale_lease");
   if(name==="task_report"){check(args.progress>=0&&args.progress<=100);task.progress=args.progress}
@@ -121,7 +125,7 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
 // No model-facing endpoint can start another paid turn or change autonomy.
 export function collaborationTools(map,delegated){
  return tools.filter(t=>!["agent_trigger","agent_set_level"].includes(t.name)&&
-  (!isMap(t.name)||map)&&(!delegated||!["task_publish","task_claim"].includes(t.name)));
+  (!isMap(t.name)||map));
 }
 export async function executeTask(task,host){
  const a=task.args;
