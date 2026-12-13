@@ -26,6 +26,12 @@ test('idempotent dispatch, one owner, expiry and unknown side effects',()=>{
  assert.throws(()=>run('task_complete',{task_id:a.id,lease_id:task.lease},h,11+config.lease));
  assert.equal(run('task_get',{task_id:a.id},h,12+config.lease).state,'RECOVERY');
 });
+test('presence is recent activity, not a guarantee of a connected MCP worker',()=>{
+ const {board,run}=fixture();board.seen=10;board.mcpSeen=10;
+ assert.equal(run('task_board_info',{},h,10).mcpRecentlySeen,true);
+ assert.equal(run('task_list',{},h,10+config.offline).mcpRecentlySeen,false);
+ assert.equal(run('task_list',{},h,10+config.offline).online,false);
+});
 test('agents may take their own dependency tasks but cannot take a live lease',()=>{
  const {run}=fixture();
  const a=run('task_publish',{operation_id:'p',prompt:'work'},h);
@@ -63,6 +69,7 @@ test('unknown result stays in recovery and retains blocked dependencies',()=>{
  const encoded=encodeTaskResult({data:'a'.repeat(config.maxResult*2)});
  assert.ok(encoded.length<=config.maxResult);
  assert.equal(JSON.parse(encoded).truncated,true);
+ assert.ok(encodeTaskResult("\u0000".repeat(config.maxResult*2)).length<=config.maxResult);
 });
 test('reconnect deduplicates operation across actors; only host may reconcile uncertain work',()=>{
  const {run}=fixture(),p={operation_id:'same-operation',prompt:'prepare'},another={id:'new-host',host:true};
