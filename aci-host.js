@@ -62,16 +62,17 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  // Execute an operation published by the current model turn without waiting
  // for the idle-only background poller. The authoritative board still issues
  // the lease; the model never obtains the lease for a privileged MAP command.
- async function modelCall(name,args){
-  const s=session;
+ async function modelCall(name,args,signal){
+  const s=session;if(signal?.aborted)throw Error("cancelled");
   if(name==="task_claim"){
    const result=await request(s,name,args,true);
    if(result.task){
     const ref={task_id:result.task.id,lease_id:result.task.lease};
+    if(signal?.aborted){await request(s,"task_release",ref);throw Error("cancelled")}
     s.claims.set(ref.task_id,ref);
     if(!s.modelBeat)s.modelBeat=setInterval(()=>{
      for(const [id,lease] of s.claims)void request(s,"task_heartbeat",lease).catch(()=>{
-      s.claims.delete(id);record("error","aci.lease.lost",{chainId:id,ok:false});
+      s.claims.delete(id);if(!s.claims.size){clearInterval(s.modelBeat);s.modelBeat=null}record("error","aci.lease.lost",{chainId:id,ok:false});
      });
     },C.poll);
    }
@@ -94,10 +95,10 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   const beat=setInterval(()=>request(s,"task_heartbeat",ref).catch(()=>{leaseLost=true}),C.poll);
   try{
    await verifyAgentPath(context(),s.match);await request(s,"task_heartbeat",ref);
-   if(!valid(s)||leaseLost)throw Error("unpaired");
-   const output=await host.mapCommand(task.name,task.args);
+   if(!valid(s)||leaseLost||signal?.aborted)throw Error("unpaired");
+   const output=await host.mapCommand(task.name,task.args,signal);
    const result=encodeTaskResult(output);
-   if(leaseLost)throw Error("stale_lease");
+   if(leaseLost||signal?.aborted)throw Error("stale_lease");
    const done=await request(s,"task_complete",{...ref,result});
    record("ui","aci.self.claim",{chainId:task.id,operation:task.name,ok:true,durationMs:Math.round(performance.now()-started)});
    return done;
