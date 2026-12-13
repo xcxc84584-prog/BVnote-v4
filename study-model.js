@@ -1,4 +1,4 @@
-export const limits=Object.freeze({loadingDelayMs:100,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
+export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
