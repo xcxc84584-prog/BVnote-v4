@@ -10,7 +10,7 @@ import {performanceController} from "./performance-controller.js?v=0135";
 import {perf} from "./performance-monitor.js?v=0135";
 import {PriorityScheduler} from "./priority-scheduler.js?v=0135";
 import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0135";
-import {scrollY,scrollTo,viewportBottom} from "./agent-workspace/dock-scroll.js?v=0135";
+import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0135";
 import {CORE} from "./linkcore.js?v=0135";
 import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0135";
 import {errorCode} from "./task-scheduler.js?v=0135";
@@ -40,14 +40,21 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  typeMenu.onkeydown=e=>{const i=options.indexOf(document.activeElement);if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeType(true)}else if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();options[e.key==="Home"?0:e.key==="End"?options.length-1:(i+(e.key==="ArrowDown"?1:-1)+options.length)%options.length].focus()}else if(e.key==="Tab")closeType()};
  document.addEventListener("pointerdown",e=>{if(!type.contains(e.target))closeType()});paintType();
  let study=null,map=null,studyRow=null,parkedMap=null,mapLoading=null;
+ function dockMapLoading(dock){
+  const host=document.createElement("div"),label=document.createElement("span"),bar=document.createElement("progress");
+  host.className="studyDockLoading";host.setAttribute("role","status");host.setAttribute("aria-live","polite");bar.max=100;
+  host.append(label,bar);let key="studyMapOpening";
+  const paint=()=>{label.textContent=t(key);bar.setAttribute("aria-label",t(key))};
+  return {update(value,next){key=next;bar.value=value;paint()},show(){dock.append(host);document.addEventListener("localechange",paint);paint()},destroy(){document.removeEventListener("localechange",paint);host.remove()}};
+ }
  function mapProgress(cached){
   mapLoading?.close();
-  const started=performance.now(),chainId=crypto.randomUUID(),screen=createAppLoadingScreen(t,"studyLoading"),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
+  const started=performance.now(),chainId=crypto.randomUUID(),dock=dockScrollHost(),screen=dock?dockMapLoading(dock):createAppLoadingScreen(t,"studyLoading"),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
   let frame,closed=false,stage=0;
   const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frame);screen.destroy();if(mapLoading===progress)mapLoading=null};
   const progress={close,update(i){if(closed||i<stage)return;stage=i;screen.update(i*25,keys[Math.min(i,keys.length-1)])},ready(cacheHit,nodeId){
    if(closed)return;progress.update(4);
-   frame=requestAnimationFrame(()=>{close();record("ui","learning.map.ready",{chainId,nodeId,cacheHit,durationMs:Math.round(performance.now()-started)})});
+   frame=requestAnimationFrame(()=>{close();record("ui","learning.map.ready",{chainId,nodeId,cacheHit,dock:!!dock,durationMs:Math.round(performance.now()-started)})});
   }};
   screen.update(0,keys[0]);screen.show();mapLoading=progress;
   return progress;
