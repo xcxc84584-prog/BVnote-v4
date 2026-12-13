@@ -65,8 +65,14 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 
 
 
-.repoNameRow:has(#repoType:not([hidden])){grid-template-columns:auto minmax(0,1fr) auto}
-#repoType{min-width:0;width:auto;font:inherit;border:1px solid var(--border);background:var(--panel,var(--bg));color:var(--text);border-radius:10px;padding:6px}
+.repoNameRow:has(#repoTypeWrap:not([hidden])){grid-template-columns:auto minmax(0,1fr) auto}
+#repoTypeWrap:not([hidden]){position:relative;align-self:stretch;display:flex;min-width:0}
+#repoType{display:flex;align-items:center;justify-content:space-between;gap:var(--repo-form-gap);min-width:0;min-height:0;padding:0 var(--repo-form-gap);font:inherit;font-size:16px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:var(--type-radius)}
+#repoType svg{width:var(--repo-form-icon);height:var(--repo-form-icon);flex:none}
+#repoTypeMenu:not([hidden]){position:absolute;left:0;bottom:calc(100% + var(--repo-form-gap));z-index:2;min-width:100%;display:grid;gap:var(--type-padding);padding:var(--type-padding);background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:var(--type-radius);box-shadow:0 4px 12px color-mix(in srgb,var(--text) 12%,transparent)}
+#repoTypeMenu button{min-height:var(--type-row);padding:0 var(--repo-form-gap);text-align:left;font:inherit;white-space:nowrap;border:1px solid transparent;background:transparent;border-radius:var(--type-radius)}
+#repoTypeMenu button[aria-checked=true]{background:var(--hover);border-color:var(--border)}
+#repoTypeMenu button:focus-visible{outline:1px solid var(--text)}
 .repoCard.mapCard::after{content:"Map";font-size:.8em}
 .aciBoard[open]{display:grid;gap:12px;width:min(92vw,440px);max-height:85dvh;overflow:auto;background:var(--panel,var(--bg));color:var(--text);padding:16px 16px max(16px,env(safe-area-inset-bottom));overflow-wrap:anywhere}
 .aciBoard>*{min-width:0;max-width:100%}
