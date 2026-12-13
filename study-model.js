@@ -30,6 +30,8 @@ export const words={
  studyOffline:["請先連接 Local Agent","Connect Local Agent first","Connectez Local Agent","Local Agent に接続してください","Conecta Local Agent","पहले Local Agent जोड़ें"],
  studyAttachment:["建立附件節點","Add attachment node","Ajouter une pièce jointe","添付ノードを作成","Añadir nodo adjunto","अटैचमेंट नोड जोड़ें"],
  studyChooseFile:["選擇文件","Choose file","Choisir un fichier","ファイルを選択","Elegir archivo","फ़ाइल चुनें"],
+ studyNoFile:["尚未選擇文件","No file selected","Aucun fichier sélectionné","ファイルが選択されていません","Ningún archivo seleccionado","कोई फ़ाइल नहीं चुनी गई"],
+ studyChangeFile:["更換文件","Change file","Changer de fichier","ファイルを変更","Cambiar archivo","फ़ाइल बदलें"],
  studySingleFile:["每個附件節點僅包含一個文件","One file per attachment node","Un fichier par nœud","添付ノードごとに1ファイル","Un archivo por nodo","प्रति नोड एक फ़ाइल"],
  studyAttachmentWarn:["刪除此附件節點及其文件？","Delete this attachment and file?","Supprimer ce nœud et son fichier ?","添付ノードとファイルを削除しますか？","¿Eliminar nodo y archivo?","नोड और फ़ाइल हटाएँ?"],
  studyUnsupported:["此文件類型不支援檢視，請下載","Preview unavailable; download the file","Aperçu indisponible ; téléchargez le fichier","プレビュー不可。ダウンロードしてください","Vista previa no disponible; descarga el archivo","पूर्वावलोकन उपलब्ध नहीं; डाउनलोड करें"],
