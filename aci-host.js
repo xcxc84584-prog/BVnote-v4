@@ -1,5 +1,5 @@
 import {CORE} from "./linkcore.js?v=0135";
-import {config as C,executeTask} from "./aci.js?v=0135";
+import {config as C,executeTask,encodeTaskResult} from "./aci.js?v=0135";
 import {loggedFetch} from "./journal.js?v=0135";
 import {repositoryStorageIdentity} from "./repositories.js?v=0135";
 const labels={
@@ -64,7 +64,25 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  // the lease; the model never obtains the lease for a privileged MAP command.
  async function modelCall(name,args){
   const s=session;
-  if(name==="task_claim")return request(s,name,args,true);
+  if(name==="task_claim"){
+   const result=await request(s,name,args,true);
+   if(result.task){
+    const ref={task_id:result.task.id,lease_id:result.task.lease};
+    s.claims.set(ref.task_id,ref);
+    if(!s.modelBeat)s.modelBeat=setInterval(()=>{
+     for(const [id,lease] of s.claims)void request(s,"task_heartbeat",lease).catch(()=>{
+      s.claims.delete(id);record("error","aci.lease.lost",{chainId:id,ok:false});
+     });
+    },C.poll);
+   }
+   return result;
+  }
+  if(["task_complete","task_fail","task_uncertain","task_release"].includes(name)){
+   const result=await request(s,name,args);
+   s.claims.delete(args.task_id);
+   if(!s.claims.size){clearInterval(s.modelBeat);s.modelBeat=null}
+   return result;
+  }
   if(!name.startsWith("map_"))return request(s,name,args);
   const queued=await request(s,name,args);
   if(queued.state==="DONE")return queued;
@@ -78,7 +96,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    await verifyAgentPath(context(),s.match);await request(s,"task_heartbeat",ref);
    if(!valid(s)||leaseLost)throw Error("unpaired");
    const output=await host.mapCommand(task.name,task.args);
-   const result=(typeof output==="string"?output:JSON.stringify(output))?.slice(0,C.maxResult)||"ok";
+   const result=encodeTaskResult(output);
    if(leaseLost)throw Error("stale_lease");
    const done=await request(s,"task_complete",{...ref,result});
    record("ui","aci.self.claim",{chainId:task.id,operation:task.name,ok:true,durationMs:Math.round(performance.now()-started)});
@@ -87,13 +105,19 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    // A failed storage/transport operation may have committed; leave the lease
    // for recovery rather than falsely claiming the mutation did not occur.
    record("error","aci.self.claim",{chainId:task.id,operation:task.name,ok:false,durationMs:Math.round(performance.now()-started)});
-   return request(s,"task_result",{task_id:task.id});
+   return request(s,"task_uncertain",{...ref,result:"operation_indeterminate"}).catch(()=>request(s,"task_result",{task_id:task.id}));
   }finally{clearInterval(beat)}
+ }
+ async function finishTurn(){
+  const s=session;if(!s)return;
+  const claims=[...s.claims.values()];s.claims.clear();clearInterval(s.modelBeat);s.modelBeat=null;
+  // Do not recycle unfinished model work without checking its side effects.
+  await Promise.allSettled(claims.map(ref=>request(s,"task_uncertain",{...ref,result:"turn_ended_without_result"})));
  }
  function stop(){
   const s=session;session=null;items=[];grant.replaceChildren();
   if(s){
-   clearTimeout(s.timer);clearInterval(s.beat);host.abort();
+   clearTimeout(s.timer);clearInterval(s.beat);clearInterval(s.modelBeat);s.claims.clear();host.abort();
    void post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,name:"disconnect"}).catch(()=>{});
   }
   paint();
@@ -113,8 +137,8 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
      await verifyAgentPath(context(),s.match);await heartbeat();
      if(!valid(s)||!host.idle())throw Error("busy");
      const output=await executeTask(task,host);
-     result=(typeof output==="string"?output:JSON.stringify(output))?.slice(0,C.maxResult)||"ok";
-    }catch{op="task_fail";result="operation_failed"}
+     result=encodeTaskResult(output);
+    }catch{op="task_uncertain";result="operation_indeterminate"}
     clearInterval(s.beat);await request(s,op,{...ref,result});
     record(op==="task_complete"?"ui":"error","aci.finish",{chainId:task.id,operation:task.name,ok:op==="task_complete"});
    }
@@ -142,7 +166,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    await verifyAgentPath(c,m);
    const key=JSON.stringify([repositoryStorageIdentity(c.localRoot,c.user.sub),m.ids]);
    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
-   const s={client:crypto.randomUUID(),grant:grant.value,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:c.study};
+   const s={claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:grant.value,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:c.study};
    session=s;await request(s,"connect");void poll(s);
   }catch{stop()}finally{loading=false;paint()}
  };
@@ -150,5 +174,5 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  close.onclick=()=>dialog.close();
  trigger.onclick=()=>{paint();dialog.showModal();void update().catch(stop)};
  document.addEventListener("localechange",paint);paint();
- return {stop(){if(dialog.open)dialog.close();stop()},map:()=>!!session?.map,active:()=>valid(session),call:modelCall};
+ return {stop(){if(dialog.open)dialog.close();stop()},map:()=>!!session?.map,active:()=>valid(session),call:modelCall,finishTurn};
 }
