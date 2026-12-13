@@ -46,15 +46,15 @@ export async function studyStore(root,owner,row,active){
   };
   return navigator.locks?navigator.locks.request(key,run):run();
  }
- async function add(input,parent){
+ async function add(input,parent,onProgress){
   const next=structuredClone(graph);
   const p=next.nodes.find(n=>n.id===parent);
   if(!p||isAttachment(p))throw Error("repoInvalid");
   let x=p.x,y=p.y+C.gapY;
   const taken=new Set(next.nodes.filter(n=>Math.abs(n.y-y)<C.height).map(n=>Math.round(n.x/C.gapX)));
-  while(taken.has(Math.round(x/C.gapX)))x+=C.gapX;
+  while(taken.has(Math.round(x/C.gapX))||next.nodes.some(n=>isAttachment(n)&&Math.abs(n.y-y)<C.attachmentHeight&&Math.abs(n.x-x)<(C.attachmentWidth+C.width)/2))x+=C.gapX;
   await commit(next,async()=>{
-   const chat=await createRepository(scope,owner,input);
+   const chat=await createRepository(scope,owner,input,onProgress);
    rows.set(chat.id,chat);
    next.nodes.push({id:chat.id,parent,x,y});
    return async()=>{await deleteRepositories(scope,owner,[chat.id]);rows.delete(chat.id)};
@@ -109,7 +109,7 @@ export async function studyStore(root,owner,row,active){
   const target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
    const name=String(input.name||"").trim();
-   if(!name||name.length>255||/[\\/\u0000-\u001f]/.test(name))throw Error("repoInvalid");
+   if(!name||name.length>255||name.includes("/")||name.includes(String.fromCharCode(92))||[...name].some(c=>c.charCodeAt(0)<32))throw Error("repoInvalid");
    const next=structuredClone(graph),n=next.nodes.find(n=>n.id===id);n.name=name;
    await commit(next);rows.set(id,n);return;
   }
