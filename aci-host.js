@@ -1,3 +1,4 @@
+import {featureDenial} from "./feature-access.js?v=0135";
 import {CORE} from "./linkcore.js?v=0135";
 import {config as C,executeTask,encodeTaskResult} from "./aci.js?v=0135";
 import {loggedFetch} from "./journal.js?v=0135";
@@ -35,7 +36,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  document.getElementById("wsAgentResponseToggle").closest("label").after(trigger);
  pages.className="aciPages";pages.append(prev,pageLabel,next);dialog.append(head,hint,grant,toggle,status,summary,list,pages,refresh);document.body.append(dialog);
  let session=null,items=[],loading=false,listSignature="",recoveryDrafts=new Map(),cursor=0,total=0,boardInfo={};
- const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&context().accountAccess?.developer&&
+ const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&!featureDenial("collaboration",context().accountAccess)&&
   host.enabled()&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
  function paint(){
   trigger.textContent=title.textContent=word("board");close.setAttribute("aria-label",t("close"));
@@ -176,7 +177,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   if(session){const s=session,requested=cursor;const data=await request(s,"task_list",{cursor:requested,limit:C.page});if(s!==session||requested!==cursor)return;items=data.items;total=data.total??items.length;boardInfo=data;if(cursor>=total&&cursor>0){cursor=Math.max(0,Math.floor((total-1)/C.page)*C.page);return update()}}
   else{
    grant.replaceChildren();const c=context(),m=match();
-   if(c.user&&c.localRoot&&m&&c.accountAccess?.developer&&host.enabled()&&selectedAgentRepo(c)?.ids.join("/")===m.path){
+   if(c.user&&c.localRoot&&m&&!featureDenial("collaboration",c.accountAccess)&&host.enabled()&&selectedAgentRepo(c)?.ids.join("/")===m.path){
     const {grants}=await post(c.user,CORE.agentAPI.grantsPath,{scope:"root"});
     if(m!==match()||session)return;
     for(const g of grants)if(["read","write","execute"].every(p=>g.permissions.includes(p)))grant.add(new Option(g.id.slice(0,8)+" · "+new Date(g.created_at).toLocaleString(),g.id));
