@@ -165,7 +165,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
     page("home");
     const restored=map,chainId=crypto.randomUUID();
     map.resume(()=>{if(map===restored)record("ui","learning.map.ready",{chainId,nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)})});
-    syncMenuState();
+    agentStorage.workspaceRoute?.();syncMenuState();
    }catch{listStudy();status("failed");return}
    record("ui","learning.chat.return_map",{chainId:crypto.randomUUID(),nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)});
    return;
@@ -197,7 +197,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
      record("ui","learning.chat.navigate",{chainId,nodeId:r.id,repositoryId:row.id});
      page("workspace");
     }});
-   studyHeader();progress.ready(false,row.id);
+   studyHeader();agentStorage.workspaceRoute?.();progress.ready(false,row.id);
   }catch{progress.close();if(active()){listStudy();status("failed");record("error","learning.map.open",{ok:false})}}
   finally{navigating=false;syncMenuState()}
  }
