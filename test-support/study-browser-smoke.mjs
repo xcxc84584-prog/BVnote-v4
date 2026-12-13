@@ -159,6 +159,7 @@ try{
  await page.locator(".studyAttachmentDialog button[type=submit]").click();
  const attachment=page.locator(".studyBoard button.studyAttachment");
  await attachment.waitFor();
+ assert.ok(await attachment.evaluate(b=>{const r=b.getBoundingClientRect(),a=b.closest(".studyBoard").getBoundingClientRect();return r.left>=a.left-1&&r.right<=a.right+1&&r.top>=a.top-1&&r.bottom<=a.bottom+1}),"new attachment must be inside the viewport without manual fit");
  assert.equal(await attachment.locator("svg text").textContent(),"PNG");
  assert.equal(await attachment.locator("img").count(),0);
  assert.ok((await attachment.textContent()).includes("sample.png"));
