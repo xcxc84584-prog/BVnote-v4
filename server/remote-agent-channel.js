@@ -1,3 +1,4 @@
+import {boardRequest} from "./aci-service.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
 import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
@@ -60,7 +61,7 @@ export async function routeRemote(req,env,sql,claims){
  return response;
 }
 export class RemoteAgentChannel{
- constructor(state,env){this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
+ constructor(state,env){this.boardStorage=state?.storage;this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
  async valid(c){
   if(!c)return false;
   try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return false}
@@ -72,6 +73,7 @@ export class RemoteAgentChannel{
  }
  async fetch(req){
   const path=new URL(req.url).pathname;
+  if(path==="/aci")return boardRequest(this.boardStorage,req);
   if(path==="/connect"){
    const c={owner:req.headers.get("X-Remote-Owner"),id:req.headers.get("X-Remote-Device"),digest:req.headers.get("X-Remote-Digest")};
    if(!await this.valid(c))return fail("unauthorized",401);

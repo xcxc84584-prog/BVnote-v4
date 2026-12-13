@@ -1,0 +1,123 @@
+import {CORE} from "./linkcore.js?v=0135";
+import {config as C,executeTask} from "./aci.js?v=0135";
+import {loggedFetch} from "./journal.js?v=0135";
+import {repositoryStorageIdentity} from "./repositories.js?v=0135";
+const labels={
+ board:["任務看板","Task board","Tableau des tâches","タスクボード","Panel de tareas","कार्य बोर्ड"],
+ join:["啟用協作","Enable collaboration","Activer la collaboration","連携を開始","Activar colaboración","सहयोग शुरू करें"],
+ leave:["停止協作","Stop collaboration","Arrêter la collaboration","連携を停止","Detener colaboración","सहयोग रोकें"],
+ hint:["選擇現有 MCP 授權。連線期間可讀取此倉庫、修改 MAP、調整 L1–L7 及自動使用 API 額度。","Choose an existing MCP grant. While connected it can read this repository, edit its map, set L1–L7 and use paid API calls automatically.","Cette autorisation MCP permet de lire le dépôt, modifier la carte, régler L1–L7 et lancer des appels API payants.","接続中は MCP が倉庫の閲覧、マップの編集、L1～L7 の設定、有料 API の自動利用を行えます。","MCP podrá leer el repositorio, editar el mapa, ajustar L1–L7 y usar la API de pago automáticamente.","MCP को संग्रह पढ़ने, नक्शा बदलने, L1–L7 चुनने और सशुल्क API चलाने की अनुमति दें।"],
+ unavailable:["請先配對目前倉庫、啟用 Agent 並確認 MCP 讀寫與執行授權。","Pair this repository, enable Agent and check MCP read, write and execute access.","Associez le dépôt et vérifiez l’agent et les droits MCP.","倉庫のペアリング、Agent と MCP の権限を確認してください。","Vincula el repositorio y revisa el agente y los permisos MCP.","संग्रह जोड़ें और एजेंट व MCP अनुमतियाँ जाँचें।"],
+ running:["執行中","Running","En cours","実行中","En curso","जारी"],
+ pending:["待處理","Pending","En attente","待機中","Pendiente","लंबित"],
+ done:["完成","Done","Terminé","完了","Hecho","पूर्ण"],
+ failed:["失敗","Failed","Échec","失敗","Error","विफल"],
+ cancelled:["已取消","Cancelled","Annulé","キャンセル済み","Cancelado","रद्द"],
+ recovery:["待查證","Needs verification","À vérifier","要確認","Por verificar","जाँच आवश्यक"],
+ waiting:["等待相依任務","Waiting for dependencies","En attente de dépendances","依存タスク待ち","En espera","निर्भरता की प्रतीक्षा"],
+ refresh:["重新整理","Refresh","Actualiser","更新","Actualizar","रीफ़्रेश"]
+};
+const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
+const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
+export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host}){
+ const trigger=el("button"),dialog=el("dialog"),head=el("div"),title=el("h2"),close=el("button","×"),hint=el("p"),grant=el("select"),toggle=el("button"),list=el("div"),refresh=el("button"),status=el("p");
+ trigger.type="button";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
+ document.getElementById("wsAgentResponseToggle").closest("label").after(trigger);
+ dialog.append(head,hint,grant,toggle,status,list,refresh);document.body.append(dialog);
+ let session=null,items=[],loading=false;
+ const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&context().accountAccess?.developer&&
+  host.enabled()&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
+ function paint(){
+  trigger.textContent=title.textContent=word("board");close.setAttribute("aria-label",t("close"));
+  toggle.textContent=word(session?"leave":"join");refresh.textContent=word("refresh");hint.textContent=word("hint");
+  grant.setAttribute("aria-label",word("board"));grant.hidden=!!session;toggle.disabled=loading||!session&&!grant.value;
+  status.textContent=session?session.match.names.join(" / ")+" · L"+host.level():!grant.value?word("unavailable"):"";
+  list.replaceChildren(...items.map(task=>{
+   const line=el("article"),state=el("strong",word(task.state.toLowerCase()));
+   line.append(state,el("div",task.prompt||task.name),el("small",task.id));
+   if(task.result)line.append(el("p",task.result));
+   if(task.state==="RUNNING"){const p=el("progress");p.max=100;if(task.progress!=null)p.value=task.progress;line.append(p)}
+   if(["RUNNING","PENDING","WAITING"].includes(task.state)){
+    const b=el("button",t("cancel"));b.onclick=()=>void request(session,"task_cancel",{task_id:task.id}).then(update).catch(stop);line.append(b);
+   }
+   return line;
+  }));
+ }
+ async function post(user,path,body){
+  const credential=await loginCredential(user.sub);
+  if(!credential?.token||context().user!==user)throw Error("unauthorized");
+  const started=performance.now(),chainId=crypto.randomUUID();
+  const r=await loggedFetch("aci",CORE.apiOrigin+path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},body:JSON.stringify(body),signal:AbortSignal.timeout(C.timeout),redirect:"error",cache:"no-store"},{chainId});
+  const data=await r.json(),ok=r.ok&&!data.error;
+  const bytes=new TextEncoder().encode(JSON.stringify(data)).length,ms=performance.now()-started;
+  record(ok?"ui":"error","aci.request",{chainId,operation:body.name,ok,status:r.status,durationMs:Math.round(ms),bytesIn:bytes,KBps:ms>0?Math.round(bytes*1000/1024/ms):undefined});
+  if(!ok)throw Error("unavailable");return data;
+ }
+ async function request(s,name,args={}){
+  if(!valid(s))throw Error("unpaired");
+  const result=await post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,map:s.map,level:host.level(),name,args});
+  if(!valid(s))throw Error("unpaired");
+  return result;
+ }
+ function stop(){
+  const s=session;session=null;items=[];grant.replaceChildren();
+  if(s){
+   clearTimeout(s.timer);clearInterval(s.beat);host.abort();
+   void post(s.user,C.path,{client:s.client,grant:s.grant,scope:s.scope,name:"disconnect"}).catch(()=>{});
+  }
+  paint();
+ }
+ async function poll(s){
+  if(s!==session)return;
+  try{
+   if(!valid(s))throw Error("unpaired");
+   const {task}=host.idle()?await request(s,"task_claim"):await request(s,"agent_status");
+   if(task){
+    const ref={task_id:task.id,lease_id:task.lease};
+    const heartbeat=()=>request(s,"task_heartbeat",ref);
+    record("ui","aci.claim",{chainId:task.id,operation:task.name,durationMs:Math.max(0,task.updated-task.created)});
+    s.beat=setInterval(()=>heartbeat().catch(()=>{if(s===session)stop()}),C.poll);
+    let result,op="task_complete";
+    try{
+     await verifyAgentPath(context(),s.match);await heartbeat();
+     if(!valid(s)||!host.idle())throw Error("busy");
+     const output=await executeTask(task,host);
+     result=(typeof output==="string"?output:JSON.stringify(output))?.slice(0,C.maxResult)||"ok";
+    }catch{op="task_fail";result="operation_failed"}
+    clearInterval(s.beat);await request(s,op,{...ref,result});
+    record(op==="task_complete"?"ui":"error","aci.finish",{chainId:task.id,operation:task.name,ok:op==="task_complete"});
+   }
+   if(dialog.open)await update();
+   if(valid(s))s.timer=setTimeout(()=>poll(s),C.poll);else if(s===session)stop();
+  }catch{if(s===session)stop()}
+ }
+ async function update(){
+  if(session){items=(await request(session,"task_list")).items}
+  else{
+   grant.replaceChildren();const c=context(),m=match();
+   if(c.user&&c.localRoot&&m&&c.accountAccess?.developer&&host.enabled()&&selectedAgentRepo(c)?.ids.join("/")===m.path){
+    const {grants}=await post(c.user,CORE.agentAPI.grantsPath,{scope:"root"});
+    if(m!==match()||session)return;
+    for(const g of grants)if(["read","write","execute"].every(p=>g.permissions.includes(p)))grant.add(new Option(g.id.slice(0,8)+" · "+new Date(g.created_at).toLocaleString(),g.id));
+   }
+  }
+  paint();
+ }
+ toggle.onclick=async()=>{
+  if(session){stop();return}
+  const c=context(),m=match();if(!m||!grant.value||loading)return;
+  loading=true;paint();
+  try{
+   await verifyAgentPath(c,m);
+   const key=JSON.stringify([repositoryStorageIdentity(c.localRoot,c.user.sub),m.ids]);
+   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
+   const s={client:crypto.randomUUID(),grant:grant.value,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:c.study};
+   session=s;await request(s,"connect");void poll(s);
+  }catch{stop()}finally{loading=false;paint()}
+ };
+ refresh.onclick=()=>void update().catch(stop);
+ close.onclick=()=>dialog.close();
+ trigger.onclick=()=>{paint();dialog.showModal();void update().catch(stop)};
+ document.addEventListener("localechange",paint);paint();
+ return {stop(){if(dialog.open)dialog.close();stop()},map:()=>!!session?.map,active:()=>valid(session),call:(name,args)=>request(session,name,args)};
+}

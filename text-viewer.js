@@ -1,11 +1,11 @@
-import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,bindTextViewer,editorBridge,lineJump,setTextLineTotal} from "./document-viewer-core.js?v=0134";
-import {attachDocumentEditor} from "./document-text-editor.js?v=0134";
-import {editableTextName} from "./text-piece-document.js?v=0134";
-import {CORE} from "./linkcore.js?v=0134";
-import {TextRowWindow} from "./text-row-window.js?v=0134";
-import {TextIndex} from "./text-index.js?v=0134";
-import {createDocumentColorSwitch} from "./document-color.js?v=0134";
-import {perf} from "./performance-monitor.js?v=0134";
+import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,bindTextViewer,editorBridge,lineJump,setTextLineTotal} from "./document-viewer-core.js?v=0135";
+import {attachDocumentEditor} from "./document-text-editor.js?v=0135";
+import {editableTextName} from "./text-piece-document.js?v=0135";
+import {CORE} from "./linkcore.js?v=0135";
+import {TextRowWindow} from "./text-row-window.js?v=0135";
+import {TextIndex} from "./text-index.js?v=0135";
+import {createDocumentColorSwitch} from "./document-color.js?v=0135";
+import {perf} from "./performance-monitor.js?v=0135";
 const C=CORE.textViewer;
 const words={"zh-TW":["目錄","搜尋","行號","前往","建立索引中…","共 {n} 行","上一筆","下一筆"],en:["Outline","Search","Line","Go","Indexing…","{n} lines","Previous","Next"],fr:["Sommaire","Rechercher","Ligne","Aller","Indexation…","{n} lignes","Précédent","Suivant"],ja:["目次","検索","行番号","移動","索引作成中…","全 {n} 行","前へ","次へ"],es:["Índice","Buscar","Línea","Ir","Indexando…","{n} líneas","Anterior","Siguiente"],hi:["विषय-सूची","खोज","पंक्ति","जाएँ","सूची बन रही है…","{n} पंक्तियाँ","पिछला","अगला"]};
 

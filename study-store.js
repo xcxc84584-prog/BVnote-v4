@@ -1,8 +1,8 @@
-import {bindRoot} from "./storage.js?v=0134";
-import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0134";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0134";
-import {workspaceDirectory,readChildSnapshot,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0134";
-import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,nodePosition} from "./study-model.js?v=0134";
+import {bindRoot} from "./storage.js?v=0135";
+import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0135";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0135";
+import {workspaceDirectory,readChildSnapshot,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0135";
+import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,nodePosition} from "./study-model.js?v=0135";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);

@@ -1,6 +1,6 @@
 # Cluster Note — Agent 工具規範 / Agent Tool Specification
 
-Manual-Version: 0.1.34
+Manual-Version: 0.1.35
 
 > 規範版本獨立記錄於此文件；必須與網站 CORE.version、release.json 完全一致。禁止手動改寫生成文件。此文件是完整公開能力目錄，不代表當前使用者已授權全部工具。
 
@@ -722,6 +722,16 @@ Staged document generation
 |---|---|---|
 | API KEY / Workspace | `artifact_abort` | `session!:string` |
 
+## ACI 與 Task Board
+
+在已配對的聊天室啟用 Agent，從任務看板連接具有讀寫及執行權限的 MCP 授權。API Key 留在原本的 Agent 設定。從 MAP 節點配對時，授權目標為整張圖的 ROOT。關閉聊天室或停用 Agent 即停止接收。
+
+使用 cluster aci TOOL JSON。agent_trigger 需要 operation_id、prompt，可指定整數 level 1–7。agent_set_level 使用 operation_id、level。L8 僅限使用者手動選取，委派未指定等級時最高 L7。協作期間會產生 API 用量。
+
+MAP 指令與 agent_trigger 都回傳任務 id。以 task_result 查詢 task_id。PENDING 代表尚未執行。RECOVERY 代表結果未確認，請先核對實際資料。相同操作重送沿用原 operation_id。附件內容使用 base64，讀取使用 offset、limit。map_link_nodes 的 action 使用 add 或 remove。
+
+task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_claim 成功會回傳 lease，後續使用 lease_id 及 task_id 續約或提交。不可轉交租約。協作者離線時自行處理能完成的工作。
+
 ## 10. MCP / CLI 完整相容工具清單
 
 | 工具 | 參數 |
@@ -783,6 +793,37 @@ Staged document generation
 | `fs_write` | `deviceId!:string`, `path!:string`, `content!:string`, `encoding:string`, `version!:string` |
 | `fs_mkdir` | `deviceId!:string`, `path!:string` |
 | `fs_delete` | `deviceId!:string`, `path!:string`, `version!:string`, `confirm!:boolean` |
+| `agent_trigger` | `operation_id!:string`, `prompt!:string`, `level:integer` |
+| `agent_set_level` | `operation_id!:string`, `level!:integer` |
+| `agent_message` | `operation_id!:string`, `prompt!:string` |
+| `agent_status` | 無 |
+| `agent_context` | 無 |
+| `agent_list` | 無 |
+| `task_board_info` | 無 |
+| `task_publish` | `operation_id!:string`, `prompt!:string`, `priority:integer`, `dependencies:string` |
+| `task_claim` | `task_id:string` |
+| `task_list` | `cursor:integer`, `limit:integer` |
+| `task_get` | `task_id!:string` |
+| `task_result` | `task_id!:string` |
+| `task_cancel` | `task_id!:string` |
+| `task_report` | `task_id!:string`, `lease_id!:string`, `progress!:integer` |
+| `task_heartbeat` | `task_id!:string`, `lease_id!:string` |
+| `task_release` | `task_id!:string`, `lease_id!:string` |
+| `task_complete` | `task_id!:string`, `lease_id!:string`, `result!:string` |
+| `task_fail` | `task_id!:string`, `lease_id!:string`, `result!:string` |
+| `map_info` | `operation_id!:string` |
+| `map_list_nodes` | `operation_id!:string`, `cursor:integer`, `limit:integer`, `parent_id:string` |
+| `map_get_node` | `operation_id!:string`, `node_id!:string` |
+| `map_create_node` | `operation_id!:string`, `parent_id!:string`, `name!:string` |
+| `map_copy_node` | `operation_id!:string`, `source_id!:string`, `parent_id!:string`, `name!:string` |
+| `map_delete_node` | `operation_id!:string`, `node_id!:string` |
+| `map_rename_node` | `operation_id!:string`, `node_id!:string`, `name!:string` |
+| `map_move_node` | `operation_id!:string`, `node_id!:string`, `x!:integer`, `y!:integer` |
+| `map_link_nodes` | `operation_id!:string`, `source_id!:string`, `target_id!:string`, `action!:string` |
+| `map_send_message` | `operation_id!:string`, `node_id!:string`, `content!:string` |
+| `map_list_messages` | `operation_id!:string`, `node_id!:string`, `cursor:integer`, `limit:integer` |
+| `map_create_attachment` | `operation_id!:string`, `parent_id!:string`, `filename!:string`, `content!:string` |
+| `map_read_attachment` | `operation_id!:string`, `node_id!:string`, `offset:integer`, `limit:integer` |
 | `manual` | `key:string` |
 | `invoke` | `command!:string` |
 | `invoke_batch` | `command!:string` |
@@ -790,7 +831,7 @@ Staged document generation
 ### CLI 相容入口
 
 ```text
-cluster --version | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]
+cluster --version | aci TOOL JSON | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]
 ```
 
 ## 11. API KEY / Workspace 工具清單

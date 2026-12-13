@@ -1,38 +1,38 @@
-import {perf as routePerf} from "./performance-monitor.js?v=0134";
-import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0134";
-import {createWorkspaceLocal} from "./workspace-local.js?v=0134";
-import {createSyncSession} from "./sync-session.js?v=0134";
-import {createLocalMirrorSession} from "./local-mirror.js?v=0134";
-import {registeredStorageDescriptor} from "./storage-provider.js?v=0134";
-import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0134";
-import {initCloudProgress} from "./cloud-progress-ui.js?v=0134";
-import {createLocalStore} from "./local-store.js?v=0134";
-import {syncStream} from "./sync-snapshot.js?v=0134";
-import {initPerformanceSettings} from "./performance-settings.js?v=0134";
-import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0134";
-import {createRepoAttention} from "./repo-attention.js?v=0134";
-import {createAttention} from "./attention.js?v=0134";
-import {CORE} from "./linkcore.js?v=0134";
-import {initLanguage,t} from "./language.js?v=0134";
-import {revealLogin} from "./login-bootstrap.js?v=0134";
-import {initPaletteDialog} from "./palette.js?v=0134";
-import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0134";
-import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0134";
-import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection} from "./storage.js?v=0134";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0134";
-import {createCloudTask} from "./cloud-task.js?v=0134";
-import {installNativeBack} from "./native-back.js?v=0134";
-import {createSessionManager} from "./session-manager.js?v=0134";
-import {featureDenial} from "./feature-access.js?v=0134";
-import {showFeatureRestriction} from "./feature-access-ui.js?v=0134";
-import {initAgentStorage} from "./agent-storage-ui.js?v=0134";
-import {createCloudSelection} from "./cloud-storage-selection.js?v=0134";
-import {createStorageProgress} from "./storage-progress.js?v=0134";
-import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0134";
-import {initRepositories} from "./repository-ui.js?v=0134";
-import {repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0134";
-import {invalidateDirectory} from "./table-directory-index.js?v=0134";
-import {initFaq} from "./faq-ui.js?v=0134";
+import {perf as routePerf} from "./performance-monitor.js?v=0135";
+import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0135";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0135";
+import {createSyncSession} from "./sync-session.js?v=0135";
+import {createLocalMirrorSession} from "./local-mirror.js?v=0135";
+import {registeredStorageDescriptor} from "./storage-provider.js?v=0135";
+import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0135";
+import {initCloudProgress} from "./cloud-progress-ui.js?v=0135";
+import {createLocalStore} from "./local-store.js?v=0135";
+import {syncStream} from "./sync-snapshot.js?v=0135";
+import {initPerformanceSettings} from "./performance-settings.js?v=0135";
+import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0135";
+import {createRepoAttention} from "./repo-attention.js?v=0135";
+import {createAttention} from "./attention.js?v=0135";
+import {CORE} from "./linkcore.js?v=0135";
+import {initLanguage,t} from "./language.js?v=0135";
+import {revealLogin} from "./login-bootstrap.js?v=0135";
+import {initPaletteDialog} from "./palette.js?v=0135";
+import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0135";
+import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0135";
+import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection} from "./storage.js?v=0135";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,loggedFetch} from "./journal.js?v=0135";
+import {createCloudTask} from "./cloud-task.js?v=0135";
+import {installNativeBack} from "./native-back.js?v=0135";
+import {createSessionManager} from "./session-manager.js?v=0135";
+import {featureDenial} from "./feature-access.js?v=0135";
+import {showFeatureRestriction} from "./feature-access-ui.js?v=0135";
+import {initAgentStorage} from "./agent-storage-ui.js?v=0135";
+import {createCloudSelection} from "./cloud-storage-selection.js?v=0135";
+import {createStorageProgress} from "./storage-progress.js?v=0135";
+import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0135";
+import {initRepositories} from "./repository-ui.js?v=0135";
+import {repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0135";
+import {invalidateDirectory} from "./table-directory-index.js?v=0135";
+import {initFaq} from "./faq-ui.js?v=0135";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -142,7 +142,7 @@ function paintBackupTask(){const job=backupJob;backupTask.hidden=!job||!!backupC
 }
 function queueBackupPaint(force=false){if(force){clearTimeout(backupPaintTimer);backupPaintTimer=null;paintBackupTask()}else if(!backupPaintTimer)backupPaintTimer=setTimeout(()=>{backupPaintTimer=null;paintBackupTask()},backupConfig.progressIntervalMs)}
 function clearBackupTask(){clearTimeout(backupPaintTimer);backupPaintTimer=null;backupJob=null;backupDialog.querySelector(".close").disabled=false;paintBackupTask()}
-$("repositoryBackupRetry").onclick=()=>{if(backupJob?.finished&&backupJob.retryable)void runBackup(backupJob.mode,backupJob.policy,backupJob.backgroundAllowed)};
+$("repositoryBackupRetry").onclick=()=>{if(backupJob?.finished&&backupJob.retryable)void runBackup(backupJob.mode,backupJob.policy,backupJob.backgroundAllowed,backupJob.learning)};
 $("repositoryBackupCancel").onclick=()=>{if(backupJob&&!backupJob.sealed)backupJob.controller.abort();paintBackupTask()};
 backupDialog.addEventListener("cancel",e=>{if(backupChoice){e.preventDefault();closeBackupChoice()}else if(backupJob&&!backupJob.finished){e.preventDefault();backgroundBackup()}});
 document.addEventListener("localechange",paintBackupTask);
@@ -154,17 +154,26 @@ async function checkAccount(sub,signal){const epoch=accountEpoch,credential=awai
 function watchAccount(){clearInterval(accountTimer);accountTimer=setInterval(()=>void verifyActiveAccount(),backupConfig.pollMs)}
 async function verifyActiveAccount(){if(!user||blockedAccount||accountChecking)return;accountChecking=true;const current=user;try{await checkAccount(current.sub)}catch(e){if(user===current&&!blockedAccount&&e.message!=="account_blocked"){record("session",backupConfig.events.account,{ok:false});if(!suspended&&Date.now()-lastAccountVerified>=backupConfig.unverifiedMs){suspended=true;if(!backupJob?.sealed)backupJob?.controller.abort(new DOMException("Account verification interrupted","TimeoutError"));showAccountScreen(false)}}}finally{accountChecking=false}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void verifyActiveAccount()});
-async function runBackup(mode,policy,backgroundAllowed=true){if(!backupConfig.modes.includes(policy)||!canBackup())return;return exclusive(async()=>{const learning=!!repoUI.study,h=activeRoot(),current=user,owner=current.sub,event=backupConfig.events[mode],chain=beginInteraction(record,event),job={mode,policy,backgroundAllowed,backgrounded:false,chainId:chain.chainId,controller:new AbortController(),done:0,total:0,phase:"manifest",sealed:false,finished:false,retries:0,detail:null,network:null,retryable:false};backupJob=job;paintBackupTask();let outcome="error",result="backupFailed",diagnose=e=>e?.name||"unknown_error";const signal=job.controller.signal;
- try{const access=await checkAccount(owner,signal);if(featureDenial("repositoryBackup",access)){result="backupMemberOnly";showFeatureRestriction({t,record,reason:"member_required",feature:"repositoryBackup"});return}const {syncRepositoryBackup,backupErrorCode}=await import("./repository-backup.js?v=0134");diagnose=backupErrorCode;
+async function runBackup(mode,policy,backgroundAllowed=true,learning=backupType.value==="Map"){if(!backupConfig.modes.includes(policy)||!canBackup())return;return exclusive(async()=>{let h=activeRoot();const current=user,owner=current.sub,event=backupConfig.events[mode],chain=beginInteraction(record,event),job={mode,policy,learning,backgroundAllowed,backgrounded:false,chainId:chain.chainId,controller:new AbortController(),done:0,total:0,phase:"manifest",sealed:false,finished:false,retries:0,detail:null,network:null,retryable:false};backupJob=job;paintBackupTask();let outcome="error",result="backupFailed",diagnose=e=>e?.name||"unknown_error";const signal=job.controller.signal;
+ try{const access=await checkAccount(owner,signal);if(featureDenial("repositoryBackup",access)){result="backupMemberOnly";showFeatureRestriction({t,record,reason:"member_required",feature:"repositoryBackup"});return}if(learning){
+  if(!access.developer||access.blocked||current!==user)throw Error("developer_required");
+  const {studyRoot}=await import("./study-store.js?v=0135");
+  h=await studyRoot(root,owner);
+ }
+ const {syncRepositoryBackup,backupErrorCode}=await import("./repository-backup.js?v=0135");diagnose=backupErrorCode;
  const call=async(payload,requestSignal)=>{const response=await loggedFetch(backupConfig.events.http,CORE.apiOrigin+(learning?backupConfig.studyPath:backupConfig.path),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+access.credential.token},body:JSON.stringify(payload),signal:requestSignal,cache:"no-store"},{chainId:chain.chainId,operation:payload.op});const v=await response.json().catch(()=>null);if(!response.ok){if(v?.error==="account_blocked")blockAccount();const after=response.headers.get("Retry-After"),retryAfterMs=after?(Number.isFinite(Number(after))?Number(after)*1000:Math.max(0,Date.parse(after)-Date.now())):0;throw Object.assign(Error(v?.error||"backup_failed"),{status:response.status,retryAfterMs})}if(!v)throw Object.assign(Error("backup_network"),{code:"backup_network"});return v};
  await syncRepositoryBackup({root:h,owner,mode,policy,call,signal,progress:(phase,done,total,detail={})=>{const changed=job.phase!==phase;if(changed){record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:phase});if(job.network&&job.phase==="transfer")job.network.ended=performance.now()}if(phase==="transfer"&&detail.network){if(!job.network)job.network={started:performance.now()};Object.assign(job.network,detail)}job.retry=null;Object.assign(job,{phase,done,total,detail});queueBackupPaint(changed)},onRetry:retry=>{job.retries++;job.retry=retry;record("ui",backupConfig.events.retry,{chainId:chain.chainId,operation:retry.op,attempt:retry.attempt,delayMs:retry.delay});queueBackupPaint(true)},confirm:({changed,removed})=>{record("storage",backupConfig.events.mode,{chainId:chain.chainId,mode,policy,changed,removed,ok:true});return true},seal:()=>{job.sealed=true;paintBackupTask()}});
- if(mode==="download"&&user===current){Object.assign(job,{phase:"index",done:0,total:0,detail:{}});record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:"index"});queueBackupPaint(true);await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));if(!learning)repoUI?.clear();page("home");await repoUI?.load(h,owner)}
+ if(mode==="download"&&user===current){Object.assign(job,{phase:"index",done:0,total:0,detail:{}});record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:"index"});queueBackupPaint(true);await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));repoUI?.clear();page("home");await repoUI?.load(root,owner)}
  outcome="complete";result="backupComplete";
  }catch(e){if(e.name==="AbortError"||signal.reason?.name==="AbortError"){outcome="cancelled";result="backupCancelled"}else if(e.name==="TypeError"||e.name==="TimeoutError"||e.code==="backup_network"||[408,425,429,500,502,503,504].includes(e.status)){result="backupPaused";job.retryable=true}else if(e.recovery)result="backupRecovery";else if(e.message==="no_backup")result="backupNone";else if(e.message==="member_required"){result="backupMemberOnly";showFeatureRestriction({t,record,reason:"member_required",feature:"repositoryBackup"})}else if(e.message==="backup_limit")result="backupLimit";else if(e.message==="incremental_conflict")result="backupIncrementalConflict";else if(["source_changed","revision_changed","backup_busy"].includes(e.message))result="backupChanged";else if(e.message==="account_check_failed")result="accountCheckFailed";if(outcome==="error"){const code=diagnose(e),item=Number.isSafeInteger(e.backupItem)?e.backupItem:null,action=e.backupAction||job.phase;job.diagnostic=[action,code,item===null?null:"#"+item,e.backupFile].filter(Boolean).join(" · ");if(result==="backupChanged"||["NotReadableError","NotFoundError","NotAllowedError","NoModificationAllowedError","QuotaExceededError","UnknownError","checksum","write_verify","invalid_session"].includes(code))job.retryable=true;record("error",event,{chainId:chain.chainId,ok:false,stage:job.phase,code,operation:action,item,fileId:e.backupFile})}}
  finally{job.result=result;job.finished=true;job.sealed=true;if(job.network&&!job.network.ended)job.network.ended=performance.now();queueBackupPaint(true);repositoryStatus(result);record("storage",event,{chainId:chain.chainId,ok:outcome==="complete",outcome,retries:job.retries,bytes:job.network?.bytes||0,reusedBytes:job.network?.reusedBytes||0});finishInteraction(record,chain,outcome)}})}
+const backupType=document.createElement("select");
+backupType.dataset.label="tableType";backupType.setAttribute("aria-label",t("tableType"));
+for(const label of ["Chat","Map"])backupType.add(new Option(label,label));
+$("repositoryBackupModeTitle").after(backupType);
 function paintBackupChoice(){backupModePanel.hidden=!backupChoice;backupDialog.querySelector(".repositoryPathActions").hidden=!!backupChoice;backupTask.hidden=!!backupChoice||!backupJob;if(!backupChoice)return;const {mode,policy}=backupChoice;$("repositoryBackupModeTitle").textContent=t(mode==="upload"?"backupUpload":"backupDownload");$("repositoryBackupDirection").textContent=t(mode==="upload"?"backupLocalToCloud":"backupCloudToLocal");$("repositoryBackupWarning").hidden=policy!=="difference";$("repositoryBackupWarning").textContent=t(mode==="upload"?"backupDeleteCloud":"backupDeleteLocal");$("repositoryBackupStart").disabled=!backupConfig.modes.includes(policy);$("repositoryBackupAllowBackground").checked=backupChoice.backgroundAllowed;$("repositoryBackupStart").textContent=t(mode==="upload"?"backupStartUpload":"backupStartDownload");for(const input of backupModePanel.querySelectorAll("input[type=radio]"))input.checked=input.value===policy}
 function closeBackupChoice(){backupChoice=null;paintBackupChoice();paintBackupTask()}
-async function selectBackup(mode){if(!canBackup())return;const who=user;try{const access=await checkAccount(who.sub);if(user!==who||!backupDialog.open)return;const reason=featureDenial("repositoryBackup",access);if(reason){showFeatureRestriction({t,record,reason,feature:"repositoryBackup"});return}}catch{if(user===who&&!blockedAccount)showFeatureRestriction({t,record,reason:"account_check_failed",feature:"repositoryBackup"});return}if(!canBackup())return;clearBackupTask();backupChoice={mode,policy:"",backgroundAllowed:true};repositoryStatus();paintBackupChoice()}
+async function selectBackup(mode){if(!canBackup())return;const who=user;try{const access=await checkAccount(who.sub);if(user!==who||!backupDialog.open)return;const reason=featureDenial("repositoryBackup",access);if(reason){showFeatureRestriction({t,record,reason,feature:"repositoryBackup"});return}}catch{if(user===who&&!blockedAccount)showFeatureRestriction({t,record,reason:"account_check_failed",feature:"repositoryBackup"});return}if(!canBackup())return;clearBackupTask();backupType.hidden=!accountSnapshot?.developer;backupType.value=repoUI.study?"Map":"Chat";backupChoice={mode,policy:"",backgroundAllowed:true};repositoryStatus();paintBackupChoice()}
 function backgroundBackup(){if(!backupJob||backupJob.finished||!backupJob.backgroundAllowed)return;if(backupDialog.open)backupDialog.close();paintBackupTask()}
 for(const radio of backupModePanel.querySelectorAll("input[type=radio]"))radio.onchange=()=>{if(backupChoice){backupChoice.policy=radio.value;paintBackupChoice()}};
 $("repositoryBackupModeCancel").onclick=closeBackupChoice;$("repositoryBackupAllowBackground").onchange=e=>{if(backupChoice)backupChoice.backgroundAllowed=e.target.checked};

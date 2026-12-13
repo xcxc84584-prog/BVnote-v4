@@ -65,3 +65,10 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 
 
 
+.repoNameRow:has(#repoType:not([hidden])){grid-template-columns:auto minmax(0,1fr) auto}
+#repoType{min-width:0;width:auto;font:inherit;border:1px solid var(--border);background:var(--panel,var(--bg));color:var(--text);border-radius:10px;padding:6px}
+.repoCard.mapCard::after{content:"Map";font-size:.8em}
+.aciBoard[open]{display:grid;gap:12px;width:min(92vw,440px);max-height:85dvh;overflow:auto;background:var(--panel,var(--bg));color:var(--text);padding:16px 16px max(16px,env(safe-area-inset-bottom));overflow-wrap:anywhere}
+.aciBoard>*{min-width:0;max-width:100%}
+.aciBoard article{border-top:1px solid var(--border);padding-block:10px;display:grid;gap:6px}
+.aciBoard :is(button,select){font:inherit;min-height:40px;color:inherit;background:var(--bg);border:1px solid var(--border);border-radius:10px}
