@@ -1,4 +1,6 @@
 import {REMOTE_AGENT as C,TRANSFER_PROFILE as P,parseRemoteMessage,validRemoteId,validRemoteCredential} from "../remote-agent-protocol.js";
+// Preserve bounded machine-readable native errors without leaking exception messages or paths.
+export const remoteErrorCode=e=>typeof e?.code==="string"&&/^[a-zA-Z0-9_]{1,64}$/.test(e.code)?e.code:"operation_failed";
 export function createRemoteClient({endpoint,owner,deviceId,credential,call,record=()=>{},onDisconnect=()=>{},WebSocketImpl=globalThis.WebSocket}){
  const url=new URL(endpoint);
  if(url.protocol!=="wss:"||url.username||url.password||url.search||url.hash||typeof owner!=="string"||!owner||owner.length>160||!validRemoteId(deviceId)||!validRemoteCredential(credential))throw Error("invalid_remote_config");
@@ -17,7 +19,7 @@ export function createRemoteClient({endpoint,owner,deviceId,credential,call,reco
    if(m.type!=="task"){ws.close();return}
    const start=Date.now();let ok=false,value;
    if(active>=C.maxPending)value={error:"task_busy"};
-   else{active++;try{value=await call(m.operation,m.arguments);ok=true}catch(e){value={error:typeof e?.code==="string"&&/^[a-z0-9_]+$/.test(e.code)?e.code:"operation_failed"}}finally{active--}}
+   else{active++;try{value=await call(m.operation,m.arguments);ok=true}catch(e){value={error:remoteErrorCode(e)}}finally{active--}}
    if(socket!==ws||closed||ws.readyState!==1)return;
    let result;try{result=JSON.stringify({version:C.version,type:"result",id:m.id,ok,value})}catch{ok=false}
    if(!result||new TextEncoder().encode(result).length>C.maxMessageBytes){ok=false;result=JSON.stringify({version:C.version,type:"result",id:m.id,ok:false,value:{error:"result_too_large"}})}

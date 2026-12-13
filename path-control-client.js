@@ -1,7 +1,7 @@
 import {CORE} from "./linkcore.js?v=0135";
 import {createPathApprovalDialog} from "./path-approval-ui.js?v=0135";
 const {REPOSITORY_AGENT}=await import("./remote-agent-protocol.js?v="+CORE.version.replaceAll(".",""));
-const {selectedAgentRepo}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
+const {selectedAgentRepo,verifyAgentPath,clearMissingAgentRepository}=await import("./plugin-repository-picker.js?v="+CORE.version.replaceAll(".",""));
 const A=CORE.agentAPI,C=A.permissionPolicy;
 export function createPathControlClient({context,loginCredential,recoverLogin,record=()=>{},glyph,fetcher=fetch}){
  let session=null,timer=null,epoch=0,running=false,dirty=false,approval=null;
@@ -25,7 +25,9 @@ export function createPathControlClient({context,loginCredential,recoverLogin,re
  if(s.revision!==b.revision){approval=null;dialog.cancel()}
  if(pair&&!pair.valid())throw Error("context_changed");
  const sent=performance.now();
- const mainRepository=pair?.path??(selectedAgentRepo(context())?.ids.join("/")||null);const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository,...(b.transferSettings?{transferSettings:b.transferSettings}:{})},pair?.chainId);if(!active(s))throw Error("context_changed");if(ack.revision!==b.revision)throw Error("revision_conflict");if(pair&&(ack.mainRepository!==mainRepository||!pair.valid()))throw Error("context_changed");
+ let mainRepository=pair?.path??(selectedAgentRepo(context())?.ids.join("/")||null);
+ if(mainRepository&&!pair){const current=context(),selected=selectedAgentRepo(current);try{await verifyAgentPath(current,{ids:selected.ids,path:mainRepository})}catch(e){if(!active(s))throw Error("context_changed");if(e.name==="NotFoundError"||["repoInvalid","mismatch"].includes(e.message)){clearMissingAgentRepository(current,mainRepository);record("ui","agent_repository_binding_invalid",{ok:false,reason:"repository_not_found"})}else record("ui","agent_repository_binding_invalid",{ok:false,reason:"repository_unverified"});mainRepository=null}if(!active(s))throw Error("context_changed");if(mainRepository&&selectedAgentRepo(context())?.ids.join("/")!==mainRepository)mainRepository=null}
+ const ack=await post(s,"sync",{owner:s.owner,scope:s.scope,revision:b.revision,policy:b.policy,rootMarker:s.marker,rootName:s.root?.name||null,mainRepository,...(b.transferSettings?{transferSettings:b.transferSettings}:{})},pair?.chainId);if(!active(s))throw Error("context_changed");if(ack.revision!==b.revision)throw Error("revision_conflict");if(pair&&(ack.mainRepository!==mainRepository||!pair.valid()))throw Error("context_changed");
  s.validUntil=sent+C.timeoutMs;
  s.revision=b.revision;s.mainRepository=mainRepository;document.dispatchEvent(new Event("agentrepositorysync"));
  }
