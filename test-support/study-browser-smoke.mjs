@@ -165,7 +165,20 @@ try{
   const config=agentStorage.aiConfig;
   config.ready=()=>true;
   window.turns=[];
-  config.ask=async({prompt,level,delegated})=>{turns.push({prompt,level,delegated});return "test answer"};
+  config.ask=async({prompt,level,delegated,board,signal})=>{
+   turns.push({prompt,level,delegated});
+   // The model is deliberately still busy. Its own pending dependency and
+   // MAP command must complete without waiting for the idle-only poller.
+   const p=await board.call("task_publish",{operation_id:"self-work",prompt:"prepare"},signal);
+   const {task}=await board.call("task_claim",{task_id:p.id},signal);
+   if(task?.id!==p.id)throw Error("self claim failed");
+   const done=await board.call("task_complete",{task_id:task.id,lease_id:task.lease,result:"prepared"},signal);
+   if(done.state!=="DONE")throw Error("dependency completion failed");
+   const info=await board.call("map_info",{operation_id:"self-map"},signal);
+   if(info.state!=="DONE"||!JSON.parse(info.result).rootId)throw Error("MAP self execution failed");
+   window.selfDone=true;
+   return "test answer";
+  };
   document.getElementById("wsAgentResponseToggle").checked=true;
   document.getElementById("wsAgentResponseToggle").onchange();
   const {studyStore}=await import("./study-store.js"+suffix),{mapCommand}=await import("./map-agent.js"+suffix);
@@ -189,14 +202,21 @@ try{
   await invoke("map_delete_node",{node_id:n.id});
   return {root:row.id,grant:crypto.randomUUID()};
  });
- let sent=false,complete=false;
+ let sent=false,complete=false,modelClaim=false,mapClaim=false;
  await page.route("**/user/agent/grants",route=>route.fulfill({json:{grants:[{id:ids.grant,permissions:["read","write","execute"],created_at:new Date().toISOString()}]}}));
  await page.route("**/user/aci",route=>{
-  const {name,args}=route.request().postDataJSON();
+  const {name,args,workOnly}=route.request().postDataJSON();
   let json={};
   if(name==="task_list")json={items:[]};
-  if(name==="task_claim"&&!sent){sent=true;json={task:{id:"t",lease:"l",name:"agent_trigger",args:{prompt:"test prompt",level:6}}}}
-  if(name==="task_complete")complete=args.result==="test answer";
+  if(name==="task_publish")json={id:"self-work",state:"PENDING"};
+  if(name==="map_info")json={id:"self-map",state:"PENDING"};
+  if(name==="task_claim"&&args?.task_id==="self-work"){modelClaim=workOnly===true;json={task:{id:"self-work",lease:"work-lease",name:"task_publish",args:{prompt:"prepare"}}}}
+  else if(name==="task_claim"&&args?.task_id==="self-map"){mapClaim=workOnly!==true;json={task:{id:"self-map",lease:"map-lease",name:"map_info",args:{operation_id:"self-map"}}}}
+  else if(name==="task_claim"&&!sent){sent=true;json={task:{id:"t",lease:"l",name:"agent_trigger",args:{prompt:"test prompt",level:6}}}}
+  if(name==="task_complete"){
+   if(args.task_id==="t")complete=args.result==="test answer";
+   json={id:args.task_id,state:"DONE",result:args.result};
+  }
   return route.fulfill({json});
  });
  await page.evaluate(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Task board").click());
@@ -206,6 +226,7 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.turns),[{prompt:"test prompt",level:6,delegated:true}]);
  for(let i=0;i<40&&!complete;i++)await page.waitForTimeout(50);
  assert.ok(complete);
+ assert.ok(modelClaim&&mapClaim&&await page.evaluate(()=>window.selfDone===true));
  await page.getByRole("button",{name:"Stop collaboration"}).click();
  await page.evaluate(()=>document.querySelector(".aciBoard").close());
  await blockWrites();
