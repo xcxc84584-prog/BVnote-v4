@@ -40,16 +40,9 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  typeMenu.onkeydown=e=>{const i=options.indexOf(document.activeElement);if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeType(true)}else if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();options[e.key==="Home"?0:e.key==="End"?options.length-1:(i+(e.key==="ArrowDown"?1:-1)+options.length)%options.length].focus()}else if(e.key==="Tab")closeType()};
  document.addEventListener("pointerdown",e=>{if(!type.contains(e.target))closeType()});paintType();
  let study=null,map=null,studyRow=null,parkedMap=null,mapLoading=null;
- function dockMapLoading(dock){
-  const host=document.createElement("div"),label=document.createElement("span"),bar=document.createElement("progress");
-  host.className="studyDockLoading";host.setAttribute("role","status");host.setAttribute("aria-live","polite");bar.max=100;
-  host.append(label,bar);let key="studyMapOpening";
-  const paint=()=>{label.textContent=t(key);bar.setAttribute("aria-label",t(key))};
-  return {update(value,next){key=next;bar.value=value;paint()},show(){dock.scrollTop=0;dock.append(host);document.addEventListener("localechange",paint);paint()},destroy(){document.removeEventListener("localechange",paint);host.remove()}};
- }
  function mapProgress(cached){
   mapLoading?.close();
-  const started=performance.now(),chainId=crypto.randomUUID(),dock=dockScrollHost(),screen=dock?dockMapLoading(dock):createAppLoadingScreen(t,"studyLoading"),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
+  const started=performance.now(),chainId=crypto.randomUUID(),dock=dockScrollHost(),screen=createAppLoadingScreen(t,"studyLoading",{dockScoped:true}),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
   let frame,closed=false,stage=0;
   const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frame);screen.destroy();if(mapLoading===progress)mapLoading=null};
   const progress={close,update(i){if(closed||i<stage)return;stage=i;screen.update(i*25,keys[Math.min(i,keys.length-1)])},ready(cacheHit,nodeId){
@@ -204,7 +197,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
      record("ui","learning.chat.navigate",{chainId,nodeId:r.id,repositoryId:row.id});
      page("workspace");
     }});
-   studyHeader();agentStorage.workspaceRoute?.();progress.ready(false,row.id);
+   studyHeader();agentStorage.workspaceRoute?.();map.initializeViewport();progress.ready(false,row.id);
   }catch{progress.close();if(active()){listStudy();status("failed");record("error","learning.map.open",{ok:false})}}
   finally{navigating=false;syncMenuState()}
  }

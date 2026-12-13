@@ -584,14 +584,23 @@ try{
  await page.locator(".awChatScroll #home").waitFor();
  await blockWrites();
  await page.getByText("Calculus",{exact:true}).first().click();
- await page.locator(".awChatScroll .studyDockLoading").waitFor();
- assert.equal(await page.locator(".studyLoading[open]").count(),0);
- assert.ok(await page.locator(".awMain").isVisible());
+ const loading=page.locator(".awChatDock>.studyLoading[data-scope=dock][open]");await loading.waitFor();
+ assert.ok(await loading.evaluate(d=>{const r=d.getBoundingClientRect(),dock=d.parentElement.getBoundingClientRect();return !d.matches(":modal")&&Math.abs(r.left-dock.left)<=1&&Math.abs(r.top-dock.top)<=1&&Math.abs(r.right-dock.right)<=1&&Math.abs(r.bottom-dock.bottom)<=1&&d.parentElement.querySelector(".awChatHead").inert&&d.parentElement.querySelector(".awChatScroll").inert&&d.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}));
+ assert.equal(await page.locator("body>.cnLoadingScreen[open]").count(),0);
+ assert.ok(await page.evaluate(()=>[".awExplorer",".awMain"].every(selector=>{const e=document.querySelector(selector);return getComputedStyle(e).visibility==="visible"&&!e.closest("[inert]")})));
+ // Real editor/explorer interactions must still receive input while the storage lock is held.
+ await page.getByRole("button",{name:"Hide Explorer",exact:true}).click();
+ assert.equal(await page.locator(".awExplorer").isVisible(),false);
+ await page.getByRole("button",{name:"Show Explorer",exact:true}).click();
+ assert.ok(await page.locator(".awExplorer").isVisible());
  await releaseWrites(false);
  await page.locator(".awChatScroll #studyMap:not([data-verifying])").waitFor();
- await page.waitForSelector(".studyDockLoading",{state:"detached"});
+ await page.waitForSelector(".studyLoading",{state:"detached"});
+ assert.ok(await page.locator(".awMain").isVisible());
+ assert.ok(await page.evaluate(()=>{const b=document.querySelector(".studyBoard").getBoundingClientRect(),nodes=[...document.querySelectorAll(".studyBoard [data-node]")];return nodes.length>=1&&nodes.every(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1&&s.borderTopStyle==="solid"&&parseFloat(s.borderTopWidth)>=1})}));
  await page.locator(".awChatScroll #studyMap [data-root]").click();
  await page.locator(".awChatScroll .wsComposer textarea:enabled").waitFor();
+ assert.ok(await page.evaluate(()=>!document.querySelector(".awChatScroll").inert&&!document.querySelector(".awChatHead").inert));
  await page.locator(".awChatHead [data-aw-label=chatBack]").click();
  await page.locator(".awChatScroll #studyMap:not([data-verifying])").waitFor();
  assert.ok(await page.evaluate(()=>window.testWorkspace.opened()));

@@ -129,8 +129,10 @@ try{
  await page.evaluate(async()=>{
   const {mountMap}=await import("/study-map.js"),{reconcile}=await import("/study-model.js");
   const style=document.createElement("link");style.rel="stylesheet";style.href="/study.css";await new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;document.head.append(style)});
-  const rows=new Map([["root",{id:"root",name:"Map root"}],["child",{id:"child",name:"Map child"}]]);
+  const attachment="att_00000000-0000-4000-8000-000000000001";
+  const rows=new Map([["root",{id:"root",name:"Map root"}],["child",{id:"child",name:"Map child"}],[attachment,{id:attachment,kind:"attachment",name:"Example.pptx",size:16000000,mime:"application/octet-stream"}]]);
   const graph=reconcile([...rows.values()],{});
+  localStorage.setItem("study.view.dock-fixture",JSON.stringify({s:1,x:9000,y:-9000,grid:true,curve:true}));
   document.body.dataset.page="home";document.body.dataset.study="map";document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;
   window.testMap=mountMap({store:{key:"dock-fixture",graph,rows,refresh:async()=>false},t:k=>k,record:(...args)=>window.workspaceEvents.push(args),active:()=>true,chat:()=>{window.testMap.suspend();document.body.dataset.study="chat";document.body.dataset.page="workspace";document.getElementById("home").hidden=true;document.getElementById("workspace").hidden=false;window.workspace.route()}});
   window.workspace.route();
@@ -139,14 +141,20 @@ try{
  await dockMap.waitFor();await page.waitForFunction(()=>document.querySelector(".studyBoard [data-root]")?.getBoundingClientRect().width>0);
  const geometry=await page.evaluate(()=>{const m=document.querySelector("#studyMap").getBoundingClientRect(),d=document.querySelector(".awChatScroll").getBoundingClientRect(),b=document.querySelector(".studyTools").getBoundingClientRect();return {inside:m.left>=d.left-1&&m.right<=d.right+1&&m.top>=d.top-1&&m.bottom<=d.bottom+1,bar:Math.abs(b.bottom-d.bottom)<1,editor:document.querySelectorAll(".awTab").length}});
  assert.ok(geometry.inside&&geometry.bar&&geometry.editor===3,JSON.stringify(geometry));
+ await page.waitForFunction(()=>document.querySelectorAll("#studyMap .studyBoard [data-node]").length===3);
+ const nodeStyles=await page.evaluate(()=>{const board=document.querySelector(".studyBoard"),b=board.getBoundingClientRect(),nodes=[...board.querySelectorAll("[data-node]")];return {fit:nodes.every(n=>{const r=n.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1&&r.top>=b.top-1&&r.bottom<=b.bottom+1}),border:nodes.every(n=>{const s=getComputedStyle(n);return s.borderTopStyle==="solid"&&parseFloat(s.borderTopWidth)>=1&&s.backgroundColor!=="rgba(0, 0, 0, 0)"}),fitCount:window.workspaceEvents.filter(e=>e[1]==="learning.map.initial_fit").length,appearance:board.classList.contains("grid")&&document.querySelector("[data-tool=studyCurve]").getAttribute("aria-pressed")==="true",original:JSON.parse(localStorage.getItem("study.view.dock-fixture")).x}});
+ assert.ok(nodeStyles.fit&&nodeStyles.border&&nodeStyles.fitCount===1&&nodeStyles.appearance&&nodeStyles.original===9000,JSON.stringify(nodeStyles));
  const mapRoot=page.locator("#studyMap [data-root]");
  await mapRoot.click({button:"right"});await page.locator(".studyPopup:visible").waitFor();
  const anchorGeometry=await page.evaluate(()=>{const m=document.querySelector(".studyPopup").getBoundingClientRect(),b=document.querySelector(".studyBoard").getBoundingClientRect(),n=document.querySelector("[data-root][data-node]").getBoundingClientRect();return {inside:m.left>=b.left&&m.right<=b.right+1&&m.top>=b.top&&m.bottom<=b.bottom+1,distance:Math.max(0,m.left-n.right,n.left-m.right,m.top-n.bottom,n.top-m.bottom)}});
  assert.ok(anchorGeometry.inside&&anchorGeometry.distance<=9,JSON.stringify(anchorGeometry));
  await page.evaluate(()=>window.testMap.back());
+ const camera=await page.locator(".studyLayer").evaluate(n=>n.style.transform);
  await mapRoot.click();await page.locator(".awChatScroll #workspace:visible").waitFor();
  await page.evaluate(()=>{document.body.dataset.page="home";document.body.dataset.study="map";document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.testMap.resume();window.workspace.route()});
  await dockMap.waitFor();await page.waitForSelector("#studyMap:not([data-verifying])");
+ assert.equal(await page.locator(".studyLayer").evaluate(n=>n.style.transform),camera);
+ assert.equal(await page.evaluate(()=>window.workspaceEvents.filter(e=>e[1]==="learning.map.initial_fit").length),1);
  await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();
  await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();await dockMap.waitFor();
  assert.equal(await page.evaluate(()=>document.querySelectorAll("#studyMap").length),1);
