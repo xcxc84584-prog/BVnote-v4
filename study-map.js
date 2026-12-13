@@ -1,5 +1,5 @@
 import {CORE} from "./linkcore.js?v=0135";
-import {limits as C,zoomAt,arrange,isAttachment,nodePosition} from "./study-model.js?v=0135";
+import {limits as C,zoomAt,arrange,isAttachment,nodePosition,contextMenuPosition} from "./study-model.js?v=0135";
 import {fileIcon} from "./workspace.js?v=0135";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
@@ -21,7 +21,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  board.append(canvas,layer,info,scale,mini);host.append(board,bar,popup);mountTarget().append(host);
  const ctx=canvas.getContext("2d"),buttons=new Map(),points=new Map(),header=document.querySelector("header");
  const v={s:1,x:0,y:0,grid:true,curve:false};
- let restored=false;
+ let restored=false,initialFit=false;
  try{
   const saved=JSON.parse(localStorage.getItem(key));
   if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){for(const k of Object.keys(v))if(typeof saved[k]===typeof v[k])v[k]=saved[k];restored=true}
@@ -48,7 +48,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const sizeLabel=n=>{formats();return sizeFormatter.format(n>=1048576?n/1048576:n/1024)+(n>=1048576?" MB":" KB")};
  const localize=(el,key)=>{el.dataset.t=key;el.textContent=t(key);return el};
  function draw(){
-  frame=0;if(disposed)return;
+  frame=0;if(disposed||host.hidden||!w||!h)return;
   const {nodes,links}=preview?.graph||store.graph;
   const index=new Map(),visible=new Set(),s=v.s;
   layer.style.transform="translate("+v.x+"px,"+v.y+"px) scale("+s+")";
@@ -73,7 +73,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     b.setAttribute("aria-haspopup","menu");
     b.onkeydown=e=>{
      if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){
-      e.preventDefault();select(n.id,true);
+      e.preventDefault();select(n.id,true,b.getBoundingClientRect());
      }
     };
     layer.append(b);buttons.set(n.id,b);
@@ -128,6 +128,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const next=board.getBoundingClientRect();if(!next.width||!next.height)return;
   if(w>0&&h>0){v.x+=(next.width-w)/2;v.y+=(next.height-h)/2}
   rect=next;w=rect.width;h=rect.height;
+  if(!restored&&!initialFit){initialFit=true;center(true)}
   const d=Math.min(devicePixelRatio,2);
   if(canvas.width!==Math.floor(w*d)||canvas.height!==Math.floor(h*d)){
    canvas.width=w*d;canvas.height=h*d;
@@ -153,12 +154,9 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    popup.append(b);
   }
   if(anchor){
-   const bounds=board.getBoundingClientRect(),outer=host.getBoundingClientRect(),gap=C.contextGapPx,inset=C.contextInsetPx;
+   const bounds=board.getBoundingClientRect(),outer=host.getBoundingClientRect(),inset=C.contextInsetPx;
    popup.style.maxHeight=Math.max(0,bounds.height-2*inset)+"px";
-   const size=popup.getBoundingClientRect(),right=anchor.right+gap,left=anchor.left-gap-size.width;
-   const clamp=(n,min,max)=>Math.max(min,Math.min(Math.max(min,max),n));
-   const x=right+size.width<=bounds.right-inset?right:left>=bounds.left+inset?left:clamp(anchor.left,bounds.left+inset,bounds.right-inset-size.width);
-   const y=clamp(anchor.top,bounds.top+inset,bounds.bottom-inset-size.height);
+   const {x,y}=contextMenuPosition(anchor,bounds,popup.getBoundingClientRect());
    popup.style.right="auto";popup.style.left=(x-outer.left)+"px";popup.style.top=(y-outer.top)+"px";
    trace("learning.node.menu",{placement:"anchor",durationMs:performance.now()-(readyAt-delay)});
   }
@@ -412,7 +410,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const theme=new MutationObserver(resize);theme.observe(document.documentElement,{attributes:true,attributeFilter:["style","lang"]});
  const outside=e=>{if(!popup.contains(e.target)&&!board.contains(e.target))close()};
  document.addEventListener("pointerdown",outside);
- resize();if(!restored)center(true);cancelAnimationFrame(frame);draw();
+ resize();cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
  if(store.provisional)reconcileVisible();
  return {get busy(){return busy},
