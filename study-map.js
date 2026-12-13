@@ -1,7 +1,8 @@
 import {CORE} from "./linkcore.js?v=0133";
-import {limits as C,zoomAt,arrange} from "./study-model.js?v=0133";
+import {limits as C,zoomAt,arrange,isAttachment} from "./study-model.js?v=0133";
+import {fileIcon,operationProgress} from "./workspace.js?v=0133";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
-const events={add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
+const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
 const distance=([a,b=a])=>Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]));
 const toolIcons={
@@ -11,7 +12,7 @@ const toolIcons={
  studyGrid:'<circle cx="5" cy="5" r="1.2"/><circle cx="12" cy="5" r="1.2"/><circle cx="19" cy="5" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="19" r="1.2"/><circle cx="12" cy="19" r="1.2"/><circle cx="19" cy="19" r="1.2"/>',
  studyCurve:'<circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/><path d="M6 19C19 19 5 5 18 5"/>'
 };
-export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete}){
+export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete,viewAttachment}){
  const start=performance.now(),chainId=crypto.randomUUID(),key="study.view."+store.key;
  const host=element("section"),board=element("div","studyBoard"),canvas=element("canvas"),layer=element("div","studyLayer"),info=element("div","studyInfo"),scale=element("div","studyScale"),popup=element("div","studyPopup");
  host.id="studyMap";popup.hidden=true;const bar=element("div","studyTools wsComposerActionMenu");
@@ -30,6 +31,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const formatter=new Intl.NumberFormat(document.documentElement.lang,{style:"percent"});
  const percent=()=>formatter.format(v.s);
  const byId=id=>store.rows.get(id);
+ const dims=n=>isAttachment(n)?[C.attachmentWidth,C.attachmentHeight]:[C.width,C.height];
+ const sizeLabel=n=>new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:2}).format(n>=1048576?n/1048576:n/1024)+(n>=1048576?" MB":" KB");
  function draw(){
   frame=0;if(disposed)return;
   const {nodes,links}=store.graph;
@@ -44,12 +47,14 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const pos=movePreview?.id===n.id?movePreview:n;
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
    index.set(n.id,[x,y]);
-   if(x< -C.width*s||x>w+C.width*s||y< -C.height*s||y>h+C.height*s)continue;
+   const [nw,nh]=dims(n);
+   if(x< -nw*s||x>w+nw*s||y< -nh*s||y>h+nh*s)continue;
    visible.add(n.id);
    let b=buttons.get(n.id);
    if(!b){
     b=element("button");b.dataset.node=n.id;if(!n.parent)b.dataset.root="";
-    b.style.width=C.width+"px";b.style.height=C.height+"px";
+    b.style.width=nw+"px";b.style.height=nh+"px";
+    if(isAttachment(n))b.classList.add("studyAttachment");
     b.onclick=e=>{if(e.detail===0)select(n.id)};
     b.setAttribute("aria-haspopup","menu");
     b.onkeydown=e=>{
@@ -60,10 +65,16 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     layer.append(b);buttons.set(n.id,b);
    }
    const name=byId(n.id).name;
-   if(b.title!==name)b.title=b.textContent=name;
+   if(b.title!==name){
+    b.title=name;
+    if(isAttachment(n)){
+     const info=element("span","wsFileInfo"),label=element("span","wsFileName"),size=element("small","studyAttachmentSize");
+     label.textContent=name;size.textContent=sizeLabel(n.size);info.append(label,size);b.replaceChildren(fileIcon(name),info);
+    }else b.textContent=name;
+   }
    if(b.worldX!==pos.x||b.worldY!==pos.y){
     b.worldX=pos.x;b.worldY=pos.y;
-    b.style.transform="translate("+(pos.x-C.width/2)+"px,"+(pos.y-C.height/2)+"px)";
+    b.style.transform="translate("+(pos.x-nw/2)+"px,"+(pos.y-nh/2)+"px)";
    }
   }
   for(const [id,b] of buttons)if(!visible.has(id)){b.remove();buttons.delete(id)}
@@ -85,8 +96,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function center(fit){
   const {nodes}=store.graph;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
-  for(const n of nodes){left=Math.min(left,n.x);right=Math.max(right,n.x);top=Math.min(top,n.y);bottom=Math.max(bottom,n.y)}
-  v.s=fit?Math.max(C.min,Math.min(1,(w-C.margin)/(right-left+C.width),(h-C.margin)/(bottom-top+C.height))):1;
+  for(const n of nodes){const [nw,nh]=dims(n);left=Math.min(left,n.x-nw/2);right=Math.max(right,n.x+nw/2);top=Math.min(top,n.y-nh/2);bottom=Math.max(bottom,n.y+nh/2)}
+  v.s=fit?Math.max(C.min,Math.min(1,(w-C.margin)/(right-left),(h-C.margin)/(bottom-top))):1;
   v.x=(w-(left+right)*v.s)/2;v.y=(h-(top+bottom)*v.s)/2;queue();save();
  }
  function resize(){
@@ -150,13 +161,17 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    return;
   }
   armed=null;
-  if(!actions){trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
+  if(!actions){if(isAttachment(n)){void attachmentAction(n,false);return}trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
+  if(isAttachment(n)){
+   const items=[[t("ws_view"),()=>void attachmentAction(n,false)],[t("ws_download"),()=>void attachmentAction(n,true)],[t("studyRename"),()=>attachmentForm(n,true)],[t("studyMove"),()=>{armed={move:id};queue()}],[t("studyLink"),()=>{armed={link:id};queue()}],[t("studyDelete"),()=>{if(allowDelete())deleteNode(row,0,()=>run("remove",()=>store.remove(id)))}]];
+   show(items,row.name);return;
+  }
   const ask=(key,parent)=>{
    const op=key==="studyRename"?"rename":key==="studyCopy"?"copy":"add";
    editNode({key,row,scope:n.parent?store.scope:null,submit:input=>
-    run(op,()=>op==="rename"?store.rename(id,input):store.add(input,parent),true)});
+    run(op,()=>op==="rename"?store.rename(id,input):store.add(input,parent,input.onProgress),true)});
   };
-  const items=[[t("studyChild"),()=>ask("studyChild",id)]];
+  const items=[[t("studyChild"),()=>ask("studyChild",id)],[t("studyAttachment"),()=>attachmentForm(n,false)]];
   if(n.parent)items.push([t("studyPeer"),()=>ask("studyPeer",n.parent)]);
   items.push([t("studyRename"),()=>ask("studyRename")],[t("studyMove"),()=>{armed={move:id};queue()}],
    [t("studyCopy"),()=>ask("studyCopy",n.parent||id)],[t("studyLink"),()=>{armed={link:id};queue()}]);
@@ -165,6 +180,30 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    if(allowDelete())deleteNode(row,count,()=>run("remove",()=>store.remove(id)));
   }]);
   show(items,row.name);
+ }
+ async function attachmentAction(n,download){
+  if(busy||!active())return;busy=true;const started=performance.now();let ok=false;
+  try{
+   if(download){const f=await store.readAttachment(n.id);if(!active())return;const url=URL.createObjectURL(f),a=element("a");a.href=url;a.download=n.name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}}
+   else if(await viewAttachment(n,()=>store.readAttachment(n.id))===false){notice(t("studyUnsupported"));return}
+   ok=true;
+  }catch{if(active())notice(t("failed"))}finally{busy=false;trace(events[download?"download":"view"],{nodeId:n.id,bytes:n.size,ok,durationMs:performance.now()-started})}
+ }
+ function notice(message){const d=element("dialog","studyAttachmentDialog"),p=element("p"),b=element("button");p.textContent=message;b.textContent=t("close");b.onclick=()=>d.close();d.append(p,b);document.body.append(d);d.addEventListener("close",()=>d.remove(),{once:true});d.showModal()}
+ function attachmentForm(n,rename){
+  if(busy||!active())return;
+  const d=element("dialog","studyAttachmentDialog"),h=element("h2"),form=element("form"),input=element("input"),label=element("p"),preview=element("div","studyAttachmentPreview"),actions=element("div","studyAttachmentActions"),cancel=element("button"),submit=element("button"),error=element("p");
+  h.textContent=t(rename?"studyRename":"studyAttachment");label.textContent=t("studySingleFile");input.type=rename?"text":"file";input.required=true;
+  if(rename){input.value=n.name;input.maxLength=255;label.hidden=true}else input.setAttribute("aria-label",t("studyChooseFile"));
+  cancel.type="button";cancel.textContent=t("cancel");submit.type="submit";submit.textContent=t(rename?"ws_save":"studyStageCreate");submit.disabled=!rename;
+  error.setAttribute("role","alert");actions.append(cancel,submit);form.append(h,label,input,preview,error,actions);d.append(form);document.body.append(d);
+  d.addEventListener("close",()=>d.remove(),{once:true});cancel.onclick=()=>{if(!busy)d.close()};d.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
+  input.onchange=()=>{if(rename)return;const file=input.files?.[0];submit.disabled=!file;preview.replaceChildren();if(file){const info=element("span","wsFileInfo");info.textContent=file.name+" · "+sizeLabel(file.size);preview.append(fileIcon(file.name),info)}};
+  form.onsubmit=async e=>{e.preventDefault();if(busy||!active())return;const f=input.files?.[0];if(!rename&&!f)return;submit.disabled=cancel.disabled=true;let progress;
+   try{if(!rename)progress=operationProgress(t,record,"studyAttachment",["studyStageSave","studyStageView"]);await run(rename?"rename":"attachment",()=>rename?store.rename(n.id,{name:input.value}):store.addAttachment(f,n.id,()=>progress.update(1)),true);progress?.finish(true);d.close()}
+   catch{progress?.finish(false);error.textContent=t("failed")}finally{submit.disabled=cancel.disabled=false}
+  };
+  d.showModal();
  }
  const config=CORE.workspace.composerActions;
  const actions={
@@ -205,7 +244,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }
  }
  board.oncontextmenu=e=>{
-  const id=e.target.dataset.node;
+  const id=e.target.closest?.("[data-node]")?.dataset.node;
   if(!id)return;
   e.preventDefault();
   if(!gesture&&popup.hidden&&e.pointerType!=="touch")select(id,true);
@@ -244,7 +283,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   board.setPointerCapture(e.pointerId);
   const p=point(e);points.set(e.pointerId,p);
   if(!gesture){
-   const id=e.target.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
+   const id=e.target.closest?.("[data-node]")?.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
    gesture={...begin(),id,node,origin:node&&{x:node.x,y:node.y},first:p};
    if(id&&!node&&!armed){
     const g=gesture;
