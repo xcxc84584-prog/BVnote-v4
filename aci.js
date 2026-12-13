@@ -69,13 +69,15 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
   else if(deps.some(d=>!d||terminal(d)&&d.state!=="DONE")){t.state="FAILED";t.result="dependency_failed";touch(t)}
  }
  const online=board.seen!=null&&now-board.seen<C.offline;
+ const mcpRecentlySeen=board.mcpSeen!=null&&now-board.mcpSeen<C.offline;
+ const counts=()=>tasks.reduce((a,t)=>{a[t.state]=(a[t.state]||0)+1;return a},{});
  if(["agent_list","agent_context","agent_status","task_board_info"].includes(name)){
-  return {online,revision:board.revision,level:board.level,map:board.map,scope:board.scope,
-   counts:tasks.reduce((a,t)=>{a[t.state]=(a[t.state]||0)+1;return a},{})};
+  return {online,mcpRecentlySeen,revision:board.revision,level:board.level,map:board.map,scope:board.scope,
+   counts:counts()};
  }
  if(name==="task_list"){
   const {cursor=0,limit=C.page}=args;check(cursor>=0&&limit>0&&limit<=C.page);
-  return {revision:board.revision,items:tasks.slice().reverse().slice(cursor,cursor+limit).map(summary),total:tasks.length};
+  return {revision:board.revision,items:tasks.slice().reverse().slice(cursor,cursor+limit).map(summary),total:tasks.length,online,mcpRecentlySeen,counts:counts()};
  }
  if(args.operation_id){
   check(args.operation_id.length<=128);
@@ -138,7 +140,7 @@ export function encodeTaskResult(output){
  const text=typeof output==="string"?output:JSON.stringify(output);
  if(!text)return "ok";
  if(text.length<=C.maxResult)return text;
- return JSON.stringify({truncated:true,originalChars:text.length,preview:text.slice(0,Math.floor(C.maxResult/4))});
+ return JSON.stringify({truncated:true,originalChars:text.length,preview:text.slice(0,Math.floor(C.maxResult/8))});
 }
 export async function executeTask(task,host){
  const a=task.args;
