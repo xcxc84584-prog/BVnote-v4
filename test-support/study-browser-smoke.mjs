@@ -61,6 +61,21 @@ async function releaseWrites(){
  await page.evaluate(()=>window.releaseLock());
  await page.waitForSelector("#studyMap:not([aria-busy])");
 }
+async function assertFullLoading(selector){
+ const loading=page.locator(selector);
+ await loading.waitFor();
+ assert.equal(await loading.locator("h1").textContent(),"Cluster Note");
+ assert.equal(await loading.locator("svg.logo").count(),1);
+ assert.equal(await loading.locator("progress").count(),1);
+ assert.ok(await loading.evaluate(d=>{
+  const r=d.getBoundingClientRect(),css=getComputedStyle(d),header=document.querySelector("header"),map=document.getElementById("studyMap"),chat=document.getElementById("workspace");
+  return d.matches(":modal")&&Math.abs(r.left)<1&&Math.abs(r.top)<1&&Math.abs(r.right-innerWidth)<1&&Math.abs(r.bottom-innerHeight)<1&&css.backgroundColor===getComputedStyle(document.body).backgroundColor&&
+    [header,map,chat].filter(Boolean).every(e=>getComputedStyle(e).visibility==="hidden")&&
+    document.elementFromPoint(innerWidth-10,10)===d;
+ }));
+ await page.keyboard.press("Escape");
+ assert.ok(await loading.evaluate(d=>d.open));
+}
 try{
  await serve();
  await start(true);
@@ -69,7 +84,7 @@ try{
  await row.waitFor();
  await blockWrites();
  await row.click();
- await page.waitForSelector(".studyLoading .brand-logo");
+ await assertFullLoading(".studyLoading[open]");
  assert.ok(await page.locator(".studyLoading progress").evaluate(b=>b.value>0&&b.value<b.max));
  await releaseWrites();
  await page.waitForSelector(".studyLoading",{state:"detached"});
@@ -104,7 +119,11 @@ try{
  await page.click(".studyPopup button");
  await page.waitForSelector("#repoCreateDialog[open]");
  await page.fill("#repoName","Limits");
+ await blockWrites();
  await page.click("#repoSubmit");
+ await assertFullLoading(".wsOperationProgress[open]");
+ await releaseWrites();
+ await page.waitForSelector(".wsOperationProgress[open]",{state:"detached"});
  await page.waitForSelector(".studyBoard button:nth-of-type(2)");
  await page.click('[data-tool="studyArrange"]');
  await page.waitForSelector('[data-tool="studyArrange"][title="Undo layout"]');
@@ -115,12 +134,10 @@ try{
  assert.equal(await page.locator("#studyBack").count(),0);
  await blockWrites();
  await page.click("#repoBrandHome");
- await page.waitForSelector("#studyMap");
+ await assertFullLoading(".studyLoading[open]");
  assert.equal(await page.locator(".studyBoard button").count(),2);
- await page.waitForSelector(".studyRefreshing progress");
- assert.equal(await page.locator(".studyRefreshing").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
  await releaseWrites();
- await page.waitForSelector(".studyRefreshing",{state:"detached"});
+ await page.waitForSelector(".studyLoading",{state:"detached"});
  const session=await page.context().newCDPSession(page);
  const touch=(type,touchPoints=[])=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
  async function holdNode(name,drag=false){
@@ -252,7 +269,7 @@ try{
    const start=performance.now();
    function ready(){
     const el=document.querySelector(chat?".wsComposer textarea:enabled":"#studyMap");
-    if(!el?.getClientRects().length)return requestAnimationFrame(ready);
+    if(!el?.getClientRects().length||getComputedStyle(el).visibility==="hidden"||document.querySelector(".cnLoadingScreen[open]"))return requestAnimationFrame(ready);
     timings[chat?"chat":"map"].push(performance.now()-start);
    }
    requestAnimationFrame(ready);
