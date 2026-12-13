@@ -129,7 +129,17 @@ try{
  await page.waitForSelector('[data-tool="studyArrange"][title="Undo layout"]');
  await page.click('[data-tool="studyArrange"]');
  await page.waitForSelector('[data-tool="studyArrange"][title="Auto arrange"]');
+ // Delay actual entry-directory initialization, not the animation.
+ await page.evaluate(()=>{
+  const proto=FileSystemDirectoryHandle.prototype,original=proto.getDirectoryHandle;
+  let release;const gate=new Promise(resolve=>{release=resolve});
+  proto.getDirectoryHandle=async function(name,options){if(name==="entries")await gate;return original.call(this,name,options)};
+  window.releaseChatLoad=()=>{proto.getDirectoryHandle=original;release()};
+ });
  await page.getByText("Limits",{exact:true}).first().tap();
+ await assertFullLoading(".wsOpening[open]");
+ await page.evaluate(()=>window.releaseChatLoad());
+ await page.waitForSelector(".wsOpening[open]",{state:"detached"});
  await page.waitForSelector("#workspace textarea:enabled");
  assert.equal(await page.locator("#studyBack").count(),0);
  await blockWrites();
