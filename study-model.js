@@ -57,6 +57,19 @@ export const words={
  studyStageSave:["儲存附件","Save attachment","Enregistrer le fichier","添付を保存","Guardar adjunto","अटैचमेंट सहेजें"],
  studyConflict:["資料已變更，請重新開啟","Data changed. Reopen to refresh.","Données modifiées. Rouvrez la carte.","データが変更されました。再度開いてください。","Datos modificados. Vuelve a abrir.","डेटा बदला है। फिर खोलें।"]
 };
+// Node-relative placement uses client coordinates, not the global viewport.
+export function contextMenuPosition(anchor,bounds,size){
+ const gap=limits.contextGapPx,inset=limits.contextInsetPx;
+ const clamp=(n,min,max)=>Math.max(min,Math.min(Math.max(min,max),n));
+ const right=anchor.right+gap,left=anchor.left-gap-size.width,below=anchor.bottom+gap,above=anchor.top-gap-size.height;
+ const x=clamp(anchor.left,bounds.left+inset,bounds.right-inset-size.width);
+ const y=clamp(anchor.top,bounds.top+inset,bounds.bottom-inset-size.height);
+ if(right+size.width<=bounds.right-inset)return {x:right,y};
+ if(left>=bounds.left+inset)return {x:left,y};
+ if(below+size.height<=bounds.bottom-inset)return {x,y:below};
+ if(above>=bounds.top+inset)return {x,y:above};
+ return {x,y};
+}
 export function zoomAt(v,[x,y],[nx,ny],factor){
  const s=Math.min(limits.max,Math.max(limits.min,v.s*factor));
  v.x=nx-(x-v.x)*s/v.s;
