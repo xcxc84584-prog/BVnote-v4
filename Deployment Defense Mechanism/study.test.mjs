@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {featureAllowed} from '../feature-access.js';
 import {CORE} from '../linkcore.js';
-import {words,zoomAt,reconcile,arrange,limits,isAttachment,attachmentRows} from '../study-model.js';
+import {words,zoomAt,reconcile,withoutNode,arrange,limits,isAttachment,attachmentRows} from '../study-model.js';
 
 test('study access remains independent of public MCP and membership',()=>{
  for(const member of [true,false])for(const developer of [true,false])for(const blocked of [true,false]){
@@ -60,4 +60,14 @@ test("image extensions use typed file icons",()=>{
  for(const [extension,label] of [["png","PNG"],["jpeg","JPG"],["jpg","JPG"],["webp","WEBP"]]){
   assert.equal(CORE.workspace.fileIcons.find(x=>x.extensions.includes(extension))?.label,label);
  }
+});
+
+test('delete preview reconnects descendants without changing the committed graph',()=>{
+ const graph=reconcile([{id:'a'},{id:'b'},{id:'c'}],{nodes:[{id:'c',parent:'b'}],links:[['b','c'],['a','c']]});
+ const before=structuredClone(graph);
+ const next=withoutNode(graph,'b');
+ assert.deepEqual(next.nodes.map(n=>[n.id,n.parent]),[['a',null],['c','a']]);
+ assert.deepEqual(next.links,[['a','c']]);
+ assert.deepEqual(graph,before);
+ assert.throws(()=>withoutNode(graph,'a'),/repoInvalid/);
 });

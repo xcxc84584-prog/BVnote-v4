@@ -49,13 +49,30 @@ async function start(developer){
  await page.evaluate(()=>fixture.agentStorage.button.click());
  assert.equal(await page.locator('[data-feature="study"]').isVisible(),developer);
 }
+// Hold OPFS work at the real repository lock, independent of device speed.
+async function blockWrites(){
+ await page.evaluate(()=>new Promise(ready=>{
+  navigator.locks.request("cluster-note-repository-structure",()=>new Promise(resolve=>{
+   window.releaseLock=resolve;ready();
+  }));
+ }));
+}
+async function releaseWrites(){
+ await page.evaluate(()=>window.releaseLock());
+ await page.waitForSelector("#studyMap:not([aria-busy])");
+}
 try{
  await serve();
  await start(true);
  await page.locator('[data-feature="study"]').click();
  const row=page.getByText("Calculus",{exact:true}).first();
+ await row.waitFor();
+ await blockWrites();
  await row.click();
- await page.waitForSelector("#studyMap");
+ await page.waitForSelector(".studyLoading .brand-logo");
+ assert.ok(await page.locator(".studyLoading progress").evaluate(b=>b.value>0&&b.value<b.max));
+ await releaseWrites();
+ await page.waitForSelector(".studyLoading",{state:"detached"});
  for(const width of [320,360,390,430,844,1280]){
   await page.setViewportSize({width,height:width===844?390:740});
   await page.waitForTimeout(60);
@@ -96,9 +113,14 @@ try{
  await page.getByText("Limits",{exact:true}).first().tap();
  await page.waitForSelector("#workspace textarea:enabled");
  assert.equal(await page.locator("#studyBack").count(),0);
+ await blockWrites();
  await page.click("#repoBrandHome");
  await page.waitForSelector("#studyMap");
  assert.equal(await page.locator(".studyBoard button").count(),2);
+ await page.waitForSelector(".studyRefreshing progress");
+ assert.equal(await page.locator(".studyRefreshing").evaluate(el=>getComputedStyle(el).pointerEvents),"none");
+ await releaseWrites();
+ await page.waitForSelector(".studyRefreshing",{state:"detached"});
  const session=await page.context().newCDPSession(page);
  const touch=(type,touchPoints=[])=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
  async function holdNode(name,drag=false){
@@ -142,15 +164,23 @@ try{
   await page.locator(".studyPopup button").filter({hasText:action}).click();
   await page.waitForSelector("#repoCreateDialog[open]");
   assert.equal(await page.inputValue("#repoName"),name);
+  if(action==="Rename")await blockWrites();
   await page.fill("#repoName",next);
   await page.click("#repoSubmit");
   await page.locator(".studyBoard button").filter({hasText:next}).waitFor();
+  if(action==="Rename"){
+   assert.equal(await page.isVisible("#repoCreateDialog"),false);
+   await releaseWrites();
+  }
  }
  await holdNode("Updated");
  await page.locator(".studyPopup button").filter({hasText:"Delete node"}).click();
  await page.waitForSelector("#manageDeleteDialog[open]");
+ await blockWrites();
  await page.click("#manageDeleteApply");
  await page.waitForFunction(()=>document.querySelectorAll(".studyBoard button").length===2);
+ assert.equal(await page.locator("#studyMap").getAttribute("aria-busy"),"true");
+ await releaseWrites();
  // Create image as a single attachment node; no thumbnail or child chat.
  await page.click('[data-tool="studyFit"]');
  await holdNode("Calculus");
@@ -212,6 +242,7 @@ try{
  await page.waitForSelector("#manageDeleteDialog[open]");
  await page.click("#manageDeleteApply");
  await attachment.waitFor({state:"detached"});
+ await page.waitForSelector("#studyMap:not([aria-busy])");
  const times=[],returns=[];
  await page.evaluate(()=>{
   window.timings={chat:[],map:[]};
@@ -312,6 +343,27 @@ try{
    rejectCommit(Error("fixture storage error"));await tick();await tick();
    verify(failures===1&&same(original(),stable)&&same(rendered(),stable),"failed save must restore committed position");
    map.destroy();localStorage.removeItem("study.view."+store.key);
+   let submit,remove,rejectSave;
+   const failWrite=()=>new Promise((_,reject)=>{rejectSave=reject});
+   const rollback=mountMap({store:{...store,rename:failWrite,remove:failWrite},t:fixture.t,record:()=>{},active:()=>true,
+    editNode:request=>{submit=request.submit},deleteNode:(_row,_count,action)=>{remove=action},allowDelete:()=>true});
+   const child=()=>document.querySelector('[data-node="child"]');
+   async function choose(key){
+    child().onkeydown({key:"ContextMenu",preventDefault(){}});
+    await new Promise(r=>setTimeout(r,250));
+    [...document.querySelectorAll(".studyPopup button")].find(b=>b.textContent===fixture.t(key)).click();
+   }
+   await choose("studyRename");
+   const rename=submit({name:"Preview"}).catch(()=>false);
+   await tick();verify(child().textContent==="Preview"&&rows.get("child").name==="Child","rename pending");
+   rejectSave(Error("failed"));await rename;await tick();
+   verify(child().textContent==="Child","rename rollback");
+   await choose("studyDelete");
+   const deletion=remove();await tick();verify(!child(),"delete pending");
+   rejectSave(Error("failed"));await deletion;await tick();
+   verify(child().textContent==="Child","delete rollback");
+   document.querySelector(".studyAttachmentDialog[open]").close();
+   rollback.destroy();
   }
   for(const count of [100,1000]){
    const rows=new Map(Array.from({length:count},(_,i)=>[String(i),{id:String(i),name:"Node "+i}]));
