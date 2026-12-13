@@ -4,7 +4,7 @@ import {bounded} from "./agent-storage.js";
 const fail=(error,status=403)=>Response.json({error},{status});
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(s);
 export function permitted(c,name){
- return c?.role==="plugin_mcp"&&c.scope==="root"&&Object.hasOwn(catalog,name)&&
+ return c?.role==="plugin_mcp"&&c.scope==="root"&&name!=="task_reconcile"&&Object.hasOwn(catalog,name)&&
   ["read","execute",permission(name)].every(x=>c.permissions?.includes(x));
 }
 async function dispatch(env,owner,grant,body){
