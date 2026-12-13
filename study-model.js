@@ -1,4 +1,4 @@
-export const limits=Object.freeze({loadingDelayMs:100,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
+export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
@@ -57,6 +57,19 @@ export const words={
  studyStageSave:["儲存附件","Save attachment","Enregistrer le fichier","添付を保存","Guardar adjunto","अटैचमेंट सहेजें"],
  studyConflict:["資料已變更，請重新開啟","Data changed. Reopen to refresh.","Données modifiées. Rouvrez la carte.","データが変更されました。再度開いてください。","Datos modificados. Vuelve a abrir.","डेटा बदला है। फिर खोलें।"]
 };
+// Node-relative placement uses client coordinates, not the global viewport.
+export function contextMenuPosition(anchor,bounds,size){
+ const gap=limits.contextGapPx,inset=limits.contextInsetPx;
+ const clamp=(n,min,max)=>Math.max(min,Math.min(Math.max(min,max),n));
+ const right=anchor.right+gap,left=anchor.left-gap-size.width,below=anchor.bottom+gap,above=anchor.top-gap-size.height;
+ const x=clamp(anchor.left,bounds.left+inset,bounds.right-inset-size.width);
+ const y=clamp(anchor.top,bounds.top+inset,bounds.bottom-inset-size.height);
+ if(right+size.width<=bounds.right-inset)return {x:right,y};
+ if(left>=bounds.left+inset)return {x:left,y};
+ if(below+size.height<=bounds.bottom-inset)return {x,y:below};
+ if(above>=bounds.top+inset)return {x,y:above};
+ return {x,y};
+}
 export function zoomAt(v,[x,y],[nx,ny],factor){
  const s=Math.min(limits.max,Math.max(limits.min,v.s*factor));
  v.x=nx-(x-v.x)*s/v.s;

@@ -568,6 +568,38 @@ try{
  await page.click(".pluginMcpChoice:not(#aiAgentProfile)");
  await page.waitForSelector(".pluginRepoConfiguration");
  assert.equal(await page.locator(".studyPair").isVisible(),false);
+ // The real repository controller drives the same map/chat routes inside a real workspace dock.
+ await page.evaluate(()=>document.querySelector("#aiAgentConfigDialog").close());
+ await page.setViewportSize({width:1280,height:800});
+ await page.evaluate(async()=>{
+  fixture.repoUI.goRoot();
+  const suffix="?v="+fixture.version.replaceAll(".","");
+  const {createWorkspace}=await import("./agent-workspace/index.js"+suffix),{CORE}=await import("./linkcore.js"+suffix);
+  localStorage.setItem(CORE.agentAPI.workspaceUI.chatDock.storageKey,"true");
+  const glyph=()=>{const n=document.createElement("span");n.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z" fill="none" stroke="currentColor"/></svg>';return n};
+  window.testWorkspace=createWorkspace({t:fixture.t,record:fixture.record,context:()=>({user:{sub:"fixture"},storageRoot:fixture.root,pathScope:{id:"root"}}),paired:()=>true,restore:async()=>{},request:async method=>method==="local.status"?{authorized:true,deviceId:"fixture",workspaceCapabilities:[],roots:[]}:method==="root.list"?{roots:[]}:{},configure:()=>{},permissions:()=>{},closeMenus:()=>{},glyph,chatNavigation:{home:()=>fixture.repoUI.goRoot(),back:()=>fixture.repoUI.back()}});
+  fixture.agentStorage.workspaceRoute=()=>window.testWorkspace.route();
+  await window.testWorkspace.open();
+ });
+ await page.locator(".awChatScroll #home").waitFor();
+ await blockWrites();
+ await page.getByText("Calculus",{exact:true}).first().click();
+ await page.locator(".awChatScroll .studyDockLoading").waitFor();
+ assert.equal(await page.locator(".studyLoading[open]").count(),0);
+ assert.ok(await page.locator(".awMain").isVisible());
+ await releaseWrites(false);
+ await page.locator(".awChatScroll #studyMap:not([data-verifying])").waitFor();
+ await page.waitForSelector(".studyDockLoading",{state:"detached"});
+ await page.locator(".awChatScroll #studyMap [data-root]").click();
+ await page.locator(".awChatScroll .wsComposer textarea:enabled").waitFor();
+ await page.locator(".awChatHead [data-aw-label=chatBack]").click();
+ await page.locator(".awChatScroll #studyMap:not([data-verifying])").waitFor();
+ assert.ok(await page.evaluate(()=>window.testWorkspace.opened()));
+ await page.evaluate(()=>window.testWorkspace.clear());
+ await page.locator("body > #studyMap").waitFor();
+ assert.equal(await page.locator("#studyMap").count(),1);
+ await page.click("#repoBrandHome");
+ await page.getByText("Calculus",{exact:true}).first().waitFor();
  assert.deepEqual(errors,[]);
  console.log("Study workflow passed");
 } catch(e){console.error(await page.evaluate(()=>({body:document.body.innerText.slice(0,420),page:document.body.dataset.page,study:document.body.dataset.study})));throw e}

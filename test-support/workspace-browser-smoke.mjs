@@ -124,6 +124,36 @@ try{
  await page.locator(".awTree summary").filter({hasText:"src"}).last().click();await page.locator(".awTree .awTreeName").getByText("deep",{exact:true}).click();await page.locator(".awTree .awTreeName").getByText("nested.js",{exact:true}).click();await page.locator(".awTab [role=tab]").filter({hasText:"nested.js"}).waitFor();
  const result=await page.evaluate(async()=>{const access=window.workspace.agentContext(),list=await access.call("workspace_list_files");const target=list.files.find(d=>d.path.endsWith("nested.js"));const data=await access.call("workspace_read_file",{id:target.id,offset:0});let denied=false;try{await access.call("workspace_read_file",{id:"not-open",offset:0})}catch{denied=true}return {data,denied}});assert.equal(result.data.text,"const answer = 42;\n");assert.equal(result.denied,true);
  const smart=page.locator(".awEditor textarea:visible");await smart.fill("");await smart.press("{");assert.equal(await smart.inputValue(),"{}");await smart.press("Enter");assert.equal(await smart.inputValue(),"{\n    \n}");await smart.press("Backspace");assert.equal(await smart.inputValue(),"{\n\n}");await smart.fill("const n = 2;");const buffer=await page.evaluate(async()=>{const access=window.workspace.agentContext(),list=await access.call("workspace_list_files"),d=list.files.find(x=>x.path.endsWith("nested.js"));return access.call("workspace_read_buffer",{id:d.id,offset:0})});assert.equal(buffer.text,"const n = 2;");assert.equal(buffer.dirty,true);
+ // MAP is a genuine canvas in the mobile-width dock; keep the same dirty editor.
+ await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();
+ await page.evaluate(async()=>{
+  const {mountMap}=await import("/study-map.js"),{reconcile}=await import("/study-model.js");
+  const style=document.createElement("link");style.rel="stylesheet";style.href="/study.css";await new Promise((resolve,reject)=>{style.onload=resolve;style.onerror=reject;document.head.append(style)});
+  const rows=new Map([["root",{id:"root",name:"Map root"}],["child",{id:"child",name:"Map child"}]]);
+  const graph=reconcile([...rows.values()],{});
+  document.body.dataset.page="home";document.body.dataset.study="map";document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;
+  window.testMap=mountMap({store:{key:"dock-fixture",graph,rows,refresh:async()=>false},t:k=>k,record:(...args)=>window.workspaceEvents.push(args),active:()=>true,chat:()=>{window.testMap.suspend();document.body.dataset.study="chat";document.body.dataset.page="workspace";document.getElementById("home").hidden=true;document.getElementById("workspace").hidden=false;window.workspace.route()}});
+  window.workspace.route();
+ });
+ const dockMap=page.locator(".awChatScroll #studyMap");
+ await dockMap.waitFor();await page.waitForFunction(()=>document.querySelector(".studyBoard [data-root]")?.getBoundingClientRect().width>0);
+ const geometry=await page.evaluate(()=>{const m=document.querySelector("#studyMap").getBoundingClientRect(),d=document.querySelector(".awChatScroll").getBoundingClientRect(),b=document.querySelector(".studyTools").getBoundingClientRect();return {inside:m.left>=d.left-1&&m.right<=d.right+1&&m.top>=d.top-1&&m.bottom<=d.bottom+1,bar:Math.abs(b.bottom-d.bottom)<1,editor:document.querySelectorAll(".awTab").length}});
+ assert.ok(geometry.inside&&geometry.bar&&geometry.editor===3,JSON.stringify(geometry));
+ const mapRoot=page.locator("#studyMap [data-root]");
+ await mapRoot.click({button:"right"});await page.locator(".studyPopup:visible").waitFor();
+ const anchorGeometry=await page.evaluate(()=>{const m=document.querySelector(".studyPopup").getBoundingClientRect(),b=document.querySelector(".studyBoard").getBoundingClientRect(),n=document.querySelector("[data-root][data-node]").getBoundingClientRect();return {inside:m.left>=b.left&&m.right<=b.right+1&&m.top>=b.top&&m.bottom<=b.bottom+1,distance:Math.max(0,m.left-n.right,n.left-m.right,m.top-n.bottom,n.top-m.bottom)}});
+ assert.ok(anchorGeometry.inside&&anchorGeometry.distance<=9,JSON.stringify(anchorGeometry));
+ await page.evaluate(()=>window.testMap.back());
+ await mapRoot.click();await page.locator(".awChatScroll #workspace:visible").waitFor();
+ await page.evaluate(()=>{document.body.dataset.page="home";document.body.dataset.study="map";document.getElementById("home").hidden=false;document.getElementById("workspace").hidden=true;window.testMap.resume();window.workspace.route()});
+ await dockMap.waitFor();await page.waitForSelector("#studyMap:not([data-verifying])");
+ await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();
+ await page.getByRole("button",{name:"Show chat sidebar",exact:true}).click();await dockMap.waitFor();
+ assert.equal(await page.evaluate(()=>document.querySelectorAll("#studyMap").length),1);
+ await page.evaluate(()=>{window.testMap.destroy();delete document.body.dataset.study;document.body.dataset.page="workspace";document.getElementById("home").hidden=true;document.getElementById("workspace").hidden=false;window.workspace.route()});
+ await page.getByRole("button",{name:"Hide chat sidebar",exact:true}).click();
+ assert.equal(await smart.inputValue(),"const n = 2;");assert.equal(await page.locator(".awTab").count(),3);
+
  await page.getByRole("button",{name:"Tools",exact:true}).click();await page.getByRole("button",{name:"Save all",exact:true}).click();await page.waitForFunction(()=>window.writes.some(p=>p.endsWith("nested.js")));
  await page.waitForFunction(()=>window.watchRequests>0);
  await page.evaluate(()=>{window.watchLists.length=0;window.externalFile="outside.js";window.externalChange("src\\deep\\outside.js")});

@@ -1,5 +1,5 @@
 import {CORE} from "./linkcore.js?v=0135";
-import {limits as C,zoomAt,arrange,isAttachment,nodePosition} from "./study-model.js?v=0135";
+import {limits as C,zoomAt,arrange,isAttachment,nodePosition,contextMenuPosition} from "./study-model.js?v=0135";
 import {fileIcon} from "./workspace.js?v=0135";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
@@ -12,16 +12,16 @@ const toolIcons={
  studyGrid:'<circle cx="5" cy="5" r="1.2"/><circle cx="12" cy="5" r="1.2"/><circle cx="19" cy="5" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="19" r="1.2"/><circle cx="12" cy="19" r="1.2"/><circle cx="19" cy="19" r="1.2"/>',
  studyCurve:'<circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/><path d="M6 19C19 19 5 5 18 5"/>'
 };
-export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete,viewAttachment}){
+export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete,viewAttachment,mountTarget=()=>document.querySelector(".awChatScroll[data-mounted]")||document.body}){
  const start=performance.now(),chainId=crypto.randomUUID(),key="study.view."+store.key;
  const host=element("section"),board=element("div","studyBoard"),canvas=element("canvas"),layer=element("div","studyLayer"),info=element("div","studyInfo"),scale=element("div","studyScale"),popup=element("div","studyPopup");
  host.id="studyMap";popup.hidden=true;const bar=element("div","studyTools wsComposerActionMenu");
  bar.setAttribute("role","group");
  const mini=element("div","studyNodeProgress"),miniHead=element("div","studyNodeProgressHead"),miniTitle=element("strong"),miniValue=element("span"),miniDetail=element("div","studyNodeProgressDetail"),miniStage=element("span"),miniName=element("span"),miniBar=element("progress");mini.hidden=true;mini.setAttribute("role","status");mini.setAttribute("aria-live","polite");miniBar.max=100;miniHead.append(miniTitle,miniValue);miniDetail.append(miniStage,miniName);mini.append(miniHead,miniDetail,miniBar);
- board.append(canvas,layer,info,scale,mini);host.append(board,bar,popup);document.body.append(host);
+ board.append(canvas,layer,info,scale,mini);host.append(board,bar,popup);mountTarget().append(host);
  const ctx=canvas.getContext("2d"),buttons=new Map(),points=new Map(),header=document.querySelector("header");
  const v={s:1,x:0,y:0,grid:true,curve:false};
- let restored=false;
+ let restored=false,initialFit=false;
  try{
   const saved=JSON.parse(localStorage.getItem(key));
   if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){for(const k of Object.keys(v))if(typeof saved[k]===typeof v[k])v[k]=saved[k];restored=true}
@@ -48,7 +48,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const sizeLabel=n=>{formats();return sizeFormatter.format(n>=1048576?n/1048576:n/1024)+(n>=1048576?" MB":" KB")};
  const localize=(el,key)=>{el.dataset.t=key;el.textContent=t(key);return el};
  function draw(){
-  frame=0;if(disposed)return;
+  frame=0;if(disposed||host.hidden||!w||!h)return;
   const {nodes,links}=preview?.graph||store.graph;
   const index=new Map(),visible=new Set(),s=v.s;
   layer.style.transform="translate("+v.x+"px,"+v.y+"px) scale("+s+")";
@@ -73,7 +73,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     b.setAttribute("aria-haspopup","menu");
     b.onkeydown=e=>{
      if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){
-      e.preventDefault();select(n.id,true);
+      e.preventDefault();select(n.id,true,b.getBoundingClientRect());
      }
     };
     layer.append(b);buttons.set(n.id,b);
@@ -123,19 +123,23 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(outside()){v.x=w/2-n.x*v.s;v.y=h/2-n.y*v.s;save();queue()}
  }
  function resize(){
+  if(host.hidden||disposed)return;
   host.style.setProperty("--study-top",header.getBoundingClientRect().bottom+"px");
-  rect=board.getBoundingClientRect();w=rect.width;h=rect.height;
+  const next=board.getBoundingClientRect();if(!next.width||!next.height)return;
+  if(w>0&&h>0){v.x+=(next.width-w)/2;v.y+=(next.height-h)/2}
+  rect=next;w=rect.width;h=rect.height;
+  if(!restored&&!initialFit){initialFit=true;center(true)}
   const d=Math.min(devicePixelRatio,2);
   if(canvas.width!==Math.floor(w*d)||canvas.height!==Math.floor(h*d)){
    canvas.width=w*d;canvas.height=h*d;
    canvas.style.width=w+"px";canvas.style.height=h+"px";
   }
   ctx.setTransform(d,0,0,d,0,0);
-  ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();
+  ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;close();queue();
  }
  let unlockTimer,refreshId=0;
- const close=()=>{clearTimeout(unlockTimer);popup.hidden=true};
- function show(items,title){
+ const close=()=>{clearTimeout(unlockTimer);popup.hidden=true;popup.style.removeProperty("left");popup.style.removeProperty("top");popup.style.removeProperty("right");popup.style.removeProperty("max-height")};
+ function show(items,title,anchor=null){
   close();popup.replaceChildren();popup.hidden=false;
   const delay=title?CORE.workspace.contextActivationDelayMs:0;
   const readyAt=performance.now()+delay;
@@ -148,6 +152,13 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     close();action();
    };
    popup.append(b);
+  }
+  if(anchor){
+   const bounds=board.getBoundingClientRect(),outer=host.getBoundingClientRect(),inset=C.contextInsetPx;
+   popup.style.maxHeight=Math.max(0,bounds.height-2*inset)+"px";
+   const {x,y}=contextMenuPosition(anchor,bounds,popup.getBoundingClientRect());
+   popup.style.right="auto";popup.style.left=(x-outer.left)+"px";popup.style.top=(y-outer.top)+"px";
+   trace("learning.node.menu",{placement:"anchor",durationMs:performance.now()-(readyAt-delay)});
   }
   if(delay)unlockTimer=setTimeout(()=>{
    for(const b of popup.querySelectorAll("button"))b.disabled=false;
@@ -194,7 +205,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const next=structuredClone(store.graph);fn(next);
   return run(op,()=>store.commit(next),false,{graph:next});
  }
- function select(id,actions=false){
+ function select(id,actions=false,anchor=null){
   if(busy||verifying||!active())return;
   const n=store.graph.nodes.find(n=>n.id===id),row=byId(id);
   if(armed?.link){
@@ -209,7 +220,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(!actions){if(isAttachment(n)){void attachmentAction(n,false);return}trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
   if(isAttachment(n)){
    const items=[["ws_view",()=>void attachmentAction(n,false)],["ws_download",()=>void attachmentAction(n,true)],["studyRename",()=>attachmentForm(n,true)],["studyMove",()=>{armed={move:id};queue()}],["studyLink",()=>{armed={link:id};queue()}],["studyDelete",()=>{if(allowDelete())deleteNode(row,0,()=>remove(id))}]];
-   show(items,row.name);return;
+   show(items,row.name,anchor);return;
   }
   const ask=(key,parent)=>{
    const op=key==="studyRename"?"rename":key==="studyCopy"?"copy":"add";
@@ -224,7 +235,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const count=store.graph.nodes.filter(m=>m.parent===id).length;
    if(allowDelete())deleteNode(row,count,()=>remove(id));
   }]);
-  show(items,row.name);
+  show(items,row.name,anchor);
  }
  async function attachmentAction(n,download){
   if(busy||!active())return;busy=true;const started=performance.now();let ok=false;
@@ -306,7 +317,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const id=e.target.closest?.("[data-node]")?.dataset.node;
   if(!id)return;
   e.preventDefault();
-  if(!gesture&&popup.hidden&&e.pointerType!=="touch")select(id,true);
+  if(!gesture&&e.pointerType!=="touch")select(id,true,e.target.closest("[data-node]").getBoundingClientRect());
  };
  function finish(cancel=false){
   const g=gesture;if(!g)return;
@@ -382,7 +393,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  };
  board.onpointercancel=board.onlostpointercapture=e=>{if(points.has(e.pointerId))finish(true)};
  board.onwheel=e=>{
-  e.preventDefault();if(points.size||busy&&!miniActive)return;
+  e.preventDefault();if(points.size||busy&&!miniActive)return;close();
   gesture??={...begin(),wheel:true,drag:true};
   zoomAt(v,point(e),point(e),Math.exp(-e.deltaY*C.wheelFactor));queue();
   clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>finish(),C.wheelDelay);
@@ -390,7 +401,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  let resizeFrame,appearance;
  const observer=new ResizeObserver(()=>{
   if(host.hidden||disposed)return;
-  if(board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&header.getBoundingClientRect().bottom===rect.top)return;
+  if(rect&&board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&Math.abs(board.getBoundingClientRect().top-rect.top)<1&&Math.abs(board.getBoundingClientRect().left-rect.left)<1)return;
   if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{
    resizeFrame=0;if(!disposed&&!host.hidden){finish(true);resize()}
   });
@@ -399,7 +410,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const theme=new MutationObserver(resize);theme.observe(document.documentElement,{attributes:true,attributeFilter:["style","lang"]});
  const outside=e=>{if(!popup.contains(e.target)&&!board.contains(e.target))close()};
  document.addEventListener("pointerdown",outside);
- resize();if(!restored)center(true);cancelAnimationFrame(frame);draw();
+ resize();cancelAnimationFrame(frame);draw();
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
  if(store.provisional)reconcileVisible();
  return {get busy(){return busy},
@@ -422,7 +433,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    theme.observe(document.documentElement,{attributes:true,attributeFilter:["style","lang"]});
    document.addEventListener("pointerdown",outside);
    // The parked canvas retains pixels and node positions. ResizeObserver handles geometry changes.
-   if(appearance.dirty||appearance.lang!==document.documentElement.lang||
+   if(!appearance||appearance.dirty||appearance.lang!==document.documentElement.lang||
       appearance.style!==document.documentElement.style.cssText||appearance.ratio!==devicePixelRatio)resize();
    reconcileVisible(onRefreshed);
   },

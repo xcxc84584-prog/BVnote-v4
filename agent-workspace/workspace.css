@@ -263,3 +263,14 @@ body[data-agent-workspace]>header #wsRoot,body[data-agent-workspace]>header #rep
 .awTools{box-sizing:border-box;width:min(var(--aw-tools-width),calc(100vw - 64px));min-width:0}.awToolsPage{display:grid;gap:2px}.awToolsPage[hidden],.awCapacityStatus[hidden],.awToolToast[hidden]{display:none!important}.awToolsArrow{margin-inline-start:auto}.awCapacityBox{padding:8px 12px;display:grid;gap:5px}.awCapacityLabel,.awCapacityRange{display:flex;align-items:center;gap:8px}.awCapacityLabel output{margin-inline-start:auto;font-variant-numeric:tabular-nums;font-weight:600}.awCapacityInput{width:100%;margin:4px 0;accent-color:var(--text);cursor:pointer}.awCapacityRange{justify-content:space-between;font-size:.75rem;opacity:.75}.awCapacityStatus{font-size:.75rem}.awToolToast{position:fixed;inset:auto 12px 12px auto;z-index:90;max-width:calc(100vw - 24px);padding:10px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:.85rem}
 
 .awToolsPage>button{width:100%;text-align:start}.awCapacityBox[hidden]{display:none!important}.awCapacityLabel{flex-wrap:wrap}.awCapacityLabel>span{min-width:0;overflow-wrap:anywhere}.awCapacityLabel output{white-space:nowrap}.awCapacityInput:focus-visible{outline:1px solid var(--text);outline-offset:3px}
+
+/* MAP shares the real mobile repository/chat dock, never the editor viewport. */
+body[data-agent-workspace] .awChatScroll[data-map-active=true]{overflow:hidden}
+body[data-agent-workspace] .awChatScroll[data-map-active=true] #home{display:none!important}
+body[data-agent-workspace] .awChatScroll #studyMap{position:relative;inset:auto;flex:1 1 0;min-width:0;min-height:0;width:100%;height:100%;align-self:stretch;max-width:none}
+.awChatScroll #studyMap .studyTools{margin:0;padding-inline:0}
+.awChatScroll #studyMap .studyPopup{max-width:calc(100% - 16px)}
+
+.awChatScroll{position:relative}
+.studyDockLoading{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ws-panel-gap);padding:var(--ws-panel-padding);background:var(--bg);color:var(--text);text-align:center;overflow-wrap:anywhere}
+.studyDockLoading progress{width:min(80%,14rem);accent-color:var(--text)}
