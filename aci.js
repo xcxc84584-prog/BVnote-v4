@@ -108,7 +108,8 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  if(name==="task_get"||name==="task_result")return summary(task);
  if(name==="task_reconcile"){
   check(actor.host&&task.state==="RECOVERY"&&["DONE","FAILED","PENDING"].includes(args.resolution),"forbidden");
-  task.reconciliation={resolution:args.resolution,note:args.result,at:now};
+  check(!task.expires||now>=task.expires,"lease_still_active");
+  task.reconciliation={resolution:args.resolution,note:args.result,at:now};task.reconciliations=(task.reconciliations||0)+1;
   task.state=args.resolution;delete task.lease;delete task.owner;delete task.expires;
   if(args.resolution==="PENDING"){delete task.result;delete task.progress}else task.result=args.result;
  }else if(name==="task_cancel"){
