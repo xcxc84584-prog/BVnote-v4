@@ -26,7 +26,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const saved=JSON.parse(localStorage.getItem(key));
   if(saved&&[saved.x,saved.y,saved.s].every(Number.isFinite)&&saved.s>=C.min&&saved.s<=C.max){for(const k of Object.keys(v))if(typeof saved[k]===typeof v[k])v[k]=saved[k];restored=true}
  }catch{}
- let w,h,rect,frame,gesture,wheelTimer,busy=false,armed=null,undo=null,disposed=false,ink,movePreview=null;
+ let w,h,rect,frame,gesture,wheelTimer,busy=false,verifying=false,armed=null,undo=null,disposed=false,ink,movePreview=null;
  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,repositoryId:store.graph.nodes[0].id,repositoryType:"LEARNING",...extra,durationMs:extra.durationMs===undefined?undefined:Math.round(extra.durationMs)});
  const save=()=>{try{localStorage.setItem(key,JSON.stringify(v))}catch{trace("learning.map.restore",{ok:false})}};
  let formatLocale="",formatter,sizeFormatter;
@@ -144,7 +144,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const b=localize(element("button"),label);
    b.disabled=!!delay;
    b.onclick=()=>{
-    if(popup.hidden||busy||!active()||performance.now()<readyAt)return;
+    if(popup.hidden||busy||verifying||!active()||performance.now()<readyAt)return;
     close();action();
    };
    popup.append(b);
@@ -154,7 +154,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   },delay);
  }
  async function run(op,fn,form=false,pending=null,progressSpec=null){
-  if(busy||!active()){if(form)throw Error("failed");return}
+  if(busy||verifying||!active()){if(form)throw Error("failed");return}
   const previousIds=progressSpec&&op!=="remove"?new Set(store.graph.nodes.map(n=>n.id)):null;
   refreshId++;busy=true;const began=performance.now();let progress=null,ok=false;
   try{
@@ -195,7 +195,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   return run(op,()=>store.commit(next),false,{graph:next});
  }
  function select(id,actions=false){
-  if(busy||!active())return;
+  if(busy||verifying||!active())return;
   const n=store.graph.nodes.find(n=>n.id===id),row=byId(id);
   if(armed?.link){
    const a=armed.link;armed=null;queue();
@@ -287,7 +287,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  bar.style.setProperty("--ws-panel-columns",Object.keys(actions).length);
  for(const [key,action] of Object.entries(actions)){
   const b=element("button","wsComposerActionRow");b.type="button";b.dataset.tool=key;
-  b.onclick=()=>{if((!busy||miniActive&&key!=="studyArrange")&&!gesture&&active()){close();armed=null;void action()}};
+  b.onclick=()=>{if((!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange")&&!gesture&&active()){close();armed=null;void action()}};
   bar.append(b);
  }
  function paintTools(){
@@ -342,7 +342,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   board.setPointerCapture(e.pointerId);
   const p=point(e);points.set(e.pointerId,p);
   if(!gesture){
-   const id=busy?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
+   const id=busy||verifying?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
    gesture={...begin(),id,node,origin:node&&{x:node.x,y:node.y},first:p};
    if(id&&!node&&!armed){
     const g=gesture;
@@ -409,7 +409,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    finally{busy=false;undo=null;if(appearance)appearance.dirty=true}
   },
   suspend(){
-   refreshId++;close();finish(true);
+   refreshId++;verifying=false;delete host.dataset.verifying;close();finish(true);
    appearance={lang:document.documentElement.lang,style:document.documentElement.style.cssText,ratio:devicePixelRatio,dirty:!!armed||!!frame};
    armed=null;
    observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);
@@ -423,18 +423,16 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    // The parked canvas retains pixels and node positions. ResizeObserver handles geometry changes.
    if(appearance.dirty||appearance.lang!==document.documentElement.lang||
       appearance.style!==document.documentElement.style.cssText||appearance.ratio!==devicePixelRatio)resize();
-   const ticket=++refreshId;
-   const valid=()=>!disposed&&!host.hidden&&ticket===refreshId&&active()&&!busy;
-   requestAnimationFrame(()=>setTimeout(async()=>{
-    try{
-     if(!valid())return;
-     if(await store.refresh(()=>valid()&&!gesture)){
-      undo=null;armed=null;close();queue();
-     }
-    }catch{
-     if(valid()){trace("learning.map.restore",{ok:false});fail("failed")}
-    }finally{onRefreshed()}
-   },0));
+   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";
+   const began=performance.now(),valid=()=>!disposed&&!host.hidden&&ticket===refreshId&&active()&&!busy;
+   // Reveal the retained canvas on the first frame; the full storage check is
+   // outside the navigation critical path. Writes and node activation wait for it.
+   requestAnimationFrame(()=>{if(valid())onRefreshed();setTimeout(async()=>{
+    let ok=false,changed=false;
+    try{if(!valid())return;changed=await store.refresh(valid);if(changed&&valid()){undo=null;armed=null;close();queue()}ok=true}
+    catch{if(valid()){trace("learning.map.restore",{ok:false});fail("failed")}}
+    finally{if(ticket===refreshId){verifying=false;delete host.dataset.verifying;trace("learning.map.reconcile",{ok,changed,durationMs:performance.now()-began})}}
+   },0)});
   },
   back(){if(!popup.hidden)close();else if(!busy)list()},destroy(){
   disposed=true;clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
