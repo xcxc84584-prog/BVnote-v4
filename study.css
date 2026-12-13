@@ -33,8 +33,17 @@ body[data-study=map] header>button:not(#repoAgent):not(#settings,#repoBrandHome)
 .studyAttachmentDialog{width:min(calc(100% - 36px),420px);max-height:90dvh;overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:18px}
 .studyAttachmentDialog::backdrop{background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .studyAttachmentDialog form{display:grid;gap:12px}
+.studyAttachmentDialog .dialogHead{margin:0;gap:8px}
+.studyAttachmentDialog .dialogHead h2{flex:1;min-width:0}
+.studyAttachmentDialog .close{flex:none}
 .studyAttachmentDialog h2,.studyAttachmentDialog p{margin:0;overflow-wrap:anywhere}
-.studyAttachmentDialog input{width:100%;min-width:0}
-.studyAttachmentPreview{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
-.studyAttachmentActions{display:flex;gap:8px}
-.studyAttachmentActions button{flex:1}
+.studyAttachmentDialog input:not([type=file]){width:100%;min-width:0}
+.studyAttachmentDialog [hidden]{display:none!important}
+.studyFilePicker{display:grid;gap:8px;min-width:0}
+.studyFileChoose{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;white-space:normal}
+.studyFileChoose svg{width:20px;height:20px;flex:none}
+.studyFileEmpty{text-align:center;color:var(--muted);font-size:.85rem}
+.studyAttachmentPreview{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;padding:8px;border:1px solid var(--border);border-radius:12px;min-width:0}
+.studyAttachmentActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.studyAttachmentActions button{width:100%;min-width:0;padding-inline:6px;white-space:normal;overflow-wrap:anywhere}
+.studyAttachmentActions button:disabled,.studyFileChoose:disabled{cursor:default}
