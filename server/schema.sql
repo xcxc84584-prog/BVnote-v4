@@ -343,7 +343,6 @@ DECLARE u cn_users%ROWTYPE; s cn_study_backup_state%ROWTYPE; rev uuid; sid uuid;
 BEGIN
  SELECT * INTO u FROM cn_users WHERE id=p_owner FOR UPDATE;
  IF NOT FOUND OR u.blacklisted_at IS NOT NULL THEN RETURN jsonb_build_object('error','account_blocked'); END IF;
- IF u.developer_since IS NULL THEN RETURN jsonb_build_object('error','developer_required'); END IF;
  IF u.member_since IS NULL THEN RETURN jsonb_build_object('error','member_required'); END IF;
  INSERT INTO cn_study_backup_state(owner) VALUES(p_owner) ON CONFLICT DO NOTHING;
  SELECT * INTO s FROM cn_study_backup_state WHERE owner=p_owner FOR UPDATE;
