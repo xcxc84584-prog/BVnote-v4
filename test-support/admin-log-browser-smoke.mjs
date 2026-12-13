@@ -46,14 +46,17 @@ try{browser=await chromium.launch({headless:true});const page=await browser.newP
  assert.equal(await page.evaluate(()=>window.checks),0);
  await page.evaluate(async()=>{const d=document.querySelector("#aiAgentConfigDialog");await new Promise(resolve=>{d.addEventListener("close",resolve,{once:true});d.close()});await ai.open()});
  await page.locator("#aiAgentProfile").click();
- await page.waitForFunction(()=>document.querySelector(".featureRestrictionDialog[open]"));
- assert.equal(await page.locator("#aiAgentSetup").isVisible(),false);assert.equal(await page.evaluate(()=>window.checks),1);
- await page.locator(".featureRestrictionOK").click();await page.waitForFunction(()=>!document.querySelector(".featureRestrictionDialog"));
+ await page.waitForFunction(()=>!document.querySelector("#aiAgentSetup").hidden);
+ assert.equal(await page.evaluate(()=>window.checks),1);
+ assert.equal(await page.locator(".featureRestrictionDialog").count(),0);
  await page.evaluate(()=>{window.entitlement={member:false,developer:true,blocked:false};document.dispatchEvent(new Event("featureaccesschange"))});
- await page.locator("#aiAgentProfile").click();await page.waitForFunction(()=>!document.querySelector("#aiAgentSetup").hidden);
+ assert.equal(await page.locator("#aiAgentSetup").isVisible(),true);
  await page.evaluate(()=>{window.entitlement={member:false,developer:false,blocked:false};document.dispatchEvent(new Event("featureaccesschange"))});
+ assert.equal(await page.locator("#aiAgentSetup").isVisible(),true);
+ await page.evaluate(()=>{window.entitlement={member:false,developer:false,blocked:true};document.dispatchEvent(new Event("featureaccesschange"))});
  await page.waitForFunction(()=>document.querySelector("#aiAgentSetup").hidden&&document.querySelector(".featureRestrictionDialog[open]"));
  await page.locator(".featureRestrictionOK").click();await page.waitForFunction(()=>!document.querySelector(".featureRestrictionDialog"));
  assert.equal(await page.locator("#aiAgentChoose").isVisible(),true);assert.equal(await page.locator("#aiAgentConfigDialog").isVisible(),true);
- console.log("Public MCP chooser and developer-only GPT API key verified in browser");
+ console.log("Public MCP and API key chooser; developer revocation has no effect; blocked account denied");
+
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
