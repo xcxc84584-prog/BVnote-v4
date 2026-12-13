@@ -8,7 +8,7 @@ import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0
 import {performanceController} from "./performance-controller.js?v=0133";
 import {perf} from "./performance-monitor.js?v=0133";
 import {PriorityScheduler} from "./priority-scheduler.js?v=0133";
-import {initWorkspace} from "./workspace.js?v=0133";
+import {initWorkspace,operationProgress} from "./workspace.js?v=0133";
 import {scrollY,scrollTo,viewportBottom} from "./agent-workspace/dock-scroll.js?v=0133";
 import {CORE} from "./linkcore.js?v=0133";
 import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0133";
@@ -48,7 +48,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    if(key==="studyCopy"){nameInput.value=row.name;customName=true}
    showRepositoryForm("repository_create_open",true);
   }
-  nodeForm={map,submit};
+  nodeForm={map,submit,key};
   $("repoCreateTitle").dataset.t=key;
   $("repoCreateTitle").textContent=t(key);
  }
@@ -56,7 +56,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   const d=$("manageDeleteDialog");
   if(!map||saving||d.open)return;
   nodeDelete={map,remove};
-  $("manageDeleteText").textContent=[row.name,t("studyWarn"),t("studyNodes")+" · "+count].join("\n");
+  $("manageDeleteText").textContent=[row.name,t(row.kind==="attachment"?"studyAttachmentWarn":"studyWarn"),t("studyNodes")+" · "+count].join("\n");
   d.showModal();
  }
  $("manageDeleteDialog").addEventListener("close",()=>{nodeDelete=null});
@@ -122,7 +122,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    studyRow=row;
    if(document.body.dataset.page==="workspace")page("home");
    table.hide();
-   map=mountMap({store,t,record,editNode,deleteNode,active,list:listStudy,
+   map=mountMap({store,t,record,editNode,deleteNode,active,list:listStudy,viewAttachment:(n,getFile)=>workspace.openStudyAttachment(n,getFile),
     fail:key=>{listStudy();status(key)},
     allowDelete:()=>{if(protectCloudDelete()){status("cloudManualRestricted");return false}return true},
     chat:(r,chainId)=>{
@@ -279,15 +279,16 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  $("repoCropCancel").onclick=()=>crop.close();
  crop.addEventListener("close",()=>{img?.close();img=null;drag=null});
  $("repoCropApply").onclick=()=>{const token=generation;canvas.toBlob(blob=>{if(token!==generation||!crop.open||!dialog.open)return;if(!blob||blob.size>cfg.imageMax){crop.close();err("repoImageInvalid");return}avatar=blob;keepAvatar=false;crop.close();preview();record("ui","repository_image_apply")},"image/png")};
- $("repoForm").onsubmit=async e=>{e.preventDefault();const {user,root,busy}=scopedContext();if(!user||!root||busy||saving||workspace.mirrorPushActive)return;const token=generation,tableFormChain=tableMode?beginInteraction(record,editing?tableCfg.events.edit:tableCfg.events.change):null;let formOutcome="error";saving=true;$("repoSubmit").disabled=true;$("repoCancel").disabled=true;dialog.querySelector(".close").disabled=true;try{const input={name:$("repoName").value,description:$("repoDescription").value,icon,avatar,keepAvatar};const wasEditing=editing;
+ $("repoForm").onsubmit=async e=>{e.preventDefault();const {user,root,busy}=scopedContext();if(!user||!root||busy||saving||workspace.mirrorPushActive)return;const token=generation,tableFormChain=tableMode?beginInteraction(record,editing?tableCfg.events.edit:tableCfg.events.change):null;let formOutcome="error",progress=null;saving=true;$("repoSubmit").disabled=true;$("repoCancel").disabled=true;dialog.querySelector(".close").disabled=true;try{const input={name:$("repoName").value,description:$("repoDescription").value,icon,avatar,keepAvatar};const wasEditing=editing;
  if(nodeForm){
   const request=nodeForm;
   if(!map||request.map!==map)return;
+  if(request.key!=="studyRename"){progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);input.onProgress=progress.update}
   await request.submit(input);
   if(token!==generation||map!==request.map)return;
   formOutcome="complete";nodeForm=null;dialog.close();return;
  }
- if(packCreate){const p=packCreate;const r=await createRepository(p.scope,user.sub,input);if(token!==generation||packCreate!==p)return;packCreate=null;p.loc.remove();dialog.close();resetBranches();explorerReturn?.branches?.clear();record("storage","repository_pack_create",{ok:true});p.resolve(r);return}const r=wasEditing?await updateRepository(root,user.sub,wasEditing,input):await createRepository(root,user.sub,input);if(token!==generation)return;workspace.invalidate();if(!tableMode){if(wasEditing)rows=rows.map(x=>x.id===r.id?r:x);else rows.push(r)}avatarCache.delete(r.id);record("storage",wasEditing?"repository_update":"repository_create",{ok:true,...(tableFormChain?{chainId:tableFormChain.chainId}:{})});formOutcome="complete";dialog.close();render()}catch(e){if(token!==generation)return;err(["repoInvalid","repoImageInvalid","mismatch","studyConflict"].includes(e.message)?e.message:"failed");record("storage",editing?"repository_update":"repository_create",{ok:false,...(tableFormChain?{chainId:tableFormChain.chainId}:{})});record("error","repository_form_save",{code:errorCode(e)})}finally{saving=false;finishInteraction(record,tableFormChain,token===generation?formOutcome:"cancelled");$("repoSubmit").disabled=false;$("repoCancel").disabled=false;dialog.querySelector(".close").disabled=false;render()}};
+ if(packCreate){const p=packCreate;const r=await createRepository(p.scope,user.sub,input);if(token!==generation||packCreate!==p)return;packCreate=null;p.loc.remove();dialog.close();resetBranches();explorerReturn?.branches?.clear();record("storage","repository_pack_create",{ok:true});p.resolve(r);return}if(!wasEditing)progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);const r=wasEditing?await updateRepository(root,user.sub,wasEditing,input):await createRepository(root,user.sub,input,progress.update);if(token!==generation)return;workspace.invalidate();if(!tableMode){if(wasEditing)rows=rows.map(x=>x.id===r.id?r:x);else rows.push(r)}avatarCache.delete(r.id);record("storage",wasEditing?"repository_update":"repository_create",{ok:true,...(tableFormChain?{chainId:tableFormChain.chainId}:{})});formOutcome="complete";dialog.close();render()}catch(e){if(token!==generation)return;err(["repoInvalid","repoImageInvalid","mismatch","studyConflict"].includes(e.message)?e.message:"failed");record("storage",editing?"repository_update":"repository_create",{ok:false,...(tableFormChain?{chainId:tableFormChain.chainId}:{})});record("error","repository_form_save",{code:errorCode(e)})}finally{progress?.finish(formOutcome==="complete");saving=false;finishInteraction(record,tableFormChain,token===generation?formOutcome:"cancelled");$("repoSubmit").disabled=false;$("repoCancel").disabled=false;dialog.querySelector(".close").disabled=false;render()}};
 
  function range(){if(!picks.size)return [-1,-1];let first=-1,last=-1;for(let i=0;i<rows.length;i++)if(picks.has(rows[i].id)){if(first<0)first=i;last=i}return [first,last]}
  function agentAvailable(){const c=context();return !workspace.mirrorPushActive&&!c.backupBusy&&!!c.user&&!!c.root&&loaded&&!table.busy&&!(tableMode&&table.management)&&!navigating&&!refreshing&&!saving&&!moveWriting&&!movePending&&!mode&&document.body.dataset.page==="home"} function syncAgentState(){agentStorage.button.disabled=!agentAvailable();if(!agentStorage.button.disabled)agentStorage.syncVerification?.()} function syncMenuState(){const unavailable=workspace.mirrorPushActive||!loaded||navBusy()||!!mode||document.body.dataset.page!=="home";$("repoMenuRefresh").disabled=unavailable||table.busy;const toggle=$("repoMenuDirectory");toggle.disabled=unavailable||table.busy;const label=toggle.querySelector("span");label.dataset.t=tableMode?"cardDirectory":"tableDirectory";label.textContent=t(label.dataset.t);if(tableMode){if(!loaded&&!navBusy()&&document.body.dataset.page==="home")$("repoMenuRefresh").disabled=false;if(table.management){toggle.disabled=true;$("repoMenuRefresh").disabled=true}for(const id of ["repoMenuDelete","repoMenuEdit","repoMenuMove"])$(id).disabled=unavailable||table.busy||!!table.management||!table.total||(id==="repoMenuDelete"&&protectCloudDelete())}if(tableMode)syncTableAttention();syncAgentState();} function toolbar(){syncMenuState();if(agentStorage.button.disabled)agentStorage.closeMenu?.("unavailable");const title=$("manageModeTitle");title.textContent=mode?t(({delete:"manageDelete",edit:"manageEdit",move:"manageMove"})[mode]):"";for(const id of ["repoMenuDelete","repoMenuEdit","repoMenuMove"])$(id).disabled=workspace.mirrorPushActive||!loaded||!rows.length||saving||moveWriting||!!movePending||(id==="repoMenuDelete"&&protectCloudDelete());$("repoSearchBox").hidden=!!mode;$("repoManageTools").hidden=!mode;$("repoAdd").hidden=!!mode||document.body.dataset.page!=="home";$("repoAdd").disabled=workspace.mirrorPushActive;agentStorage.button.hidden=$("repoAdd").hidden;$("manageCount").textContent=mode==="edit"?t("managePickEdit"):t("manageSelected").replace("{n}",picks.size);$("manageNotice").textContent=notice?t(notice)+(details?" ("+details+")":""):"";$("repoManageTools").setAttribute("aria-busy",String(saving||moveWriting||!!movePending));const [first,last]=mode==="move"?range():[-1,-1];for(const k of ["Delete","Edit","Move"]){const b=$("manage"+k);b.hidden=true;b.setAttribute("aria-pressed",String(mode===k.toLowerCase()));b.disabled=saving||(k!=="Move"&&(moveWriting||!!movePending))}const moving=mode==="move";
