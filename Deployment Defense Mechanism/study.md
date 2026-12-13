@@ -43,7 +43,7 @@
 
 ## Full-screen loading regression
 
-- Initial MAP load, cached MAP return, chat entry and first chat creation use the same opaque login-branded top-layer screen. A blocked real storage operation must leave the header, canvas, toolbar and composer invisible and inaccessible; Escape cannot cancel an active load.
+- Initial MAP load, chat entry and first chat creation use the same opaque login-branded top-layer screen. A blocked real storage operation must leave the header, canvas, toolbar and composer invisible and inaccessible; Escape cannot cancel an active load.
 - The screen is removed only after storage/render milestones complete, or on error/cancellation; verify no residual modal or hidden app after release.
 - Preserve actual stage-driven progress, six-language labels, palette and event timing. No artificial minimum display duration.
 
@@ -53,3 +53,10 @@
 - MAP node creation, sibling/copy, attachment creation and deletion use one bottom-left non-modal notice with real storage checkpoints. Initial MAP/chat loading remains full-screen.
 - The preview shares the store's coordinate calculation; pending nodes cannot be selected. Deletion leaves the old graph visible until the operation succeeds, and failure restores authoritative state.
 - Real storage stalls in browser tests verify progress, no modal, visible header, working grid toggle, disabled pending nodes, and recovery. Graph writes remain serialized; camera and presentation-only tools remain available.
+
+## Unified JSON directory and MAP warm return
+
+- Reuse the published unified table generation when the physical root ID set matches; do not invalidate on every navigation. Keep the visible directory slice across hide/show when no index change occurred. Successful MAP chat-node mutations incrementally patch the combined index; attachment-only changes do not change chat counts.
+- For a cold MAP open, verify the root and graph sidecar, optionally preload a bounded complete child row set from the existing JSON index, then reconcile against authoritative child manifests in the background. A missing or oversized index falls back to the verified scan. Cached rows never authorize an operation.
+- A parked MAP becomes visible immediately on chat return, without a full-screen overlay. During reconciliation camera/presentation tools remain available; node activation and graph mutations wait until verified. The full-screen screen remains for cold initialization.
+- Browser tests hold the real structural lock during warm MAP and unified directory return; verify visible canvas and directory, stale-node protection, layout persistence, and the indexed child count. First-frame and storage reconciliation timings are distinct; 30 chat/MAP round-trips report P50/P95. No new SQL or persistent format.
