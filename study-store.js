@@ -1,8 +1,8 @@
-import {bindRoot} from "./storage.js?v=0133";
-import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0133";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0133";
-import {workspaceDirectory,childRepositoryScope,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0133";
-import {limits as C,reconcile,isAttachment,attachmentRows} from "./study-model.js?v=0133";
+import {bindRoot} from "./storage.js?v=0134";
+import {registerStorageRoot,registeredStorageDescriptor} from "./storage-provider.js?v=0134";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0134";
+import {workspaceDirectory,readChildSnapshot,listRepositories,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0134";
+import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows} from "./study-model.js?v=0134";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -21,11 +21,14 @@ async function metadata(dir,repo){
 }
 // Each live chat manifest is authoritative. The separate graph only stores
 // presentation and links. Missing positions recover as children of the root.
-export async function studyStore(root,owner,row,active){
- const dir=await workspaceDirectory(root,owner,row.id);
- const scope=await childRepositoryScope(root,owner,row.id);
+export async function studyStore(root,owner,row,active,progress=()=>{}){
+ const {scope,dir,data,children}=await readChildSnapshot(root,owner,row.id,dir=>{
+  if(!active())throw Error("mismatch");
+  progress(2);
+  return metadata(dir,row.id);
+ });
+ progress(3);
  const key=JSON.stringify([repositoryStorageIdentity(root,owner),row.id]);
- const [data,children]=await Promise.all([metadata(dir,row.id),listRepositories(scope,owner,false,{readOnly:true})]);
  const rows=new Map([row,...children,...attachmentRows(data)].map(r=>[r.id,r]));
  let graph=reconcile([...rows.values()],data);
 
@@ -83,19 +86,15 @@ export async function studyStore(root,owner,row,active){
  }
  async function remove(id){
   if(id===row.id)throw Error("repoInvalid");
-  const next=structuredClone(graph),target=next.nodes.find(n=>n.id===id),parent=target.parent;
+  const next=withoutNode(graph,id),target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
-   next.nodes=next.nodes.filter(n=>n.id!==id);next.links=next.links.filter(pair=>!pair.includes(id));
-   const before=structuredClone(graph);await commit(next);
+   const before={...graph};await commit(next);
    try{check();const folder=await dir.getDirectoryHandle(C.attachments);await folder.removeEntry(id);rows.delete(id)}
    catch(e){await commit(before);throw e}
    return;
   }
-  next.nodes=next.nodes.filter(n=>n.id!==id);
-  for(const n of next.nodes)if(n.parent===id)n.parent=parent;
-  next.links=next.links.filter(pair=>!pair.includes(id));
   // Publish the reversible change first. Failed deletion restores the graph.
-  const before=structuredClone(graph);
+  const before={...graph};
   await commit(next);
   try{
    check();

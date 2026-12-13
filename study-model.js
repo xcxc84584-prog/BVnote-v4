@@ -1,4 +1,4 @@
-export const limits=Object.freeze({min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
+export const limits=Object.freeze({loadingDelayMs:100,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
@@ -36,6 +36,7 @@ export const words={
  studyAttachmentWarn:["刪除此附件節點及其文件？","Delete this attachment and file?","Supprimer ce nœud et son fichier ?","添付ノードとファイルを削除しますか？","¿Eliminar nodo y archivo?","नोड और फ़ाइल हटाएँ?"],
  studyUnsupported:["此文件類型不支援檢視，請下載","Preview unavailable; download the file","Aperçu indisponible ; téléchargez le fichier","プレビュー不可。ダウンロードしてください","Vista previa no disponible; descarga el archivo","पूर्वावलोकन उपलब्ध नहीं; डाउनलोड करें"],
  studyCreating:["建立聊天室中","Creating chat","Création du chat","チャットを作成中","Creando chat","चैट बन रही है"],
+ studyMapOpening:["載入心智圖","Loading map","Chargement de la carte","マップを読み込み中","Cargando mapa","नक्शा लोड हो रहा है"],
  studyOpening:["初始化聊天室中","Initializing chat","Initialisation du chat","チャットを初期化中","Inicializando chat","चैट शुरू हो रही है"],
  studyStageCreate:["建立聊天室","Create chat","Créer le chat","チャットを作成","Crear chat","चैट बनाएँ"],
  studyStageRepo:["初始化倉庫","Initialize repository","Initialiser le dépôt","リポジトリ初期化","Inicializar repositorio","रिपॉज़िटरी शुरू करें"],
@@ -53,6 +54,13 @@ export function zoomAt(v,[x,y],[nx,ny],factor){
 }
 export const isAttachment=n=>n?.kind==="attachment"&&/^att_[0-9a-f-]{36}$/.test(n.id)&&typeof n.name==="string"&&n.name.length>0&&Number.isSafeInteger(n.size)&&n.size>=0&&typeof n.mime==="string";
 export function attachmentRows(data){return (data.nodes||[]).filter(isAttachment).map(n=>({id:n.id,name:n.name,size:n.size,mime:n.mime,kind:"attachment"}))}
+// The preview and persisted deletion must reconnect the same children.
+export function withoutNode(graph,id){
+ const target=graph.nodes.find(n=>n.id===id);
+ if(!target?.parent)throw Error("repoInvalid");
+ return {...graph,nodes:graph.nodes.filter(n=>n.id!==id).map(n=>n.parent===id?{...n,parent:target.parent}:n),
+  links:graph.links.filter(pair=>!pair.includes(id))};
+}
 export function reconcile(rows,data){
  const old=new Map(data.nodes?.map(n=>[n.id,n])),root=rows[0].id;
  const nodes=rows.map(({id,...row},i)=>{

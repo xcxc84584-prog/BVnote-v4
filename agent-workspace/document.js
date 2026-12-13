@@ -1,5 +1,5 @@
-import {CORE} from "../linkcore.js?v=0133";
-import {languageFor,tokensFor} from "../syntax-tokenizer.js?v=0133";
+import {CORE} from "../linkcore.js?v=0134";
+import {languageFor,tokensFor} from "../syntax-tokenizer.js?v=0134";
 const C=CORE.agentAPI.workspaceUI;
 export const keyFor=(device,path)=>device+":"+path.toLowerCase();
 export const joinPath=(parent,name)=>{if(typeof name!=="string"||!name||/[\\/:]/.test(name)||name==="."||name==="..")throw Error("invalid_path");return parent.replace(/\\$/,"")+"\\"+name};
