@@ -77,3 +77,5 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 .aciBoard .aciRecoveryActions button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px}
 .aciBoard .aciRecoveryActions button:last-child{grid-column:1/-1}
 .aciBoard button:disabled{opacity:.5}
+.aciBoard .aciPages:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;text-align:center}
+.aciBoard .aciPages button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px}
