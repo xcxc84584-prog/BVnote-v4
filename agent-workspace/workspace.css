@@ -272,3 +272,9 @@ body[data-agent-workspace] .awChatScroll #studyMap{position:relative;inset:auto;
 .awChatScroll #studyMap .studyPopup{max-width:calc(100% - 16px)}
 
 .awChatScroll{position:relative}
+
+/* Same application progress component, limited to the repository/chat/MAP dock. */
+.awChatDock>dialog.cnLoadingScreen[data-scope=dock][open]{position:absolute;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;min-width:0;min-height:0;box-sizing:border-box;display:grid;place-items:center;overflow:auto;overscroll-behavior:contain;padding:var(--ws-panel-padding,12px);border:0;border-radius:0;background:var(--bg);color:var(--text);z-index:6}
+.awChatDock>dialog.cnLoadingScreen[data-scope=dock] .cnLoadingContent{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.awChatDock>dialog.cnLoadingScreen[data-scope=dock] .cnLoadingContent .logo{max-width:40%;height:auto;aspect-ratio:1}
+.awChatDock>dialog.cnLoadingScreen[data-scope=dock] .cnLoadingNumbers{min-width:0;overflow-wrap:anywhere}
