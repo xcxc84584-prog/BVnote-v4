@@ -30,7 +30,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  let w,h,rect,frame,gesture,wheelTimer,busy=false,verifying=false,armed=null,undo=null,disposed=false,ink,movePreview=null;
  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,repositoryId:store.graph.nodes[0].id,repositoryType:"LEARNING",...extra,durationMs:extra.durationMs===undefined?undefined:Math.round(extra.durationMs)});
  const save=()=>{if(surface===null)return;try{
-  if(surface){const previous=JSON.parse(localStorage.getItem(key))||{};localStorage.setItem(key,JSON.stringify({...previous,grid:v.grid,curve:v.curve}));localStorage.setItem(key+".dock",JSON.stringify(v))}
+  if(surface){const previous=JSON.parse(localStorage.getItem(key))||{};localStorage.setItem(key,JSON.stringify({...previous,grid:v.grid,curve:v.curve}))}
   else localStorage.setItem(key,JSON.stringify(v));
  }catch{trace("learning.map.restore",{ok:false})}};
  let formatLocale="",formatter,sizeFormatter;
