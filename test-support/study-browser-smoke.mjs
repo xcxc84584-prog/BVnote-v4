@@ -57,9 +57,9 @@ async function blockWrites(){
   }));
  }));
 }
-async function releaseWrites(){
+async function releaseWrites(waitForMap=true){
  await page.evaluate(()=>window.releaseLock());
- await page.waitForSelector("#studyMap:not([aria-busy])");
+ if(waitForMap)await page.waitForSelector("#studyMap:not([aria-busy])");
 }
 async function assertMiniProgress(title){
  const panel=page.locator('.studyNodeProgress[data-state="working"]');
@@ -428,7 +428,7 @@ try{
   const children=await directoryPage(identity,map.id,0,20);
   return map.childCount===1&&children.total===1&&children.rows[0].name==="Limits"&&await directoryRootMatches(identity,new Set(root.rows.map(r=>r.id)));
  }));
- await releaseWrites();
+ await releaseWrites(false);
  await page.click("#repoAdd");
  await page.click('button:has(span[data-t="repoAdd"])');
  await page.waitForSelector("#repoType:visible");
