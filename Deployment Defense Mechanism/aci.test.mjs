@@ -111,7 +111,7 @@ function fakeNamespace(){
    const storage={transaction(fn){
     const run=lock.then(async()=>{
      const next=structuredClone(db);
-     const result=await fn({get:k=>next.get(k),put:(k,v)=>next.set(k,v),delete:k=>next.delete(k)});
+     const result=await fn({get:k=>Array.isArray(k)?new Map(k.filter(x=>next.has(x)).map(x=>[x,next.get(x)])):next.get(k),put:(k,v)=>next.set(k,v),delete:k=>next.delete(k)});
      db=next;return result;
     });
     lock=run.catch(()=>{});return run;
@@ -179,4 +179,22 @@ test("MAP-only route reads MAP without paid Agent and cannot execute old paid wo
  assert.throws(()=>run("agent_set_level",{operation_id:"level",level:7}),/collaboration_required/);
  assert.throws(()=>run("task_publish",{operation_id:"work",prompt:"paid"}),/collaboration_required/);
  assert.equal(run("task_claim",{},h).task,null);assert.equal(run("task_get",{task_id:old.id}).state,"PENDING");
+});
+
+test("MAP claim lane serializes mutations and safely requeues unstarted work",()=>{
+ const {board,run}=fixture();board.map=true;board.mapOnly=true;
+ const first=run("map_rename_node",{operation_id:"rename",node_id:"r",name:"updated"});
+ const second=run("map_get_node",{operation_id:"read",node_id:"r"});
+ const {task}=run("task_claim",{},h);assert.equal(task.id,first.id);
+ assert.equal(run("task_claim",{},h).task,null);
+ assert.equal(run("task_release",{task_id:task.id,lease_id:task.lease},h).state,"PENDING");
+ const retry=run("task_claim",{},h).task;assert.equal(retry.id,first.id);assert.notEqual(retry.lease,task.lease);
+ run("task_complete",{task_id:retry.id,lease_id:retry.lease,result:"ok"},h);
+ assert.equal(run("task_claim",{},h).task.id,second.id);
+});
+test("claim filters MAP operations by host permissions rather than blocking the queue",()=>{
+ const {board,run}=fixture();board.map=true;board.mapOnly=true;
+ run("map_delete_node",{operation_id:"delete",node_id:"r"});
+ const read=run("map_info",{operation_id:"read"});
+ assert.equal(run("task_claim",{}, {...h,permissions:["read","execute"]}).task.id,read.id);
 });

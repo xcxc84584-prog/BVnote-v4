@@ -75,8 +75,12 @@ export function initAgentStorage({t,record,context,openStudy,chatNavigation=null
  function clearChatMatch(){dismissMatch();if(chatMatch){chatMatch=null;document.dispatchEvent(new Event("agentchatmatchchange"))}}
  function paintChatMatch(){const s=chatMatch;if(!s)return;const matched=selectedAgentRepo(context())?.ids.join("/")===s.path;s.paint(matched,words()[matched?2:3]);if(matched&&matchToast)dismissMatch()}
  function watchChatMatch(rows,paint,notify=true){
-  clearChatMatch();const c=context();if(!c.localRoot||!c.user?.sub)return paint(false,words()[3]);
-  const ids=rows.map(r=>r.id),names=rows.map(r=>r.name),path=ids.join("/"),s={path,paint,ids,names};chatMatch=s;paintChatMatch();document.dispatchEvent(new Event("agentchatmatchchange"));
+  dismissMatch();const c=context();if(!c.localRoot||!c.user?.sub){clearChatMatch();return paint(false,words()[3])}
+  const ids=rows.map(r=>r.id),names=rows.map(r=>r.name),path=ids.join("/");
+  // MAP canvas and its chats share the same verified route identity.
+  const same=chatMatch?.path===path&&chatMatch.root===c.localRoot&&chatMatch.owner===c.user.sub;
+  const s=same?Object.assign(chatMatch,{paint,names}):{path,paint,ids,names,root:c.localRoot,owner:c.user.sub};
+  chatMatch=s;paintChatMatch();if(!same)document.dispatchEvent(new Event("agentchatmatchchange"));
   if(!notify)return;
   const previous=selectedAgentRepo(c);if(!previous||previous.ids.join("/")===path)return;
   const start=performance.now(),n=document.createElement("div"),title=document.createElement("strong"),x=document.createElement("button"),action=document.createElement("button"),line=document.createElement("div");

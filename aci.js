@@ -1,5 +1,5 @@
 // Pure transaction shared by the Durable Object and the offline test harness.
-export const config=Object.freeze({path:"/user/aci",poll:3000,offline:15000,lease:60000,timeout:10000,
+export const config=Object.freeze({path:"/user/aci",poll:3000,activePoll:500,idlePoll:6000,heartbeat:5000,retry:750,retryMax:6000,offline:30000,lease:60000,timeout:10000,
  retention:7*86400000,maxTasks:96,maxBytes:110000,maxPrompt:6000,maxResult:8000,age:30000,maxLevel:7,page:20,maxDepth:12});
 const C=config;
 function check(ok,code="invalid_arguments"){if(!ok)throw Error(code)}
@@ -21,6 +21,7 @@ const definitions={
  map_create_attachment:"parent_id filename content",map_read_attachment:"node_id offset? limit?"
 };
 export const isMap=name=>name.startsWith("map_");
+export const isMapRead=name=>/^map_(info|list_nodes|get_node|list_messages|read_attachment)$/.test(name);
 export const permission=name=>name==="map_delete_node"?"trash":/^(map_(info|list_nodes|get_node|list_messages|read_attachment)|agent_(status|context|list)|task_(board_info|list|get|result))$/.test(name)?"read":"write";
 export const tools=Object.entries(definitions).map(([name,fields])=>{
  const keys=fields?fields.split(" "):[];
@@ -98,11 +99,13 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
  }
  if(name==="task_claim"){
   const score=t=>t.priority+Math.floor((now-t.created)/C.age);
+  const mapRunning=tasks.some(t=>t.state==="RUNNING"&&isMap(t.name));
   const task=tasks.filter(t=>t.state==="PENDING"&&(!args.task_id||args.task_id===t.id)&&
+   (!isMap(t.name)||!mapRunning)&&(!actor.permissions||actor.permissions.includes(permission(t.name)))&&
    (!board.mapOnly||isMap(t.name))&&(!actor.workOnly||t.name==="task_publish")&&
    (t.name==="task_publish"||actor.host&&(!isMap(t.name)||board.map)))
    .sort((a,b)=>score(b)-score(a)||a.created-b.created)[0];
-  if(!task)return {task:null};
+  if(!task)return {task:null,revision:board.revision};
   Object.assign(task,{state:"RUNNING",owner:actor.id,lease:crypto.randomUUID(),expires:now+C.lease,attempt:task.attempt+1});
   touch(task);
   return {task:{...summary(task),args:task.args,lease:task.lease}};
@@ -126,7 +129,7 @@ export function applyBoard(board,actor,name,args={},now=Date.now()){
   if(["task_complete","task_fail","task_uncertain"].includes(name)){
    task.state=name==="task_complete"?"DONE":name==="task_uncertain"?"RECOVERY":"FAILED";task.result=args.result;delete task.lease;
   }else if(name==="task_release"){
-   check(task.name==="task_publish");task.state="PENDING";delete task.lease;delete task.owner;
+   check(task.name==="task_publish"||actor.host&&isMap(task.name));task.state="PENDING";delete task.lease;delete task.owner;
   }else task.expires=now+C.lease;
  }
  touch(task);return summary(task);

@@ -1,6 +1,6 @@
 import {featureDenial} from "./feature-access.js?v=0135";
 import {CORE} from "./linkcore.js?v=0135";
-import {config as C,executeTask,encodeTaskResult} from "./aci.js?v=0135";
+import {config as C,executeTask,encodeTaskResult,isMap} from "./aci.js?v=0135";
 import {loggedFetch} from "./journal.js?v=0135";
 import {repositoryStorageIdentity} from "./repositories.js?v=0135";
 const labels={
@@ -97,6 +97,31 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   if(!valid(s))throw Error("unpaired");
   return result;
  }
+ const permanent=e=>["grant_revoked","forbidden","host_busy","unauthorized","stale_lease"].includes(e?.message);
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function recover(s){
+  if(!valid(s))throw Error("unpaired");
+  if(!s.recovering){s.recovering=request(s,"connect").finally(()=>{s.recovering=null})}
+  return s.recovering;
+ }
+ // Retry only transport/lease acknowledgements, never the underlying mutation.
+ async function acknowledge(s,name,args){
+  for(let n=0;;n++){
+   try{return await request(s,name,args)}
+   catch(e){
+    if(!valid(s))throw e;
+    if(e.message==="stale_lease"&&name!=="task_heartbeat"){
+     const known=await request(s,"task_result",{task_id:args.task_id});
+     const expected={task_complete:"DONE",task_fail:"FAILED",task_uncertain:"RECOVERY"}[name];
+     if(expected&&known.state===expected&&known.owner===s.client&&known.result===args.result)return known;
+     throw e;
+    }
+    if(permanent(e)||n>=2)throw e;
+    await delay(C.retry*2**n);
+    if(e.message==="unpaired"||e.message==="host_offline")await recover(s);
+   }
+  }
+ }
  // Execute an operation published by the current model turn without waiting
  // for the idle-only background poller. The authoritative board still issues
  // the lease; the model never obtains the lease for a privileged MAP command.
@@ -130,14 +155,14 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   if(!task)return request(s,"task_result",{task_id:queued.id});
   const ref={task_id:task.id,lease_id:task.lease},started=performance.now();
   let leaseLost=false;
-  const beat=setInterval(()=>request(s,"task_heartbeat",ref).catch(()=>{leaseLost=true}),C.poll);
+  s.executingMap=true;const beat=setInterval(()=>acknowledge(s,"task_heartbeat",ref).catch(e=>{if(permanent(e))leaseLost=true}),C.heartbeat);
   try{
    await verifyAgentPath(context(),s.match);await request(s,"task_heartbeat",ref);
    if(!valid(s)||leaseLost||signal?.aborted)throw Error("unpaired");
    const output=await host.mapCommand(task.name,task.args,signal);
    const result=encodeTaskResult(output);
    if(leaseLost||signal?.aborted)throw Error("stale_lease");
-   const done=await request(s,"task_complete",{...ref,result});
+   const done=await acknowledge(s,"task_complete",{...ref,result});
    record("ui","aci.self.claim",{chainId:task.id,operation:task.name,ok:true,durationMs:Math.round(performance.now()-started)});
    return done;
   }catch{
@@ -145,7 +170,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    // for recovery rather than falsely claiming the mutation did not occur.
    record("error","aci.self.claim",{chainId:task.id,operation:task.name,ok:false,durationMs:Math.round(performance.now()-started)});
    return request(s,"task_uncertain",{...ref,result:"operation_indeterminate"}).catch(()=>request(s,"task_result",{task_id:task.id}));
-  }finally{clearInterval(beat)}
+  }finally{clearInterval(beat);s.executingMap=false}
  }
  async function finishTurn(){
   const s=session;if(!s)return;
@@ -163,34 +188,59 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   paint();
  }
  async function poll(s){
-  if(s!==session)return;
+  if(s!==session||s.polling)return;
+  s.polling=true;let next=C.poll;
   try{
    if(!valid(s))throw Error("unpaired");
-   const {task}=host.idle()?await request(s,"task_claim"):await request(s,"agent_status");
+   const {task,revision}=host.idle()?await request(s,"task_claim"):await request(s,"agent_status");
    if(task){
     const ref={task_id:task.id,lease_id:task.lease};
-    const heartbeat=()=>request(s,"task_heartbeat",ref);
+    let leaseLost=false,beating=false;
+    const heartbeat=async()=>{
+     if(beating||leaseLost||!valid(s))return;
+     beating=true;try{await acknowledge(s,"task_heartbeat",ref)}
+     catch(e){if(permanent(e)||!valid(s))leaseLost=true;record("error","aci.heartbeat.fail",{chainId:task.id,code:e.message,ok:false})}
+     finally{beating=false}
+    };
+    s.executingMap=isMap(task.name);
     record("ui","aci.claim",{chainId:task.id,operation:task.name,durationMs:Math.max(0,task.updated-task.created)});
-    s.beat=setInterval(()=>heartbeat().catch(()=>{if(s===session)stop()}),C.poll);
-    let result,op="task_complete";
+    s.beat=setInterval(()=>void heartbeat(),C.heartbeat);
+    let result,op="task_complete",started=false;
     try{
-     await verifyAgentPath(context(),s.match);await heartbeat();
-     if(!valid(s)||!host.idle())throw Error("busy");
-     const output=await executeTask(task,host);
+     await verifyAgentPath(context(),s.match);
+     if(!valid(s)||leaseLost)throw Error("stale_lease");
+     if(!host.idle()){
+      if(s.executingMap){await acknowledge(s,"task_release",ref);next=C.activePoll;return}
+      throw Error("busy");
+     }
+     started=true;
+     const began=performance.now(),output=await executeTask(task,host);
      result=encodeTaskResult(output);
-    }catch{op="task_uncertain";result="operation_indeterminate"}
-    clearInterval(s.beat);await request(s,op,{...ref,result});
+     record("ui","aci.execute",{chainId:task.id,operation:task.name,ok:true,durationMs:Math.round(performance.now()-began)});
+    }catch(e){
+     op="task_uncertain";result="operation_indeterminate";
+     record("error","aci.execute.fail",{chainId:task.id,operation:task.name,code:e.message,started,ok:false});
+    }
+    if(leaseLost)throw Error("stale_lease");
+    await acknowledge(s,op,{...ref,result});
     record(op==="task_complete"?"ui":"error","aci.finish",{chainId:task.id,operation:task.name,ok:op==="task_complete"});
+    s.quiet=0;next=C.activePoll;
+   }else{
+    s.quiet=(s.quiet||0)+1;next=s.quiet>=3&&!dialog.open?C.idlePoll:C.poll;
    }
-   if(dialog.open)await update();
-   if(valid(s))s.timer=setTimeout(()=>poll(s),C.poll);else if(s===session)stop();
+   s.failures=0;lastError="";
+   if(dialog.open&&(task||revision!==boardInfo.revision))await update();
   }catch(e){
-   if(s!==session)return;lastError=e.message;record("error","aci.poll.fail",{ok:false,code:e.message});
-   if(!valid(s)||["grant_revoked","forbidden","host_busy","unauthorized"].includes(e.message)){stop();return}
-   paint();s.timer=setTimeout(async()=>{if(s!==session)return;if(!valid(s)){stop();return}
-    try{s.connecting=request(s,"connect");await s.connecting;lastError="";void poll(s)}
-    catch(err){if(s===session){lastError=err.message;stop();if(s.mapOnly&&err.message==="host_busy")scheduleMap(C.offline)}}
-   },C.poll)
+   if(s!==session)return;
+   lastError=e.message;record("error","aci.poll.fail",{ok:false,code:e.message});
+   if(!valid(s)||permanent(e)&&e.message!=="stale_lease"){stop();return}
+   paint();s.failures=(s.failures||0)+1;next=Math.min(C.retryMax,C.retry*2**Math.min(s.failures,3));
+   if(["unpaired","host_offline"].includes(e.message)){
+    try{await recover(s);lastError=""}catch(err){if(permanent(err)){stop();if(s.mapOnly&&err.message==="host_busy")scheduleMap(C.offline);return}}
+   }
+  }finally{
+   clearInterval(s.beat);s.beat=null;s.executingMap=false;s.polling=false;
+   if(valid(s))s.timer=setTimeout(()=>poll(s),next);else if(s===session)stop();
   }
  }
  async function update(){
@@ -253,5 +303,5 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  close.onclick=()=>dialog.close();
  trigger.onclick=()=>{paint();dialog.showModal();void update().catch(stop)};
  document.addEventListener("localechange",paint);paint();
- return {stop(){if(dialog.open)dialog.close();stop()},sync:syncMap,disablePaid(){if(session&&!session.mapOnly)stop();scheduleMap()},map:()=>!!session?.map,active:()=>valid(session),paid:()=>valid(session)&&!session.mapOnly,call:modelCall,finishTurn};
+ return {stop(){if(dialog.open)dialog.close();stop()},leaveChat(){if(dialog.open)dialog.close();if(session&&!session.mapOnly)stop();if(!session)scheduleMap()},mapTaskBusy:()=>!!session?.executingMap,sync:syncMap,disablePaid(){if(session&&!session.mapOnly)stop();scheduleMap()},map:()=>!!session?.map,active:()=>valid(session),paid:()=>valid(session)&&!session.mapOnly,call:modelCall,finishTurn};
 }

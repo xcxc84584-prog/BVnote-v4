@@ -13,7 +13,8 @@ function page(items,{limit=config.page,cursor=0}){
 }
 export async function mapCommand({store,root,owner,current,valid,append,invalidate},name,a){
  const graph=store.graph,rootId=graph.nodes[0].id;
- const get=id=>{const n=graph.nodes.find(n=>n.id===id);check(n&&store.rows.has(id));return n};
+ const byId=new Map(graph.nodes.map(n=>[n.id,n]));
+ const get=id=>{const n=byId.get(id);check(n&&store.rows.has(id));return n};
  const chat=id=>{const n=get(id);check(!isAttachment(n));return n};
  const describe=n=>({...n,name:store.rows.get(n.id).name,kind:isAttachment(n)?"attachment":"chat"});
  check(valid());
@@ -21,7 +22,8 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
  if(name==="map_list_nodes"){
   if(a.parent_id)chat(a.parent_id);
   const p=page(graph.nodes.filter(n=>!a.parent_id||n.parent===a.parent_id),a);
-  return {...p,items:p.items.map(describe),links:graph.links.filter(([id])=>p.items.some(n=>n.id===id)).slice(0,config.page)};
+  const ids=new Set(p.items.map(n=>n.id));
+  return {...p,items:p.items.map(describe),links:graph.links.filter(([id])=>ids.has(id)).slice(0,config.page)};
  }
  if(name==="map_get_node")return describe(get(a.node_id));
  if(name==="map_create_node"||name==="map_copy_node"||name==="map_create_attachment"){
