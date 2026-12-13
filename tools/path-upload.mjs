@@ -20,7 +20,7 @@ export function createTransferPolicy({config=A.transferSettings,store=null,clock
 export function createPathUploads({authorize,commit,now=Date.now,record=()=>{},transferPolicy=null}){
  const sessions=new Map();let queue=Promise.resolve();
  const maxChunk=Math.min(A.chunkBytes,A.ai.readBytes),limit=()=>transferPolicy?.limitBytes()??A.transferMaxBytes;
- const info=s=>({session:s.id,total:s.total,nextOffset:s.offset,chunkBytes:maxChunk,expiresAt:s.expiresAt,done:false});
+ const info=s=>({session:s.id,total:s.total,nextOffset:s.offset,chunkBytes:maxChunk,sha256:s.sha256,expiresAt:s.expiresAt,done:false});
  async function drop(s){sessions.delete(s.id);clearTimeout(s.timer);await s.handle.close().catch(()=>{});await rm(s.dir,{recursive:true,force:true})}
  async function run(op,b,{actor="local",guard=()=>{}}={}){guard();
  const started=performance.now();let ok=false,bytes=0;

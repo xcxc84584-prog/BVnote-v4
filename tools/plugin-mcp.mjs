@@ -1,8 +1,8 @@
 import {CORE} from "../linkcore.js";
 import {REPOSITORY_AGENT,REMOTE_AGENT} from "../remote-agent-protocol.js";
 import {createHash} from "node:crypto";
-import {benchmark,benchmarkConfig,byteLength,transferMetrics} from "../cli/mcp-performance.mjs";
-import {createReadStream} from "node:fs";
+import {benchmark,byteLength,transferMetrics} from "../cli/mcp-performance.mjs";
+import {downloadFile,uploadChunk,sourceFingerprint} from "../cli/file-transfer.mjs";
 import {open,readFile,stat,writeFile} from "node:fs/promises";
 const P=CORE.agentAPI.pluginMCP;
 const [name="status",raw="{}",...flags]=process.argv.slice(2);
@@ -27,13 +27,27 @@ else{
  if(name==="repo_send"||name==="repo_resume"){
   const {file,session,mime="application/octet-stream",...scope}=args;
   const h=await open(file,"r");let sid=session;
-  try{const st=await h.stat(),hash=createHash("sha256");for await(const b of createReadStream(file))hash.update(b);const sha256=hash.digest("hex");let v=session?await call("repo_upload_status",{...scope,session}):await call("repo_upload_start",{...scope,name:file.split(/[\\/]/).pop(),mime,total:st.size,sha256});sid=v.session??session;if(v.total!==st.size)throw Error("size_mismatch");if(v.sha256&&v.sha256!==sha256)throw Error("checksum_mismatch");console.error("Session: "+sid);
+  try{const st=await h.stat(),fingerprint=sourceFingerprint(st),hash=createHash("sha256");for await(const b of h.createReadStream({autoClose:false,start:0}))hash.update(b);if(sourceFingerprint(await h.stat())!==fingerprint)throw Error("file_changed");const sha256=hash.digest("hex");let v=session?await call("repo_upload_status",{...scope,session}):await call("repo_upload_start",{...scope,name:file.split(/[\\/]/).pop(),mime,total:st.size,sha256});sid=v.session??session;if(v.total!==st.size)throw Error("size_mismatch");if(v.sha256&&v.sha256!==sha256)throw Error("checksum_mismatch");if(!Number.isSafeInteger(v.nextOffset)||v.nextOffset<0||v.nextOffset>st.size)throw Error("invalid_offset");console.error("Session: "+sid);
   const transferStart=performance.now(),initialOffset=v.nextOffset;
-  while(v.nextOffset<st.size){const offset=v.nextOffset,b=Buffer.alloc(Math.min(v.chunkBytes??REPOSITORY_AGENT.fileBytes,st.size-offset));const {bytesRead}=await h.read(b,0,b.length,offset);if(bytesRead!==b.length)throw Error("file_changed");v=await call("repo_upload_chunk",{...scope,session:sid,offset,content:b.toString("base64"),sha256:createHash("sha256").update(b).digest("hex")});if(v.nextOffset!==offset+b.length)throw Error("invalid_offset");console.error(v.nextOffset+"/"+st.size)}
-  const result=await call("repo_upload_finish",{...scope,session:sid});console.error(JSON.stringify({event:"cli_upload",...transferMetrics(st.size-initialOffset,performance.now()-transferStart)}));console.log(JSON.stringify(result,null,2));
+  let recoveries=0;
+  while(v.nextOffset<st.size){
+   if(sourceFingerprint(await h.stat())!==fingerprint)throw Error("file_changed");
+   const offset=v.nextOffset,chunkBytes=v.chunkBytes??REPOSITORY_AGENT.fileBytes;
+   if(!Number.isSafeInteger(chunkBytes)||chunkBytes<1||chunkBytes>REPOSITORY_AGENT.fileBytes)throw Error("invalid_chunk");
+   const b=Buffer.alloc(Math.min(chunkBytes,st.size-offset));let pos=0;while(pos<b.length){const {bytesRead}=await h.read(b,pos,b.length-pos,offset+pos);if(!bytesRead)throw Error("file_changed");pos+=bytesRead}
+   if(sourceFingerprint(await h.stat())!==fingerprint)throw Error("file_changed");
+   const result=await uploadChunk({call,scope,session:sid,offset,bytes:b,total:st.size,sha256});v=result.value;recoveries+=Number(result.recovered);
+   console.error(v.nextOffset+"/"+st.size);
+  }
+  if(sourceFingerprint(await h.stat())!==fingerprint)throw Error("file_changed");
+  const result=await call("repo_upload_finish",{...scope,session:sid});console.error(JSON.stringify({event:"cli_upload",recoveries,...transferMetrics(st.size-initialOffset,performance.now()-transferStart)}));console.log(JSON.stringify(result,null,2));
   }catch(e){if(sid)console.error("Resume session: "+sid);throw e}finally{await h.close()}
- }else if(name==="repo_download"){
-  const {file,...scope}=args;const h=await open(file,"wx");try{let offset=0;const transferStart=performance.now();for(;;){const v=await call("repo_read_attachment",{...scope,offset,length:REPOSITORY_AGENT.fileBytes});const b=Buffer.from(v.contentBase64,"base64");if(v.offset!==offset||v.next!==null&&v.next!==offset+b.length)throw Error("invalid_offset");await h.writeFile(b);offset+=b.length;if(v.next===null){if(offset!==v.size)throw Error("size_mismatch");break}}console.log(JSON.stringify({ok:true,...transferMetrics(offset,performance.now()-transferStart)}))}finally{await h.close()}
+ }else if(name==="repo_download"||name==="fs_download"){
+  const {file,parallel=4,...scope}=args;
+  const tool=name==="repo_download"?"repo_read_attachment":"fs_read",length=name==="repo_download"?REPOSITORY_AGENT.fileBytes:REMOTE_AGENT.pathChunkBytes;
+  const read=(offset,length)=>call(tool,{...scope,offset,length,...(tool==="fs_read"?{encoding:"base64"}:{})});
+  const result=await downloadFile({file,parallel,length,read,maxBytes:CORE.agentAPI.allowallMaxBytes});
+  console.log(JSON.stringify({ok:true,...result}));
  }else{
  if(flags.length){if(flags.length!==2||!flags[1])throw Error("invalid_flags");if(flags[0]==="--input"&&name==="repo_upload"){if((await stat(flags[1])).size>REPOSITORY_AGENT.fileBytes)throw Error("repo_upload_too_large");args.content=(await readFile(flags[1])).toString("base64")}else if(flags[0]!=="--output"||name!=="repo_read_attachment")throw Error("invalid_flags")}
  const response=await rpc("tools/call",{name,arguments:args});if(flags[0]==="--output"){const data=response.result?.structuredContent?.value;if(typeof data?.contentBase64!=="string")throw Error("invalid_response");await writeFile(flags[1],Buffer.from(data.contentBase64,"base64"),{flag:"wx"});console.log(JSON.stringify({ok:true,bytes:Buffer.from(data.contentBase64,"base64").length,next:data.next}));}else console.log(JSON.stringify(response,null,2));
