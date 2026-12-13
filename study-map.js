@@ -28,11 +28,13 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  let w,h,rect,frame,gesture,wheelTimer,busy=false,armed=null,undo=null,disposed=false,ink,movePreview=null;
  const trace=(event,extra={})=>record(extra.ok===false?"error":"ui",event,{chainId,repositoryId:store.graph.nodes[0].id,repositoryType:"LEARNING",...extra,durationMs:extra.durationMs===undefined?undefined:Math.round(extra.durationMs)});
  const save=()=>{try{localStorage.setItem(key,JSON.stringify(v))}catch{trace("learning.map.restore",{ok:false})}};
- const formatter=new Intl.NumberFormat(document.documentElement.lang,{style:"percent"});
- const percent=()=>formatter.format(v.s);
+ let formatLocale="",formatter,sizeFormatter;
+ function formats(){const locale=document.documentElement.lang;if(locale!==formatLocale||!formatter){formatLocale=locale;formatter=new Intl.NumberFormat(locale,{style:"percent"});sizeFormatter=new Intl.NumberFormat(locale,{maximumFractionDigits:2})}}
+ const percent=()=>{formats();return formatter.format(v.s)};
  const byId=id=>store.rows.get(id);
  const dims=n=>isAttachment(n)?[C.attachmentWidth,C.attachmentHeight]:[C.width,C.height];
- const sizeLabel=n=>new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:2}).format(n>=1048576?n/1048576:n/1024)+(n>=1048576?" MB":" KB");
+ const sizeLabel=n=>{formats();return sizeFormatter.format(n>=1048576?n/1048576:n/1024)+(n>=1048576?" MB":" KB")};
+ const localize=(el,key)=>{el.dataset.t=key;el.textContent=t(key);return el};
  function draw(){
   frame=0;if(disposed)return;
   const {nodes,links}=store.graph;
@@ -65,11 +67,11 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     layer.append(b);buttons.set(n.id,b);
    }
    const name=byId(n.id).name;
-   if(b.title!==name){
+   if(b.title!==name||isAttachment(n)&&b.sizeLocale!==formatLocale){
     b.title=name;
     if(isAttachment(n)){
      const info=element("span","wsFileInfo"),label=element("span","wsFileName"),size=element("small","studyAttachmentSize");
-     label.textContent=name;size.textContent=sizeLabel(n.size);info.append(label,size);b.replaceChildren(fileIcon(name),info);
+     label.textContent=name;size.textContent=sizeLabel(n.size);b.sizeLocale=formatLocale;info.append(label,size);b.replaceChildren(fileIcon(name),info);
     }else b.textContent=name;
    }
    if(b.worldX!==pos.x||b.worldY!==pos.y){
@@ -119,7 +121,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const readyAt=performance.now()+delay;
   if(title){const label=element("strong");label.textContent=title;popup.append(label)}
   for(const [label,action] of items){
-   const b=element("button");b.textContent=label;
+   const b=localize(element("button"),label);
    b.disabled=!!delay;
    b.onclick=()=>{
     if(popup.hidden||busy||!active()||performance.now()<readyAt)return;
@@ -174,7 +176,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   armed=null;
   if(!actions){if(isAttachment(n)){void attachmentAction(n,false);return}trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
   if(isAttachment(n)){
-   const items=[[t("ws_view"),()=>void attachmentAction(n,false)],[t("ws_download"),()=>void attachmentAction(n,true)],[t("studyRename"),()=>attachmentForm(n,true)],[t("studyMove"),()=>{armed={move:id};queue()}],[t("studyLink"),()=>{armed={link:id};queue()}],[t("studyDelete"),()=>{if(allowDelete())deleteNode(row,0,()=>run("remove",()=>store.remove(id)))}]];
+   const items=[["ws_view",()=>void attachmentAction(n,false)],["ws_download",()=>void attachmentAction(n,true)],["studyRename",()=>attachmentForm(n,true)],["studyMove",()=>{armed={move:id};queue()}],["studyLink",()=>{armed={link:id};queue()}],["studyDelete",()=>{if(allowDelete())deleteNode(row,0,()=>run("remove",()=>store.remove(id)))}]];
    show(items,row.name);return;
   }
   const ask=(key,parent)=>{
@@ -182,11 +184,11 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    editNode({key,row,scope:n.parent?store.scope:null,submit:input=>
     run(op,()=>op==="rename"?store.rename(id,input):store.add(input,parent,input.onProgress),true)});
   };
-  const items=[[t("studyChild"),()=>ask("studyChild",id)],[t("studyAttachment"),()=>attachmentForm(n,false)]];
-  if(n.parent)items.push([t("studyPeer"),()=>ask("studyPeer",n.parent)]);
-  items.push([t("studyRename"),()=>ask("studyRename")],[t("studyMove"),()=>{armed={move:id};queue()}],
-   [t("studyCopy"),()=>ask("studyCopy",n.parent||id)],[t("studyLink"),()=>{armed={link:id};queue()}]);
-  if(n.parent)items.push([t("studyDelete"),()=>{
+  const items=[["studyChild",()=>ask("studyChild",id)],["studyAttachment",()=>attachmentForm(n,false)]];
+  if(n.parent)items.push(["studyPeer",()=>ask("studyPeer",n.parent)]);
+  items.push(["studyRename",()=>ask("studyRename")],["studyMove",()=>{armed={move:id};queue()}],
+   ["studyCopy",()=>ask("studyCopy",n.parent||id)],["studyLink",()=>{armed={link:id};queue()}]);
+  if(n.parent)items.push(["studyDelete",()=>{
    const count=store.graph.nodes.filter(m=>m.parent===id).length;
    if(allowDelete())deleteNode(row,count,()=>run("remove",()=>store.remove(id)));
   }]);
@@ -196,23 +198,36 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(busy||!active())return;busy=true;const started=performance.now();let ok=false;
   try{
    if(download){const f=await store.readAttachment(n.id);if(!active())return;const url=URL.createObjectURL(f),a=element("a");a.href=url;a.download=n.name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}}
-   else if(await viewAttachment(n,()=>store.readAttachment(n.id))===false){notice(t("studyUnsupported"));return}
+   else if(await viewAttachment(n,()=>store.readAttachment(n.id))===false){notice("studyUnsupported");return}
    ok=true;
-  }catch{if(active())notice(t("failed"))}finally{busy=false;trace(events[download?"download":"view"],{nodeId:n.id,bytes:n.size,ok,durationMs:performance.now()-started})}
+  }catch{if(active())notice("failed")}finally{busy=false;trace(events[download?"download":"view"],{nodeId:n.id,bytes:n.size,ok,durationMs:performance.now()-started})}
  }
- function notice(message){const d=element("dialog","studyAttachmentDialog"),p=element("p"),b=element("button");p.textContent=message;b.textContent=t("close");b.onclick=()=>d.close();d.append(p,b);document.body.append(d);d.addEventListener("close",()=>d.remove(),{once:true});d.showModal()}
+ function notice(message){const d=element("dialog","studyAttachmentDialog"),p=localize(element("p"),message),b=localize(element("button"),"close");b.onclick=()=>d.close();d.append(p,b);document.body.append(d);d.addEventListener("close",()=>d.remove(),{once:true});d.showModal()}
  function attachmentForm(n,rename){
   if(busy||!active())return;
-  const d=element("dialog","studyAttachmentDialog"),h=element("h2"),form=element("form"),input=element("input"),label=element("p"),preview=element("div","studyAttachmentPreview"),actions=element("div","studyAttachmentActions"),cancel=element("button"),submit=element("button"),error=element("p");
-  h.textContent=t(rename?"studyRename":"studyAttachment");label.textContent=t("studySingleFile");input.type=rename?"text":"file";input.required=true;
-  if(rename){input.value=n.name;input.maxLength=255;label.hidden=true}else input.setAttribute("aria-label",t("studyChooseFile"));
-  cancel.type="button";cancel.textContent=t("cancel");submit.type="submit";submit.textContent=t(rename?"ws_save":"studyStageCreate");submit.disabled=!rename;
-  error.setAttribute("role","alert");actions.append(cancel,submit);form.append(h,label,input,preview,error,actions);d.append(form);document.body.append(d);
-  d.addEventListener("close",()=>d.remove(),{once:true});cancel.onclick=()=>{if(!busy)d.close()};d.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
-  input.onchange=()=>{if(rename)return;const file=input.files?.[0];submit.disabled=!file;preview.replaceChildren();if(file){const info=element("span","wsFileInfo");info.textContent=file.name+" · "+sizeLabel(file.size);preview.append(fileIcon(file.name),info)}};
-  form.onsubmit=async e=>{e.preventDefault();if(busy||!active())return;const f=input.files?.[0];if(!rename&&!f)return;submit.disabled=cancel.disabled=true;let progress;
+  const d=element("dialog","studyAttachmentDialog"),h=localize(element("h2"),rename?"studyRename":"studyAttachment"),form=element("form"),input=element("input"),label=localize(element("p"),"studySingleFile"),preview=element("div","studyAttachmentPreview"),actions=element("div","repoActions studyAttachmentActions"),cancel=localize(element("button"),"repoCancel"),submit=localize(element("button"),rename?"ws_save":"repoCreate"),error=element("p");
+  const head=element("div","dialogHead"),closeButton=element("button","close"),picker=element("div","studyFilePicker"),choose=element("button","studyFileChoose"),chooseText=localize(element("span"),"studyChooseFile"),empty=localize(element("p","studyFileEmpty"),"studyNoFile");
+  h.id="studyAttachmentTitle";d.setAttribute("aria-labelledby",h.id);closeButton.type="button";closeButton.textContent="×";closeButton.dataset.label="close";closeButton.title=t("close");closeButton.setAttribute("aria-label",t("close"));head.append(h,closeButton);
+  input.type=rename?"text":"file";input.required=true;
+  if(rename){input.value=n.name;input.maxLength=255;input.dataset.label="ws_filename";input.setAttribute("aria-label",t("ws_filename"));label.hidden=true}
+  else{
+   input.hidden=true;input.dataset.label="studyChooseFile";input.setAttribute("aria-label",t("studyChooseFile"));
+   choose.type="button";choose.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M12 11v6m-3-3h6"/></svg>';choose.append(chooseText);choose.onclick=()=>input.click();
+   picker.append(choose,empty,preview,input);
+  }
+  cancel.type="button";submit.type="submit";submit.disabled=!rename;
+  error.setAttribute("role","alert");error.hidden=true;actions.append(cancel,submit);form.append(head,label,rename?input:picker,error,actions);d.append(form);document.body.append(d);
+  const cancelForm=()=>{if(!busy)d.close()};
+  d.addEventListener("close",()=>d.remove(),{once:true});cancel.onclick=closeButton.onclick=cancelForm;d.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
+  function paintFile(){
+   if(rename)return;const file=input.files?.[0];submit.disabled=!file||busy;preview.replaceChildren();empty.hidden=!!file;preview.hidden=!file;localize(chooseText,file?"studyChangeFile":"studyChooseFile");
+   if(file){const info=element("span","wsFileInfo"),name=element("span","wsFileName"),size=element("small","studyAttachmentSize");name.textContent=file.name;size.textContent=sizeLabel(file.size);info.append(name,size);preview.append(fileIcon(file.name),info)}
+  }
+  input.onchange=paintFile;paintFile();
+  document.addEventListener("localechange",paintFile);d.addEventListener("close",()=>document.removeEventListener("localechange",paintFile),{once:true});
+  form.onsubmit=async e=>{e.preventDefault();if(busy||!active())return;const f=input.files?.[0];if(!rename&&!f)return;submit.disabled=cancel.disabled=closeButton.disabled=choose.disabled=true;error.hidden=true;let progress;
    try{if(!rename)progress=operationProgress(t,record,"studyAttachment",["studyStageSave","studyStageView"]);await run(rename?"rename":"attachment",()=>rename?store.rename(n.id,{name:input.value}):store.addAttachment(f,n.id,()=>progress.update(1)),true);progress?.finish(true);d.close()}
-   catch{progress?.finish(false);error.textContent=t("failed")}finally{submit.disabled=cancel.disabled=false}
+   catch{progress?.finish(false);localize(error,"failed");error.hidden=false}finally{submit.disabled=cancel.disabled=closeButton.disabled=choose.disabled=false}
   };
   d.showModal();
  }

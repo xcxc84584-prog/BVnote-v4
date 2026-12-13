@@ -155,7 +155,41 @@ try{
  await page.click('[data-tool="studyFit"]');
  await holdNode("Calculus");
  await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
+ const attachmentDialog=page.locator(".studyAttachmentDialog[open]");
+ const localeCases=[
+  ["zh-TW","建立附件節點","選擇文件","尚未選擇文件","取消","建立"],
+  ["en","Add attachment node","Choose file","No file selected","Cancel","Create"],
+  ["fr","Ajouter une pièce jointe","Choisir un fichier","Aucun fichier sélectionné","Annuler","Créer"],
+  ["ja","添付ノードを作成","ファイルを選択","ファイルが選択されていません","キャンセル","作成"],
+  ["es","Añadir nodo adjunto","Elegir archivo","Ningún archivo seleccionado","Cancelar","Crear"],
+  ["hi","अटैचमेंट नोड जोड़ें","फ़ाइल चुनें","कोई फ़ाइल नहीं चुनी गई","रद्द करें","बनाएँ"]
+ ];
+ for(const [locale,title,choose,empty,cancel,create] of localeCases){
+  await page.evaluate(l=>document.querySelector('#languages button[data-locale="'+l+'"]').click(),locale);
+  assert.equal(await attachmentDialog.locator("h2").textContent(),title);
+  assert.equal(await attachmentDialog.locator(".studyFileChoose").textContent(),choose);
+  assert.equal(await attachmentDialog.locator(".studyFileEmpty").textContent(),empty);
+  assert.equal(await attachmentDialog.locator(".studyAttachmentActions button").first().textContent(),cancel);
+  assert.equal(await attachmentDialog.locator("button[type=submit]").textContent(),create);
+  assert.equal(await attachmentDialog.locator("input[type=file]").isVisible(),false);
+  assert.equal(await attachmentDialog.locator("button[type=submit]").isEnabled(),false);
+  assert.ok(await attachmentDialog.evaluate(d=>{
+   const a=[...d.querySelectorAll(".studyAttachmentActions button")].map(b=>b.getBoundingClientRect());
+   return a.length===2&&Math.abs(a[0].width-a[1].width)<1&&Math.abs(a[0].height-a[1].height)<1&&a[0].right<=a[1].left;
+  }));
+ }
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
+ await attachmentDialog.locator(".studyAttachmentActions button").first().click();
+ await attachmentDialog.waitFor({state:"detached"});
+ await holdNode("Calculus");
+ await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
  await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from([137,80,78,71])});
+ assert.equal(await page.locator(".studyFileChoose").textContent(),"Change file");
+ assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
+ assert.equal(await page.locator(".studyFileChoose").textContent(),"更換文件");
+ assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
  await page.locator(".studyAttachmentDialog button[type=submit]").click();
  const attachment=page.locator(".studyBoard button.studyAttachment");
  await attachment.waitFor();
