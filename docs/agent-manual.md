@@ -832,7 +832,7 @@ task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_
 ### CLI 相容入口
 
 ```text
-cluster --version | aci TOOL JSON | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]
+cluster --version | perf TOOL JSON [COUNT] [PARALLEL] | aci TOOL JSON | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]
 ```
 
 ## 11. API KEY / Workspace 工具清單

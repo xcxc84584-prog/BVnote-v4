@@ -73,7 +73,8 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   if(!live()||target.busy||protectCloudDelete()&&name==="map_delete_node")throw Error("unavailable");
   const {mapCommand}=await import("./map-agent.js?v=0135");
   return target.external(async store=>{
-   await store.refresh(live);
+   const started=performance.now();await store.refresh(live);
+   record("storage","learning.map.agent_refresh",{operation:name,ok:live(),durationMs:Math.round(performance.now()-started)});
    if(current&&!store.rows.has(current)||!live())throw Error("mismatch");
    return mapCommand({store,root,owner,current,valid:live,append,invalidate},name,args);
   });
@@ -114,7 +115,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   mapLoading?.close();
   if(nodeForm){nodeForm=null;dialog.close()}
   if(nodeDelete){nodeDelete=null;$("manageDeleteDialog").close()}
-  parkedMap?.destroy();parkedMap=null;map?.destroy();map=study=studyRow=null;studyHeader();
+  parkedMap?.destroy();parkedMap=null;map?.destroy();map=study=studyRow=null;agentStorage.clearChatMatch?.();studyHeader();
  }
  async function exitStudy(force=false){
   if(!study||(!force&&(navBusy()||map?.busy)))return;
@@ -151,7 +152,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function listStudy(){
   if(study&&view?.maps===study){void exitStudy(true);return}
   mapLoading?.close();
-  parkedMap?.destroy();parkedMap=null;map?.destroy();map=studyRow=null;scope=selected=null;parents=[];rows=[];
+  parkedMap?.destroy();parkedMap=null;map?.destroy();map=studyRow=null;agentStorage.clearChatMatch?.();scope=selected=null;parents=[];rows=[];
   page("home");studyHeader();
  }
  async function openMap(row){
@@ -190,7 +191,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
     fail:key=>{listStudy();status(key)},
     allowDelete:()=>{if(protectCloudDelete()){status("cloudManualRestricted");return false}return true},
     chat:(r,chainId)=>{
-     if(!active()||!map||map.busy)return;
+     if(!active()||!map||map.busy||workspace.mapTaskBusy)return;
      mapLoading?.close();map.suspend();parkedMap=map;map=null;studyRow=store.rows.get(row.id);
      const child=r.id!==row.id;
      scope=child?store.scope:null;parents=child?[{scope:null,row:studyRow,rows:[]}]:[];
@@ -208,7 +209,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  brandHome.onclick=()=>returnRoot("brand");
  const rootButton=makeNav("wsRoot",navigation.homeLabel,'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/>',()=>returnRoot());
  function navLabels(){for(const b of [rootButton,brandHome]){b.title=t(b.dataset.label);b.setAttribute("aria-label",b.title)}const b=$("repoBack");b.title=t(document.body.dataset.page==="home"?"ws_parent":"ws_collection");b.setAttribute("aria-label",b.title)}
- function navBusy(){return map?.busy||table.busy||workspace.mirrorPushActive||refreshing||!!packCreate||navigating||saving||moveWriting||!!movePending||workspace.busy||context().busy}
+ function navBusy(){return map?.busy||parkedMap?.busy||workspace.mapTaskBusy||table.busy||workspace.mirrorPushActive||refreshing||!!packCreate||navigating||saving||moveWriting||!!movePending||workspace.busy||context().busy}
  async function enterChildren(){if(study)return;if(tableMode){if(navBusy()||!selected)return;const row=rows.find(r=>r.id===selected);if(row){table.navigate([...table.path,{id:row.id,name:row.name}]);returnDirectory()}return}if(navBusy()||!selected||parents.length&&!cfg.allowNestedSubRepositories)return;const {root,user}=scopedContext(),row=rows.find(r=>r.id===selected);if(!root||!user||!row)return;navigating=true;try{const next=await childRepositoryScope(root,user.sub,row.id);explorerReturn=null;parents.push({scope,row,rows:rows.slice(),search:$("repoSearch").value,y:directoryY});scope=next;selected=null;record("ui","repository_children_open");page("home");scrollTo(0);await loadScope(scope,user.sub);if(loaded)saveNavigation("home")}catch(e){record("error","repository_children_open",{code:errorCode(e)});status("failed")}finally{navigating=false;render()}}
  function returnDirectory(){if(studyRow){void openMap(studyRow);return}if(navBusy())return;if(tableMode){scope=null;parents=[];rows=[];selected=null;page("home");return}if(explorerReturn){const state=explorerReturn;explorerReturn=null;scope=state.scope;parents=state.parents;rows=state.rows;selected=null;generation++;avatarCache.clear();avatarPending.clear();rebuildTree();for(const [key,branch] of state.branches||[])branches.set(key,branch);$("repoSearch").value=state.search;page("home");requestAnimationFrame(()=>scrollTo(state.y));return}selected=null;record("ui","workspace_collection");page("home");requestAnimationFrame(()=>{scrollTo(directoryY);queueWindow()})}
  function returnParent(){explorerReturn=null;if(navBusy()||!parents.length)return;const frame=parents.pop();scope=frame.scope;rows=frame.rows;selected=frame.row.id;generation++;avatarCache.clear();avatarPending.clear();loaded=true;mode="";picks.clear();rebuildTree();$("repoSearch").value=frame.search;record("ui","repository_parent");page("workspace")}
@@ -319,7 +320,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function syncTableAttention(){if(!tableMode)return;repoAttention.update({loaded:loaded&&table.ready,empty:table.empty,visible:document.body.dataset.page==="home",available:!table.management&&!saving&&!refreshing&&!table.busy&&!context().busy})}
  function render(){if(map)return;list.hidden=tableMode;if(tableMode){$("repoEmpty").hidden=true;$("repoNoMatches").hidden=true;$("repoClearSearch").hidden=!$("repoSearch").value;$("repoManageTools").hidden=true;$("repoSearchBox").hidden=!!table.management;$("repoAdd").hidden=!!table.management||document.body.dataset.page!=="home";agentStorage.button.hidden=$("repoAdd").hidden;$("repoAdd").disabled=!loaded||saving||refreshing||table.busy;syncTableAttention();syncMenuState();if(document.body.dataset.page==="home"){table.show();table.updateManage()}else table.hide();if(dialog.open)preview();$("repoCreateStatus").textContent=createError?t(createError):"";return}table.hide();if(treeRows!==rows||treeLength!==rows.length)rebuildTree();$("repoEmpty").hidden=!loaded||rows.length!==0||!!mode;repoAttention.update({loaded,empty:rows.length===0,visible:document.body.dataset.page==="home",available:!mode&&!saving});$("repoAdd").disabled=!loaded||saving||refreshing||!!mode;toolbar();filterCards();if(dialog.open)preview();$("repoCreateStatus").textContent=createError?t(createError):""}
  window.addEventListener("scroll",queueWindow,{passive:true,capture:true});window.addEventListener("resize",queueWindow);window.visualViewport?.addEventListener("resize",queueWindow);window.visualViewport?.addEventListener("scroll",queueWindow);if(globalThis.ResizeObserver)new ResizeObserver(queueWindow).observe($("repoToolbar"));
- function beforeRoute(id){agentStorage.clearChatMatch?.();agentStorage.closeMenu("route");if(document.body.dataset.page==="workspace")workspace.close(id==="home"||id==="workspace")} function route(id){if(study&&id!=="home"&&id!=="workspace")resetStudy();if(tableMode&&id!=="home")table.hide();if(!tableMode&&loaded&&id==="home"&&!navigating)saveNavigation(id);if(id==="workspace"){const {root,user}=scopedContext();const row=rows.find(r=>r.id===selected);if(row&&root&&user){const token=generation;void workspace.open(root,user.sub,row,study?null:getLocalWorkspace([...parents.map(p=>p.row.id),row.id].join("/")),!!study).then(ok=>{if(ok&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){if(!tableMode)saveNavigation(id);agentStorage.watchChatMatch?.(studyRow?[studyRow]:[...parents.map(p=>p.row),row],(matched,label)=>workspace.setAgentMatch(matched,label))}})}}else if(!map){agentStorage.clearChatMatch?.();workspace.close(id==="home");}if(id!=="home"){contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;cancelPrefetch();prefetchRows=[];repoAttention.update({loaded:false,empty:false,visible:false,available:false});mode="";picks.clear();if(id!=="workspace"){for(const n of nodes.values()){releasePicture(n.av);n.wrap.remove()}nodes.clear();topSpace.style.height=bottomSpace.style.height="0px"}}$("repoAdd").hidden=id!=="home";$("repoBack").hidden=id!=="home"||!parents.length;brandHome.disabled=id!=="home"&&id!=="workspace";rootButton.hidden=id!=="home"||!parents.length;orderRepositoryHeader($("settings"),$("repoAdd"),agentStorage.button,rootButton,$("repoBack"));agentStorage.button.hidden=id!=="home"||!!mode;navLabels();if(id==="home"&&!map)render();studyHeader()}
+ function beforeRoute(id){if(!(studyRow&&(map||parkedMap)&&(id==="home"||id==="workspace")))agentStorage.clearChatMatch?.();agentStorage.closeMenu("route");if(document.body.dataset.page==="workspace")workspace.close(id==="home"||id==="workspace")} function route(id){if(study&&id!=="home"&&id!=="workspace")resetStudy();if(tableMode&&id!=="home")table.hide();if(!tableMode&&loaded&&id==="home"&&!navigating)saveNavigation(id);if(id==="workspace"){const {root,user}=scopedContext();const row=rows.find(r=>r.id===selected);if(row&&root&&user){const token=generation;void workspace.open(root,user.sub,row,study?null:getLocalWorkspace([...parents.map(p=>p.row.id),row.id].join("/")),!!study).then(ok=>{if(ok&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){if(!tableMode)saveNavigation(id);agentStorage.watchChatMatch?.(studyRow?[studyRow]:[...parents.map(p=>p.row),row],(matched,label)=>workspace.setAgentMatch(matched,label))}})}}else if(!map){agentStorage.clearChatMatch?.();workspace.close(id==="home");}if(id!=="home"){contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;cancelPrefetch();prefetchRows=[];repoAttention.update({loaded:false,empty:false,visible:false,available:false});mode="";picks.clear();if(id!=="workspace"){for(const n of nodes.values()){releasePicture(n.av);n.wrap.remove()}nodes.clear();topSpace.style.height=bottomSpace.style.height="0px"}}$("repoAdd").hidden=id!=="home";$("repoBack").hidden=id!=="home"||!parents.length;brandHome.disabled=id!=="home"&&id!=="workspace";rootButton.hidden=id!=="home"||!parents.length;orderRepositoryHeader($("settings"),$("repoAdd"),agentStorage.button,rootButton,$("repoBack"));agentStorage.button.hidden=id!=="home"||!!mode;navLabels();if(id==="home"&&!map)render();studyHeader()}
  async function load(root,owner){
   workspace.invalidate();
   if(!study&&root===baseContext().root){

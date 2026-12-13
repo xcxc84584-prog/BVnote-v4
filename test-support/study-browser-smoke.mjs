@@ -182,7 +182,7 @@ try{
   const config=agentStorage.aiConfig;
   config.ready=()=>true;
   window.turns=[];
-  config.ask=async({prompt,level,delegated,board,signal})=>{
+  config.ask=async({prompt,level,delegated,board,signal,onEvent})=>{
    turns.push({prompt,level,delegated});
    // The model is deliberately still busy. Its own pending dependency and
    // MAP command must complete without waiting for the idle-only poller.
@@ -194,6 +194,7 @@ try{
    const info=await board.call("map_info",{operation_id:"self-map"},signal);
    if(info.state!=="DONE"||!JSON.parse(info.result).rootId)throw Error("MAP self execution failed");
    window.selfDone=true;
+   onEvent?.("ai_model_response",{inputTokens:123,outputTokens:45,ok:true});
    return "test answer";
   };
   document.getElementById("wsAgentResponseToggle").checked=true;
@@ -228,6 +229,8 @@ try{
  for(let i=0;i<40&&!complete;i++)await page.waitForTimeout(50);
  assert.ok(complete);
  assert.ok(modelClaim&&mapClaim&&await page.evaluate(()=>window.selfDone===true));
+ assert.equal(await page.locator(".wsTokenUsage").getAttribute("data-input-total"),"123");
+ assert.equal(await page.locator(".wsTokenUsage").getAttribute("data-output-total"),"45");
  await page.getByRole("button",{name:"Stop collaboration"}).click();
  await page.evaluate(()=>document.querySelector(".aciBoard").close());
  await blockWrites();
@@ -279,6 +282,9 @@ try{
  assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));
  await limitNode.tap();
  await page.waitForSelector(".wsComposer textarea:enabled");
+ assert.ok(await page.locator("#wsAgentResponseToggle").evaluate(e=>e.checked));
+ assert.equal(await page.locator(".wsTokenUsage").getAttribute("data-input-total"),"123");
+ assert.equal(await page.locator(".wsTokenUsage").getAttribute("data-output-total"),"45");
  await page.click("#repoBrandHome");
  await page.waitForSelector("#studyMap:not([data-verifying])");
  assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));

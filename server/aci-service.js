@@ -23,7 +23,7 @@ export async function hostRequest(req,env,sql,c){
  const [grant]=await sql`SELECT g.permissions FROM cn_agent_grants g JOIN cn_drive_bindings d ON d.owner=g.owner AND d.scope=g.scope AND d.folder_id=g.folder_id WHERE g.owner=${c.sub} AND g.id=${b.grant}::uuid AND g.scope='root' AND (g.expires_at IS NULL OR g.expires_at>now())`;
  if(b.mapOnly===true&&b.map!==true)return fail("invalid_arguments",400);
  if(!(b.mapOnly===true?["read","execute"]:["read","write","execute"]).every(p=>grant?.permissions?.includes(p)))return fail("grant_revoked");
- return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,mapOnly:b.mapOnly===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true,workOnly:b.workOnly===true}});
+ return dispatch(env,c.sub,b.grant,{name:b.name,args:b.args,scope:b.scope,map:b.map===true,mapOnly:b.mapOnly===true,level:b.level,permissions:grant.permissions,actor:{id:b.client,host:true,workOnly:b.workOnly===true,permissions:grant.permissions}});
 }
 export async function mcpRequest(env,sql,c,name,args){
  if(!permitted(c,name)||!uuid(c.jti))return {status:403,data:{error:"forbidden"}};
@@ -49,7 +49,9 @@ export async function boardRequest(storage,req){
    const state=await tx.get(key)||{scope:route.scope,ids:[]};
    const {ids,...meta}=state;
    const keyFor=id=>key+":"+id;
-   const tasks=await Promise.all(ids.map(id=>tx.get(keyFor(id))));
+   // One bounded storage read rather than one call per task.
+   const records=new Map();for(let i=0;i<ids.length;i+=96){const batch=await tx.get(ids.slice(i,i+96).map(keyFor));for(const [k,v] of batch)records.set(k,v)}
+   const tasks=ids.map(id=>records.get(keyFor(id))).filter(Boolean);
    const retained=new Set(tasks.flatMap(t=>t.dependencies));
    const board={...meta,tasks:tasks.filter(t=>!["DONE","FAILED","CANCELLED"].includes(t.state)||now-t.updated<C.retention||retained.has(t.id))};
    for(const t of tasks)if(!board.tasks.includes(t))await tx.delete(keyFor(t.id));

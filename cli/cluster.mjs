@@ -5,7 +5,7 @@ import {resolve} from "node:path";
 import {catalog} from "../aci.js";
 import {CORE} from "../linkcore.js";
 const scripts={mcp:"../tools/plugin-mcp.mjs",storage:"./agent-storage.mjs",permission:"./agent-permissions.mjs",local:"../tools/local-agent.mjs"};
-const help="cluster --version | aci TOOL JSON | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
+const help="cluster --version | perf TOOL JSON [COUNT] [PARALLEL] | aci TOOL JSON | manual | invoke CTL | invoke_batch CTL | CTL | tools | status | devices | device status DEVICE | repo <context|list|entries|read|comment|upload|send|resume|download|delete|attachment> DEVICE [JSON] [FLAGS] | rag <read|search|summary> DEVICE [JSON] | workspace roots DEVICE | ps <run|status|output|history|cancel> DEVICE [ARGS] | mcp TOOL [JSON] | storage OP [JSON] | permission SCOPE ACTION | local [ARGS]";
 const need=(v)=>{if(!v)throw Error("missing_argument");return v};
 const obj=v=>{const x=JSON.parse(v||"{}");if(!x||typeof x!=="object"||Array.isArray(x))throw Error("invalid_json");return x};
 export function planCommand(argv){
@@ -15,6 +15,7 @@ export function planCommand(argv){
  if(Object.hasOwn(scripts,group))return {script:scripts[group],args};
  const call=(tool,data={},flags=[])=>({script:scripts.mcp,args:[tool,JSON.stringify(data),...flags]});
  if(/^[A-Za-z_][A-Za-z0-9_]*\s*(?:<|=)/.test(group)||group.startsWith("(")){if(args.length)throw Error("quote_ctl_expression");return call("invoke",{command:group})}
+ if(group==="perf"){const [tool,json,count="5",parallel="1"]=args;if(!tool||args.length>4)throw Error("invalid_benchmark");return call("benchmark",{tool,args:obj(json),count:Number(count),parallel:Number(parallel)})}
  if(group==="aci"){
   const [name,value]=args;
   if(!Object.hasOwn(catalog,name)||args.length>2)throw Error("unknown_aci_command");

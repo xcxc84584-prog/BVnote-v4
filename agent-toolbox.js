@@ -1,9 +1,10 @@
 import {CORE} from "./linkcore.js?v=0135";
+import {TRANSFER_PROFILE as P} from "./remote-agent-protocol.js?v=0135";
 // CTL: bounded parser, registry-derived manual and dependency executor. No eval.
 const fail=code=>Object.assign(new Error(code),{code});
 const own=(o,k)=>Object.hasOwn(o,k);
 const forbidden=new Set(["__proto__","prototype","constructor"]);
-const maxNodes=64,maxDepth=24,maxSource=262144,maxParallel=4,maxDevices=16;
+const maxNodes=128,maxDepth=24,maxSource=262144,maxParallel=P.parallel,maxDevices=32;
 // FIFO readers/writer gate: concurrent reads, exclusive mutations; no starvation.
 export function createReadWriteQueue(capacity=4){let active=0,writing=false;const pending=[];function pump(){if(writing)return;while(pending.length){const item=pending[0];if(active&&(item.read===false||active>=capacity))return;pending.shift();active++;if(!item.read)writing=true;Promise.resolve().then(item.fn).then(item.resolve,item.reject).finally(()=>{active--;if(!item.read)writing=false;pump()});if(writing)return}}return {run(read,fn){return new Promise((resolve,reject)=>{pending.push({read:read===true,fn,resolve,reject});pump()})}}}
 export function parseCTL(source){

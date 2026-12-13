@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {benchmark,transferMetrics} from "../cli/mcp-performance.mjs";
+import {planCommand} from "../cli/cluster.mjs";
+test("bounded read benchmark measures payload and concurrency",async()=>{let active=0,peak=0;const report=await benchmark({tool:"fs_read",args:{path:"test"},count:6,parallel:3},async(_tool,_args,m)=>{active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;m.requestBytes=50;m.responseBytes=100;return {encoding:"base64",content:"aGk="}});assert.equal(peak,3);assert.equal(report.passed,6);assert.equal(report.payload.bytes,12);assert.equal(report.requestBytes,300);assert.equal(report.responseBytes,600);assert.ok(report.p95Ms>=0);assert.equal(transferMetrics(1024,1000).KiBps,1)});
+test("benchmark rejects writes and excessive parallelism",async()=>{const call=()=>{throw Error("must not execute")};await assert.rejects(benchmark({tool:"fs_delete"},call),/invalid_benchmark/);await assert.rejects(benchmark({tool:"fs_read",count:10,parallel:9},call),/invalid_benchmark/);const report=await benchmark({tool:"status",count:2,parallel:1},async()=>{throw Error("offline")});assert.equal(report.failed,2);assert.equal(report.p95Ms,null)});
+test("CLI perf routes to benchmark without spawning one process per sample",()=>{const p=planCommand(["perf","fs_read",'{"path":"test"}',"6","3"]);assert.equal(p.args[0],"benchmark");assert.deepEqual(JSON.parse(p.args[1]),{tool:"fs_read",args:{path:"test"},count:6,parallel:3})});

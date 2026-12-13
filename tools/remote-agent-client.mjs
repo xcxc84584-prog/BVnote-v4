@@ -1,8 +1,8 @@
-import {REMOTE_AGENT as C,parseRemoteMessage,validRemoteId,validRemoteCredential} from "../remote-agent-protocol.js";
+import {REMOTE_AGENT as C,TRANSFER_PROFILE as P,parseRemoteMessage,validRemoteId,validRemoteCredential} from "../remote-agent-protocol.js";
 export function createRemoteClient({endpoint,owner,deviceId,credential,call,record=()=>{},onDisconnect=()=>{},WebSocketImpl=globalThis.WebSocket}){
  const url=new URL(endpoint);
  if(url.protocol!=="wss:"||url.username||url.password||url.search||url.hash||typeof owner!=="string"||!owner||owner.length>160||!validRemoteId(deviceId)||!validRemoteCredential(credential))throw Error("invalid_remote_config");
- url.searchParams.set("owner",owner);url.searchParams.set("device",deviceId);
+ url.searchParams.set("owner",owner);url.searchParams.set("device",deviceId);url.searchParams.set("capacity",String(P.revision));
  let socket=null,retry=null,heartbeat=null,closed=false,delay=C.reconnectMinMs,lastSeen=0,active=0,attempts=0,pingAt=0;
  const emit=(event,extra={})=>record({event,...extra});
  function connect(){
@@ -22,7 +22,7 @@ export function createRemoteClient({endpoint,owner,deviceId,credential,call,reco
    let result;try{result=JSON.stringify({version:C.version,type:"result",id:m.id,ok,value})}catch{ok=false}
    if(!result||new TextEncoder().encode(result).length>C.maxMessageBytes){ok=false;result=JSON.stringify({version:C.version,type:"result",id:m.id,ok:false,value:{error:"result_too_large"}})}
    try{ws.send(result)}catch{ws.close();return}
-   emit("remote_agent_task",{trace:m.id,ok,durationMs:Date.now()-start,bytes:new TextEncoder().encode(result).length});
+   const durationMs=Date.now()-start,bytes=new TextEncoder().encode(result).length;emit("remote_agent_task",{trace:m.id,operation:m.operation,ok,durationMs,bytes,KBps:durationMs>0?Math.round(bytes/1024*1000/durationMs):null,active,capacity:C.maxPending});
   });
   ws.addEventListener("error",()=>{try{ws.close()}catch{}});
   ws.addEventListener("close",event=>{if(socket!==ws)return;socket=null;clearInterval(heartbeat);emit("remote_agent_disconnected");onDisconnect();if(event.code===1008){closed=true;return}schedule()});

@@ -424,9 +424,10 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  return {initializeViewport(){resize()},get busy(){return busy},get externalReady(){return !disposed&&!busy&&!verifying&&active()},
   async external(fn){
    if(disposed||busy||verifying||!active())throw Error("unavailable");
-   busy=true;
-   try{return await fn(store)}
-   finally{busy=false;undo=null;if(appearance)appearance.dirty=true;if(!disposed&&!host.hidden){close();queue()}}
+   busy=true;const started=performance.now(),before=store.graph,revision=before.revision;
+   let ok=false;
+   try{const result=await fn(store);ok=true;return result}
+   finally{busy=false;undo=null;if(appearance)appearance.dirty=true;if(!disposed&&!host.hidden){close();queue()}trace("learning.map.external",{ok,revisionBefore:revision,revisionAfter:store.graph.revision,durationMs:performance.now()-started})}
   },
   suspend(){
    refreshId++;verifying=false;delete host.dataset.verifying;close();finish(true);
