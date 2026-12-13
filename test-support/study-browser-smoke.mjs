@@ -180,7 +180,7 @@ try{
   userSessions.get=async()=>({token:"fixture"});
   bindAgentRepository({localRoot:root,user:{sub:owner}},[row.id],[row.name]);
   const config=agentStorage.aiConfig;
-  config.ready=()=>true;
+  window.keyReady=false;config.ready=()=>window.keyReady;window.originalAgentConfigOpen=config.open;config.open=(complete,options)=>{window.pendingAgentConfig=complete;window.agentConfigMatch=options?.match;return Promise.resolve()};
   window.turns=[];
   config.ask=async({prompt,level,delegated,board,signal,onEvent})=>{
    turns.push({prompt,level,delegated});
@@ -197,8 +197,6 @@ try{
    onEvent?.("ai_model_response",{inputTokens:123,outputTokens:45,ok:true});
    return "test answer";
   };
-  document.getElementById("wsAgentResponseToggle").checked=true;
-  document.getElementById("wsAgentResponseToggle").onchange();
   const {studyStore}=await import("./study-store.js"+suffix),{mapCommand}=await import("./map-agent.js"+suffix);
   const store=await studyStore(root,owner,row,()=>true);
   const invoke=(name,args)=>mapCommand({store,root,owner,valid:()=>true,invalidate:()=>{}},name,args);
@@ -219,6 +217,20 @@ try{
   await invoke("map_delete_node",{node_id:file.id});
   await invoke("map_delete_node",{node_id:n.id});
  });
+ await page.evaluate(()=>document.getElementById("wsAgentManagementDialog").showModal());
+ const responseToggle=page.locator("#wsAgentResponseToggle");
+ assert.ok(await responseToggle.isEnabled());assert.ok(!await responseToggle.isChecked());
+ assert.ok(await page.locator("#wsAgentResponseState").isVisible());
+ await responseToggle.click();
+ await page.waitForFunction(()=>typeof window.pendingAgentConfig==="function"&&window.agentConfigMatch===true);
+ assert.ok(!await responseToggle.isChecked());
+ // Cancelled verification must not grant response permission.
+ await page.evaluate(()=>{window.pendingAgentConfig=null;document.getElementById("wsAgentManagementDialog").showModal()});
+ await responseToggle.click();
+ await page.waitForFunction(()=>typeof window.pendingAgentConfig==="function");
+ await page.evaluate(()=>{window.keyReady=true;document.dispatchEvent(new Event("aiagentchange"));window.pendingAgentConfig();fixture.agentStorage.aiConfig.open=window.originalAgentConfigOpen});
+ assert.ok(await responseToggle.isChecked());assert.ok(!await page.locator("#wsAgentResponseState").isVisible());
+ await page.evaluate(()=>document.getElementById("wsAgentManagementDialog").close());
  await page.evaluate(()=>[...document.querySelectorAll("button")].find(b=>b.textContent==="Task board").click());
  await page.waitForFunction(()=>document.querySelector(".aciBoard").innerText.includes("MAP connected"));
  assert.ok(mapOnlyConnected);assert.equal(await page.evaluate(()=>window.turns.length),0);
@@ -250,7 +262,14 @@ try{
  const session=await page.context().newCDPSession(page);
  const touch=(type,touchPoints=[])=>session.send("Input.dispatchTouchEvent",{type,touchPoints});
  async function holdNode(name,drag=false){
-  const b=await page.locator(".studyBoard button").filter({hasText:name}).boundingBox();
+  await page.waitForSelector("#studyMap:not([aria-busy]):not([data-verifying])");
+  const node=page.locator(".studyBoard button:not(.studyNodePending):enabled").filter({hasText:name});
+  // A just-created node can be culled for one frame when its preview is replaced.
+  // Fit the committed canvas before sampling the actual touch coordinates.
+  await page.click('[data-tool="studyFit"]');
+  await node.waitFor({state:"visible"});
+  const b=await node.boundingBox();
+  assert.ok(b,"Visible committed node: "+name);
   const x=b.x+b.width/2,y=b.y+b.height/2;
   await touch("touchStart",[{x,y}]);
   if(drag)await touch("touchMove",[{x:x+22,y}]);

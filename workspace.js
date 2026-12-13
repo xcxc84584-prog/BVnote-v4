@@ -130,7 +130,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  function addUsage(details){restoreUsage();let changed=false;for(const [k,field] of [["input","inputTokens"],["output","outputTokens"]]){const v=details[field];if(Number.isSafeInteger(v)&&v>=0&&Number.isSafeInteger(usage[k]+v)){lastUsage[k]+=v;usage[k]+=v;changed=true}}if(changed){const saved=persistUsage();record("ui","ai_token_usage_update",{input:usage.input,output:usage.output,ok:saved});paintUsage()}}
  const A=CORE.agentAPI.ai,agentToggle=document.getElementById("wsAgentResponseToggle"),agentFileToggle=document.getElementById("wsAgentFileToggle"),agentProgress=el("div","wsAgentProgress"),agentProgressText=el("span"),agentStop=button("cancel","",()=>cancelAgent("user")),agentContinue=button("cancel","",()=>agentTurn?.pause?.resume()),agentControls=el("div","wsAgentControls");
  agentProgress.hidden=true;agentProgress.setAttribute("role","status");agentProgress.setAttribute("aria-live","polite");agentContinue.classList.add("wsAgentContinue");agentStop.classList.add("wsAgentStop");agentControls.append(agentContinue,agentStop);agentProgress.append(agentProgressText,agentControls);for(const [key,value] of Object.entries(CORE.agentAPI.responseControls))agentProgress.style.setProperty("--agent-response-"+key,value+"px");
- function agentReady(){return !!positionOwner&&aiConfig?.ready(positionOwner)}
+ function agentReady(){return !!repo&&!!positionOwner&&aiConfig?.ready(positionOwner)}
  let agentFiles=false,autonomyOwner=null,autonomyLevel=CORE.agentAPI.autonomy.defaultLevel,committedAutonomy=autonomyLevel;
  const autonomy=CORE.agentAPI.autonomy,autonomyRange=document.getElementById("wsAgentAutonomy"),autonomyValue=document.getElementById("wsAgentAutonomyValue"),autonomyWarning=document.getElementById("wsAgentAutonomyWarning"),autonomyTicks=document.getElementById("wsAgentAutonomyTicks");
  autonomyRange.min=String(autonomy.levels[0].level);autonomyRange.max=String(autonomy.levels.at(-1).level);autonomyRange.step="1";autonomyTicks.replaceChildren(...autonomy.levels.map(p=>new Option("",String(p.level))));
@@ -142,9 +142,15 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  autonomyRange.oninput=()=>{autonomyLevel=autonomyPolicy(Number(autonomyRange.value)).level;resourceScale=readResourceScale(positionOwner,autonomyLevel);paintAutonomy()};
  autonomyRange.onchange=()=>{if(!positionOwner||agentTurn||autonomyLevel===committedAutonomy)return;const chain=beginInteraction(record,"ai_limit_change"),previousLevel=committedAutonomy,ok=saveAutonomy(positionOwner,autonomyLevel);committedAutonomy=autonomyLevel;record("ui","ai_limit_change",{chainId:chain.chainId,level:autonomyLevel,previousLevel,ok});if(!autonomyPolicy(autonomyLevel).loopProtection)record("ui","ai_loop_protection_disabled",{chainId:chain.chainId,level:autonomyLevel,ok:true});observeFrame(record,chain,()=>!!positionOwner);finishInteraction(record,chain,ok?"complete":"error")};
  document.addEventListener("localechange",paintAutonomy);
- function paintAgent(){document.querySelector("#wsAgentManagementDialog [data-t=aiVerified]").hidden=!agentReady();paintUsage();restoreAutonomy();paintAutonomy();agentFileToggle.checked=agentFiles&&agentEnabled&&agentReady();agentFileToggle.disabled=!agentEnabled||!agentReady()||!!agentTurn||!!localWorkspace&&!localWorkspace.writable;document.getElementById("wsAgentSyncLimit").hidden=!localWorkspace;agentToggle.checked=agentEnabled&&agentReady();agentToggle.disabled=!agentReady();agentProgress.hidden=!agentTurn&&!agentStatusKey;agentStop.hidden=!agentTurn;agentContinue.hidden=!agentTurn||!agentInterrupted;agentStop.textContent=t("aiStop");agentContinue.textContent=t("aiContinue");agentStop.setAttribute("aria-label",t("aiStop"));agentContinue.setAttribute("aria-label",t("aiContinue"));agentProgressText.textContent=agentStatusKey?t(agentStatusKey):"";if(agentTurn)send.disabled=true;else send.disabled=busy||!!mirrorPush||!!localWorkspace&&!localWorkspace.writable}
+ function paintAgent(){document.querySelector("#wsAgentManagementDialog [data-t=aiVerified]").hidden=!agentReady();paintUsage();restoreAutonomy();paintAutonomy();agentFileToggle.checked=agentFiles&&agentEnabled&&agentReady();agentFileToggle.disabled=!agentEnabled||!agentReady()||!!agentTurn||!!localWorkspace&&!localWorkspace.writable;document.getElementById("wsAgentSyncLimit").hidden=!localWorkspace;agentToggle.checked=agentEnabled&&agentReady();agentToggle.disabled=!repo||!positionOwner;const responseState=document.getElementById("wsAgentResponseState");responseState.hidden=!!agentReady();responseState.dataset.t=repo&&positionOwner?"aiResponseNeedsKey":"aiResponseNeedsChat";responseState.textContent=t(responseState.dataset.t);agentProgress.hidden=!agentTurn&&!agentStatusKey;agentStop.hidden=!agentTurn;agentContinue.hidden=!agentTurn||!agentInterrupted;agentStop.textContent=t("aiStop");agentContinue.textContent=t("aiContinue");agentStop.setAttribute("aria-label",t("aiStop"));agentContinue.setAttribute("aria-label",t("aiContinue"));agentProgressText.textContent=agentStatusKey?t(agentStatusKey):"";if(agentTurn)send.disabled=true;else send.disabled=busy||!!mirrorPush||!!localWorkspace&&!localWorkspace.writable}
  function cancelAgent(reason){const turn=agentTurn;if(turn){agentTurn=null;turn.controller.abort();void board?.finishTurn?.();record("ui","ai_chat_cancel",{reason});}agentInterrupted=false;agentStatusKey="";paintAgent()}
- agentToggle.onchange=()=>{if(!agentReady()){agentEnabled=false;paintAgent();return}agentEnabled=agentToggle.checked;const saved=saveResponse(agentEnabled);record("ui","ai_chat_response_toggle",{enabled:agentEnabled,persisted:saved});if(!agentEnabled){board?.disablePaid();agentFiles=false;cancelAgent("disabled")}paintAgent()};
+ function applyAgentResponse(enabled){if(!agentReady())return false;agentEnabled=enabled;const saved=saveResponse(agentEnabled);record("ui","ai_chat_response_toggle",{enabled:agentEnabled,persisted:saved});if(!agentEnabled){board?.disablePaid();agentFiles=false;cancelAgent("disabled")}paintAgent();board?.sync();return true}
+ agentToggle.onchange=()=>{
+  const requested=agentToggle.checked;
+  if(!repo||!positionOwner){paintAgent();return}
+  if(!agentReady()){agentEnabled=false;paintAgent();if(requested){record("ui","ai_chat_response_needs_key",{ok:false});returnToAgentConfig(true,true)}return}
+  applyAgentResponse(requested);
+ };
  agentFileToggle.onchange=()=>{agentFiles=agentFileToggle.checked&&agentEnabled&&agentReady()&&!agentTurn;record("ui","ai_chat_file_permission",{enabled:agentFiles});paintAgent()};
  document.addEventListener("aiagentchange",e=>{if(!agentReady()){const rejected=!!agentTurn&&e.detail?.reason==="key_rejected";agentEnabled=false;agentFiles=false;cancelAgent("credential");if(rejected)agentStatusKey=aiFailureLabel("key_rejected")}else if(!agentTurn&&!agentEnabled&&repo)restoreResponse();paintAgent();board?.sync()});
  function canDeletePsLog(){return !!repo&&!!baseDir&&!busy&&!mirrorPush&&!agentTurn&&(!localWorkspace||localWorkspace.writable)}
@@ -158,7 +164,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
   onPsLog:()=>psLogViewer.open(),
   onUpload:()=>{if(agentTurn)return;pickerGeneration=generation;pick.click()},
   onAgent:()=>{
-   if(mapAvailable()&&!agentReady()){paintAgent();return composerActions.openAgent()}
+   if(mapAvailable()||agentReady()){paintAgent();return composerActions.openAgent()}
    const token=generation;
    aiConfig?.open(()=>{
     if(token!==generation||!agentReady())return;
@@ -199,7 +205,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
    return result;
   }
  });
- function returnToAgentConfig(match){const token=generation;managementDialog.close();aiConfig?.open(()=>{if(token!==generation||!agentReady())return false;paintAgent();return composerActions.openAgent()},{match});record("ui","ai_agent_management_navigation",{ok:true,match})}
+ function returnToAgentConfig(match,enableResponse=false){const token=generation;if(managementDialog.open)managementDialog.close();aiConfig?.open(()=>{if(token!==generation||!agentReady())return false;if(enableResponse)applyAgentResponse(true);paintAgent();return composerActions.openAgent()},{match});record("ui","ai_agent_management_navigation",{ok:true,match,enableResponse})}
  document.getElementById("wsAgentManagementBack").onclick=()=>returnToAgentConfig(false);
  document.getElementById("wsAgentRematch").onclick=()=>returnToAgentConfig(true);
  const manualHint=el("p","wsManualHint");manualHint.hidden=true;composer.append(composerActions.element,input,send,pick,zipPick,composerActions.panel);search.append(select,query,from,to,ext);host.append(title,manualHint,search,batchHead,list,notice,agentProgress,usagePanel,composer,batchBar);
