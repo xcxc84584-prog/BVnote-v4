@@ -46,3 +46,10 @@
 - Initial MAP load, cached MAP return, chat entry and first chat creation use the same opaque login-branded top-layer screen. A blocked real storage operation must leave the header, canvas, toolbar and composer invisible and inaccessible; Escape cannot cancel an active load.
 - The screen is removed only after storage/render milestones complete, or on error/cancellation; verify no residual modal or hidden app after release.
 - Preserve actual stage-driven progress, six-language labels, palette and event timing. No artificial minimum display duration.
+
+
+## Node mutation progress
+
+- MAP node creation, sibling/copy, attachment creation and deletion use one bottom-left non-modal notice with real storage checkpoints. Initial MAP/chat loading remains full-screen.
+- The preview shares the store's coordinate calculation; pending nodes cannot be selected. Deletion leaves the old graph visible until the operation succeeds, and failure restores authoritative state.
+- Real storage stalls in browser tests verify progress, no modal, visible header, working grid toggle, disabled pending nodes, and recovery. Graph writes remain serialized; camera and presentation-only tools remain available.

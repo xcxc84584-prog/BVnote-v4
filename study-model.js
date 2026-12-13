@@ -1,4 +1,4 @@
-export const limits=Object.freeze({loadingDelayMs:100,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
+export const limits=Object.freeze({loadingDelayMs:100,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
@@ -36,6 +36,15 @@ export const words={
  studyAttachmentWarn:["刪除此附件節點及其文件？","Delete this attachment and file?","Supprimer ce nœud et son fichier ?","添付ノードとファイルを削除しますか？","¿Eliminar nodo y archivo?","नोड और फ़ाइल हटाएँ?"],
  studyUnsupported:["此文件類型不支援檢視，請下載","Preview unavailable; download the file","Aperçu indisponible ; téléchargez le fichier","プレビュー不可。ダウンロードしてください","Vista previa no disponible; descarga el archivo","पूर्वावलोकन उपलब्ध नहीं; डाउनलोड करें"],
  studyCreating:["建立聊天室中","Creating chat","Création du chat","チャットを作成中","Creando chat","चैट बन रही है"],
+ studyNodeCreating:["建立節點中","Creating node","Création du nœud","ノードを作成中","Creando nodo","नोड बनाया जा रहा है"],
+ studyNodeDeleting:["刪除節點中","Deleting node","Suppression du nœud","ノードを削除中","Eliminando nodo","नोड हटाया जा रहा है"],
+ studyNodeCreated:["建立完成","Node created","Nœud créé","ノードを作成しました","Nodo creado","नोड बन गया"],
+ studyNodeDeleted:["刪除完成","Node deleted","Nœud supprimé","ノードを削除しました","Nodo eliminado","नोड हट गया"],
+ studyNodeCreateFailed:["建立失敗","Creation failed","Échec de la création","作成に失敗しました","Error al crear","निर्माण विफल"],
+ studyNodeDeleteFailed:["刪除失敗","Deletion failed","Échec de la suppression","削除に失敗しました","Error al eliminar","हटाना विफल"],
+ studyNodePrepare:["準備節點","Prepare node","Préparer le nœud","ノードを準備","Preparar nodo","नोड तैयार करें"],
+ studyNodePersist:["儲存節點資料","Save node data","Enregistrer le nœud","ノードデータを保存","Guardar nodo","नोड डेटा सहेजें"],
+ studyNodeRemoveLinks:["移除節點與關聯","Remove node and links","Supprimer le nœud et les liens","ノードとリンクを削除","Eliminar nodo y enlaces","नोड और लिंक हटाएँ"],
  studyStageVerifyRepo:["驗證倉庫","Verify repository","Vérifier le dépôt","リポジトリを確認","Verificar repositorio","रिपॉज़िटरी सत्यापित करें"],
  studyStageMapData:["載入節點與關聯","Load nodes and links","Charger les nœuds et liens","ノードとリンクを読み込む","Cargar nodos y enlaces","नोड और लिंक लोड करें"],
  studyMapOpening:["載入心智圖","Loading map","Chargement de la carte","マップを読み込み中","Cargando mapa","नक्शा लोड हो रहा है"],
@@ -53,6 +62,18 @@ export function zoomAt(v,[x,y],[nx,ny],factor){
  v.x=nx-(x-v.x)*s/v.s;
  v.y=ny-(y-v.y)*s/v.s;
  v.s=s;
+}
+export function nodePosition(nodes,parent,attachment=false){
+ const p=nodes.find(n=>n.id===parent);
+ if(!p||isAttachment(p))throw Error("repoInvalid");
+ let x=p.x,y=p.y+limits.gapY;
+ if(attachment){
+  while(nodes.some(n=>Math.abs(n.y-y)<limits.attachmentHeight&&Math.abs(n.x-x)<limits.attachmentWidth))x+=limits.attachmentWidth+limits.gapX-limits.width;
+ }else{
+  const taken=new Set(nodes.filter(n=>Math.abs(n.y-y)<limits.height).map(n=>Math.round(n.x/limits.gapX)));
+  while(taken.has(Math.round(x/limits.gapX))||nodes.some(n=>isAttachment(n)&&Math.abs(n.y-y)<limits.attachmentHeight&&Math.abs(n.x-x)<(limits.attachmentWidth+limits.width)/2))x+=limits.gapX;
+ }
+ return {x,y};
 }
 export const isAttachment=n=>n?.kind==="attachment"&&/^att_[0-9a-f-]{36}$/.test(n.id)&&typeof n.name==="string"&&n.name.length>0&&Number.isSafeInteger(n.size)&&n.size>=0&&typeof n.mime==="string";
 export function attachmentRows(data){return (data.nodes||[]).filter(isAttachment).map(n=>({id:n.id,name:n.name,size:n.size,mime:n.mime,kind:"attachment"}))}
