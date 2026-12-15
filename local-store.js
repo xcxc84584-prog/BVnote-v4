@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0138";
-import {rebaseUpdates,sameValue} from "./sync-conflicts.js?v=0138";
-import {compactCommit} from "./commit-compactor.js?v=0138";
-import {storageIdentity} from "./storage-provider.js?v=0138";
-import {isMessageRole} from "./message-role.js?v=0138";
+import {CORE} from "./linkcore.js?v=0139";
+import {rebaseUpdates,sameValue} from "./sync-conflicts.js?v=0139";
+import {compactCommit} from "./commit-compactor.js?v=0139";
+import {storageIdentity} from "./storage-provider.js?v=0139";
+import {isMessageRole} from "./message-role.js?v=0139";
 const C=CORE.storageProvider.localCommit,S=C.stores;
 export const localEntityKinds=Object.freeze(["repositories","messages","attachments","orders"]);
 const invalid=message=>new DOMException(message,"InvalidStateError");
