@@ -127,8 +127,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   check();
   const target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
-   const name=String(input.name||"").trim();
-   if(!name||name.length>255||name.includes("/")||name.includes(String.fromCharCode(92))||[...name].some(c=>c.charCodeAt(0)<32))throw Error("repoInvalid");
+   const name=titleValue(input.name,target.files?C.attachmentTitleMax:255);
    const next=structuredClone(graph),n=next.nodes.find(n=>n.id===id);n.name=name;
    await commit(next);rows.set(id,n);return;
   }

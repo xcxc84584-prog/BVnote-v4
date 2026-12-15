@@ -209,6 +209,16 @@ try{
   if(messages.items[0]?.text!=="test")throw Error("message");
   const file=await invoke("map_create_attachment",{parent_id:n.id,filename:"a.txt",content:"aGk="});
   if((await invoke("map_read_attachment",{node_id:file.id})).content!=="aGk=")throw Error("attachment");
+  await store.appendAttachments(file.id,[new File(["more"],"b.txt",{type:"text/plain"})]);
+  const first=await invoke("map_get_node",{node_id:file.id,limit:1});
+  if(first.fileCount!==2||first.files.length!==1||first.nextFileCursor!==1)throw Error("attachment pagination");
+  const second=await invoke("map_get_node",{node_id:file.id,cursor:first.nextFileCursor,limit:1});
+  if((await invoke("map_read_attachment",{node_id:file.id,file_id:second.files[0].id})).content!=="bW9yZQ==")throw Error("multi file read");
+  const child=await invoke("map_create_node",{parent_id:file.id,name:"Attachment child"});
+  const reopened=await studyStore(root,owner,row,()=>true);
+  if(reopened.graph.nodes.find(x=>x.id===child.id)?.parent!==file.id)throw Error("attachment child persistence");
+  if((await reopened.readAttachment(file.id,second.files[0].id)).name!=="b.txt")throw Error("file name persistence");
+  await invoke("map_delete_node",{node_id:child.id});
   for(const id of [row.id,"not-a-member"]){
    let rejected=false;
    try{await invoke("map_delete_node",{node_id:id})}catch{rejected=true}
@@ -393,6 +403,28 @@ try{
  await page.getByRole("button",{name:"Download",exact:true}).waitFor();
  await page.getByRole("button",{name:"View",exact:true}).waitFor();
  assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),1);
+ // Add a second file via the node menu, then verify the actual modal and independent node name.
+ await page.getByRole("button",{name:"Add files",exact:true}).click();
+ const directory=page.locator(".studyAttachmentDialog[open]");
+ await directory.locator("input[type=file]").setInputFiles({name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")});
+ await directory.locator(".studyAttachmentFile").nth(1).waitFor();
+ assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
+ assert.equal(await directory.getByRole("button",{name:"Add child",exact:true}).count(),0);
+ await directory.locator(".studyAttachmentActions button").last().click();
+ await directory.waitFor({state:"detached"});
+ await page.waitForSelector(".studyAttachmentStack");
+ await holdNode("sample.png");
+ await page.getByRole("button",{name:"Add child",exact:true}).click();
+ await page.waitForSelector("#repoCreateDialog[open]");
+ await page.fill("#repoName","Attachment details");
+ await page.click("#repoSubmit");
+ const nested=page.locator(".studyBoard button").filter({hasText:"Attachment details"});
+ await nested.waitFor();await page.waitForSelector("#studyMap:not([aria-busy])");
+ await holdNode("Attachment details");
+ await page.getByRole("button",{name:"Delete node",exact:true}).click();
+ await page.waitForSelector("#manageDeleteDialog[open]");
+ await page.click("#manageDeleteApply");
+ await nested.waitFor({state:"detached"});await page.waitForSelector("#studyMap:not([aria-busy])");
  // Reopen map to prove persistence, then delete the attachment before
  // the existing navigation/latency test.
  await page.click("#repoBrandHome");

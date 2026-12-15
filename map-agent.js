@@ -1,6 +1,6 @@
 import {CORE} from "./linkcore.js?v=0137";
 import {config} from "./aci.js?v=0137";
-import {isAttachment} from "./study-model.js?v=0137";
+import {isAttachment,attachmentFiles} from "./study-model.js?v=0137";
 import {workspaceDirectory} from "./repositories.js?v=0137";
 import {markDirty,readIndex} from "./workspace-index.js?v=0137";
 import {writeStorageFile} from "./storage-json.js?v=0137";
@@ -16,7 +16,7 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
  const byId=new Map(graph.nodes.map(n=>[n.id,n]));
  const get=id=>{const n=byId.get(id);check(n&&store.rows.has(id));return n};
  const chat=id=>{const n=get(id);check(!isAttachment(n));return n};
- const describe=n=>({...n,name:store.rows.get(n.id).name,kind:isAttachment(n)?"attachment":"chat"});
+ const describe=n=>{const {files,...summary}=n;return {...summary,name:store.rows.get(n.id).name,kind:isAttachment(n)?"attachment":"chat",...(isAttachment(n)?{fileCount:attachmentFiles(n).length}:{})}};
  check(valid());
  if(name==="map_info")return {rootId,version:graph.version,revision:graph.revision,count:graph.nodes.length};
  if(name==="map_list_nodes"){
@@ -25,7 +25,7 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
   const ids=new Set(p.items.map(n=>n.id));
   return {...p,items:p.items.map(describe),links:graph.links.filter(([id])=>ids.has(id)).slice(0,config.page)};
  }
- if(name==="map_get_node")return describe(get(a.node_id));
+ if(name==="map_get_node"){const n=get(a.node_id),summary=describe(n);if(!isAttachment(n))return summary;const p=page(attachmentFiles(n),a);return {...summary,files:p.items,nextFileCursor:p.next}}
  if(name==="map_create_node"||name==="map_copy_node"||name==="map_create_attachment"){
   get(a.parent_id);if(name==="map_copy_node")chat(a.source_id);
   if(name==="map_create_attachment"){
@@ -55,7 +55,7 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
  if(name==="map_rename_node"){
   const row=store.rows.get(n.id);
   await store.rename(n.id,{name:a.name,description:row.description,icon:row.icon,keepAvatar:row.hasAvatar});
-  return describe(n);
+  return describe(store.graph.nodes.find(x=>x.id===n.id));
  }
  if(name==="map_read_attachment"){
   check(isAttachment(n));
