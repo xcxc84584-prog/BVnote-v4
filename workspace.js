@@ -1,3 +1,4 @@
+import {downloadFilename} from "./download-filename.js?v=0141";
 import {levelForAgent} from "./aci.js?v=0141";
 import {createChatFileDialog} from "./chat-file-dialog.js?v=0141";
 import {lazyViewer} from "./document-viewer-core.js?v=0141";
@@ -307,7 +308,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  async function refreshCloud(stream,chainId,scanned){if(!localWorkspace||localWorkspace.stream!==stream||!repo)return false;if(busy){pendingCloudRefresh={stream,chainId,scanned:scanned||pendingCloudRefresh?.scanned,generation};return false}const bridge=localWorkspace,token=generation,started=performance.now(),position=capturePosition();setBusy(true);let ok=false;try{const next=await bridge.snapshot();if(token!==generation||bridge!==localWorkspace||!next)return false;next.sort(compareEntries);const changed=!sameValue([...rows].sort(compareEntries),next);if(scanned){cloudImageEpoch++;pendingImages.clear();imageCache.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear()}if(changed||scanned){rows=next;if(batchMode){const available=new Set(rows.map(r=>r.id));for(const id of batchIds)if(!available.has(id))batchIds.delete(id)}logMessageRoles("sync");sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";render();restorePosition(position)}ok=true;return true}catch{return false}finally{if(token===generation){record("storage","tsac_workspace_refresh",{chainId,ok,durationMs:Math.round(performance.now()-started)});if(chainId&&ok)observeFrame(record,{chainId,start:started,event:"tsac_workspace_refresh"},()=>generation===token);setBusy(false)}}}
  function saveDownload(file,name){
   const url=URL.createObjectURL(file),link=el("a");
-  link.href=url;link.download=name;
+  link.href=url;link.download=downloadFilename(name);
   try{link.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
  }
  zipPick.onchange=()=>{const file=zipPick.files?.[0],token=zipGeneration;zipPick.value="";zipGeneration=null;if(file)void importChat(file,token)};

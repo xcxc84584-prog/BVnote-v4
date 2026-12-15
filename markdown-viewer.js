@@ -1,3 +1,4 @@
+import {downloadFilename} from "./download-filename.js?v=0141";
 import {textEl as el,read,write,word,buttonFactory,textShell,textControls,mountTextShell,labelTextControls,labelButtons,bindTextViewer,editorBridge,lineJump,setTextLineTotal} from "./document-viewer-core.js?v=0141";
 import {attachDocumentEditor} from "./document-text-editor.js?v=0141";
 import {editableTextName} from "./text-piece-document.js?v=0141";
@@ -38,7 +39,7 @@ export function createMarkdownViewer({t,record}){
  const ui=textControls(textShell(true),{back,toggle:toggleOutline,hideSearch,step,jump,editor:()=>editor,edit:()=>bridge.edit(currentLine()),t,md:true}),{dialog,name,body,side:outline,sideList:outlineList,scroll,content,status,search,query,position,total:lineLabel,go,editButton}=ui,grip=el("div","mdGrip"),matches=el("output"),footWrap=el("div","mdFootWrap");
  const w=word(strings),button=buttonFactory(el);
 
- const downloadButton=button("↓",()=>{if(!downloadFile)return;const url=URL.createObjectURL(downloadFile),a=el("a");a.href=url;a.download=downloadName;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);record("ui","workspace_md_download",{ok:true,bytes:downloadFile.size})});downloadButton.hidden=true;
+ const downloadButton=button("↓",()=>{if(!downloadFile)return;const url=URL.createObjectURL(downloadFile),a=el("a");a.href=url;a.download=downloadFilename(downloadName);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);record("ui","workspace_md_download",{ok:true,bytes:downloadFile.size})});downloadButton.hidden=true;
 
  const mobile=()=>window.innerWidth<=CORE.textViewer.mobilePx;
  const svgLogged=new Set();let downloadFile=null,downloadName="";let token=0,key="",data=null,tree=null,parser=null,mounted=new Map(),collapsed=new Set(),results=[],resultIndex=0,searchTimer=0,saveTimer=0,raf=0,lastWidth=0,outlineWidth=260,desktopOpen=true,mobileOpen=false,observer=null;

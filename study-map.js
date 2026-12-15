@@ -1,3 +1,4 @@
+import {downloadFilename} from "./download-filename.js?v=0141";
 import {CORE} from "./linkcore.js?v=0141";
 import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition,contextMenuPosition} from "./study-model.js?v=0141";
 import {fileIcon} from "./workspace.js?v=0141";
@@ -263,7 +264,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(busy||!active())return;const refs=attachmentFiles(n);if(!ref&&refs.length!==1){attachmentDirectory(n,false,download);return}ref=ref||refs[0];
   const event=events[download?"download":"view"],chain=beginInteraction(record,event);busy=true;const started=performance.now();let ok=false;
   try{
-   if(download){const file=await readFile(n,ref);if(!active())return;const url=URL.createObjectURL(file),a=element("a");a.href=url;a.download=ref.name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}}
+   if(download){const file=await readFile(n,ref);if(!active())return;const url=URL.createObjectURL(file),a=element("a");a.href=url;a.download=downloadFilename(ref.name);try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}}
    else{const gallery=refs.filter(f=>CORE.workspace.imageTypes.includes(f.mime)).map(f=>({...f,getFile:()=>readFile(n,f,chain.chainId),chainId:chain.chainId}));if(await viewAttachment(ref,()=>readFile(n,ref,chain.chainId),gallery,editorOptions)===false){notice("studyUnsupported");return}}
    ok=true;
   }catch{if(active())notice("failed")}finally{busy=false;trace(event,{chainId:chain.chainId,nodeId:n.id,bytes:ref.size,ok,durationMs:performance.now()-started});observeFrame(record,chain,()=>active()&&!disposed);finishInteraction(record,chain,ok?"complete":"error")}
@@ -370,7 +371,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }
   function chooseFiles(){pickerRequested=true;picker.click()}
   add.onclick=()=>{if(!blocked()&&!selecting())chooseFiles()};
-  function deliver(blob,name){const url=URL.createObjectURL(blob),a=element("a");a.href=url;a.download=name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}}
+  function deliver(blob,name){const url=URL.createObjectURL(blob),a=element("a");a.href=url;a.download=downloadFilename(name);try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}}
   downloadButton.onclick=()=>{
    if(blocked())return;if(mode==="view"){setMode("download");return}if(mode!=="download"||!selected.size)return;
    const refs=attachmentFiles(n).filter(f=>selected.has(f.id)),bytes=refs.reduce((sum,f)=>sum+f.size,0);

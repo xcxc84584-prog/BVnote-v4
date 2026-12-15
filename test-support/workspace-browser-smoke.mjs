@@ -108,7 +108,7 @@ try{
  await page.route("https://cdn.jsdelivr.net/npm/**",route=>{const u=route.request().url(),body=u.includes("/marked@")?'export const marked={parse:s=>"<p>"+s.replaceAll("&","&amp;").replaceAll("<","&lt;")+"</p>"}':u.includes("/dompurify@")?'export default {sanitize:s=>s}':'export default null';return route.fulfill({status:200,contentType:"text/javascript",headers:{"Access-Control-Allow-Origin":"*"},body})});
  await toolsMenu.getByRole("button",{name:"Agent tool specification",exact:true}).click();
  const manual=page.locator(".mdViewer[open]");await manual.waitFor();await manual.getByRole("button",{name:"Download",exact:true}).waitFor();
- const downloadPromise=page.waitForEvent("download");await manual.getByRole("button",{name:"Download",exact:true}).click();assert.equal((await downloadPromise).suggestedFilename(),"agent-manual.md");
+ const downloadPromise=page.waitForEvent("download");await manual.getByRole("button",{name:"Download",exact:true}).click();assert.equal((await downloadPromise).suggestedFilename(),"agent-manual（FromClusterNote）.md");
  await manual.getByRole("button",{name:"Close",exact:true}).first().click();assert.equal(await manual.count(),0);
  await page.getByRole("button",{name:"Open folder",exact:true}).first().click();
  await page.locator(".awPickerRow").getByText("C:\\Project",{exact:true}).click();
