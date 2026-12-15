@@ -278,8 +278,9 @@ try{
   // Fit the committed canvas before sampling the actual touch coordinates.
   await page.click('[data-tool="studyFit"]');
   await node.waitFor({state:"visible"});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const b=await node.boundingBox();
-  assert.ok(b,"Visible committed node: "+name);
+  assert.ok(b,"Visible committed node: "+name);assert.ok(await node.evaluate(e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest("[data-node]")===e}),"Fit must make requested node hit-testable: "+name);
   const x=b.x+b.width/2,y=b.y+b.height/2;
   await touch("touchStart",[{x,y}]);
   if(drag)await touch("touchMove",[{x:x+22,y}]);

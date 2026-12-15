@@ -88,6 +88,6 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 .aciBoard .aciPages button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px}
 
 /* Shared palette and bounded ordinary modal; only the file catalog scrolls. */
-.studyAttachmentDialog{width:min(calc(100% - 36px),var(--study-attachment-dialog-width));max-height:90dvh}
+.studyAttachmentDialog{width:min(calc(100% - 36px),var(--study-attachment-dialog-width));max-height:90dvh;min-width:0;box-sizing:border-box}.studyAttachmentDialog .studyAttachmentFile,.studyAttachmentDialog .wsFileInfo{min-width:0;overflow-wrap:anywhere}.studyPopup strong{min-width:0}
 .studyAttachmentList{max-height:var(--study-attachment-list-height);overflow:auto;overscroll-behavior:contain;display:grid;gap:.4rem;min-width:0}
 .studyAttachmentList:empty{display:none}.studyAttachmentList .studyAttachmentPreview{min-width:0;width:100%;text-align:start}.studyAttachmentFile{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent}.studyAttachmentFile:focus-visible{outline:2px solid var(--text);outline-offset:-2px}.studyAttachmentRemove{flex:none;padding:.3rem}.studyAttachmentSummary{color:var(--muted)}.studyAttachmentStack{width:var(--study-stack-width);height:var(--study-stack-height);flex:none}.studyAttachmentStack svg{display:block;width:100%;height:100%}.studyAttachmentDialog .studyAttachmentActions{margin-top:.6rem}

@@ -92,8 +92,7 @@ export function nodePosition(nodes,parent,attachment=false){
  if(attachment){
   while(nodes.some(n=>Math.abs(n.y-y)<limits.attachmentHeight&&Math.abs(n.x-x)<limits.attachmentWidth))x+=limits.attachmentWidth+limits.gapX-limits.width;
  }else{
-  const taken=new Set(nodes.filter(n=>Math.abs(n.y-y)<limits.height).map(n=>Math.round(n.x/limits.gapX)));
-  while(taken.has(Math.round(x/limits.gapX))||nodes.some(n=>isAttachment(n)&&Math.abs(n.y-y)<limits.attachmentHeight&&Math.abs(n.x-x)<(limits.attachmentWidth+limits.width)/2))x+=limits.gapX;
+  while(nodes.some(n=>Math.abs(n.y-y)<(limits.height+(isAttachment(n)?limits.attachmentHeight:limits.height))/2&&Math.abs(n.x-x)<(limits.width+(isAttachment(n)?limits.attachmentWidth:limits.width))/2))x+=limits.gapX;
  }
  return {x,y};
 }

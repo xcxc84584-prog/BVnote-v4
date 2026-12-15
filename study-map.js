@@ -118,12 +118,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  }
  function queue(){if(!frame)frame=requestAnimationFrame(draw)}
  function center(fit){
-  if(!w||!h)return;
+  if(!w||!h)return;close();
   const {nodes}=preview?.graph||store.graph;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
   for(const n of nodes){const [nw,nh]=dims(n);left=Math.min(left,n.x-nw/2);right=Math.max(right,n.x+nw/2);top=Math.min(top,n.y-nh/2);bottom=Math.max(bottom,n.y+nh/2)}
   v.s=fit?Math.max(C.min,Math.min(1,(w-C.margin)/(right-left),(h-C.margin)/(bottom-top))):1;
-  v.x=(w-(left+right)*v.s)/2;v.y=(h-(top+bottom)*v.s)/2;queue();save();
+  v.x=(w-(left+right)*v.s)/2;v.y=(h-(top+bottom)*v.s)/2;cancelAnimationFrame(frame);frame=0;draw();save();
  }
  function revealNode(n){
   const [nw,nh]=dims(n);
@@ -147,12 +147,13 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    canvas.style.width=w+"px";canvas.style.height=h+"px";
   }
   ctx.setTransform(d,0,0,d,0,0);
-  ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;close();queue();
+  ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();if(!popup.hidden&&menuNode)requestAnimationFrame(()=>{if(!popup.hidden&&menuNode)positionMenu(buttons.get(menuNode)?.getBoundingClientRect())});
  }
- let unlockTimer,refreshId=0;
- const close=()=>{clearTimeout(unlockTimer);popup.hidden=true;popup.style.removeProperty("left");popup.style.removeProperty("top");popup.style.removeProperty("right");popup.style.removeProperty("max-height")};
- function show(items,title,anchor=null){
-  close();popup.replaceChildren();popup.hidden=false;
+ let unlockTimer,refreshId=0,menuNode=null;
+ const close=()=>{clearTimeout(unlockTimer);menuNode=null;popup.hidden=true;popup.style.removeProperty("left");popup.style.removeProperty("top");popup.style.removeProperty("right");popup.style.removeProperty("max-height");popup.style.removeProperty("max-width")};
+ function positionMenu(anchor){if(!anchor)return;const bounds=board.getBoundingClientRect(),outer=host.getBoundingClientRect(),inset=C.contextInsetPx;popup.style.maxHeight=Math.max(0,bounds.height-2*inset)+"px";popup.style.maxWidth=Math.max(0,bounds.width-2*inset)+"px";const {x,y}=contextMenuPosition(anchor,bounds,popup.getBoundingClientRect());popup.style.right="auto";popup.style.left=(x-outer.left)+"px";popup.style.top=(y-outer.top)+"px"}
+ function show(items,title,anchor=null,id=null){
+  close();menuNode=id;popup.replaceChildren();popup.hidden=false;
   const delay=title?CORE.workspace.contextActivationDelayMs:0;
   const readyAt=performance.now()+delay;
   if(title){const label=element("strong");label.textContent=title;popup.append(label)}
@@ -166,10 +167,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    popup.append(b);
   }
   if(anchor){
-   const bounds=board.getBoundingClientRect(),outer=host.getBoundingClientRect(),inset=C.contextInsetPx;
-   popup.style.maxHeight=Math.max(0,bounds.height-2*inset)+"px";
-   const {x,y}=contextMenuPosition(anchor,bounds,popup.getBoundingClientRect());
-   popup.style.right="auto";popup.style.left=(x-outer.left)+"px";popup.style.top=(y-outer.top)+"px";
+   positionMenu(anchor);
    trace("learning.node.menu",{placement:"anchor",durationMs:performance.now()-(readyAt-delay)});
   }
   if(delay)unlockTimer=setTimeout(()=>{
@@ -232,7 +230,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(!actions){if(isAttachment(n)){void attachmentAction(n,false);return}trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
   if(isAttachment(n)){
    const items=[["ws_view",()=>void attachmentAction(n,false)],["ws_download",()=>void attachmentAction(n,true)],["studyChild",()=>editNode({key:"studyChild",row,scope:store.scope,submit:input=>createNode("add",input,id)})],["studyAttachment",()=>attachmentForm(n,false)],["studyAddFiles",()=>attachmentDirectory(n,true)],["studyRename",()=>attachmentForm(n,true)],["studyMove",()=>{armed={move:id};queue()}],["studyLink",()=>{armed={link:id};queue()}],["studyDelete",()=>{if(allowDelete())deleteNode(row,store.graph.nodes.filter(m=>m.parent===id).length,()=>remove(id))}]];
-   show(items,row.name,anchor);return;
+   show(items,row.name,anchor,id);return;
   }
   const ask=(key,parent)=>{
    const op=key==="studyRename"?"rename":key==="studyCopy"?"copy":"add";
@@ -247,7 +245,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const count=store.graph.nodes.filter(m=>m.parent===id).length;
    if(allowDelete())deleteNode(row,count,()=>remove(id));
   }]);
-  show(items,row.name,anchor);
+  show(items,row.name,anchor,id);
  }
  const attachmentDialogs=new Set();
  async function writeAttachment(files,write){const chain=beginInteraction(record,events.attachment),bytes=files.reduce((n,f)=>n+f.size,0);let ok=false;try{const result=await write();ok=true;return result}finally{const durationMs=performance.now()-chain.start;trace(events.attachment,{chainId:chain.chainId,count:files.length,bytes,KBps:ok?readRateKBps(bytes,durationMs):undefined,ok,durationMs});observeFrame(record,chain,()=>active()&&!disposed);finishInteraction(record,chain,ok?"complete":"error")}}
@@ -365,7 +363,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     const g=gesture;
     g.hold=setTimeout(()=>{
      if(g!==gesture||g.drag||points.size!==1)return;
-     g.held=true;select(id,true);
+     g.held=true;select(id,true,buttons.get(id)?.getBoundingClientRect());
     },CORE.workspace.holdMs);
    }
   }else{
