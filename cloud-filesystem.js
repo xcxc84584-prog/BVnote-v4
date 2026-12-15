@@ -1,7 +1,7 @@
-import {CloudReadCache} from "./cloud-read-cache.js?v=0139";
-import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0139";
-import {CORE} from "./linkcore.js?v=0139";
-import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0139";
+import {CloudReadCache} from "./cloud-read-cache.js?v=0140";
+import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0140";
+import {CORE} from "./linkcore.js?v=0140";
+import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0140";
 const C=CORE.storageProvider,A=CORE.agentAPI,D=CORE.agentStorage;
 const folder=f=>f.mimeType===D.folderMime;
 const fail=(name,message=name)=>new DOMException(message,name);
