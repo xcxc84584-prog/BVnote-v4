@@ -100,3 +100,6 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 .studyAttachmentSelect{inline-size:var(--study-attachment-selection-size);block-size:var(--study-attachment-selection-size);border-radius:var(--study-attachment-selection-radius);margin-inline-start:auto}.studyAttachmentFile[aria-checked=true] .studyAttachmentSelect{background:var(--hover);border-color:var(--text)}
 
 .studyAttachmentFile[aria-checked=true] .studyAttachmentSelect{background:var(--text);color:var(--surface)}
+
+/* File-level context menu uses existing modal and palette; the list remains scrollable. */
+.studyAttachmentFileMenuActions{display:grid;gap:var(--study-attachment-action-gap)}.studyAttachmentFileMenuActions button{text-align:start;white-space:normal;overflow-wrap:anywhere}.studyAttachmentFileMenuActions button:last-child{text-align:center}.studyAttachmentDetails{display:grid;gap:.35rem;margin:0;min-width:0}.studyAttachmentDetails dt{color:var(--muted);font-size:.85rem}.studyAttachmentDetails dd{margin:0 0 .4rem;overflow-wrap:anywhere;min-width:0}.studyAttachmentFile{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}

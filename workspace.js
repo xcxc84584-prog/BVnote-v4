@@ -397,9 +397,9 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  function previewText(r){if(busy)return;void textViewer.open(textOptions(r))}
  function previewMarkdown(r){if(busy)return;if(Number(r.size)>CORE.textViewer.editor.markdownPreviewBytes){previewText(r);return}void mdViewer.open(textOptions(r))}
  function previewPaged(r,viewer){if(busy)return;const token=generation;void viewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
- async function openStudyAttachment(row,getFile,gallery=[]){
+ async function openStudyAttachment(row,getFile,gallery=[],editorOptions={}){
   row={...row,kind:"file"};
-  const options={name:row.name,key:JSON.stringify(["study",row.id]),getFile};
+  const options={name:row.name,key:JSON.stringify(["study",row.id]),getFile,...(editableTextName(row.name)&&editorOptions.saveFile?{saveFile:editorOptions.saveFile,getFile:editorOptions.getFile||getFile,initialEdit:!!editorOptions.initialEdit}:{})};
   if(isPptx(row))return pptViewer.open(options);
   if(isPdf(row))return pdfViewer.open(options);
   if(isMarkdown(row)&&row.size<=CORE.textViewer.editor.markdownPreviewBytes)return mdViewer.open(options);

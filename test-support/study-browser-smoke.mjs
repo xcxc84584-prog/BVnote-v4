@@ -220,6 +220,15 @@ try{
   const reopened=await studyStore(root,owner,row,()=>true);
   if(reopened.graph.nodes.find(x=>x.id===child.id)?.parent!==file.id)throw Error("attachment child persistence");
   if((await reopened.readAttachment(file.id,second.files[0].id)).name!=="b.txt")throw Error("file name persistence");
+  const target=second.files[0];const renamed=await store.renameAttachmentFile(file.id,target.id,"renamed.txt");
+  if(renamed.name!==file.name||renamed.files.find(f=>f.id===target.id).name!=="renamed.txt")throw Error("independent rename");
+  const source=await store.readAttachment(file.id,target.id),expected=renamed.files.find(f=>f.id===target.id);
+  const edited=await store.replaceAttachmentFile(file.id,target.id,new Blob(["edited body"]),source,expected);
+  if(edited.cleanupFailed||edited.node.files.find(f=>f.id===target.id).size!==11)throw Error("edit metadata");
+  if(await (await store.readAttachment(file.id,target.id)).text()!=="edited body")throw Error("edit persistence");
+  let conflict=false;try{await store.replaceAttachmentFile(file.id,target.id,new Blob(["stale"]),source,expected)}catch(e){conflict=e.message==="file_changed"}if(!conflict)throw Error("stale edit accepted");
+  const reopenedEdit=await studyStore(root,owner,row,()=>true);if(await (await reopenedEdit.readAttachment(file.id,target.id)).text()!=="edited body")throw Error("edit reopen");
+
   let rejectedAll=false;try{await store.removeAttachments(file.id,[first.files[0].id,second.files[0].id])}catch(e){rejectedAll=e.message==="studyKeepFile"}if(!rejectedAll)throw Error("all files removed");
   const removed=await store.removeAttachments(file.id,[second.files[0].id]);if(removed.node.files.length!==1||removed.cleanupFailed)throw Error("attachment removal");
   let rejectedRemoved=false;try{await store.readAttachment(file.id,second.files[0].id)}catch{rejectedRemoved=true}if(!rejectedRemoved)throw Error("removed file accessible");
