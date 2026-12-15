@@ -25,6 +25,8 @@ async function metadata(dir,repo){
 }
 // Each live chat manifest is authoritative. The separate graph only stores
 // presentation and links. Missing positions recover as children of the root.
+const localLocks=new Map();
+async function serialized(key,run){if(globalThis.navigator?.locks)return navigator.locks.request(key,run);const prior=localLocks.get(key)||Promise.resolve();const work=prior.catch(()=>{}).then(run);localLocks.set(key,work);try{return await work}finally{if(localLocks.get(key)===work)localLocks.delete(key)}}
 export async function studyStore(root,owner,row,active,progress=()=>{},cachedChildren=null){
  const {scope,dir,data,children,row:verifiedRow}=await readChildSnapshot(root,owner,row.id,dir=>{
   if(!active())throw Error("mismatch");
@@ -42,21 +44,23 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
  const descriptor=registeredStorageDescriptor(root);let combinedIdentity=null;
  try{const [kind,baseId]=JSON.parse(descriptor.rootId);if(kind===C.folder)combinedIdentity=storageIdentity({...descriptor,rootId:JSON.stringify(["combined",baseId])})}catch{}
  const patchDirectory=(path,kind,value)=>combinedIdentity?applyDirectoryChange(combinedIdentity,path,kind,value):Promise.resolve();
- async function commit(next,mutate){
+ async function commit(next,mutate,after){
+  const expected=next.revision;
   const run=async()=>{
    check();
    const current=await metadata(await workspaceDirectory(root,owner,row.id),row.id);
-   if((current.revision||0)!==graph.revision)throw Error("studyConflict");
+   if((current.revision||0)!==expected||graph.revision!==expected)throw Error("studyConflict");
    check();
    const rollback=await mutate?.();
    try{
     check();
-    next.revision=graph.revision+1;
+    next.revision=expected+1;
     await writeStorageFile(dir,C.file,JSON.stringify({...next,repo:row.id}));
     graph=next;
    }catch(e){await rollback?.();throw e}
+   return after?.();
   };
-  return navigator.locks?navigator.locks.request(key,run):run();
+  return serialized(key,run);
  }
  async function add(input,parent,onProgress){
   const next=structuredClone(graph);
@@ -74,11 +78,17 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
  }
  function newRefs(files){return files.map(f=>({id:"att_"+crypto.randomUUID(),name:f.name,size:f.size,mime:f.type||"application/octet-stream"}))}
  function titleValue(name,max=C.attachmentTitleMax){const value=String(name||"").trim();if(!value||value.length>max||/[\\/\x00-\x1f]/.test(value))throw Error("repoInvalid");return value}
+ async function ledger(){try{const data=await readJsonFile(await dir.getFileHandle(C.attachmentCleanupFile));if(!Array.isArray(data.ids)||data.ids.some(id=>typeof id!=="string"||!/^att_[0-9a-f-]{36}$/.test(id)))throw Error("repoInvalid");return new Set(data.ids)}catch(e){if(e.name==="NotFoundError")return new Set();throw e}}
+ async function setLedger(ids){if(ids.size)await writeStorageFile(dir,C.attachmentCleanupFile,JSON.stringify({ids:[...ids]}));else try{await dir.removeEntry(C.attachmentCleanupFile)}catch(e){if(e.name!=="NotFoundError")throw e}}
+ async function markCleanup(refs){const ids=await ledger();for(const ref of refs)ids.add(ref.id);await setLedger(ids)}
+ async function recoverCleanup(current){check();const ids=await ledger();if(!ids.size)return 0;const referenced=new Set(current.nodes.filter(isAttachment).flatMap(n=>attachmentFiles(n).map(f=>f.id)));let folder;try{folder=await dir.getDirectoryHandle(C.attachments)}catch(e){if(e.name!=="NotFoundError")return ids.size}for(const id of [...ids]){if(referenced.has(id)){ids.delete(id);continue}try{check();if(folder)await folder.removeEntry(id);ids.delete(id)}catch(e){if(e.name==="NotFoundError")ids.delete(id)}}check();await setLedger(ids);return ids.size}
+ async function recoverPersisted(){const current=await metadata(dir,row.id);return recoverCleanup({nodes:current.nodes||[]})}
+ async function retryCleanup(){return serialized(key,async()=>{check();return recoverPersisted()})}
  async function writeRefs(files,refs,onProgress){
-  const folder=await dir.getDirectoryHandle(C.attachments,{create:true}),written=[];
-  const rollback=async()=>{for(const id of written)try{await folder.removeEntry(id)}catch{}};
+  await markCleanup(refs);const folder=await dir.getDirectoryHandle(C.attachments,{create:true});
+  const rollback=async()=>{try{await recoverPersisted()}catch{}};
   onProgress?.(1);
-  try{for(let i=0;i<files.length;i++){check();written.push(refs[i].id);await writeStorageFile(folder,refs[i].id,files[i])}onProgress?.(2);return rollback}
+  try{for(let i=0;i<files.length;i++){check();await writeStorageFile(folder,refs[i].id,files[i])}onProgress?.(2);return rollback}
   catch(e){await rollback();throw e}
  }
  async function addAttachment(file,parent,onProgress,title){
@@ -86,13 +96,13 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   const name=titleValue(legacy?file.name:title,legacy?255:C.attachmentTitleMax),next=structuredClone(graph),id="att_"+crypto.randomUUID(),refs=newRefs(files);
   if(legacy)refs[0].id=id;
   const node={id,parent,kind:"attachment",name,size:refs.reduce((n,f)=>n+f.size,0),mime:refs.length===1?refs[0].mime:"application/octet-stream",...(!legacy?{files:refs}:{}),...nodePosition(next.nodes,parent,true)};
-  await commit(next,async()=>{const rollback=await writeRefs(files,refs,onProgress);next.nodes.push(node);return rollback});rows.set(id,node);
+  await commit(next,async()=>{const rollback=await writeRefs(files,refs,onProgress);next.nodes.push(node);return rollback},async()=>{rows.set(id,node);try{await recoverPersisted()}catch{}});
  }
  async function appendAttachments(id,files){
   check();validateFiles(files);const next=structuredClone(graph),n=next.nodes.find(x=>x.id===id),old=attachmentFiles(n);
   if(old.length+files.length>C.attachmentFileMax)throw Error("studyAttachmentLimit");
   const refs=newRefs(files);n.files=[...old,...refs];n.size=n.files.reduce((sum,f)=>sum+f.size,0);n.mime=n.files.length===1?n.files[0].mime:"application/octet-stream";
-  await commit(next,()=>writeRefs(files,refs));rows.set(id,n);return n;
+  await commit(next,()=>writeRefs(files,refs),async()=>{rows.set(id,n);try{await recoverPersisted()}catch{}});return n;
  }
  async function readAttachment(id,fileId){
   check();const n=graph.nodes.find(n=>n.id===id),refs=attachmentFiles(n);
@@ -107,10 +117,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   if(id===row.id)throw Error("repoInvalid");
   const next=withoutNode(graph,id),target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
-   const refs=attachmentFiles(target);await commit(next);rows.delete(id);onProgress?.(1);
-   // Never restore metadata after partial physical deletion. Failed cleanup is reported, not hidden.
-   let cleanupFailed=0;try{check();const folder=await dir.getDirectoryHandle(C.attachments);for(const ref of refs){try{check();await folder.removeEntry(ref.id)}catch(e){if(e.name!=="NotFoundError")cleanupFailed++}}}catch(e){if(e.name!=="NotFoundError")cleanupFailed=refs.length}
-   onProgress?.(2);return {cleanupFailed};
+   const refs=attachmentFiles(target);return commit(next,async()=>{await markCleanup(refs)},async()=>{rows.delete(id);onProgress?.(1);let cleanupFailed=refs.length;try{cleanupFailed=await recoverPersisted()}catch{}onProgress?.(2);return {cleanupFailed}});
   }
   // Publish the reversible change first. Failed deletion restores the graph.
   const before={...graph};
@@ -120,7 +127,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
    const result=await deleteRepositories(scope,owner,[id]);
    if(!result.deleted.includes(id))throw Error("failed");
    rows.delete(id);onProgress?.(2);
-  }catch(e){await commit(before);throw e}
+  }catch(e){await commit({...before,revision:next.revision});throw e}
   await patchDirectory(row.id,"delete",[id]);
  }
  async function rename(id,input){
@@ -129,7 +136,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   if(isAttachment(target)){
    const name=titleValue(input.name,target.files?C.attachmentTitleMax:255);
    const next=structuredClone(graph),n=next.nodes.find(n=>n.id===id);n.name=name;
-   await commit(next);rows.set(id,n);return;
+   await commit(next,undefined,()=>{rows.set(id,n)});return;
   }
   const changed=await updateRepository(id===row.id?root:scope,owner,id,input);
   rows.set(id,changed);
@@ -148,5 +155,6 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   graph=next;
   return true;
  }
- return {key,scope,rows,refresh,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,readAttachment};
+ let cleanupFailed=0;try{cleanupFailed=await retryCleanup()}catch{cleanupFailed=1}
+ return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,readAttachment};
 }

@@ -415,6 +415,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const outside=e=>{if(!popup.contains(e.target)&&!board.contains(e.target))close()};
  document.addEventListener("pointerdown",outside);
  resize();cancelAnimationFrame(frame);draw();
+ if(store.cleanupFailed)trace(C.attachmentEvents.cleanup,{ok:false,count:store.cleanupFailed});
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
  if(store.provisional)reconcileVisible();
  return {initializeViewport(){resize()},get busy(){return busy},get externalReady(){return !disposed&&!busy&&!verifying&&active()},

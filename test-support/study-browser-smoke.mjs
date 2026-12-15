@@ -209,7 +209,9 @@ try{
   if(messages.items[0]?.text!=="test")throw Error("message");
   const file=await invoke("map_create_attachment",{parent_id:n.id,filename:"a.txt",content:"aGk="});
   if((await invoke("map_read_attachment",{node_id:file.id})).content!=="aGk=")throw Error("attachment");
+  const stale=structuredClone(store.graph);
   await store.appendAttachments(file.id,[new File(["more"],"b.txt",{type:"text/plain"})]);
+  let staleRejected=false;try{await store.commit(stale)}catch(e){staleRejected=e.message==="studyConflict"}if(!staleRejected)throw Error("stale graph accepted");
   const first=await invoke("map_get_node",{node_id:file.id,limit:1});
   if(first.fileCount!==2||first.files.length!==1||first.nextFileCursor!==1)throw Error("attachment pagination");
   const second=await invoke("map_get_node",{node_id:file.id,cursor:first.nextFileCursor,limit:1});
@@ -225,6 +227,7 @@ try{
    if(!rejected)throw Error("invalid delete accepted");
   }
   await invoke("map_delete_node",{node_id:file.id});
+  if(await store.retryCleanup()!==0)throw Error("attachment cleanup incomplete");
   await invoke("map_delete_node",{node_id:n.id});
  });
  await page.evaluate(()=>document.getElementById("wsAgentManagementDialog").showModal());
