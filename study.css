@@ -98,3 +98,5 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 
 /* Compact right-side file removal selector; the entire row remains a touch target. */
 .studyAttachmentSelect{inline-size:var(--study-attachment-selection-size);block-size:var(--study-attachment-selection-size);border-radius:var(--study-attachment-selection-radius);margin-inline-start:auto}.studyAttachmentFile[aria-checked=true] .studyAttachmentSelect{background:var(--hover);border-color:var(--text)}
+
+.studyAttachmentFile[aria-checked=true] .studyAttachmentSelect{background:var(--text);color:var(--surface)}

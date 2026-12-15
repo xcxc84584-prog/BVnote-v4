@@ -51,7 +51,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  function storedPreference(c,m){const instance=localInstance?.();if(!instance||!m||!c.user||!c.localRoot)return null;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const entry=all[identity(c,m)];if(entry?.instance!==instance)return null;return entry}catch{return null}}
  function remember(c,m,id,mapOnly){const instance=localInstance?.();if(!instance)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const next=Object.fromEntries(Object.entries(all).filter(([,v])=>v?.instance===instance));next[identity(c,m)]={instance,id,mapOnly};localStorage.setItem(preferenceKey,JSON.stringify(next))}catch{}}
  function forget(c,m){if(!m||!c.user||!c.localRoot)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");delete all[identity(c,m)];localStorage.setItem(preferenceKey,JSON.stringify(all))}catch{}}
- function revoked(){preferred.clear();try{localStorage.removeItem(preferenceKey)}catch{}stop()}
+ function revoked(){preferred.clear();suppressed=match();try{localStorage.removeItem(preferenceKey)}catch{}stop()}
  const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&!featureDenial("collaboration",context().accountAccess)&&
   (s.mapOnly?host.mapAvailable():host.enabled())&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
  function paint(){
@@ -256,7 +256,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
     const grants=(await eligible(c)).filter(g=>c.study||g.permissions.includes("write"));if(m!==match()||session)return;
     if(grants.length>1)grant.add(new Option(word("mapChoose"),""));
     for(const g of grants)grant.add(new Option(g.id.slice(0,8)+" · "+new Date(g.created_at).toLocaleString(),g.id));
-    const prior=storedPreference(c,m)?.id||preferred.get(identity(c,m));if(prior&&grants.some(g=>g.id===prior))grant.value=prior;
+    const prior=storedPreference(c,m)?.id||(!localInstance?preferred.get(identity(c,m)):null);if(prior&&grants.some(g=>g.id===prior))grant.value=prior;
    }
   }
   paint();
@@ -283,15 +283,15 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   finally{loading=false;paint();if(ticket!==epoch&&match()!==m)scheduleMap()}
  }
  async function autoMap(){
-  const c=context(),m=match();const saved=storedPreference(c,m),paid=!!saved&&!saved.mapOnly&&host.enabled();if(localInstance&&!localInstance()||autoChecking||session||loading||suppressed===m||!(paid?matched(c,m):mapReady(c,m)))return;autoChecking=true;
+  const c=context(),m=match();const saved=storedPreference(c,m),paid=!!saved&&!saved.mapOnly&&host.enabled();if(autoChecking||session||loading||suppressed===m||!(paid?matched(c,m):mapReady(c,m)))return;autoChecking=true;
   try{const grants=await eligible(c);if(m!==match()||session||loading||suppressed===m||!(paid?matched(context(),m):mapReady(context(),m)))return;
-   const prior=saved?.id||preferred.get(identity(c,m)),id=paid?grants.find(g=>g.id===prior&&g.permissions.includes("write"))?.id:grants.length===1?grants[0].id:grants.find(g=>g.id===prior)?.id;
+   const prior=saved?.id||(!localInstance?preferred.get(identity(c,m)):null),id=paid?grants.find(g=>g.id===prior&&g.permissions.includes("write"))?.id:grants.length===1?grants[0].id:grants.find(g=>g.id===prior)?.id;
    if(saved&&!grants.some(g=>g.id===saved.id))forget(c,m);
    if(id)await connect(c,m,id,!paid);else if(dialog.open)await update();
   }catch(e){lastError=e.message;paint()}finally{autoChecking=false;if(m!==match())scheduleMap()}
  }
  function scheduleMap(delay=0){clearTimeout(autoTimer);autoTimer=setTimeout(()=>void autoMap(),delay)}
- function syncMap(){if(session&&(!valid(session)||session.instance&&localInstance?.()!==session.instance))stop();if(!session)scheduleMap()}
+ function syncMap(){if(session?.instance&&localInstance&&localInstance()!==session.instance){revoked();return}if(session&&!valid(session))stop();if(!session)scheduleMap()}
  async function switchMode(mapOnly){
   const c=context(),m=match(),id=session?.grant||grant.value;if(loading||!id)return;
   if(session?.mapOnly===mapOnly){forget(c,m);preferred.delete(identity(c,m));suppressed=m;stop();if(!mapOnly)scheduleMap();else void update().catch(()=>paint());return}

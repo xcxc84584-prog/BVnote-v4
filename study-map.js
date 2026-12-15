@@ -288,11 +288,11 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const refs=attachmentFiles(n);list.querySelector(".studyAttachmentMore")?.remove();
    for(const ref of refs.slice(painted,limit)){
     const b=element("button","studyAttachmentFile");b.type="button";b.dataset.fileId=ref.id;const row=fileRow(ref);
-    if(removing){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent=selected.has(ref.id)?"×":"";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
+    if(removing){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent="×";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
     b.append(row);b.disabled=guarded()||busy;
     b.onclick=()=>{if(blocked())return;if(!removing){void attachmentAction(n,download,ref);return}
      if(selected.has(ref.id))selected.delete(ref.id);else{if(selected.size>=refs.length-1){localize(error,"studyKeepFile");error.hidden=false;return}selected.add(ref.id)}
-     error.hidden=true;b.setAttribute("aria-checked",String(selected.has(ref.id)));row.lastElementChild.textContent=selected.has(ref.id)?"×":"";controls();
+     error.hidden=true;b.setAttribute("aria-checked",String(selected.has(ref.id)));row.lastElementChild.dataset.selected=String(selected.has(ref.id));controls();
     };list.append(b);
    }
    painted=Math.min(limit,refs.length);

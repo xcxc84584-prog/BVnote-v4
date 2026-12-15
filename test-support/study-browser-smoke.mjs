@@ -432,7 +432,7 @@ try{
  const guard=await attachment.evaluate(b=>{b.click();const d=document.querySelector(".studyAttachmentDirectory[open]");if(!d)return false;const row=d.querySelector(".studyAttachmentFile");row.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return d.dataset.activationGuard==="true"&&row.disabled&&!document.querySelector("dialog:has(.wsStage)[open]")});assert.ok(guard,"200ms activation guard");
  await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
  assert.equal(await directory.locator(".dialogHead button").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions button").allTextContents(),["Add files","Remove file","Close"]);
- await directory.getByRole("button",{name:"Remove file",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"notes.md"}).click();
+ await directory.getByRole("button",{name:"Remove file",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"notes.md"}).click();assert.ok(await directory.getByRole("checkbox").first().locator(".studyAttachmentSelect").evaluate(e=>{const b=e.getBoundingClientRect();return Math.abs(b.width-b.height)<1&&b.width<=28.5&&e===e.parentElement.lastElementChild}));
  await directory.getByRole("button",{name:"Confirm removal (1)",exact:true}).click();await directory.getByRole("checkbox").first().waitFor({state:"detached"});assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
  await directory.locator(".studyAttachmentActions button").last().click();await directory.waitFor({state:"detached"});
  await page.waitForSelector(".studyAttachmentStack");
