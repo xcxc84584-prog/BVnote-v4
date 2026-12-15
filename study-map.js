@@ -319,7 +319,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const addAction=(key,fn)=>{const b=localize(element("button"),key);b.type="button";b.onclick=()=>{menu.close();fn()};actions.append(b)};
    addAction("ws_view",()=>openFile(ref));if(editableTextName(ref.name))addAction("ws_edit",()=>openFile(ref,true));addAction("studyRename",()=>renameFile(ref));addAction("studyFileDetails",()=>fileDetails(ref));addAction("ws_download",()=>void attachmentAction(n,true,ref));addAction("close",()=>{});
    menu.append(actions);menu.addEventListener("close",()=>{if(d.open&&anchor.isConnected)anchor.focus({preventScroll:true})},{once:true});menu.showModal();
-   const menuReadyAt=performance.now()+C.attachmentActivationMs;menu.addEventListener("click",e=>{if(performance.now()<menuReadyAt){e.preventDefault();e.stopImmediatePropagation()}},true);
+   const menuReadyAt=performance.now()+C.attachmentActivationMs;let menuTimer;const menuButtons=[...actions.querySelectorAll("button")];for(const b of menuButtons)b.disabled=true;function unlockMenu(){if(!menu.open)return;const remaining=menuReadyAt-performance.now();if(remaining>0){menuTimer=setTimeout(unlockMenu,Math.ceil(remaining));return}for(const b of menuButtons)b.disabled=false}menuTimer=setTimeout(unlockMenu,C.attachmentActivationMs);menu.addEventListener("close",()=>clearTimeout(menuTimer),{once:true});menu.addEventListener("click",e=>{if(performance.now()<menuReadyAt){e.preventDefault();e.stopImmediatePropagation()}},true);
    trace(C.attachmentEvents.menu,{chainId:task.chainId,parentChainId:chain.chainId,ok:true,durationMs:performance.now()-task.start});observeFrame(record,task,()=>menu.open);finishInteraction(record,task,"complete");
   }
   const holds=new Map();

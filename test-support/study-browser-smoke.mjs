@@ -422,11 +422,19 @@ try{
  assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),1);
  // Add a second file via the node menu, then verify the actual modal and independent node name.
  await page.getByRole("button",{name:"Add files",exact:true}).click();
- const directory=page.locator(".studyAttachmentDialog[open]");
+ const directory=page.locator(".studyAttachmentDirectory[open]");
  await directory.locator("button").filter({hasText:"Add files"}).waitFor();await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
  await directory.locator("input[type=file]").setInputFiles([{name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")},{name:"sample-2.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")}]);
  await directory.locator(".studyAttachmentFile").nth(2).waitFor();
  assert.equal(await directory.locator(".studyAttachmentFile").count(),3);
+ const noteRow=directory.locator(".studyAttachmentFile").filter({hasText:"notes.md"}),fileMenu=page.locator(".studyAttachmentFileMenu[open]");
+ const noteBounds=await noteRow.boundingBox();await page.mouse.move(noteBounds.x+noteBounds.width/2,noteBounds.y+noteBounds.height/2);await page.mouse.down();await fileMenu.waitFor();await page.mouse.up();
+ assert.equal(await fileMenu.getByRole("button",{name:"Edit",exact:true}).count(),1);
+ await fileMenu.getByRole("button",{name:"Details",exact:true}).click();const details=page.locator(".studyAttachmentDialog[open]:has(.studyAttachmentDetails)");await details.waitFor();assert.ok((await details.innerText()).includes("notes.md"));await details.getByRole("button",{name:"Close",exact:true}).click();
+ await noteRow.click({button:"right"});await fileMenu.getByRole("button",{name:"Rename",exact:true}).click();const renameFileDialog=page.locator(".studyAttachmentDialog[open]:has(input.studyAttachmentNameInput)");await renameFileDialog.locator("input").fill("updated-notes.md");await renameFileDialog.getByRole("button",{name:"Save",exact:true}).click();const updatedNote=directory.locator(".studyAttachmentFile").filter({hasText:"updated-notes.md"});await updatedNote.waitFor();
+ await updatedNote.click({button:"right"});await fileMenu.getByRole("button",{name:"Edit",exact:true}).click();const editViewer=page.locator(".textViewer[open]");await editViewer.locator(".fileEditorBlock").first().waitFor();await editViewer.locator(".fileEditorBlock").first().fill("# edited attachment notes");await editViewer.locator(".fileEditorAction").click();await page.waitForFunction(()=>document.querySelector(".textViewer[open] .fileEditorAction")?.textContent==="Edit");await editViewer.locator(".mdHead button").first().click();await editViewer.waitFor({state:"hidden"});
+ await updatedNote.click({button:"right"});await fileMenu.getByRole("button",{name:"Edit",exact:true}).click();await editViewer.locator(".fileEditorBlock").first().waitFor();assert.ok((await editViewer.locator(".fileEditorBlock").first().inputValue()).includes("edited attachment notes"));await editViewer.locator(".mdHead button").first().click();await editViewer.locator(".mdHead button").first().click();await editViewer.waitFor({state:"hidden"});
+
  assert.equal(await directory.getByRole("button",{name:"Add child",exact:true}).count(),0);
  await directory.locator(".studyAttachmentFile").first().click();
  const gallery=page.locator("dialog:has(.wsStage)[open]");await gallery.waitFor();
@@ -441,7 +449,7 @@ try{
  const guard=await attachment.evaluate(b=>{b.click();const d=document.querySelector(".studyAttachmentDirectory[open]");if(!d)return false;const row=d.querySelector(".studyAttachmentFile");row.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return d.dataset.activationGuard==="true"&&row.disabled&&!document.querySelector("dialog:has(.wsStage)[open]")});assert.ok(guard,"200ms activation guard");
  await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
  assert.equal(await directory.locator(".dialogHead button").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions button").allTextContents(),["Add files","Remove file","Close"]);
- await directory.getByRole("button",{name:"Remove file",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"notes.md"}).click();assert.ok(await directory.getByRole("checkbox").first().locator(".studyAttachmentSelect").evaluate(e=>{const b=e.getBoundingClientRect();return Math.abs(b.width-b.height)<1&&b.width<=28.5&&e===e.parentElement.lastElementChild}));
+ await directory.getByRole("button",{name:"Remove file",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"updated-notes.md"}).click();assert.ok(await directory.getByRole("checkbox").first().locator(".studyAttachmentSelect").evaluate(e=>{const b=e.getBoundingClientRect();return Math.abs(b.width-b.height)<1&&b.width<=28.5&&e===e.parentElement.lastElementChild}));
  await directory.getByRole("button",{name:"Confirm removal (1)",exact:true}).click();await directory.getByRole("checkbox").first().waitFor({state:"detached"});assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
  await directory.locator(".studyAttachmentActions button").last().click();await directory.waitFor({state:"detached"});
  await page.waitForSelector(".studyAttachmentStack");

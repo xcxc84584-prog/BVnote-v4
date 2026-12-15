@@ -400,6 +400,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  async function openStudyAttachment(row,getFile,gallery=[],editorOptions={}){
   row={...row,kind:"file"};
   const options={name:row.name,key:JSON.stringify(["study",row.id]),getFile,...(editableTextName(row.name)&&editorOptions.saveFile?{saveFile:editorOptions.saveFile,getFile:editorOptions.getFile||getFile,initialEdit:!!editorOptions.initialEdit}:{})};
+  if(options.initialEdit&&options.saveFile)return textViewer.open(options);
   if(isPptx(row))return pptViewer.open(options);
   if(isPdf(row))return pdfViewer.open(options);
   if(isMarkdown(row)&&row.size<=CORE.textViewer.editor.markdownPreviewBytes)return mdViewer.open(options);
