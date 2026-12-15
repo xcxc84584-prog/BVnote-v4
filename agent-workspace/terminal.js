@@ -1,4 +1,4 @@
-import {CORE} from "../linkcore.js?v=0137";
+import {CORE} from "../linkcore.js?v=0138";
 const C=CORE.agentAPI.workspaceUI.terminal;
 let engine;
 function loadEngine(){

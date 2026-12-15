@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0137";
-import {TRANSFER_PROFILE as P} from "./remote-agent-protocol.js?v=0137";
+import {CORE} from "./linkcore.js?v=0138";
+import {TRANSFER_PROFILE as P} from "./remote-agent-protocol.js?v=0138";
 // CTL: bounded parser, registry-derived manual and dependency executor. No eval.
 const fail=code=>Object.assign(new Error(code),{code});
 const own=(o,k)=>Object.hasOwn(o,k);
