@@ -1,4 +1,4 @@
-export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:2,legacyVersion:1,attachmentCleanupFile:"study-attachment-cleanup.json",attachmentActivationMs:200,attachmentInputHeightPx:44,attachmentInputRadiusPx:12,attachmentRemoveSizePx:44,attachmentSelectionSizePx:28,attachmentSelectionRadiusPx:6,attachmentActionGapPx:6,attachmentPageSize:20,attachmentTitleMax:120,attachmentFileMax:1000,attachmentListHeightVh:45,attachmentDialogWidthPx:420,attachmentStackWidthPx:32,attachmentStackHeightPx:38,downloadRevokeMs:1000,attachmentEvents:Object.freeze({directory:"learning.attachment.directory",append:"learning.attachment.append",remove:"learning.attachment.remove",guard:"learning.attachment.guard",read:"learning.attachment.read",cleanup:"learning.attachment.cleanup"})});
+export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:3,previousVersion:2,legacyVersion:1,attachmentCleanupFile:"study-attachment-cleanup.json",attachmentActivationMs:200,attachmentInputHeightPx:44,attachmentInputRadiusPx:12,attachmentRemoveSizePx:44,attachmentSelectionSizePx:28,attachmentSelectionRadiusPx:6,attachmentActionGapPx:6,attachmentPageSize:20,attachmentTitleMax:120,attachmentFileMax:1000,attachmentFilenameMax:255,attachmentListHeightVh:45,attachmentDialogWidthPx:420,attachmentStackWidthPx:32,attachmentStackHeightPx:38,downloadRevokeMs:1000,attachmentEvents:Object.freeze({directory:"learning.attachment.directory",append:"learning.attachment.append",remove:"learning.attachment.remove",guard:"learning.attachment.guard",menu:"learning.attachment.file.menu",rename:"learning.attachment.file.rename",details:"learning.attachment.file.details",edit:"learning.attachment.file.edit",read:"learning.attachment.read",cleanup:"learning.attachment.cleanup"})});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
@@ -35,6 +35,13 @@ export const words={
  studyFiles:["文件","Files","Fichiers","ファイル","Archivos","फ़ाइलें"],
  studyLoadMore:["載入更多","Load more","Charger plus","さらに読み込む","Cargar más","और लोड करें"],
  studyRemoveFile:["移除文件","Remove file","Retirer le fichier","ファイルを外す","Quitar archivo","फ़ाइल हटाएँ"],
+ studyFileDetails:["詳細內容","Details","Détails","詳細","Detalles","विवरण"],
+ studyFileName:["文件名稱","File name","Nom du fichier","ファイル名","Nombre del archivo","फ़ाइल नाम"],
+ studyFileType:["文件類型","File type","Type de fichier","ファイル形式","Tipo de archivo","फ़ाइल प्रकार"],
+ studyFileSize:["文件大小","File size","Taille du fichier","ファイルサイズ","Tamaño del archivo","फ़ाइल आकार"],
+ studyFileModified:["最後修改時間","Last modified","Dernière modification","最終更新日時","Última modificación","अंतिम संशोधन"],
+ studyFileIdentifier:["文件 ID","File ID","Identifiant du fichier","ファイル ID","ID del archivo","फ़ाइल ID"],
+ studyFileExtensionHint:["保留原副檔名，僅修改文件名稱。","Keep the original extension.","Conservez l’extension originale.","元の拡張子を維持します。","Conserva la extensión original.","मूल एक्सटेंशन रखें।"],
  studyRemoveFilesConfirm:["確認移除","Confirm removal","Confirmer le retrait","削除を確定","Confirmar eliminación","हटाने की पुष्टि"],
  studyRemoveFilesHint:["選取要移除的文件，再按確認移除。","Select files, then confirm removal.","Sélectionnez les fichiers puis confirmez.","ファイルを選択して削除を確定します。","Selecciona los archivos y confirma la eliminación.","फ़ाइलें चुनें, फिर हटाने की पुष्टि करें।"],
  studyKeepFile:["附件節點至少保留一個文件","Keep at least one file in the attachment node","Conservez au moins un fichier","添付ノードには最低1ファイル必要です","Conserva al menos un archivo","कम से कम एक फ़ाइल रखें"],
@@ -101,8 +108,9 @@ export function nodePosition(nodes,parent,attachment=false){
  return {x,y};
 }
 const attachmentId=id=>typeof id==="string"&&/^att_[0-9a-f-]{36}$/.test(id);
-const fileMeta=f=>!!f&&attachmentId(f.id)&&typeof f.name==="string"&&f.name.length>0&&Number.isSafeInteger(f.size)&&f.size>=0&&typeof f.mime==="string";
-export const isAttachment=n=>n?.kind==="attachment"&&fileMeta(n)&&(!Object.hasOwn(n,"files")||(Array.isArray(n.files)&&n.files.length>0&&n.files.length<=limits.attachmentFileMax&&n.files.every(fileMeta)&&new Set(n.files.map(f=>f.id)).size===n.files.length&&n.files.reduce((sum,f)=>sum+f.size,0)===n.size));
+export const attachmentBlobId=f=>f.blobId??f.id;
+const fileMeta=f=>!!f&&attachmentId(f.id)&&(!Object.hasOwn(f,"blobId")||attachmentId(f.blobId))&&typeof f.name==="string"&&f.name.length>0&&Number.isSafeInteger(f.size)&&f.size>=0&&typeof f.mime==="string";
+export const isAttachment=n=>n?.kind==="attachment"&&fileMeta(n)&&(!Object.hasOwn(n,"files")||(Array.isArray(n.files)&&n.files.length>0&&n.files.length<=limits.attachmentFileMax&&n.files.every(fileMeta)&&new Set(n.files.map(f=>f.id)).size===n.files.length&&new Set(n.files.map(attachmentBlobId)).size===n.files.length&&n.files.reduce((sum,f)=>sum+f.size,0)===n.size));
 export function attachmentFiles(n){if(!isAttachment(n))throw Error("repoInvalid");return n.files||[{id:n.id,name:n.name,size:n.size,mime:n.mime}]}
 export function attachmentRows(data){return (data.nodes||[]).filter(isAttachment).map(n=>({id:n.id,name:n.name,size:n.size,mime:n.mime,kind:"attachment",...(n.files?{files:n.files.map(f=>({...f}))}:{})}))}
 // The preview and persisted deletion must reconnect the same children.

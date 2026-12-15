@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0139";
-import {config} from "./aci.js?v=0139";
-import {isAttachment,attachmentFiles} from "./study-model.js?v=0139";
-import {workspaceDirectory} from "./repositories.js?v=0139";
-import {markDirty,readIndex} from "./workspace-index.js?v=0139";
-import {writeStorageFile} from "./storage-json.js?v=0139";
-import {messageRoles} from "./message-role.js?v=0139";
+import {CORE} from "./linkcore.js?v=0140";
+import {config} from "./aci.js?v=0140";
+import {isAttachment,attachmentFiles} from "./study-model.js?v=0140";
+import {workspaceDirectory} from "./repositories.js?v=0140";
+import {markDirty,readIndex} from "./workspace-index.js?v=0140";
+import {writeStorageFile} from "./storage-json.js?v=0140";
+import {messageRoles} from "./message-role.js?v=0140";
 
 function check(ok){if(!ok)throw Error("invalid_target")}
 function page(items,{limit=config.page,cursor=0}){
@@ -25,7 +25,7 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
   const ids=new Set(p.items.map(n=>n.id));
   return {...p,items:p.items.map(describe),links:graph.links.filter(([id])=>ids.has(id)).slice(0,config.page)};
  }
- if(name==="map_get_node"){const n=get(a.node_id),summary=describe(n);if(!isAttachment(n))return summary;const p=page(attachmentFiles(n),a);return {...summary,files:p.items,nextFileCursor:p.next}}
+ if(name==="map_get_node"){const n=get(a.node_id),summary=describe(n);if(!isAttachment(n))return summary;const p=page(attachmentFiles(n),a);return {...summary,files:p.items.map(({blobId,...file})=>file),nextFileCursor:p.next}}
  if(name==="map_create_node"||name==="map_copy_node"||name==="map_create_attachment"){
   get(a.parent_id);if(name==="map_copy_node")chat(a.source_id);
   if(name==="map_create_attachment"){

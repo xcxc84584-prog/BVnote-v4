@@ -1,33 +1,33 @@
-import {levelForAgent} from "./aci.js?v=0139";
-import {createChatFileDialog} from "./chat-file-dialog.js?v=0139";
-import {lazyViewer} from "./document-viewer-core.js?v=0139";
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0139";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0139";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0139";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0139";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0139";
-import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0139";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0139";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0139";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0139";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0139";
-import {performanceController} from "./performance-controller.js?v=0139";
-import {perf} from "./performance-monitor.js?v=0139";
-import {createTextViewer} from "./text-viewer.js?v=0139";
-import {isTextFile} from "./text-index.js?v=0139";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0139";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0139";
-import {transferEntries} from "./workspace-transfer.js?v=0139";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0139";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0139";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0139";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0139";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0139";
-import {CORE} from "./linkcore.js?v=0139";
-import {sameValue} from "./sync-conflicts.js?v=0139";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0139";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0139";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0139";
+import {levelForAgent} from "./aci.js?v=0140";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0140";
+import {lazyViewer} from "./document-viewer-core.js?v=0140";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0140";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0140";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0140";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0140";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0140";
+import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0140";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0140";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0140";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0140";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0140";
+import {performanceController} from "./performance-controller.js?v=0140";
+import {perf} from "./performance-monitor.js?v=0140";
+import {createTextViewer} from "./text-viewer.js?v=0140";
+import {isTextFile} from "./text-index.js?v=0140";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0140";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0140";
+import {transferEntries} from "./workspace-transfer.js?v=0140";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0140";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0140";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0140";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0140";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0140";
+import {CORE} from "./linkcore.js?v=0140";
+import {sameValue} from "./sync-conflicts.js?v=0140";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0140";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0140";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0140";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -345,7 +345,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0139");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0140");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -397,9 +397,10 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  function previewText(r){if(busy)return;void textViewer.open(textOptions(r))}
  function previewMarkdown(r){if(busy)return;if(Number(r.size)>CORE.textViewer.editor.markdownPreviewBytes){previewText(r);return}void mdViewer.open(textOptions(r))}
  function previewPaged(r,viewer){if(busy)return;const token=generation;void viewer.open({name:r.name,key:JSON.stringify([storageOwner,repo?.id,r.id]),getFile:async()=>{const f=await blob(r);if(token!==generation)throw Error("stale");return f}})}
- async function openStudyAttachment(row,getFile,gallery=[]){
+ async function openStudyAttachment(row,getFile,gallery=[],editorOptions={}){
   row={...row,kind:"file"};
-  const options={name:row.name,key:JSON.stringify(["study",row.id]),getFile};
+  const options={name:row.name,key:JSON.stringify(["study",row.id]),getFile,...(editableTextName(row.name)&&editorOptions.saveFile?{saveFile:editorOptions.saveFile,getFile:editorOptions.getFile||getFile,initialEdit:!!editorOptions.initialEdit}:{})};
+  if(options.initialEdit&&options.saveFile)return textViewer.open(options);
   if(isPptx(row))return pptViewer.open(options);
   if(isPdf(row))return pdfViewer.open(options);
   if(isMarkdown(row)&&row.size<=CORE.textViewer.editor.markdownPreviewBytes)return mdViewer.open(options);

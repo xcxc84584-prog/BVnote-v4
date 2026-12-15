@@ -1,9 +1,10 @@
-import {bindRoot} from "./storage.js?v=0139";
-import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0139";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0139";
-import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0139";
-import {applyDirectoryChange} from "./table-directory-index.js?v=0139";
-import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,attachmentFiles,nodePosition} from "./study-model.js?v=0139";
+import {bindRoot} from "./storage.js?v=0140";
+import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0140";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0140";
+import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0140";
+import {editableTextName} from "./text-piece-document.js?v=0140";
+import {applyDirectoryChange} from "./table-directory-index.js?v=0140";
+import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,attachmentFiles,attachmentBlobId,nodePosition} from "./study-model.js?v=0140";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -17,10 +18,10 @@ async function metadata(dir,repo){
  let file;
  try{file=await dir.getFileHandle(C.file)}catch(e){if(e.name==="NotFoundError")return {};throw e}
  const data=await readJsonFile(file);
- if(![C.version,C.legacyVersion].includes(data.version)||data.repo!==repo||!Array.isArray(data.nodes)||!Array.isArray(data.links))throw Error("repoInvalid");
+ if(![C.version,C.previousVersion,C.legacyVersion].includes(data.version)||data.repo!==repo||!Array.isArray(data.nodes)||!Array.isArray(data.links))throw Error("repoInvalid");
  if(data.nodes.some(n=>n.kind==="attachment"&&!isAttachment(n)))throw Error("repoInvalid");
- const ids=data.nodes.filter(isAttachment).flatMap(n=>attachmentFiles(n).map(f=>f.id));
- if(new Set(ids).size!==ids.length)throw Error("repoInvalid");
+ const refs=data.nodes.filter(isAttachment).flatMap(attachmentFiles),ids=refs.map(f=>f.id),blobs=refs.map(attachmentBlobId);
+ if(new Set(ids).size!==ids.length||new Set(blobs).size!==blobs.length||data.version!==C.version&&refs.some(f=>Object.hasOwn(f,"blobId")))throw Error("repoInvalid");
  return data;
 }
 // Each live chat manifest is authoritative. The separate graph only stores
@@ -74,21 +75,21 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   await patchDirectory(row.id,"create",created);
  }
  function validateFiles(files){
-  if(!Array.isArray(files)||!files.length||files.length>C.attachmentFileMax||files.some(f=>!(f instanceof Blob)||!f.name||f.name.length>255||/[\\/\x00-\x1f]/.test(f.name)))throw Error("repoInvalid");
+  if(!Array.isArray(files)||!files.length||files.length>C.attachmentFileMax||files.some(f=>!(f instanceof Blob)||!f.name||f.name.length>C.attachmentFilenameMax||/[\\/\x00-\x1f]/.test(f.name)))throw Error("repoInvalid");
  }
  function newRefs(files){return files.map(f=>({id:"att_"+crypto.randomUUID(),name:f.name,size:f.size,mime:f.type||"application/octet-stream"}))}
  function titleValue(name,max=C.attachmentTitleMax){const value=String(name||"").trim();if(!value||value.length>max||/[\\/\x00-\x1f]/.test(value))throw Error("repoInvalid");return value}
  async function ledger(){try{const data=await readJsonFile(await dir.getFileHandle(C.attachmentCleanupFile));if(!Array.isArray(data.ids)||data.ids.some(id=>typeof id!=="string"||!/^att_[0-9a-f-]{36}$/.test(id)))throw Error("repoInvalid");return new Set(data.ids)}catch(e){if(e.name==="NotFoundError")return new Set();throw e}}
  async function setLedger(ids){if(ids.size)await writeStorageFile(dir,C.attachmentCleanupFile,JSON.stringify({ids:[...ids]}));else try{await dir.removeEntry(C.attachmentCleanupFile)}catch(e){if(e.name!=="NotFoundError")throw e}}
- async function markCleanup(refs){const ids=await ledger();for(const ref of refs)ids.add(ref.id);await setLedger(ids)}
- async function recoverCleanup(current){check();const ids=await ledger();if(!ids.size)return 0;const referenced=new Set(current.nodes.filter(isAttachment).flatMap(n=>attachmentFiles(n).map(f=>f.id)));let folder;try{folder=await dir.getDirectoryHandle(C.attachments)}catch(e){if(e.name!=="NotFoundError")return ids.size}for(const id of [...ids]){if(referenced.has(id)){ids.delete(id);continue}try{check();if(folder)await folder.removeEntry(id);ids.delete(id)}catch(e){if(e.name==="NotFoundError")ids.delete(id)}}check();await setLedger(ids);return ids.size}
+ async function markCleanup(refs){const ids=await ledger();for(const ref of refs)ids.add(attachmentBlobId(ref));await setLedger(ids)}
+ async function recoverCleanup(current){check();const ids=await ledger();if(!ids.size)return 0;const referenced=new Set(current.nodes.filter(isAttachment).flatMap(n=>attachmentFiles(n).map(attachmentBlobId)));let folder;try{folder=await dir.getDirectoryHandle(C.attachments)}catch(e){if(e.name!=="NotFoundError")return ids.size}for(const id of [...ids]){if(referenced.has(id)){ids.delete(id);continue}try{check();if(folder)await folder.removeEntry(id);ids.delete(id)}catch(e){if(e.name==="NotFoundError")ids.delete(id)}}check();await setLedger(ids);return ids.size}
  async function recoverPersisted(){const current=await metadata(dir,row.id);return recoverCleanup({nodes:current.nodes||[]})}
  async function retryCleanup(){return serialized(key,async()=>{check();return recoverPersisted()})}
  async function writeRefs(files,refs,onProgress){
   await markCleanup(refs);const folder=await dir.getDirectoryHandle(C.attachments,{create:true});
   const rollback=async()=>{try{await recoverPersisted()}catch{}};
   onProgress?.(1);
-  try{for(let i=0;i<files.length;i++){check();await writeStorageFile(folder,refs[i].id,files[i])}onProgress?.(2);return rollback}
+  try{for(let i=0;i<files.length;i++){check();await writeStorageFile(folder,attachmentBlobId(refs[i]),files[i])}onProgress?.(2);return rollback}
   catch(e){await rollback();throw e}
  }
  async function addAttachment(file,parent,onProgress,title){
@@ -112,12 +113,31 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   n.files=remaining;n.size=remaining.reduce((sum,f)=>sum+f.size,0);n.mime=remaining.length===1?remaining[0].mime:"application/octet-stream";
   return commit(next,async()=>{await markCleanup(removed)},async()=>{rows.set(id,n);let cleanupFailed=removed.length;try{cleanupFailed=await recoverPersisted()}catch{}return {node:n,cleanupFailed,removedCount:removed.length,bytes:removed.reduce((sum,f)=>sum+f.size,0)}});
  }
+ function updateFileNode(n,refs){n.files=refs;n.size=refs.reduce((sum,f)=>sum+f.size,0);n.mime=refs.length===1?refs[0].mime:"application/octet-stream"}
+ function extension(name){const dot=name.lastIndexOf(".");return dot>0?name.slice(dot).toLowerCase():""}
+ async function renameAttachmentFile(id,fileId,value){
+  check();const next=structuredClone(graph),n=next.nodes.find(x=>x.id===id),refs=attachmentFiles(n),ref=refs.find(f=>f.id===fileId);
+  if(!ref)throw Error("attachment_file_required");const name=titleValue(value,C.attachmentFilenameMax);
+  if(extension(name)!==extension(ref.name))throw Error("studyFileExtensionHint");
+  updateFileNode(n,refs.map(f=>f.id===fileId?{...f,name}:f));await commit(next,undefined,()=>{rows.set(id,n)});return n;
+ }
+ async function replaceAttachmentFile(id,fileId,output,source,expected){
+  check();const next=structuredClone(graph),n=next.nodes.find(x=>x.id===id),refs=attachmentFiles(n),ref=refs.find(f=>f.id===fileId);
+  if(!ref||!expected||!editableTextName(ref.name)||!(output instanceof Blob)||!source||ref.name!==expected.name||ref.size!==expected.size||attachmentBlobId(ref)!==attachmentBlobId(expected))throw Error("file_changed");
+  const replacement={...ref,size:output.size,blobId:"att_"+crypto.randomUUID()};
+  updateFileNode(n,refs.map(f=>f.id===fileId?replacement:f));
+  return commit(next,async()=>{
+   const folder=await dir.getDirectoryHandle(C.attachments),current=await (await folder.getFileHandle(attachmentBlobId(ref))).getFile();
+   if(current.size!==source.size||current.lastModified!==source.lastModified)throw Error("file_changed");
+   await markCleanup([ref]);return writeRefs([output],[replacement]);
+  },async()=>{rows.set(id,n);let cleanupFailed=1;try{cleanupFailed=await recoverPersisted()}catch{}return {node:n,cleanupFailed}});
+ }
  async function readAttachment(id,fileId){
   check();const n=graph.nodes.find(n=>n.id===id),refs=attachmentFiles(n);
   const ref=fileId?refs.find(f=>f.id===fileId):refs.length===1?refs[0]:null;
   if(!ref)throw Error("attachment_file_required");
   const folder=await dir.getDirectoryHandle(C.attachments);
-  const f=await (await folder.getFileHandle(ref.id)).getFile();check();
+  const f=await (await folder.getFileHandle(attachmentBlobId(ref))).getFile();check();
   if(f.size!==ref.size)throw Error("repoInvalid");
   return new File([f],ref.name,{type:ref.mime,lastModified:f.lastModified});
  }
@@ -143,7 +163,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   const target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
    const name=titleValue(input.name,target.files?C.attachmentTitleMax:255);
-   const next=structuredClone(graph),n=next.nodes.find(n=>n.id===id);n.name=name;
+   const next=structuredClone(graph),n=next.nodes.find(n=>n.id===id);n.files=attachmentFiles(n);n.name=name;
    await commit(next,undefined,()=>{rows.set(id,n)});return;
   }
   const changed=await updateRepository(id===row.id?root:scope,owner,id,input);
@@ -164,5 +184,5 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   return true;
  }
  let cleanupFailed=0;try{cleanupFailed=await retryCleanup()}catch{cleanupFailed=1}
- return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,removeAttachments,readAttachment};
+ return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,removeAttachments,renameAttachmentFile,replaceAttachmentFile,readAttachment};
 }
