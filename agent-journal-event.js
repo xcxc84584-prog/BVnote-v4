@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0140";
-import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0140";
+import {CORE} from "./linkcore.js?v=0141";
+import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0141";
 // Only fixed event identifiers and validated UUIDs enter the existing 100-character server event field.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const C=CORE.agentAPI.permissionPolicy,E=C.events;
@@ -33,7 +33,7 @@ const studyEvents=new Set([
  "learning.repo.list","learning.map.open","learning.map.restore","learning.map.mode.change",
  "learning.map.gesture.end","learning.map.arrange","learning.map.undo","learning.node.create",
  "learning.node.rename","learning.node.copy","learning.node.move","learning.node.link",
- "learning.attachment.directory","learning.attachment.append","learning.attachment.remove","learning.attachment.guard","learning.attachment.file.menu","learning.attachment.file.rename","learning.attachment.file.details","learning.attachment.file.edit","learning.attachment.read","learning.attachment.cleanup","learning.attachment.gallery","learning.attachment.gallery.step","learning.node.delete","learning.attachment.create","learning.attachment.view","learning.attachment.download","learning.chat.open","learning.chat.navigate","learning.chat.return_map",
+ "learning.attachment.directory","learning.attachment.append","learning.attachment.remove","learning.attachment.batch.download","learning.attachment.batch.select","learning.attachment.guard","learning.attachment.file.menu","learning.attachment.file.rename","learning.attachment.file.details","learning.attachment.file.edit","learning.attachment.read","learning.attachment.cleanup","learning.attachment.gallery","learning.attachment.gallery.step","learning.node.delete","learning.attachment.create","learning.attachment.view","learning.attachment.download","learning.chat.open","learning.chat.navigate","learning.chat.return_map",
  "mcp.pair.detect","mcp.pair.prompt","mcp.pair.confirm","mcp.pair.cancel","mcp.pair.request",
  "mcp.pair.commit","mcp.pair.fail","mcp.config.open","path_control_http"
 ]);
