@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0135";
-import {config} from "./aci.js?v=0135";
-import {isAttachment} from "./study-model.js?v=0135";
-import {workspaceDirectory} from "./repositories.js?v=0135";
-import {markDirty,readIndex} from "./workspace-index.js?v=0135";
-import {writeStorageFile} from "./storage-json.js?v=0135";
-import {messageRoles} from "./message-role.js?v=0135";
+import {CORE} from "./linkcore.js?v=0137";
+import {config} from "./aci.js?v=0137";
+import {isAttachment} from "./study-model.js?v=0137";
+import {workspaceDirectory} from "./repositories.js?v=0137";
+import {markDirty,readIndex} from "./workspace-index.js?v=0137";
+import {writeStorageFile} from "./storage-json.js?v=0137";
+import {messageRoles} from "./message-role.js?v=0137";
 
 function check(ok){if(!ok)throw Error("invalid_target")}
 function page(items,{limit=config.page,cursor=0}){
