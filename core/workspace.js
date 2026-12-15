@@ -35,7 +35,8 @@ export const workspace = Object.freeze({
     selectionGapPx: 8,
     progressUpdateMs: 100,
     progressComplete: 100,
-    itemOverheadBytes: 65536
+    itemOverheadBytes: 65536,
+    events: Object.freeze({enter:"workspace_batch_enter",exit:"workspace_batch_exit",select:"workspace_batch_select",all:"workspace_batch_select_all",delete:"workspace_batch_delete"})
   }),
   packSheet: Object.freeze({
     maxViewportRatio: 0.8,
