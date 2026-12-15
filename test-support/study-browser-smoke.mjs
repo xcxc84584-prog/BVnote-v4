@@ -378,7 +378,7 @@ try{
  await holdNode("Calculus");
  await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
  await page.locator(".studyAttachmentDialog input[type=text]").fill("sample.png");
- await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from([137,80,78,71])});
+ await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")});
  assert.equal(await page.locator(".studyFileChoose").textContent(),"Add files");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
@@ -410,10 +410,17 @@ try{
  // Add a second file via the node menu, then verify the actual modal and independent node name.
  await page.getByRole("button",{name:"Add files",exact:true}).click();
  const directory=page.locator(".studyAttachmentDialog[open]");
- await directory.locator("input[type=file]").setInputFiles({name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")});
- await directory.locator(".studyAttachmentFile").nth(1).waitFor();
- assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
+ await directory.locator("input[type=file]").setInputFiles([{name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")},{name:"sample-2.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")}]);
+ await directory.locator(".studyAttachmentFile").nth(2).waitFor();
+ assert.equal(await directory.locator(".studyAttachmentFile").count(),3);
  assert.equal(await directory.getByRole("button",{name:"Add child",exact:true}).count(),0);
+ await directory.locator(".studyAttachmentFile").first().click();
+ const gallery=page.locator("dialog:has(.wsStage)[open]");await gallery.waitFor();
+ await gallery.getByRole("button",{name:"Next image",exact:true}).click();
+ await gallery.locator(".faqCaption").filter({hasText:"sample-2.png"}).waitFor();
+ await gallery.getByRole("button",{name:"Previous image",exact:true}).click();
+ await gallery.locator(".faqCaption").filter({hasText:"sample.png"}).waitFor();
+ await gallery.getByRole("button",{name:"Close",exact:true}).click();await gallery.waitFor({state:"hidden"});
  await directory.locator(".studyAttachmentActions button").last().click();
  await directory.waitFor({state:"detached"});
  await page.waitForSelector(".studyAttachmentStack");
