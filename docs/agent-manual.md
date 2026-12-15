@@ -728,7 +728,7 @@ Staged document generation
 
 使用 cluster aci TOOL JSON。agent_trigger 需要 operation_id、prompt，可指定整數 level 1–7。agent_set_level 使用 operation_id、level。L8 僅限使用者手動選取，委派未指定等級時最高 L7。協作期間會產生 API 用量。
 
-MAP 指令與 agent_trigger 都回傳任務 id。以 task_result 查詢 task_id。PENDING 代表尚未執行。RECOVERY 代表結果未確認，請先核對實際資料。相同操作重送沿用原 operation_id。附件內容使用 base64，讀取使用 offset、limit。map_link_nodes 的 action 使用 add 或 remove。
+MAP 指令與 agent_trigger 都回傳任務 id。以 task_result 查詢 task_id。PENDING 代表尚未執行。RECOVERY 代表結果未確認，請先核對實際資料。相同操作重送沿用原 operation_id。附件內容使用 base64，讀取使用 offset、limit；多文件節點先以 map_get_node 分頁取得 file_id，再以 map_read_attachment 讀取；舊單文件節點可省略 file_id。map_link_nodes 的 action 使用 add 或 remove。
 
 task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_claim 成功會回傳 lease，後續使用 lease_id 及 task_id 續約或提交。不可轉交租約。協作者離線時自行處理能完成的工作。 API Key Agent 可在當前回合自行領取一般待辦及執行 MAP 操作；委派回合亦可發布子任務，但不能遞迴觸發新付費回合或修改自主等級。未知副作用使用 task_uncertain，取消執行中任務或未完成回合進入 RECOVERY，不得盲目重送。 使用者核對資料後可在看板確認完成／失敗，或確認無副作用後重排；Agent 不可自行操作這個人工查證入口。
 
@@ -814,7 +814,7 @@ task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_
 | `task_uncertain` | `task_id!:string`, `lease_id!:string`, `result!:string` |
 | `map_info` | `operation_id!:string` |
 | `map_list_nodes` | `operation_id!:string`, `cursor:integer`, `limit:integer`, `parent_id:string` |
-| `map_get_node` | `operation_id!:string`, `node_id!:string` |
+| `map_get_node` | `operation_id!:string`, `node_id!:string`, `cursor:integer`, `limit:integer` |
 | `map_create_node` | `operation_id!:string`, `parent_id!:string`, `name!:string` |
 | `map_copy_node` | `operation_id!:string`, `source_id!:string`, `parent_id!:string`, `name!:string` |
 | `map_delete_node` | `operation_id!:string`, `node_id!:string` |
@@ -824,7 +824,7 @@ task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_
 | `map_send_message` | `operation_id!:string`, `node_id!:string`, `content!:string` |
 | `map_list_messages` | `operation_id!:string`, `node_id!:string`, `cursor:integer`, `limit:integer` |
 | `map_create_attachment` | `operation_id!:string`, `parent_id!:string`, `filename!:string`, `content!:string` |
-| `map_read_attachment` | `operation_id!:string`, `node_id!:string`, `offset:integer`, `limit:integer` |
+| `map_read_attachment` | `operation_id!:string`, `node_id!:string`, `file_id:string`, `offset:integer`, `limit:integer` |
 | `manual` | `key:string` |
 | `invoke` | `command!:string` |
 | `invoke_batch` | `command!:string` |
