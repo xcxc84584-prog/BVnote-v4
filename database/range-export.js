@@ -1,3 +1,4 @@
+import {downloadFilename} from "../download-filename.js?v=0141";
 import {CORE} from "../linkcore.js?v=0141";
 const C=CORE.adminLogs;
 export function localDateTime(ms){const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
@@ -15,4 +16,4 @@ export async function collectLogRange({call,range,valid=()=>true}){
  for(const row of page.rows){parts.push((first?"":",")+"\n"+JSON.stringify(row));first=false;if(scope==="chain")chains++;else count++}cursor=page.cursor}while(cursor)}
  parts.push('],"counts":'+JSON.stringify({logs:count,eventChains:chains})+'}');check();return new Blob(parts,{type:"application/json"});
 }
-export async function downloadLogRange(options){const blob=await collectLogRange(options);if(options.valid&&!options.valid())return;const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=C.exportPrefix+"-logs-"+options.range.from.replace(/[:.]/g,"-")+"--"+options.range.before.replace(/[:.]/g,"-")+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),C.revokeMs)}
+export async function downloadLogRange(options){const blob=await collectLogRange(options);if(options.valid&&!options.valid())return;const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=downloadFilename(C.exportPrefix+"-logs-"+options.range.from.replace(/[:.]/g,"-")+"--"+options.range.before.replace(/[:.]/g,"-")+".json");document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),C.revokeMs)}
