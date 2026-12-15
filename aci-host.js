@@ -37,7 +37,7 @@ const labels={
 };
 const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
-export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host,localInstance=()=>null}){
+export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host,localInstance=null}){
  const trigger=el("button"),dialog=el("dialog"),head=el("div"),title=el("h2"),close=el("button","×"),hint=el("p"),grant=el("select"),toggle=el("button"),list=el("div"),refresh=el("button"),status=el("p"),summary=el("small"),pages=el("div"),prev=el("button"),next=el("button"),pageLabel=el("span");
  trigger.type="button";trigger.id="wsAgentTaskBoard";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
  const rematch=document.getElementById("wsAgentRematch"),actions=el("div");actions.className="wsAgentMatchActions";rematch.before(actions);actions.append(trigger,rematch);actions.parentElement.classList.add("wsAgentMatchRow");
@@ -48,8 +48,8 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  const mapReady=(c,m)=>matched(c,m)&&c.study&&host.mapAvailable();
  const identity=(c,m)=>JSON.stringify([repositoryStorageIdentity(c.localRoot,c.user.sub),m.ids]);
  const preferenceKey="cluster-note.aci.binding.v1";
- function storedPreference(c,m){const instance=localInstance();if(!instance||!m||!c.user||!c.localRoot)return null;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const entry=all[identity(c,m)];if(entry?.instance!==instance)return null;return entry}catch{return null}}
- function remember(c,m,id,mapOnly){const instance=localInstance();if(!instance)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const next=Object.fromEntries(Object.entries(all).filter(([,v])=>v?.instance===instance));next[identity(c,m)]={instance,id,mapOnly};localStorage.setItem(preferenceKey,JSON.stringify(next))}catch{}}
+ function storedPreference(c,m){const instance=localInstance?.();if(!instance||!m||!c.user||!c.localRoot)return null;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const entry=all[identity(c,m)];if(entry?.instance!==instance)return null;return entry}catch{return null}}
+ function remember(c,m,id,mapOnly){const instance=localInstance?.();if(!instance)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const next=Object.fromEntries(Object.entries(all).filter(([,v])=>v?.instance===instance));next[identity(c,m)]={instance,id,mapOnly};localStorage.setItem(preferenceKey,JSON.stringify(next))}catch{}}
  function forget(c,m){if(!m||!c.user||!c.localRoot)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");delete all[identity(c,m)];localStorage.setItem(preferenceKey,JSON.stringify(all))}catch{}}
  function revoked(){preferred.clear();try{localStorage.removeItem(preferenceKey)}catch{}stop()}
  const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&!featureDenial("collaboration",context().accountAccess)&&
@@ -274,7 +274,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    if(!g||!mapOnly&&!g.permissions.includes("write"))throw Error("grant_revoked");
    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity(c,m)));
    if(ticket!==epoch||m!==match()||context().user!==c.user||context().localRoot!==c.localRoot||!matched(context(),m)||!(mapOnly?mapReady(context(),m):host.enabled()))return;
-   s={claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:id,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:!!c.study,mapOnly};
+   s={instance:localInstance?.()??null,claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:id,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:!!c.study,mapOnly};
    session=s;s.connecting=request(s,"connect");await s.connecting;
    if(ticket!==epoch||!valid(s))return;
    if(explicit){preferred.set(identity(c,m),id);remember(c,m,id,mapOnly)}
@@ -283,7 +283,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   finally{loading=false;paint();if(ticket!==epoch&&match()!==m)scheduleMap()}
  }
  async function autoMap(){
-  const c=context(),m=match();const saved=storedPreference(c,m),paid=!!saved&&!saved.mapOnly&&host.enabled();if(autoChecking||session||loading||suppressed===m||!(paid?matched(c,m):mapReady(c,m)))return;autoChecking=true;
+  const c=context(),m=match();const saved=storedPreference(c,m),paid=!!saved&&!saved.mapOnly&&host.enabled();if(localInstance&&!localInstance()||autoChecking||session||loading||suppressed===m||!(paid?matched(c,m):mapReady(c,m)))return;autoChecking=true;
   try{const grants=await eligible(c);if(m!==match()||session||loading||suppressed===m||!(paid?matched(context(),m):mapReady(context(),m)))return;
    const prior=saved?.id||preferred.get(identity(c,m)),id=paid?grants.find(g=>g.id===prior&&g.permissions.includes("write"))?.id:grants.length===1?grants[0].id:grants.find(g=>g.id===prior)?.id;
    if(saved&&!grants.some(g=>g.id===saved.id))forget(c,m);
@@ -291,7 +291,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
   }catch(e){lastError=e.message;paint()}finally{autoChecking=false;if(m!==match())scheduleMap()}
  }
  function scheduleMap(delay=0){clearTimeout(autoTimer);autoTimer=setTimeout(()=>void autoMap(),delay)}
- function syncMap(){if(session&&!valid(session))stop();if(!session)scheduleMap()}
+ function syncMap(){if(session&&(!valid(session)||session.instance&&localInstance?.()!==session.instance))stop();if(!session)scheduleMap()}
  async function switchMode(mapOnly){
   const c=context(),m=match(),id=session?.grant||grant.value;if(loading||!id)return;
   if(session?.mapOnly===mapOnly){forget(c,m);preferred.delete(identity(c,m));suppressed=m;stop();if(!mapOnly)scheduleMap();else void update().catch(()=>paint());return}

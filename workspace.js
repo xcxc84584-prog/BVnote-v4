@@ -92,7 +92,7 @@ export function filterEntries(rows,mode,type,q="",from="",to="",ext="",ordered=f
 }
 
 async function put(dir,name,data){const h=await dir.getFileHandle(name,{create:true}),w=await h.createWritable();try{await w.write(data);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
-export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvailable=()=>false,mapIdle=()=>true,workspaceContext=()=>null,onHome,onRoot,onChildren,canEnterChildren=()=>false,onPackCreate}){
+export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvailable=()=>false,mapIdle=()=>true,workspaceContext=()=>null,globalPsLogContext=()=>null,onHome,onRoot,onChildren,canEnterChildren=()=>false,onPackCreate}){
  const host=document.getElementById("workspace"),settings=document.getElementById("settings"),menu=el("nav","headerMenu"),library=el("button","iconButton"),viewer=el("dialog","wsViewer");
  for(const [key,value] of Object.entries({
   width:M.widthPercent+"%",max:M.widthPx+"px",imageWidth:M.imageWidthPercent+"%",imageMax:M.imageWidthPx+"px",
@@ -157,7 +157,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  document.addEventListener("aiagentchange",e=>{if(!agentReady()){const rejected=!!agentTurn&&e.detail?.reason==="key_rejected";agentEnabled=false;agentFiles=false;cancelAgent("credential");if(rejected)agentStatusKey=aiFailureLabel("key_rejected")}else if(!agentTurn&&!agentEnabled&&repo)restoreResponse();paintAgent();board?.sync()});
  function canDeletePsLog(){return !!repo&&!!baseDir&&!busy&&!mirrorPush&&!agentTurn&&(!localWorkspace||localWorkspace.writable)}
  async function deleteLegacyPsLog(id){const row=rows.find(r=>r.id===id&&isPsLogRecord(r));if(!row)return true;if(!canDeletePsLog())return false;const result=await run("delete",async()=>{if(localWorkspace){await localWorkspace.remove(row)}else{try{const h=await dir.getFileHandle(id+".json"),f=await h.getFile(),stored=JSON.parse(await f.text());if(!isPsLogRecord(stored)||stored.id!==id)throw Error("invalid_ps_log");await dir.removeEntry(id+".json")}catch(e){if(e.name!=="NotFoundError")throw e}}removed(row)});return result.ok}
- const psLogViewer=createPsLogViewer({t,record,config:C.psLog,getContext:()=>repo&&baseDir?{base:baseDir,id:repo.id,owner:storageOwner,legacy:rows,canDelete:canDeletePsLog,deleteLegacy:deleteLegacyPsLog}:null});
+ const psLogViewer=createPsLogViewer({t,record,config:C.psLog,getContext:()=>globalPsLogContext()||(repo&&baseDir?{base:baseDir,id:repo.id,owner:storageOwner,legacy:rows,canDelete:canDeletePsLog,deleteLegacy:deleteLegacyPsLog}:null)});
  const composerActions=initComposerActions({trigger:attach,dialog:document.getElementById("wsAgentManagementDialog"),t,record,config:C.composerActions,input,
   available:()=>!!repo&&!busy&&!host.inert&&mode==="chat"&&!batchMode&&!attach.disabled&&!composer.hidden&&document.body.dataset.page==="workspace",
   onDownload:()=>void downloadChat(),canDownload:()=>!agentTurn,
@@ -580,5 +580,5 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  const token=generation,position=capturePosition(),base=baseDir,entries=dir;setBusy(true);dismissContext();const valid=()=>token===generation&&repo!==null&&baseDir===base;
   return {valid,async release({refresh=false}={}){if(!valid())return;try{if(refresh){const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});if(!valid())return;if(next.failed)throw Error("invalid_workspace_manifest");invalidate();cloudImageEpoch++;pendingImages.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear();rows=next.rows;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";indexState=null;indexWritable=true;render();restorePosition(position)}}finally{if(valid())setBusy(false)}}}
  }
- return {openStudyAttachment,openHelpImages,open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mapTaskBusy(){return !!board?.mapTaskBusy()},get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
+ return {openStudyAttachment,openHelpImages,openPsLog:()=>psLogViewer.open(),open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mapTaskBusy(){return !!board?.mapTaskBusy()},get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
 }

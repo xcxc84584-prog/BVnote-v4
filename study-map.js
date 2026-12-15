@@ -252,7 +252,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function modal(title,rawTitle=false){
   const d=element("dialog","studyAttachmentDialog"),head=element("div","dialogHead"),h=element("h2");
   if(rawTitle)h.textContent=title;else localize(h,title);h.id="studyAttachmentTitle-"+crypto.randomUUID();d.setAttribute("aria-labelledby",h.id);head.append(h);d.append(head);
-  for(const [key,value] of [["dialog-width",C.attachmentDialogWidthPx+"px"],["list-height",C.attachmentListHeightVh+"dvh"],["input-height",C.attachmentInputHeightPx+"px"],["input-radius",C.attachmentInputRadiusPx+"px"],["remove-size",C.attachmentRemoveSizePx+"px"],["action-gap",C.attachmentActionGapPx+"px"]])d.style.setProperty("--study-attachment-"+key,value);
+  for(const [key,value] of [["dialog-width",C.attachmentDialogWidthPx+"px"],["list-height",C.attachmentListHeightVh+"dvh"],["input-height",C.attachmentInputHeightPx+"px"],["input-radius",C.attachmentInputRadiusPx+"px"],["remove-size",C.attachmentRemoveSizePx+"px"],["selection-size",C.attachmentSelectionSizePx+"px"],["selection-radius",C.attachmentSelectionRadiusPx+"px"],["action-gap",C.attachmentActionGapPx+"px"]])d.style.setProperty("--study-attachment-"+key,value);
   d.addEventListener("cancel",e=>{if(d.dataset.pending)e.preventDefault()});d.addEventListener("close",()=>{attachmentDialogs.delete(d);d.remove()},{once:true});attachmentDialogs.add(d);document.body.append(d);return {d,h};
  }
  function notice(message){const {d}=modal(message);const b=localize(element("button"),"close");b.onclick=()=>d.close();d.append(b);d.showModal()}
