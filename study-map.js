@@ -272,7 +272,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const chain=beginInteraction(record,C.attachmentEvents.directory);
   const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyAddFiles"),remove=localize(element("button"),"studyRemoveFile"),done=localize(element("button"),"close"),picker=element("input"),error=element("p");
   d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;foot.append(add,remove,done);d.append(summary,hint,list,error,picker,foot);
-  let limit=C.attachmentPageSize,painted=0,removing=false,selected=new Set(),readyAt=Infinity,guardTimer=0;
+  let limit=C.attachmentPageSize,painted=0,removing=false,selected=new Set(),readyAt=Infinity,guardTimer=0,pickerRequested=false;
   const guarded=()=>performance.now()<readyAt;
   const blocked=()=>guarded()||busy||!d.open||!active();
   function guardEvent(e){if(!guarded())return;e.preventDefault();e.stopImmediatePropagation();trace(C.attachmentEvents.guard,{chainId:chain.chainId,durationMs:performance.now()-chain.start,ok:true})}
@@ -304,7 +304,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    catch(e){if(d.open){localize(error,["studyKeepFile","studyAttachmentLimit","studyConflict"].includes(e.message)?e.message:"failed");error.hidden=false}}
    finally{busy=false;delete d.dataset.pending;if(d.open)controls();const durationMs=performance.now()-task.start;trace(event,{chainId:task.chainId,parentChainId:chain.chainId,count:result.count,bytes:result.bytes,cleanupFailed:result.cleanupFailed,KBps:ok&&event===C.attachmentEvents.append?readRateKBps(result.bytes,durationMs):undefined,ok,durationMs});observeFrame(record,task,()=>d.open);finishInteraction(record,task,ok?"complete":"error")}
   }
-  add.onclick=()=>{if(!blocked()&&!removing)picker.click()};
+  function chooseFiles(){pickerRequested=true;picker.click()}
+  add.onclick=()=>{if(!blocked()&&!removing)chooseFiles()};
   remove.onclick=()=>{
    if(blocked())return;
    if(!removing){if(attachmentFiles(n).length<2||!allowDelete())return;removing=true;selected.clear();error.hidden=true;paint();return}
@@ -312,10 +313,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const ids=[...selected];void mutate(C.attachmentEvents.remove,async()=>{const result=await store.removeAttachments(n.id,ids);n=result.node;removing=false;selected.clear();if(result.cleanupFailed){localize(error,"studyCleanupPending");error.hidden=false;trace(C.attachmentEvents.cleanup,{chainId:chain.chainId,count:result.cleanupFailed,ok:false})}return {count:result.removedCount,bytes:result.bytes,cleanupFailed:result.cleanupFailed}})
   };
   done.onclick=()=>{if(!blocked())d.close()};
-  picker.onchange=()=>{const files=[...picker.files];picker.value="";if(!files.length||blocked()||removing)return;void mutate(C.attachmentEvents.append,async()=>{n=await store.appendAttachments(n.id,files);return {count:files.length,bytes:files.reduce((sum,f)=>sum+f.size,0)}})};
+  picker.addEventListener("cancel",()=>{pickerRequested=false});
+  picker.onchange=()=>{const files=[...picker.files],intent=pickerRequested;pickerRequested=false;picker.value="";if(!files.length||busy||!d.open||!active()||(!intent&&guarded())||removing)return;void mutate(C.attachmentEvents.append,async()=>{n=await store.appendAttachments(n.id,files);return {count:files.length,bytes:files.reduce((sum,f)=>sum+f.size,0)}})};
   list.addEventListener("scroll",()=>{if(!blocked()&&painted<attachmentFiles(n).length&&list.scrollTop+list.clientHeight>=list.scrollHeight-1){limit+=C.attachmentPageSize;appendPage()}},{passive:true});
   document.addEventListener("localechange",paint);d.addEventListener("close",()=>{clearTimeout(guardTimer);document.removeEventListener("localechange",paint)},{once:true});
-  paint();d.showModal();readyAt=performance.now()+C.attachmentActivationMs;d.dataset.activationGuard="true";guardTimer=setTimeout(()=>{delete d.dataset.activationGuard;if(d.open){controls();if(pickNow&&!busy&&active())add.focus()}},C.attachmentActivationMs);
+  paint();d.showModal();readyAt=performance.now()+C.attachmentActivationMs;d.dataset.activationGuard="true";function unlock(){if(!d.open)return;const remaining=readyAt-performance.now();if(remaining>0){guardTimer=setTimeout(unlock,Math.ceil(remaining));return}delete d.dataset.activationGuard;controls()}
+  guardTimer=setTimeout(unlock,C.attachmentActivationMs);if(pickNow)chooseFiles();
   trace(C.attachmentEvents.directory,{chainId:chain.chainId,count:attachmentFiles(n).length,ok:true,durationMs:performance.now()-chain.start});observeFrame(record,chain,()=>d.open);finishInteraction(record,chain);
  }
  function attachmentForm(n,rename){
