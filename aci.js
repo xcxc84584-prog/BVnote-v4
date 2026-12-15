@@ -14,11 +14,11 @@ const definitions={
  task_get:"task_id",task_result:"task_id",task_cancel:"task_id",task_report:"task_id lease_id progress",
  task_heartbeat:"task_id lease_id",task_release:"task_id lease_id",task_complete:"task_id lease_id result",
  task_fail:"task_id lease_id result",task_uncertain:"task_id lease_id result",task_reconcile:"task_id resolution result",
- map_info:"",map_list_nodes:"cursor? limit? parent_id?",map_get_node:"node_id",
+ map_info:"",map_list_nodes:"cursor? limit? parent_id?",map_get_node:"node_id cursor? limit?",
  map_create_node:"parent_id name",map_copy_node:"source_id parent_id name",map_delete_node:"node_id",
  map_rename_node:"node_id name",map_move_node:"node_id x y",map_link_nodes:"source_id target_id action",
  map_send_message:"node_id content",map_list_messages:"node_id cursor? limit?",
- map_create_attachment:"parent_id filename content",map_read_attachment:"node_id offset? limit?"
+ map_create_attachment:"parent_id filename content",map_read_attachment:"node_id file_id? offset? limit?"
 };
 export const isMap=name=>name.startsWith("map_");
 export const isMapRead=name=>/^map_(info|list_nodes|get_node|list_messages|read_attachment)$/.test(name);
@@ -33,7 +33,7 @@ export const tools=Object.entries(definitions).map(([name,fields])=>{
   properties[key]=key==="level"?{type:"integer",minimum:1,maximum:C.maxLevel}:
    ["priority","progress","cursor","limit","offset","x","y"].includes(key)?{type:"integer"}:{type:"string"};
  }
- const description=isMap(name)?"Queue on paired MAP. Poll task_result by returned id. Attachment content is base64. Link action add/remove.":
+ const description=name==="map_get_node"?"Get node metadata. Attachment files are paginated by cursor and limit; use nextFileCursor to continue.":name==="map_read_attachment"?"Read attachment bytes in base64. Provide file_id from map_get_node when a node contains multiple files.":isMap(name)?"Queue on paired MAP. Poll task_result by returned id. Attachment content is base64. Link action add/remove.":
   name==="agent_trigger"?"Start the paired API Key Agent asynchronously. Optional integer level 1–7. Poll task_result.":
   name==="agent_set_level"?"Set the active chat autonomy to L1–L7 when idle. L8 is user-only.":
   name==="task_publish"?"Publish shared work. Dependencies are comma-separated existing task IDs. Priority 0–9.":

@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0135";
+import {CORE} from "./linkcore.js?v=0137";
 const C=CORE.agentAPI.permissionPolicy,E=C.events,P=CORE.agentAPI.localPS.events,UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function decodePermissionEvent(raw){if(typeof raw!=="string"||raw.length>C.logEventMax)return null;const [event,chainId,...parts]=raw.split(":");if(/^(learning\.|mcp\.|path_control_http$)/.test(event)&&UUID.test(chainId)){
  const result={event,chainId};

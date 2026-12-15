@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0135";
-import {config} from "./aci.js?v=0135";
-import {isAttachment} from "./study-model.js?v=0135";
-import {workspaceDirectory} from "./repositories.js?v=0135";
-import {markDirty,readIndex} from "./workspace-index.js?v=0135";
-import {writeStorageFile} from "./storage-json.js?v=0135";
-import {messageRoles} from "./message-role.js?v=0135";
+import {CORE} from "./linkcore.js?v=0137";
+import {config} from "./aci.js?v=0137";
+import {isAttachment,attachmentFiles} from "./study-model.js?v=0137";
+import {workspaceDirectory} from "./repositories.js?v=0137";
+import {markDirty,readIndex} from "./workspace-index.js?v=0137";
+import {writeStorageFile} from "./storage-json.js?v=0137";
+import {messageRoles} from "./message-role.js?v=0137";
 
 function check(ok){if(!ok)throw Error("invalid_target")}
 function page(items,{limit=config.page,cursor=0}){
@@ -16,18 +16,18 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
  const byId=new Map(graph.nodes.map(n=>[n.id,n]));
  const get=id=>{const n=byId.get(id);check(n&&store.rows.has(id));return n};
  const chat=id=>{const n=get(id);check(!isAttachment(n));return n};
- const describe=n=>({...n,name:store.rows.get(n.id).name,kind:isAttachment(n)?"attachment":"chat"});
+ const describe=n=>{const {files,...summary}=n;return {...summary,name:store.rows.get(n.id).name,kind:isAttachment(n)?"attachment":"chat",...(isAttachment(n)?{fileCount:attachmentFiles(n).length}:{})}};
  check(valid());
  if(name==="map_info")return {rootId,version:graph.version,revision:graph.revision,count:graph.nodes.length};
  if(name==="map_list_nodes"){
-  if(a.parent_id)chat(a.parent_id);
+  if(a.parent_id)get(a.parent_id);
   const p=page(graph.nodes.filter(n=>!a.parent_id||n.parent===a.parent_id),a);
   const ids=new Set(p.items.map(n=>n.id));
   return {...p,items:p.items.map(describe),links:graph.links.filter(([id])=>ids.has(id)).slice(0,config.page)};
  }
- if(name==="map_get_node")return describe(get(a.node_id));
+ if(name==="map_get_node"){const n=get(a.node_id),summary=describe(n);if(!isAttachment(n))return summary;const p=page(attachmentFiles(n),a);return {...summary,files:p.items,nextFileCursor:p.next}}
  if(name==="map_create_node"||name==="map_copy_node"||name==="map_create_attachment"){
-  chat(a.parent_id);if(name==="map_copy_node")chat(a.source_id);
+  get(a.parent_id);if(name==="map_copy_node")chat(a.source_id);
   if(name==="map_create_attachment"){
    check(a.filename.length<=255&&!/[\\/\x00-\x1f]/.test(a.filename));
    const bytes=Uint8Array.from(atob(a.content),s=>s.charCodeAt(0));
@@ -55,11 +55,11 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
  if(name==="map_rename_node"){
   const row=store.rows.get(n.id);
   await store.rename(n.id,{name:a.name,description:row.description,icon:row.icon,keepAvatar:row.hasAvatar});
-  return describe(n);
+  return describe(store.graph.nodes.find(x=>x.id===n.id));
  }
  if(name==="map_read_attachment"){
   check(isAttachment(n));
-  const file=await store.readAttachment(n.id),offset=a.offset??0,count=Math.min(a.limit??4096,4096);
+  const file=await store.readAttachment(n.id,a.file_id),offset=a.offset??0,count=Math.min(a.limit??4096,4096);
   check(offset>=0&&offset<=file.size&&count>0);
   const chunk=new Uint8Array(await file.slice(offset,offset+count).arrayBuffer());
   return {content:btoa(String.fromCharCode(...chunk)),size:file.size,offset};

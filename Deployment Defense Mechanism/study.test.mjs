@@ -57,7 +57,7 @@ test('map telemetry survives journal transport without chat data',()=>{
  assert.deepEqual(decodePermissionEvent(raw),{event,chainId,fps:60,p95:17,total:1000,visible:20});
 });
 
-test("attachment metadata survives reconciliation, leaf constraint and arrangement",()=>{
+test("attachment metadata survives reconciliation, children and arrangement",()=>{
  const id="att_12345678-1234-1234-1234-123456789abc";
  const att={id,kind:"attachment",name:"photo.png",size:42,mime:"image/png",parent:"root",x:100,y:100};
  const data={nodes:[att,{id:"child",parent:id}],links:[[id,"child"]]};
@@ -66,10 +66,10 @@ test("attachment metadata survives reconciliation, leaf constraint and arrangeme
  const n=g.nodes.find(n=>n.id===id);
  assert.ok(isAttachment(n));
  assert.equal(n.name,"photo.png");assert.equal(n.size,42);assert.equal(n.parent,"root");
- assert.equal(g.nodes.find(n=>n.id==="child").parent,"root");
+ assert.equal(g.nodes.find(n=>n.id==="child").parent,id);
  assert.deepEqual(g.links,[[id,"child"]]);
  arrange(g.nodes);
- assert.ok(Math.abs(g.nodes.find(n=>n.id==="child").x-n.x)>=limits.attachmentWidth);
+ assert.ok(g.nodes.find(n=>n.id==="child").y>n.y);
 });
 test("image extensions use typed file icons",()=>{
  for(const [extension,label] of [["png","PNG"],["jpeg","JPG"],["jpg","JPG"],["webp","WEBP"]]){
@@ -86,3 +86,5 @@ test('delete preview reconnects descendants without changing the committed graph
  assert.deepEqual(graph,before);
  assert.throws(()=>withoutNode(graph,'a'),/repoInvalid/);
 });
+
+test("multi-file attachment metadata and legacy refs remain compatible",async()=>{const {attachmentFiles,nodePosition}=await import("../study-model.js");const id="att_12345678-1234-1234-1234-123456789abc",file={id,name:"a.md",size:4,mime:"text/markdown"},other={...file,id:"att_22345678-1234-1234-1234-123456789abc",name:"b.md"};const legacy={...file,kind:"attachment"};assert.deepEqual(attachmentFiles(legacy),[file]);const n={...legacy,name:"Notes",size:8,files:[file,other],parent:"root",x:0,y:100};const data={nodes:[n,{id:"child",parent:id}],links:[]};const graph=reconcile([{id:"root"},{id:"child"},...attachmentRows(data)],data);assert.deepEqual(attachmentFiles(graph.nodes.find(x=>x.id===id)),[file,other]);assert.equal(graph.nodes.find(x=>x.id==="child").parent,id);assert.ok(nodePosition(graph.nodes,id).y>100);assert.equal(withoutNode(graph,id).nodes.find(x=>x.id==="child").parent,"root");assert.equal(isAttachment({...n,size:9}),false)});

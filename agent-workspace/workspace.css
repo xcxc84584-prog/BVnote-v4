@@ -278,3 +278,12 @@ body[data-agent-workspace] .awChatScroll #studyMap{position:relative;inset:auto;
 .awChatDock>dialog.cnLoadingScreen[data-scope=dock] .cnLoadingContent{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .awChatDock>dialog.cnLoadingScreen[data-scope=dock] .cnLoadingContent .logo{max-width:40%;height:auto;aspect-ratio:1}
 .awChatDock>dialog.cnLoadingScreen[data-scope=dock] .cnLoadingNumbers{min-width:0;overflow-wrap:anywhere}
+
+/* The dock uses the same batch controls as the standalone workspace. */
+.awChatScroll .wsBatchLine{max-inline-size:100%;overflow:visible}
+.awChatScroll .wsBatchLine>.wsBatchCheck{display:grid;flex:none}
+.awChatScroll .wsBatchContent{flex-wrap:wrap;gap:var(--ws-message-gap)}
+.awChatScroll .wsBatchContent .wsCard{min-inline-size:0;max-inline-size:100%}
+.awChatScroll .wsBatchHead:not([hidden]),.awChatScroll .wsBatchBar:not([hidden]){flex:none;min-inline-size:0}
+.awChatScroll .wsBatchHead button{white-space:normal;overflow-wrap:anywhere}
+.awChatScroll .wsBatchBar button{white-space:normal;overflow-wrap:anywhere}

@@ -209,12 +209,25 @@ try{
   if(messages.items[0]?.text!=="test")throw Error("message");
   const file=await invoke("map_create_attachment",{parent_id:n.id,filename:"a.txt",content:"aGk="});
   if((await invoke("map_read_attachment",{node_id:file.id})).content!=="aGk=")throw Error("attachment");
+  const stale=structuredClone(store.graph);
+  await store.appendAttachments(file.id,[new File(["more"],"b.txt",{type:"text/plain"})]);
+  let staleRejected=false;try{await store.commit(stale)}catch(e){staleRejected=e.message==="studyConflict"}if(!staleRejected)throw Error("stale graph accepted");
+  const first=await invoke("map_get_node",{node_id:file.id,limit:1});
+  if(first.fileCount!==2||first.files.length!==1||first.nextFileCursor!==1)throw Error("attachment pagination");
+  const second=await invoke("map_get_node",{node_id:file.id,cursor:first.nextFileCursor,limit:1});
+  if((await invoke("map_read_attachment",{node_id:file.id,file_id:second.files[0].id})).content!=="bW9yZQ==")throw Error("multi file read");
+  const child=await invoke("map_create_node",{parent_id:file.id,name:"Attachment child"});
+  const reopened=await studyStore(root,owner,row,()=>true);
+  if(reopened.graph.nodes.find(x=>x.id===child.id)?.parent!==file.id)throw Error("attachment child persistence");
+  if((await reopened.readAttachment(file.id,second.files[0].id)).name!=="b.txt")throw Error("file name persistence");
+  await invoke("map_delete_node",{node_id:child.id});
   for(const id of [row.id,"not-a-member"]){
    let rejected=false;
    try{await invoke("map_delete_node",{node_id:id})}catch{rejected=true}
    if(!rejected)throw Error("invalid delete accepted");
   }
   await invoke("map_delete_node",{node_id:file.id});
+  if(await store.retryCleanup()!==0)throw Error("attachment cleanup incomplete");
   await invoke("map_delete_node",{node_id:n.id});
  });
  await page.evaluate(()=>document.getElementById("wsAgentManagementDialog").showModal());
@@ -268,8 +281,9 @@ try{
   // Fit the committed canvas before sampling the actual touch coordinates.
   await page.click('[data-tool="studyFit"]');
   await node.waitFor({state:"visible"});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const b=await node.boundingBox();
-  assert.ok(b,"Visible committed node: "+name);
+  assert.ok(b,"Visible committed node: "+name);assert.ok(await node.evaluate(e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest("[data-node]")===e}),"Fit must make requested node hit-testable: "+name);
   const x=b.x+b.width/2,y=b.y+b.height/2;
   await touch("touchStart",[{x,y}]);
   if(drag)await touch("touchMove",[{x:x+22,y}]);
@@ -363,11 +377,12 @@ try{
  await attachmentDialog.waitFor({state:"detached"});
  await holdNode("Calculus");
  await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
- await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from([137,80,78,71])});
- assert.equal(await page.locator(".studyFileChoose").textContent(),"Change file");
+ await page.locator(".studyAttachmentDialog input[type=text]").fill("sample.png");
+ await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")});
+ assert.equal(await page.locator(".studyFileChoose").textContent(),"Add files");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
- assert.equal(await page.locator(".studyFileChoose").textContent(),"更換文件");
+ assert.equal(await page.locator(".studyFileChoose").textContent(),"新增文件");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
  await page.evaluate(()=>{
@@ -391,7 +406,36 @@ try{
  await holdNode("sample.png");
  await page.getByRole("button",{name:"Download",exact:true}).waitFor();
  await page.getByRole("button",{name:"View",exact:true}).waitFor();
- assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),0);
+ assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),1);
+ // Add a second file via the node menu, then verify the actual modal and independent node name.
+ await page.getByRole("button",{name:"Add files",exact:true}).click();
+ const directory=page.locator(".studyAttachmentDialog[open]");
+ await directory.locator("input[type=file]").setInputFiles([{name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")},{name:"sample-2.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")}]);
+ await directory.locator(".studyAttachmentFile").nth(2).waitFor();
+ assert.equal(await directory.locator(".studyAttachmentFile").count(),3);
+ assert.equal(await directory.getByRole("button",{name:"Add child",exact:true}).count(),0);
+ await directory.locator(".studyAttachmentFile").first().click();
+ const gallery=page.locator("dialog:has(.wsStage)[open]");await gallery.waitFor();
+ await gallery.getByRole("button",{name:"Next image",exact:true}).click();
+ await gallery.locator(".faqCaption").filter({hasText:"sample-2.png"}).waitFor();
+ await gallery.getByRole("button",{name:"Previous image",exact:true}).click();
+ await gallery.locator(".faqCaption").filter({hasText:"sample.png"}).waitFor();
+ await gallery.getByRole("button",{name:"Close",exact:true}).click();await gallery.waitFor({state:"hidden"});
+ await directory.locator(".studyAttachmentActions button").last().click();
+ await directory.waitFor({state:"detached"});
+ await page.waitForSelector(".studyAttachmentStack");
+ await holdNode("sample.png");
+ await page.getByRole("button",{name:"Add child",exact:true}).click();
+ await page.waitForSelector("#repoCreateDialog[open]");
+ await page.fill("#repoName","Attachment details");
+ await page.click("#repoSubmit");
+ const nested=page.locator(".studyBoard button").filter({hasText:"Attachment details"});
+ await nested.waitFor();await page.waitForSelector("#studyMap:not([aria-busy])");
+ await holdNode("Attachment details");
+ await page.getByRole("button",{name:"Delete node",exact:true}).click();
+ await page.waitForSelector("#manageDeleteDialog[open]");
+ await page.click("#manageDeleteApply");
+ await nested.waitFor({state:"detached"});await page.waitForSelector("#studyMap:not([aria-busy])");
  // Reopen map to prove persistence, then delete the attachment before
  // the existing navigation/latency test.
  await page.click("#repoBrandHome");

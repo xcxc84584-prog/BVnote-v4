@@ -1,6 +1,6 @@
-import {CORE} from "./linkcore.js?v=0135";
-import {localScope} from "./local-store.js?v=0135";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0135";
+import {CORE} from "./linkcore.js?v=0137";
+import {localScope} from "./local-store.js?v=0137";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0137";
 const X=CORE.storageProvider.syncUI.execution.events;
 export function initConflictManager({getContext,getSession,store,record,t,onChange=()=>{},doc=document}){
  const $=id=>doc.getElementById(id),dialog=$("conflictManagerDialog"),trigger=$("syncManageConflicts"),pick=$("conflictPick"),accept=$("conflictAccept"),copy=$("conflictCopy"),close=$("conflictClose"),progress=$("conflictProgress"),status=$("conflictManagerStatus");

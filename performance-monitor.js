@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0135";
+import {CORE} from "./linkcore.js?v=0137";
 const P=CORE.performance;
 // Bounded, content-free performance telemetry.
 export class PerformanceMonitor {
