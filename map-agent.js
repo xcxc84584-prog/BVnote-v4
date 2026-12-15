@@ -25,7 +25,7 @@ export async function mapCommand({store,root,owner,current,valid,append,invalida
   const ids=new Set(p.items.map(n=>n.id));
   return {...p,items:p.items.map(describe),links:graph.links.filter(([id])=>ids.has(id)).slice(0,config.page)};
  }
- if(name==="map_get_node"){const n=get(a.node_id),summary=describe(n);if(!isAttachment(n))return summary;const p=page(attachmentFiles(n),a);return {...summary,files:p.items,nextFileCursor:p.next}}
+ if(name==="map_get_node"){const n=get(a.node_id),summary=describe(n);if(!isAttachment(n))return summary;const p=page(attachmentFiles(n),a);return {...summary,files:p.items.map(({blobId,...file})=>file),nextFileCursor:p.next}}
  if(name==="map_create_node"||name==="map_copy_node"||name==="map_create_attachment"){
   get(a.parent_id);if(name==="map_copy_node")chat(a.source_id);
   if(name==="map_create_attachment"){
