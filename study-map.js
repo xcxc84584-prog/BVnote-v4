@@ -271,20 +271,31 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function attachmentDirectory(n,pickNow=false,download=false){
   if(busy||!active()||[...attachmentDialogs].some(d=>d.open))return;
   const chain=beginInteraction(record,C.attachmentEvents.directory);
-  const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyAddFiles"),remove=localize(element("button"),"studyRemoveFile"),done=localize(element("button"),"close"),picker=element("input"),error=element("p");
-  d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;foot.append(add,remove,done);d.append(summary,hint,list,error,picker,foot);
-  let limit=C.attachmentPageSize,painted=0,removing=false,selected=new Set(),readyAt=Infinity,guardTimer=0,pickerRequested=false;
+  const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyDirectoryAdd"),downloadButton=localize(element("button"),"ws_download"),remove=localize(element("button"),"studyDirectoryRemove"),done=localize(element("button"),"close"),all=localize(element("button","studyAttachmentAll"),"studySelectAll"),picker=element("input"),error=element("p"),status=element("p","studyAttachmentHint");
+  d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;status.hidden=true;status.setAttribute("role","status");all.hidden=true;h.parentElement.append(all);foot.append(add,downloadButton,remove,done);d.append(summary,hint,list,error,status,picker,foot);
+  let limit=C.attachmentPageSize,painted=0,mode=download?"download":"view",selected=new Set(),readyAt=Infinity,guardTimer=0,pickerRequested=false;
   const guarded=()=>performance.now()<readyAt;
   const blocked=()=>guarded()||busy||!d.open||!active();
+  const selecting=()=>mode!=="view";
   function guardEvent(e){if(!guarded())return;e.preventDefault();e.stopImmediatePropagation();trace(C.attachmentEvents.guard,{chainId:chain.chainId,durationMs:performance.now()-chain.start,ok:true})}
   d.addEventListener("click",guardEvent,true);
-  d.addEventListener("cancel",guardEvent);
+  d.addEventListener("cancel",e=>{guardEvent(e);if(!e.defaultPrevented&&selecting()){e.preventDefault();if(!blocked())setMode("view")}});
   function controls(){
-   const disabled=guarded()||busy;add.disabled=disabled||removing;done.disabled=disabled;remove.disabled=disabled||(!removing&&attachmentFiles(n).length<2);
-   if(removing){localize(remove,"studyRemoveFilesConfirm");remove.disabled=disabled||!selected.size||selected.size>=attachmentFiles(n).length;remove.textContent+=" ("+sizeFormatterText(selected.size)+")"}else localize(remove,"studyRemoveFile");
-   hint.hidden=!removing;
-   for(const b of list.querySelectorAll("button"))b.disabled=disabled;
+   const disabled=guarded()||busy,refs=attachmentFiles(n),count=selected.size,total=refs.length,full=count===total&&total>0,choosing=selecting();
+   add.disabled=disabled||choosing;done.disabled=disabled;
+   downloadButton.disabled=disabled||mode==="remove"||mode==="download"&&!count;
+   remove.disabled=disabled||mode==="download"||mode==="remove"&&(!count||full)||mode==="view"&&(total<2||!allowDelete());
+   localize(downloadButton,mode==="download"?"studyDownloadConfirm":"ws_download");
+   localize(remove,mode==="remove"?"studyRemoveFilesConfirm":"studyDirectoryRemove");
+   if(mode==="download")downloadButton.textContent+=" ("+sizeFormatterText(count)+")";
+   if(mode==="remove")remove.textContent+=" ("+sizeFormatterText(count)+")";
+   localize(done,choosing?"repoCancel":"close");localize(all,full?"studyClearAll":"studySelectAll");all.hidden=!choosing;all.disabled=disabled||!total;
+   downloadButton.classList.toggle("studyAttachmentActive",mode==="download");remove.classList.toggle("studyAttachmentActive",mode==="remove");
+   hint.hidden=!choosing;if(choosing){localize(hint,mode==="download"?"studyDownloadHint":full?"studyKeepFile":"studyRemoveFilesHint");hint.textContent+=" "+sizeFormatterText(count)+" / "+sizeFormatterText(total)+" · "+sizeLabel(refs.filter(f=>selected.has(f.id)).reduce((sum,f)=>sum+f.size,0))}
+   for(const b of list.querySelectorAll("button")){b.disabled=disabled;if(b.dataset.fileId&&choosing){const checked=selected.has(b.dataset.fileId);b.setAttribute("aria-checked",String(checked));const mark=b.querySelector(".studyAttachmentSelect");if(mark)mark.textContent=checked?(mode==="remove"?"×":"✓"):""}}
   }
+  function setMode(next){mode=next;selected.clear();error.hidden=true;status.hidden=true;paint()}
+  all.onclick=()=>{if(blocked()||!selecting())return;const refs=attachmentFiles(n);if(selected.size===refs.length)selected.clear();else selected=new Set(refs.map(f=>f.id));error.hidden=true;controls();trace(C.attachmentEvents.batchSelect,{chainId:chain.chainId,mode,count:selected.size,total:refs.length,ok:true})};
   function fileOptions(ref,initialEdit=false){
    if(!editableTextName(ref.name))return {};
    let expected=ref;
@@ -314,9 +325,12 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    };formDialog.showModal();field.focus();
   }
   function fileMenu(ref,anchor){
-   if(blocked()||removing||[...attachmentDialogs].some(dialog=>dialog!==d&&dialog.open))return;
-   const task=beginInteraction(record,C.attachmentEvents.menu),{d:menu}=modal(ref.name,true),actions=element("div","studyAttachmentFileMenuActions");menu.classList.add("studyAttachmentFileMenu");
-   const addAction=(key,fn)=>{const b=localize(element("button"),key);b.type="button";b.onclick=()=>{menu.close();fn()};actions.append(b)};
+   if(blocked()||selecting()||[...attachmentDialogs].some(dialog=>dialog!==d&&dialog.open))return;
+   const task=beginInteraction(record,C.attachmentEvents.menu),{d:menu,h:menuTitle}=modal(ref.name,true),actions=element("div","studyAttachmentFileMenuActions");menu.classList.add("studyAttachmentFileMenu");
+   for(const [key,value] of [["menu-row",C.attachmentMenuRowPx+"px"],["menu-width",C.attachmentMenuWidthPx+"px"],["menu-icon",C.attachmentMenuIconPx+"px"],["menu-lines",C.attachmentMenuTitleLines]])menu.style.setProperty("--study-attachment-"+key,value);
+   const head=menuTitle.parentElement,meta=element("div","studyAttachmentMenuMeta"),size=element("small","studyAttachmentSize");size.textContent=sizeLabel(ref.size);menuTitle.title=ref.name;head.prepend(fileIcon(ref.name));meta.append(menuTitle,size);head.append(meta);
+   const glyphs={ws_view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',ws_edit:'<path d="m14 5 5 5M4 20l5-1L20 8l-5-5L4 14z"/>',studyRename:'<path d="M4 5h16M12 5v14M8 19h8"/>',studyFileDetails:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',ws_download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'};
+   const addAction=(key,fn)=>{const b=element("button"),label=localize(element("span"),key);b.type="button";if(glyphs[key])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+glyphs[key]+'</svg>';else b.className="studyAttachmentMenuClose";b.append(label);b.onclick=()=>{menu.close();fn()};actions.append(b)};
    addAction("ws_view",()=>openFile(ref));if(editableTextName(ref.name))addAction("ws_edit",()=>openFile(ref,true));addAction("studyRename",()=>renameFile(ref));addAction("studyFileDetails",()=>fileDetails(ref));addAction("ws_download",()=>void attachmentAction(n,true,ref));addAction("close",()=>{});
    menu.append(actions);menu.addEventListener("close",()=>{if(d.open&&anchor.isConnected)anchor.focus({preventScroll:true})},{once:true});menu.showModal();
    const menuReadyAt=performance.now()+C.attachmentActivationMs;let menuTimer;const menuButtons=[...actions.querySelectorAll("button")];for(const b of menuButtons)b.disabled=true;function unlockMenu(){if(!menu.open)return;const remaining=menuReadyAt-performance.now();if(remaining>0){menuTimer=setTimeout(unlockMenu,Math.ceil(remaining));return}for(const b of menuButtons)b.disabled=false}menuTimer=setTimeout(unlockMenu,C.attachmentActivationMs);menu.addEventListener("close",()=>clearTimeout(menuTimer),{once:true});menu.addEventListener("click",e=>{if(performance.now()<menuReadyAt){e.preventDefault();e.stopImmediatePropagation()}},true);
@@ -326,23 +340,23 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   function cancelHold(b){const hold=holds.get(b);if(hold){clearTimeout(hold.timer);holds.delete(b)}}
   function bindFileHold(b,ref){
    let suppress=false;
-   b.addEventListener("pointerdown",e=>{cancelHold(b);suppress=false;if(blocked()||removing||e.button!==0)return;
-    const hold={id:e.pointerId,x:e.clientX,y:e.clientY};hold.timer=setTimeout(()=>{if(holds.get(b)!==hold||blocked()||removing||!b.isConnected)return;holds.delete(b);suppress=true;fileMenu(ref,b)},CORE.workspace.holdMs);holds.set(b,hold)});
+   b.addEventListener("pointerdown",e=>{cancelHold(b);suppress=false;if(blocked()||selecting()||e.button!==0)return;
+    const hold={id:e.pointerId,x:e.clientX,y:e.clientY};hold.timer=setTimeout(()=>{if(holds.get(b)!==hold||blocked()||selecting()||!b.isConnected)return;holds.delete(b);suppress=true;fileMenu(ref,b)},CORE.workspace.holdMs);holds.set(b,hold)});
    b.addEventListener("pointermove",e=>{const hold=holds.get(b);if(hold&&hold.id===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>C.tap)cancelHold(b)});
    for(const event of ["pointerup","pointercancel","pointerleave"])b.addEventListener(event,()=>cancelHold(b));
-   b.addEventListener("contextmenu",e=>{e.preventDefault();cancelHold(b);if(!blocked()&&!removing){suppress=true;fileMenu(ref,b)}});
-   b.addEventListener("keydown",e=>{suppress=false;if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){e.preventDefault();if(!blocked()&&!removing)fileMenu(ref,b)}});
+   b.addEventListener("contextmenu",e=>{e.preventDefault();cancelHold(b);if(!blocked()&&!selecting()){suppress=true;fileMenu(ref,b)}});
+   b.addEventListener("keydown",e=>{suppress=false;if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){e.preventDefault();if(!blocked()&&!selecting())fileMenu(ref,b)}});
    return ()=>{if(!suppress)return false;suppress=false;return true};
   }
   function appendPage(){
    const refs=attachmentFiles(n);list.querySelector(".studyAttachmentMore")?.remove();
    for(const ref of refs.slice(painted,limit)){
     const b=element("button","studyAttachmentFile");b.type="button";b.dataset.fileId=ref.id;const row=fileRow(ref);
-    if(removing){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent="×";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
+    if(selecting()){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent=selected.has(ref.id)?(mode==="remove"?"×":"✓"):"";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
     b.append(row);b.disabled=guarded()||busy;const suppressClick=bindFileHold(b,ref);
-    b.onclick=()=>{if(suppressClick()||blocked())return;if(!removing){if(download)void attachmentAction(n,true,ref);else openFile(ref);return}
-     if(selected.has(ref.id))selected.delete(ref.id);else{if(selected.size>=refs.length-1){localize(error,"studyKeepFile");error.hidden=false;return}selected.add(ref.id)}
-     error.hidden=true;b.setAttribute("aria-checked",String(selected.has(ref.id)));row.lastElementChild.dataset.selected=String(selected.has(ref.id));controls();
+    b.onclick=()=>{if(suppressClick()||blocked())return;if(!selecting()){openFile(ref);return}
+     if(selected.has(ref.id))selected.delete(ref.id);else selected.add(ref.id);
+     error.hidden=true;controls();
     };list.append(b);
    }
    painted=Math.min(limit,refs.length);
@@ -351,20 +365,47 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   function paint(){const top=list.scrollTop;h.textContent=n.name;summary.textContent=sizeFormatterText(attachmentFiles(n).length)+" "+t("studyFiles")+" · "+sizeLabel(n.size);for(const b of holds.keys())cancelHold(b);painted=0;list.replaceChildren();appendPage();list.scrollTop=top;controls()}
   async function mutate(event,fn){const task=beginInteraction(record,event);busy=true;d.dataset.pending="true";controls();let ok=false,result={};error.hidden=true;
    try{result=await fn();ok=true;if(!disposed&&d.open){paint();queue()}}
-   catch(e){if(d.open){localize(error,["studyKeepFile","studyAttachmentLimit","studyConflict"].includes(e.message)?e.message:"failed");error.hidden=false}}
-   finally{busy=false;delete d.dataset.pending;if(d.open)controls();const durationMs=performance.now()-task.start;trace(event,{chainId:task.chainId,parentChainId:chain.chainId,count:result.count,bytes:result.bytes,cleanupFailed:result.cleanupFailed,KBps:ok&&event===C.attachmentEvents.append?readRateKBps(result.bytes,durationMs):undefined,ok,durationMs});observeFrame(record,task,()=>d.open);finishInteraction(record,task,ok?"complete":"error")}
+   catch(e){if(d.open){localize(error,["archive_limit","artifact_size_limit"].includes(e.code||e.message)?"studyDownloadLimit":["studyKeepFile","studyAttachmentLimit","studyConflict"].includes(e.message)?e.message:"failed");error.hidden=false}}
+   finally{busy=false;delete d.dataset.pending;if(d.open)controls();const durationMs=performance.now()-task.start;trace(event,{chainId:task.chainId,parentChainId:chain.chainId,count:result.count,bytes:result.bytes,cleanupFailed:result.cleanupFailed,KBps:ok&&[C.attachmentEvents.append,C.attachmentEvents.batchDownload].includes(event)?readRateKBps(result.bytes,durationMs):undefined,ok,durationMs});observeFrame(record,task,()=>d.open);finishInteraction(record,task,ok?"complete":"error")}
   }
   function chooseFiles(){pickerRequested=true;picker.click()}
-  add.onclick=()=>{if(!blocked()&&!removing)chooseFiles()};
+  add.onclick=()=>{if(!blocked()&&!selecting())chooseFiles()};
+  function deliver(blob,name){const url=URL.createObjectURL(blob),a=element("a");a.href=url;a.download=name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}}
+  downloadButton.onclick=()=>{
+   if(blocked())return;if(mode==="view"){setMode("download");return}if(mode!=="download"||!selected.size)return;
+   const refs=attachmentFiles(n).filter(f=>selected.has(f.id)),bytes=refs.reduce((sum,f)=>sum+f.size,0);
+   void mutate(C.attachmentEvents.batchDownload,async()=>{
+    const valid=()=>d.open&&active()&&!disposed;
+    const progress=count=>{if(valid()){localize(status,"studyDownloadPreparing");status.textContent+=" "+sizeFormatterText(count)+"/"+sizeFormatterText(refs.length);status.hidden=false}};
+    progress(0);
+    try{
+     if(refs.length===1){const file=await readFile(n,refs[0],chain.chainId);if(!valid())throw Error("archive_cancelled");deliver(file,refs[0].name)}
+     else{
+      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0140");
+      if(bytes>classicZipLimits.maxBytes||refs.length>classicZipLimits.maxEntries)throw Error("artifact_size_limit");
+      const entries=[],used=new Set();
+      for(const ref of refs){if(!valid())throw Error("archive_cancelled");let name;try{name=safeFilename(ref.name)}catch{name="attachment-"+ref.id.slice(4)}
+       if(used.has(name.normalize("NFC").toLowerCase())){try{name=safeFilename(ref.id.slice(4)+"-"+name)}catch{name="attachment-"+ref.id.slice(4)}}
+       while(used.has(name.normalize("NFC").toLowerCase()))name="attachment-"+crypto.randomUUID();
+       used.add(name.normalize("NFC").toLowerCase());const file=await readFile(n,ref,chain.chainId);entries.push(await zipBlobEntry(name,file,valid));progress(entries.length);
+      }
+      if(!valid())throw Error("archive_cancelled");
+      const title=n.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_").trim().slice(0,C.attachmentTitleMax)||"attachments";
+      deliver(makeZip(entries,classicZipLimits),title+".zip");
+     }
+     mode="view";selected.clear();localize(status,"studyDownloadReady");status.hidden=false;return {count:refs.length,bytes};
+    }catch(e){status.hidden=true;throw e}
+   });
+  };
   remove.onclick=()=>{
    if(blocked())return;
-   if(!removing){if(attachmentFiles(n).length<2||!allowDelete())return;removing=true;selected.clear();error.hidden=true;paint();return}
-   if(!selected.size||selected.size>=attachmentFiles(n).length||!allowDelete())return;
-   const ids=[...selected];void mutate(C.attachmentEvents.remove,async()=>{const result=await store.removeAttachments(n.id,ids);n=result.node;removing=false;selected.clear();if(result.cleanupFailed){localize(error,"studyCleanupPending");error.hidden=false;trace(C.attachmentEvents.cleanup,{chainId:chain.chainId,count:result.cleanupFailed,ok:false})}return {count:result.removedCount,bytes:result.bytes,cleanupFailed:result.cleanupFailed}})
+   if(mode==="view"){if(attachmentFiles(n).length<2||!allowDelete())return;setMode("remove");return}
+   if(mode!=="remove"||!selected.size||selected.size>=attachmentFiles(n).length||!allowDelete())return;
+   const ids=[...selected];void mutate(C.attachmentEvents.remove,async()=>{const result=await store.removeAttachments(n.id,ids);n=result.node;mode="view";selected.clear();if(result.cleanupFailed){localize(error,"studyCleanupPending");error.hidden=false;trace(C.attachmentEvents.cleanup,{chainId:chain.chainId,count:result.cleanupFailed,ok:false})}return {count:result.removedCount,bytes:result.bytes,cleanupFailed:result.cleanupFailed}})
   };
-  done.onclick=()=>{if(!blocked())d.close()};
+  done.onclick=()=>{if(!blocked()){if(selecting())setMode("view");else d.close()}};
   picker.addEventListener("cancel",()=>{pickerRequested=false});
-  picker.onchange=()=>{const files=[...picker.files],intent=pickerRequested;pickerRequested=false;picker.value="";if(!files.length||busy||!d.open||!active()||(!intent&&guarded())||removing)return;void mutate(C.attachmentEvents.append,async()=>{n=await store.appendAttachments(n.id,files);return {count:files.length,bytes:files.reduce((sum,f)=>sum+f.size,0)}})};
+  picker.onchange=()=>{const files=[...picker.files],intent=pickerRequested;pickerRequested=false;picker.value="";if(!files.length||busy||!d.open||!active()||(!intent&&guarded())||selecting())return;void mutate(C.attachmentEvents.append,async()=>{n=await store.appendAttachments(n.id,files);return {count:files.length,bytes:files.reduce((sum,f)=>sum+f.size,0)}})};
   list.addEventListener("scroll",()=>{if(!blocked()&&painted<attachmentFiles(n).length&&list.scrollTop+list.clientHeight>=list.scrollHeight-1){limit+=C.attachmentPageSize;appendPage()}},{passive:true});
   document.addEventListener("localechange",paint);d.addEventListener("close",()=>{clearTimeout(guardTimer);for(const b of holds.keys())cancelHold(b);document.removeEventListener("localechange",paint)},{once:true});
   paint();d.showModal();readyAt=performance.now()+C.attachmentActivationMs;d.dataset.activationGuard="true";function unlock(){if(!d.open)return;const remaining=readyAt-performance.now();if(remaining>0){guardTimer=setTimeout(unlock,Math.ceil(remaining));return}delete d.dataset.activationGuard;controls()}
