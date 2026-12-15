@@ -104,6 +104,14 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   const refs=newRefs(files);n.files=[...old,...refs];n.size=n.files.reduce((sum,f)=>sum+f.size,0);n.mime=n.files.length===1?n.files[0].mime:"application/octet-stream";
   await commit(next,()=>writeRefs(files,refs),async()=>{rows.set(id,n);try{await recoverPersisted()}catch{}});return n;
  }
+ async function removeAttachments(id,fileIds){
+  check();const next=structuredClone(graph),n=next.nodes.find(x=>x.id===id),refs=attachmentFiles(n);
+  if(!Array.isArray(fileIds)||!fileIds.length||new Set(fileIds).size!==fileIds.length||fileIds.some(id=>!refs.some(f=>f.id===id)))throw Error("repoInvalid");
+  const selected=new Set(fileIds),removed=refs.filter(f=>selected.has(f.id)),remaining=refs.filter(f=>!selected.has(f.id));
+  if(!remaining.length)throw Error("studyKeepFile");
+  n.files=remaining;n.size=remaining.reduce((sum,f)=>sum+f.size,0);n.mime=remaining.length===1?remaining[0].mime:"application/octet-stream";
+  return commit(next,async()=>{await markCleanup(removed)},async()=>{rows.set(id,n);let cleanupFailed=removed.length;try{cleanupFailed=await recoverPersisted()}catch{}return {node:n,cleanupFailed,removedCount:removed.length,bytes:removed.reduce((sum,f)=>sum+f.size,0)}});
+ }
  async function readAttachment(id,fileId){
   check();const n=graph.nodes.find(n=>n.id===id),refs=attachmentFiles(n);
   const ref=fileId?refs.find(f=>f.id===fileId):refs.length===1?refs[0]:null;
@@ -156,5 +164,5 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   return true;
  }
  let cleanupFailed=0;try{cleanupFailed=await retryCleanup()}catch{cleanupFailed=1}
- return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,readAttachment};
+ return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,removeAttachments,readAttachment};
 }

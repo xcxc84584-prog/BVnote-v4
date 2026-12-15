@@ -220,6 +220,9 @@ try{
   const reopened=await studyStore(root,owner,row,()=>true);
   if(reopened.graph.nodes.find(x=>x.id===child.id)?.parent!==file.id)throw Error("attachment child persistence");
   if((await reopened.readAttachment(file.id,second.files[0].id)).name!=="b.txt")throw Error("file name persistence");
+  let rejectedAll=false;try{await store.removeAttachments(file.id,[first.files[0].id,second.files[0].id])}catch(e){rejectedAll=e.message==="studyKeepFile"}if(!rejectedAll)throw Error("all files removed");
+  const removed=await store.removeAttachments(file.id,[second.files[0].id]);if(removed.node.files.length!==1||removed.cleanupFailed)throw Error("attachment removal");
+  let rejectedRemoved=false;try{await store.readAttachment(file.id,second.files[0].id)}catch{rejectedRemoved=true}if(!rejectedRemoved)throw Error("removed file accessible");
   await invoke("map_delete_node",{node_id:child.id});
   for(const id of [row.id,"not-a-member"]){
    let rejected=false;
@@ -360,7 +363,7 @@ try{
  ];
  for(const [locale,title,choose,empty,cancel,create] of localeCases){
   await page.evaluate(l=>document.querySelector('#languages button[data-locale="'+l+'"]').click(),locale);
-  assert.equal(await attachmentDialog.locator("h2").textContent(),title);
+  assert.equal(await attachmentDialog.locator("h2").textContent(),title);assert.equal(await attachmentDialog.locator(".dialogHead button").count(),0);
   assert.equal(await attachmentDialog.locator(".studyFileChoose").textContent(),choose);
   assert.equal(await attachmentDialog.locator(".studyFileEmpty").textContent(),empty);
   assert.equal(await attachmentDialog.locator(".studyAttachmentActions button").first().textContent(),cancel);
@@ -381,6 +384,7 @@ try{
  await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")});
  assert.equal(await page.locator(".studyFileChoose").textContent(),"Add files");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
+ assert.ok(await page.locator(".studyAttachmentRemove").evaluate(b=>{const r=b.getBoundingClientRect();return Math.abs(r.width-r.height)<1&&r.width>=44}));
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
  assert.equal(await page.locator(".studyFileChoose").textContent(),"新增文件");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
@@ -410,6 +414,7 @@ try{
  // Add a second file via the node menu, then verify the actual modal and independent node name.
  await page.getByRole("button",{name:"Add files",exact:true}).click();
  const directory=page.locator(".studyAttachmentDialog[open]");
+ await directory.locator("button").filter({hasText:"Add files"}).waitFor();await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
  await directory.locator("input[type=file]").setInputFiles([{name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")},{name:"sample-2.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")}]);
  await directory.locator(".studyAttachmentFile").nth(2).waitFor();
  assert.equal(await directory.locator(".studyAttachmentFile").count(),3);
@@ -423,6 +428,13 @@ try{
  await gallery.getByRole("button",{name:"Close",exact:true}).click();await gallery.waitFor({state:"hidden"});
  await directory.locator(".studyAttachmentActions button").last().click();
  await directory.waitFor({state:"detached"});
+ // Node click opens catalog; the same immediate event must not enter a viewer.
+ const guard=await attachment.evaluate(b=>{b.click();const d=document.querySelector(".studyAttachmentDirectory[open]");if(!d)return false;const row=d.querySelector(".studyAttachmentFile");row.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return d.dataset.activationGuard==="true"&&row.disabled&&!document.querySelector("dialog:has(.wsStage)[open]")});assert.ok(guard,"200ms activation guard");
+ await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
+ assert.equal(await directory.locator(".dialogHead button").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions button").allTextContents(),["Add files","Remove file","Close"]);
+ await directory.getByRole("button",{name:"Remove file",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"notes.md"}).click();
+ await directory.getByRole("button",{name:"Confirm removal (1)",exact:true}).click();await directory.getByRole("checkbox").first().waitFor({state:"detached"});assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
+ await directory.locator(".studyAttachmentActions button").last().click();await directory.waitFor({state:"detached"});
  await page.waitForSelector(".studyAttachmentStack");
  await holdNode("sample.png");
  await page.getByRole("button",{name:"Add child",exact:true}).click();

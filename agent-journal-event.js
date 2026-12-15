@@ -33,7 +33,7 @@ const studyEvents=new Set([
  "learning.repo.list","learning.map.open","learning.map.restore","learning.map.mode.change",
  "learning.map.gesture.end","learning.map.arrange","learning.map.undo","learning.node.create",
  "learning.node.rename","learning.node.copy","learning.node.move","learning.node.link",
- "learning.attachment.directory","learning.attachment.append","learning.attachment.read","learning.attachment.cleanup","learning.attachment.gallery","learning.attachment.gallery.step","learning.node.delete","learning.attachment.create","learning.attachment.view","learning.attachment.download","learning.chat.open","learning.chat.navigate","learning.chat.return_map",
+ "learning.attachment.directory","learning.attachment.append","learning.attachment.remove","learning.attachment.guard","learning.attachment.read","learning.attachment.cleanup","learning.attachment.gallery","learning.attachment.gallery.step","learning.node.delete","learning.attachment.create","learning.attachment.view","learning.attachment.download","learning.chat.open","learning.chat.navigate","learning.chat.return_map",
  "mcp.pair.detect","mcp.pair.prompt","mcp.pair.confirm","mcp.pair.cancel","mcp.pair.request",
  "mcp.pair.commit","mcp.pair.fail","mcp.config.open","path_control_http"
 ]);
