@@ -1,8 +1,8 @@
-import {CORE} from "./linkcore.js?v=0140";
-import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition,contextMenuPosition} from "./study-model.js?v=0140";
-import {fileIcon} from "./workspace.js?v=0140";
-import {editableTextName} from "./text-piece-document.js?v=0140";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0140";
+import {CORE} from "./linkcore.js?v=0141";
+import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition,contextMenuPosition} from "./study-model.js?v=0141";
+import {fileIcon} from "./workspace.js?v=0141";
+import {editableTextName} from "./text-piece-document.js?v=0141";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0141";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -381,7 +381,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     try{
      if(refs.length===1){const file=await readFile(n,refs[0],chain.chainId);if(!valid())throw Error("archive_cancelled");deliver(file,refs[0].name)}
      else{
-      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0140");
+      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0141");
       if(bytes>classicZipLimits.maxBytes||refs.length>classicZipLimits.maxEntries)throw Error("artifact_size_limit");
       const entries=[],used=new Set();
       for(const ref of refs){if(!valid())throw Error("archive_cancelled");let name;try{name=safeFilename(ref.name)}catch{name="attachment-"+ref.id.slice(4)}
