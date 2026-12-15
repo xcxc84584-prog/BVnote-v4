@@ -363,11 +363,12 @@ try{
  await attachmentDialog.waitFor({state:"detached"});
  await holdNode("Calculus");
  await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
+ await page.locator(".studyAttachmentDialog input[type=text]").fill("sample.png");
  await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from([137,80,78,71])});
- assert.equal(await page.locator(".studyFileChoose").textContent(),"Change file");
+ assert.equal(await page.locator(".studyFileChoose").textContent(),"Add files");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
- assert.equal(await page.locator(".studyFileChoose").textContent(),"更換文件");
+ assert.equal(await page.locator(".studyFileChoose").textContent(),"新增文件");
  assert.equal(await page.locator(".studyAttachmentPreview .wsFileName").textContent(),"sample.png");
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
  await page.evaluate(()=>{
@@ -391,7 +392,7 @@ try{
  await holdNode("sample.png");
  await page.getByRole("button",{name:"Download",exact:true}).waitFor();
  await page.getByRole("button",{name:"View",exact:true}).waitFor();
- assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),0);
+ assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),1);
  // Reopen map to prove persistence, then delete the attachment before
  // the existing navigation/latency test.
  await page.click("#repoBrandHome");

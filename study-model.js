@@ -1,4 +1,4 @@
-export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:1});
+export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:2,legacyVersion:1,attachmentPageSize:20,attachmentTitleMax:120,attachmentFileMax:1000,attachmentListHeightVh:45,attachmentDialogWidthPx:420,downloadRevokeMs:1000,attachmentEvents:Object.freeze({directory:"learning.attachment.directory",append:"learning.attachment.append",read:"learning.attachment.read",cleanup:"learning.attachment.cleanup"})});
 export const words={
  studyHome:["返回首頁","Back to home","Retour à l’accueil","ホームに戻る","Volver al inicio","होम पर लौटें"],
  studyBack:["返回心智圖","Back to map","Retour à la carte","マップに戻る","Volver al mapa","नक्शे पर लौटें"],
@@ -29,11 +29,20 @@ export const words={
  studyRetry:["重試","Retry","Réessayer","再試行","Reintentar","पुनः प्रयास"],
  studyOffline:["請先連接 Local Agent","Connect Local Agent first","Connectez Local Agent","Local Agent に接続してください","Conecta Local Agent","पहले Local Agent जोड़ें"],
  studyAttachment:["建立附件節點","Add attachment node","Ajouter une pièce jointe","添付ノードを作成","Añadir nodo adjunto","अटैचमेंट नोड जोड़ें"],
+ studyAttachmentName:["節點名稱","Node name","Nom du nœud","ノード名","Nombre del nodo","नोड का नाम"],
+ studyAttachmentHint:["名稱獨立於文件名稱","Name is independent of file names","Nom indépendant des fichiers","ファイル名とは別の名前","Nombre independiente de los archivos","फ़ाइल नामों से अलग नाम"],
+ studyAddFiles:["新增文件","Add files","Ajouter des fichiers","ファイルを追加","Añadir archivos","फ़ाइलें जोड़ें"],
+ studyFiles:["文件","Files","Fichiers","ファイル","Archivos","फ़ाइलें"],
+ studyLoadMore:["載入更多","Load more","Charger plus","さらに読み込む","Cargar más","और लोड करें"],
+ studyRemoveFile:["移除文件","Remove file","Retirer le fichier","ファイルを外す","Quitar archivo","फ़ाइल हटाएँ"],
+ studyPreviousImage:["上一張","Previous image","Image précédente","前の画像","Imagen anterior","पिछली छवि"],
+ studyNextImage:["下一張","Next image","Image suivante","次の画像","Imagen siguiente","अगली छवि"],
+ studyAttachmentLimit:["文件數量超過上限","File limit exceeded","Limite de fichiers dépassée","ファイル数の上限を超えました","Límite de archivos superado","फ़ाइल सीमा पार हुई"],
  studyChooseFile:["選擇文件","Choose file","Choisir un fichier","ファイルを選択","Elegir archivo","फ़ाइल चुनें"],
  studyNoFile:["尚未選擇文件","No file selected","Aucun fichier sélectionné","ファイルが選択されていません","Ningún archivo seleccionado","कोई फ़ाइल नहीं चुनी गई"],
  studyChangeFile:["更換文件","Change file","Changer de fichier","ファイルを変更","Cambiar archivo","फ़ाइल बदलें"],
  studySingleFile:["每個附件節點僅包含一個文件","One file per attachment node","Un fichier par nœud","添付ノードごとに1ファイル","Un archivo por nodo","प्रति नोड एक फ़ाइल"],
- studyAttachmentWarn:["刪除此附件節點及其文件？","Delete this attachment and file?","Supprimer ce nœud et son fichier ?","添付ノードとファイルを削除しますか？","¿Eliminar nodo y archivo?","नोड और फ़ाइल हटाएँ?"],
+ studyAttachmentWarn:["刪除此附件節點及全部文件？子節點將移至上一層。","Delete this attachment node and all files? Children move up one level.","Supprimer ce nœud et ses fichiers ? Les enfants remontent d’un niveau.","添付ノードと全ファイルを削除しますか？子は一階層上に移ります。","¿Eliminar nodo y archivos? Los hijos suben un nivel.","नोड और सभी फ़ाइलें हटाएँ? चाइल्ड एक स्तर ऊपर जाएँगे।"],
  studyUnsupported:["此文件類型不支援檢視，請下載","Preview unavailable; download the file","Aperçu indisponible ; téléchargez le fichier","プレビュー不可。ダウンロードしてください","Vista previa no disponible; descarga el archivo","पूर्वावलोकन उपलब्ध नहीं; डाउनलोड करें"],
  studyCreating:["建立聊天室中","Creating chat","Création du chat","チャットを作成中","Creando chat","चैट बन रही है"],
  studyNodeCreating:["建立節點中","Creating node","Création du nœud","ノードを作成中","Creando nodo","नोड बनाया जा रहा है"],
@@ -78,7 +87,7 @@ export function zoomAt(v,[x,y],[nx,ny],factor){
 }
 export function nodePosition(nodes,parent,attachment=false){
  const p=nodes.find(n=>n.id===parent);
- if(!p||isAttachment(p))throw Error("repoInvalid");
+ if(!p)throw Error("repoInvalid");
  let x=p.x,y=p.y+limits.gapY;
  if(attachment){
   while(nodes.some(n=>Math.abs(n.y-y)<limits.attachmentHeight&&Math.abs(n.x-x)<limits.attachmentWidth))x+=limits.attachmentWidth+limits.gapX-limits.width;
@@ -88,8 +97,11 @@ export function nodePosition(nodes,parent,attachment=false){
  }
  return {x,y};
 }
-export const isAttachment=n=>n?.kind==="attachment"&&/^att_[0-9a-f-]{36}$/.test(n.id)&&typeof n.name==="string"&&n.name.length>0&&Number.isSafeInteger(n.size)&&n.size>=0&&typeof n.mime==="string";
-export function attachmentRows(data){return (data.nodes||[]).filter(isAttachment).map(n=>({id:n.id,name:n.name,size:n.size,mime:n.mime,kind:"attachment"}))}
+const attachmentId=id=>typeof id==="string"&&/^att_[0-9a-f-]{36}$/.test(id);
+const fileMeta=f=>!!f&&attachmentId(f.id)&&typeof f.name==="string"&&f.name.length>0&&Number.isSafeInteger(f.size)&&f.size>=0&&typeof f.mime==="string";
+export const isAttachment=n=>n?.kind==="attachment"&&fileMeta(n)&&(!Object.hasOwn(n,"files")||(Array.isArray(n.files)&&n.files.length>0&&n.files.length<=limits.attachmentFileMax&&n.files.every(fileMeta)&&new Set(n.files.map(f=>f.id)).size===n.files.length&&n.files.reduce((sum,f)=>sum+f.size,0)===n.size));
+export function attachmentFiles(n){if(!isAttachment(n))throw Error("repoInvalid");return n.files||[{id:n.id,name:n.name,size:n.size,mime:n.mime}]}
+export function attachmentRows(data){return (data.nodes||[]).filter(isAttachment).map(n=>({id:n.id,name:n.name,size:n.size,mime:n.mime,kind:"attachment",...(n.files?{files:n.files.map(f=>({...f}))}:{})}))}
 // The preview and persisted deletion must reconnect the same children.
 export function withoutNode(graph,id){
  const target=graph.nodes.find(n=>n.id===id);
@@ -101,7 +113,7 @@ export function reconcile(rows,data){
  const old=new Map(data.nodes?.map(n=>[n.id,n])),root=rows[0].id;
  const nodes=rows.map(({id,...row},i)=>{
   const n=old.get(id);
-  return {id,parent:i?n?.parent||root:null,x:Number.isFinite(n?.x)?n.x:i*limits.gapX,y:Number.isFinite(n?.y)?n.y:i?limits.gapY:0,...(isAttachment({id,...row})?{kind:"attachment",name:row.name,size:row.size,mime:row.mime}:{})};
+  return {id,parent:i?n?.parent||root:null,x:Number.isFinite(n?.x)?n.x:i*limits.gapX,y:Number.isFinite(n?.y)?n.y:i?limits.gapY:0,...(isAttachment({id,...row})?{kind:"attachment",name:row.name,size:row.size,mime:row.mime,...(row.files?{files:row.files.map(f=>({...f}))}:{})}:{})};
  });
  const index=new Map(nodes.map(n=>[n.id,n])),valid=new Set([root]);
  for(const node of nodes){
@@ -109,7 +121,7 @@ export function reconcile(rows,data){
   const path=new Set();
   while(!valid.has(n.id)){
    path.add(n.id);
-   if(!index.has(n.parent)||isAttachment(index.get(n.parent))||path.has(n.parent)){n.parent=root;break}
+   if(!index.has(n.parent)||path.has(n.parent)){n.parent=root;break}
    n=index.get(n.parent);
   }
   for(const id of path)valid.add(id);

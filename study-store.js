@@ -3,7 +3,7 @@ import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from ".
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0135";
 import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0135";
 import {applyDirectoryChange} from "./table-directory-index.js?v=0135";
-import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,nodePosition} from "./study-model.js?v=0135";
+import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,attachmentFiles,nodePosition} from "./study-model.js?v=0135";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -17,7 +17,10 @@ async function metadata(dir,repo){
  let file;
  try{file=await dir.getFileHandle(C.file)}catch(e){if(e.name==="NotFoundError")return {};throw e}
  const data=await readJsonFile(file);
- if(data.version!==C.version||data.repo!==repo||!Array.isArray(data.nodes)||!Array.isArray(data.links))throw Error("repoInvalid");
+ if(![C.version,C.legacyVersion].includes(data.version)||data.repo!==repo||!Array.isArray(data.nodes)||!Array.isArray(data.links))throw Error("repoInvalid");
+ if(data.nodes.some(n=>n.kind==="attachment"&&!isAttachment(n)))throw Error("repoInvalid");
+ const ids=data.nodes.filter(isAttachment).flatMap(n=>attachmentFiles(n).map(f=>f.id));
+ if(new Set(ids).size!==ids.length)throw Error("repoInvalid");
  return data;
 }
 // Each live chat manifest is authoritative. The separate graph only stores
@@ -66,33 +69,48 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   });
   await patchDirectory(row.id,"create",created);
  }
- async function addAttachment(file,parent,onProgress){
-  check();if(!(file instanceof Blob)||!file.name)throw Error("repoInvalid");
-  const next=structuredClone(graph);
-  const id="att_"+crypto.randomUUID(),node={id,parent,kind:"attachment",name:file.name,size:file.size,mime:file.type||"application/octet-stream",...nodePosition(next.nodes,parent,true)};
-  await commit(next,async()=>{
-   const folder=await dir.getDirectoryHandle(C.attachments,{create:true});onProgress?.(1);
-   try{await writeStorageFile(folder,id,file);onProgress?.(2);next.nodes.push(node);rows.set(id,node)}
-   catch(e){try{await folder.removeEntry(id)}catch{}throw e}
-   return async()=>{rows.delete(id);await folder.removeEntry(id)};
-  });
+ function validateFiles(files){
+  if(!Array.isArray(files)||!files.length||files.length>C.attachmentFileMax||files.some(f=>!(f instanceof Blob)||!f.name||f.name.length>255||/[\\/\x00-\x1f]/.test(f.name)))throw Error("repoInvalid");
  }
- async function readAttachment(id){
-  check();const n=graph.nodes.find(n=>n.id===id);
-  if(!isAttachment(n))throw Error("repoInvalid");
+ function newRefs(files){return files.map(f=>({id:"att_"+crypto.randomUUID(),name:f.name,size:f.size,mime:f.type||"application/octet-stream"}))}
+ function titleValue(name,max=C.attachmentTitleMax){const value=String(name||"").trim();if(!value||value.length>max||/[\\/\x00-\x1f]/.test(value))throw Error("repoInvalid");return value}
+ async function writeRefs(files,refs,onProgress){
+  const folder=await dir.getDirectoryHandle(C.attachments,{create:true}),written=[];
+  const rollback=async()=>{for(const id of written)try{await folder.removeEntry(id)}catch{}};
+  onProgress?.(1);
+  try{for(let i=0;i<files.length;i++){check();written.push(refs[i].id);await writeStorageFile(folder,refs[i].id,files[i])}onProgress?.(2);return rollback}
+  catch(e){await rollback();throw e}
+ }
+ async function addAttachment(file,parent,onProgress,title){
+  check();const legacy=!Array.isArray(file),files=legacy?[file]:file;validateFiles(files);
+  const name=titleValue(legacy?file.name:title,legacy?255:C.attachmentTitleMax),next=structuredClone(graph),id="att_"+crypto.randomUUID(),refs=newRefs(files);
+  if(legacy)refs[0].id=id;
+  const node={id,parent,kind:"attachment",name,size:refs.reduce((n,f)=>n+f.size,0),mime:refs.length===1?refs[0].mime:"application/octet-stream",...(!legacy?{files:refs}:{}),...nodePosition(next.nodes,parent,true)};
+  await commit(next,async()=>{const rollback=await writeRefs(files,refs,onProgress);next.nodes.push(node);return rollback});rows.set(id,node);
+ }
+ async function appendAttachments(id,files){
+  check();validateFiles(files);const next=structuredClone(graph),n=next.nodes.find(x=>x.id===id),old=attachmentFiles(n);
+  if(old.length+files.length>C.attachmentFileMax)throw Error("studyAttachmentLimit");
+  const refs=newRefs(files);n.files=[...old,...refs];n.size=n.files.reduce((sum,f)=>sum+f.size,0);n.mime=n.files.length===1?n.files[0].mime:"application/octet-stream";
+  await commit(next,()=>writeRefs(files,refs));rows.set(id,n);return n;
+ }
+ async function readAttachment(id,fileId){
+  check();const n=graph.nodes.find(n=>n.id===id),refs=attachmentFiles(n);
+  const ref=fileId?refs.find(f=>f.id===fileId):refs.length===1?refs[0]:null;
+  if(!ref)throw Error("attachment_file_required");
   const folder=await dir.getDirectoryHandle(C.attachments);
-  const f=await (await folder.getFileHandle(id)).getFile();check();
-  if(f.size!==n.size)throw Error("repoInvalid");
-  return new File([f],n.name,{type:n.mime,lastModified:f.lastModified});
+  const f=await (await folder.getFileHandle(ref.id)).getFile();check();
+  if(f.size!==ref.size)throw Error("repoInvalid");
+  return new File([f],ref.name,{type:ref.mime,lastModified:f.lastModified});
  }
  async function remove(id,onProgress){
   if(id===row.id)throw Error("repoInvalid");
   const next=withoutNode(graph,id),target=graph.nodes.find(n=>n.id===id);
   if(isAttachment(target)){
-   const before={...graph};await commit(next);onProgress?.(1);
-   try{check();const folder=await dir.getDirectoryHandle(C.attachments);await folder.removeEntry(id);rows.delete(id);onProgress?.(2)}
-   catch(e){await commit(before);throw e}
-   return;
+   const refs=attachmentFiles(target);await commit(next);rows.delete(id);onProgress?.(1);
+   // Never restore metadata after partial physical deletion. Failed cleanup is reported, not hidden.
+   let cleanupFailed=0;try{check();const folder=await dir.getDirectoryHandle(C.attachments);for(const ref of refs){try{check();await folder.removeEntry(ref.id)}catch(e){if(e.name!=="NotFoundError")cleanupFailed++}}}catch(e){if(e.name!=="NotFoundError")cleanupFailed=refs.length}
+   onProgress?.(2);return {cleanupFailed};
   }
   // Publish the reversible change first. Failed deletion restores the graph.
   const before={...graph};
@@ -131,5 +149,5 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   graph=next;
   return true;
  }
- return {key,scope,rows,refresh,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,readAttachment};
+ return {key,scope,rows,refresh,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,readAttachment};
 }

@@ -187,7 +187,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    studyRow=row;
    if(document.body.dataset.page==="workspace")page("home");
    table.hide();
-   map=mountMap({store,t,record,editNode,deleteNode,active,list:listStudy,viewAttachment:(n,getFile)=>workspace.openStudyAttachment(n,getFile),
+   map=mountMap({store,t,record,editNode,deleteNode,active,list:listStudy,viewAttachment:(n,getFile,gallery)=>workspace.openStudyAttachment(n,getFile,gallery),
     fail:key=>{listStudy();status(key)},
     allowDelete:()=>{if(protectCloudDelete()){status("cloudManualRestricted");return false}return true},
     chat:(r,chainId)=>{
