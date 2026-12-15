@@ -1,10 +1,10 @@
-import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0138";
-import {CORE} from "./linkcore.js?v=0138";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0138";
-import {localPSWords} from "./local-ps-language.js?v=0138";
-import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0138";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0138";
-import {perf} from "./performance-monitor.js?v=0138";
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0139";
+import {CORE} from "./linkcore.js?v=0139";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0139";
+import {localPSWords} from "./local-ps-language.js?v=0139";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0139";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0139";
+import {perf} from "./performance-monitor.js?v=0139";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const {createLocalPairVault}=await import("./local-pair-vault.js?v="+CORE.version.replaceAll(".",""));
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
@@ -19,7 +19,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  const pairKey=u=>C.pairLegacyPrefix+encodeURIComponent(u);
  async function remember(){if(!owner||!paired)return;const u=owner,ok=await vault.save(u,{port:Number(port),token,deviceId:paired.deviceId});if(ok)try{localStorage.removeItem(pairKey(u))}catch{}record("storage","local_ps_pair_remember",{ok})}
  async function recalled(u){const saved=await vault.load(u);if(saved)return saved;try{const v=JSON.parse(localStorage.getItem(pairKey(u))||"null");if(v&&await vault.save(u,v)){localStorage.removeItem(pairKey(u));return v}}catch{}return null}
- function forgetPair(event){if(busy)return;void vault.remove(owner);try{localStorage.removeItem(pairKey(owner))}catch{}restoreKey="";void pathControl?.disconnect();track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
+ function forgetPair(event){if(busy)return;void vault.remove(owner);try{localStorage.removeItem(pairKey(owner))}catch{}restoreKey="";void pathControl?.disconnect();document.dispatchEvent(new Event("localagentoffline"));track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
  async function confirmForget(){const id=epoch;if(await confirmation.ask(tr("forgetConfirm"))&&active(id)&&!busy&&page===3&&paired)forgetPair(E.forget)}
  const button=(key,fn,cls="",disabled=false,icon=null)=>{const b=el("button",tr(key),cls);b.type="button";b.disabled=disabled;b.onclick=fn;if(icon)b.prepend(glyph(icon));return b};
  function track(event,ok=true){const c=beginInteraction(record,event);record("ui",event,{chainId:c.chainId,ok});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c)}

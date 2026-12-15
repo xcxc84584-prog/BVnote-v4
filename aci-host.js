@@ -1,8 +1,8 @@
-import {featureDenial} from "./feature-access.js?v=0138";
-import {CORE} from "./linkcore.js?v=0138";
-import {config as C,executeTask,encodeTaskResult,isMap} from "./aci.js?v=0138";
-import {loggedFetch} from "./journal.js?v=0138";
-import {repositoryStorageIdentity} from "./repositories.js?v=0138";
+import {featureDenial} from "./feature-access.js?v=0139";
+import {CORE} from "./linkcore.js?v=0139";
+import {config as C,executeTask,encodeTaskResult,isMap} from "./aci.js?v=0139";
+import {loggedFetch} from "./journal.js?v=0139";
+import {repositoryStorageIdentity} from "./repositories.js?v=0139";
 const labels={
  board:["任務看板","Task board","Tableau des tâches","タスクボード","Panel de tareas","कार्य बोर्ड"],
  join:["啟用協作","Enable collaboration","Activer la collaboration","連携を開始","Activar colaboración","सहयोग शुरू करें"],
@@ -37,7 +37,7 @@ const labels={
 };
 const word=k=>labels[k][CORE.languages.indexOf(document.documentElement.lang)]||labels[k][1];
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
-export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host}){
+export function installBoard({context,match,loginCredential,selectedAgentRepo,verifyAgentPath,t,record,host,localInstance=null}){
  const trigger=el("button"),dialog=el("dialog"),head=el("div"),title=el("h2"),close=el("button","×"),hint=el("p"),grant=el("select"),toggle=el("button"),list=el("div"),refresh=el("button"),status=el("p"),summary=el("small"),pages=el("div"),prev=el("button"),next=el("button"),pageLabel=el("span");
  trigger.type="button";trigger.id="wsAgentTaskBoard";dialog.className="aciBoard";head.className="dialogHead";head.append(title,close);
  const rematch=document.getElementById("wsAgentRematch"),actions=el("div");actions.className="wsAgentMatchActions";rematch.before(actions);actions.append(trigger,rematch);actions.parentElement.classList.add("wsAgentMatchRow");
@@ -47,6 +47,11 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  const matched=(c,m)=>!!c.user&&!!c.localRoot&&!!m&&!featureDenial("collaboration",c.accountAccess)&&selectedAgentRepo(c)?.ids.join("/")===m.path;
  const mapReady=(c,m)=>matched(c,m)&&c.study&&host.mapAvailable();
  const identity=(c,m)=>JSON.stringify([repositoryStorageIdentity(c.localRoot,c.user.sub),m.ids]);
+ const preferenceKey="cluster-note.aci.binding.v1";
+ function storedPreference(c,m){const instance=localInstance?.();if(!instance||!m||!c.user||!c.localRoot)return null;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const entry=all[identity(c,m)];if(entry?.instance!==instance)return null;return entry}catch{return null}}
+ function remember(c,m,id,mapOnly){const instance=localInstance?.();if(!instance)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");const next=Object.fromEntries(Object.entries(all).filter(([,v])=>v?.instance===instance));next[identity(c,m)]={instance,id,mapOnly};localStorage.setItem(preferenceKey,JSON.stringify(next))}catch{}}
+ function forget(c,m){if(!m||!c.user||!c.localRoot)return;try{const all=JSON.parse(localStorage.getItem(preferenceKey)||"{}");delete all[identity(c,m)];localStorage.setItem(preferenceKey,JSON.stringify(all))}catch{}}
+ function revoked(){preferred.clear();suppressed=match();try{localStorage.removeItem(preferenceKey)}catch{}stop()}
  const valid=s=>!!s&&s===session&&s.match===match()&&context().user===s.user&&context().localRoot===s.root&&!featureDenial("collaboration",context().accountAccess)&&
   (s.mapOnly?host.mapAvailable():host.enabled())&&selectedAgentRepo(context())?.ids.join("/")===s.match.path;
  function paint(){
@@ -251,7 +256,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
     const grants=(await eligible(c)).filter(g=>c.study||g.permissions.includes("write"));if(m!==match()||session)return;
     if(grants.length>1)grant.add(new Option(word("mapChoose"),""));
     for(const g of grants)grant.add(new Option(g.id.slice(0,8)+" · "+new Date(g.created_at).toLocaleString(),g.id));
-    const prior=preferred.get(identity(c,m));if(prior&&grants.some(g=>g.id===prior))grant.value=prior;
+    const prior=storedPreference(c,m)?.id||(!localInstance?preferred.get(identity(c,m)):null);if(prior&&grants.some(g=>g.id===prior))grant.value=prior;
    }
   }
   paint();
@@ -269,26 +274,27 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
    if(!g||!mapOnly&&!g.permissions.includes("write"))throw Error("grant_revoked");
    const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity(c,m)));
    if(ticket!==epoch||m!==match()||context().user!==c.user||context().localRoot!==c.localRoot||!matched(context(),m)||!(mapOnly?mapReady(context(),m):host.enabled()))return;
-   s={claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:id,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:!!c.study,mapOnly};
+   s={instance:localInstance?.()??null,claims:new Map(),modelBeat:null,client:crypto.randomUUID(),grant:id,scope:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join(""),root:c.localRoot,user:c.user,match:m,map:!!c.study,mapOnly};
    session=s;s.connecting=request(s,"connect");await s.connecting;
    if(ticket!==epoch||!valid(s))return;
-   if(explicit)preferred.set(identity(c,m),id);
+   if(explicit){preferred.set(identity(c,m),id);remember(c,m,id,mapOnly)}
    record("ui","aci.pair.ready",{ok:true,mapOnly});void poll(s);
   }catch(e){if(ticket===epoch){lastError=e.message;record("error","aci.pair.fail",{ok:false,code:e.message});if(s&&s===session)stop();if(mapOnly&&e.message==="host_busy")scheduleMap(C.offline)}}
   finally{loading=false;paint();if(ticket!==epoch&&match()!==m)scheduleMap()}
  }
  async function autoMap(){
-  const c=context(),m=match();if(autoChecking||session||loading||suppressed===m||!mapReady(c,m))return;autoChecking=true;
-  try{const grants=await eligible(c);if(m!==match()||session||loading||suppressed===m||!mapReady(context(),m))return;
-   const prior=preferred.get(identity(c,m)),id=grants.length===1?grants[0].id:grants.find(g=>g.id===prior)?.id;
-   if(id)await connect(c,m,id,true);else if(dialog.open)await update();
+  const c=context(),m=match();const saved=storedPreference(c,m),paid=!!saved&&!saved.mapOnly&&host.enabled();if(autoChecking||session||loading||suppressed===m||!(paid?matched(c,m):mapReady(c,m)))return;autoChecking=true;
+  try{const grants=await eligible(c);if(m!==match()||session||loading||suppressed===m||!(paid?matched(context(),m):mapReady(context(),m)))return;
+   const prior=saved?.id||(!localInstance?preferred.get(identity(c,m)):null),id=paid?grants.find(g=>g.id===prior&&g.permissions.includes("write"))?.id:grants.length===1?grants[0].id:grants.find(g=>g.id===prior)?.id;
+   if(saved&&!grants.some(g=>g.id===saved.id))forget(c,m);
+   if(id)await connect(c,m,id,!paid);else if(dialog.open)await update();
   }catch(e){lastError=e.message;paint()}finally{autoChecking=false;if(m!==match())scheduleMap()}
  }
  function scheduleMap(delay=0){clearTimeout(autoTimer);autoTimer=setTimeout(()=>void autoMap(),delay)}
- function syncMap(){if(session&&!valid(session))stop();if(!session)scheduleMap()}
+ function syncMap(){if(session?.instance&&localInstance&&localInstance()!==session.instance){revoked();return}if(session&&!valid(session))stop();if(!session)scheduleMap()}
  async function switchMode(mapOnly){
   const c=context(),m=match(),id=session?.grant||grant.value;if(loading||!id)return;
-  if(session?.mapOnly===mapOnly){suppressed=mapOnly?m:null;stop();if(!mapOnly)scheduleMap();else void update().catch(()=>paint());return}
+  if(session?.mapOnly===mapOnly){forget(c,m);preferred.delete(identity(c,m));suppressed=m;stop();if(!mapOnly)scheduleMap();else void update().catch(()=>paint());return}
   if(!mapOnly&&!host.enabled())return;
   if(session){if(!host.idle()||session.beat||session.claims.size){lastError="host_busy";paint();return}stop()}
   suppressed=null;await connect(c,m,id,mapOnly,true);
@@ -296,6 +302,7 @@ export function installBoard({context,match,loginCredential,selectedAgentRepo,ve
  toggle.onclick=()=>void switchMode(false);
  mapJoin.onclick=()=>void switchMode(true);
  grant.onchange=()=>paint();
+ document.addEventListener("localagentoffline",revoked);
  for(const event of ["agentmainrepochange","agentchatmatchchange","agentrepositorysync","featureaccesschange","aiagentchange"])document.addEventListener(event,syncMap);
  prev.onclick=()=>{cursor=Math.max(0,cursor-C.page);void update().catch(stop)};
  next.onclick=()=>{if(cursor+C.page<total){cursor+=C.page;void update().catch(stop)}};

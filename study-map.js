@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0138";
-import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition,contextMenuPosition} from "./study-model.js?v=0138";
-import {fileIcon} from "./workspace.js?v=0138";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0138";
+import {CORE} from "./linkcore.js?v=0139";
+import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition,contextMenuPosition} from "./study-model.js?v=0139";
+import {fileIcon} from "./workspace.js?v=0139";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0139";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -252,7 +252,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function modal(title,rawTitle=false){
   const d=element("dialog","studyAttachmentDialog"),head=element("div","dialogHead"),h=element("h2");
   if(rawTitle)h.textContent=title;else localize(h,title);h.id="studyAttachmentTitle-"+crypto.randomUUID();d.setAttribute("aria-labelledby",h.id);head.append(h);d.append(head);
-  for(const [key,value] of [["dialog-width",C.attachmentDialogWidthPx+"px"],["list-height",C.attachmentListHeightVh+"dvh"],["input-height",C.attachmentInputHeightPx+"px"],["input-radius",C.attachmentInputRadiusPx+"px"],["remove-size",C.attachmentRemoveSizePx+"px"],["action-gap",C.attachmentActionGapPx+"px"]])d.style.setProperty("--study-attachment-"+key,value);
+  for(const [key,value] of [["dialog-width",C.attachmentDialogWidthPx+"px"],["list-height",C.attachmentListHeightVh+"dvh"],["input-height",C.attachmentInputHeightPx+"px"],["input-radius",C.attachmentInputRadiusPx+"px"],["remove-size",C.attachmentRemoveSizePx+"px"],["selection-size",C.attachmentSelectionSizePx+"px"],["selection-radius",C.attachmentSelectionRadiusPx+"px"],["action-gap",C.attachmentActionGapPx+"px"]])d.style.setProperty("--study-attachment-"+key,value);
   d.addEventListener("cancel",e=>{if(d.dataset.pending)e.preventDefault()});d.addEventListener("close",()=>{attachmentDialogs.delete(d);d.remove()},{once:true});attachmentDialogs.add(d);document.body.append(d);return {d,h};
  }
  function notice(message){const {d}=modal(message);const b=localize(element("button"),"close");b.onclick=()=>d.close();d.append(b);d.showModal()}
@@ -288,11 +288,11 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    const refs=attachmentFiles(n);list.querySelector(".studyAttachmentMore")?.remove();
    for(const ref of refs.slice(painted,limit)){
     const b=element("button","studyAttachmentFile");b.type="button";b.dataset.fileId=ref.id;const row=fileRow(ref);
-    if(removing){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent=selected.has(ref.id)?"✓":"";row.prepend(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
+    if(removing){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent="×";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
     b.append(row);b.disabled=guarded()||busy;
     b.onclick=()=>{if(blocked())return;if(!removing){void attachmentAction(n,download,ref);return}
      if(selected.has(ref.id))selected.delete(ref.id);else{if(selected.size>=refs.length-1){localize(error,"studyKeepFile");error.hidden=false;return}selected.add(ref.id)}
-     error.hidden=true;b.setAttribute("aria-checked",String(selected.has(ref.id)));row.firstChild.textContent=selected.has(ref.id)?"✓":"";controls();
+     error.hidden=true;b.setAttribute("aria-checked",String(selected.has(ref.id)));row.lastElementChild.dataset.selected=String(selected.has(ref.id));controls();
     };list.append(b);
    }
    painted=Math.min(limit,refs.length);

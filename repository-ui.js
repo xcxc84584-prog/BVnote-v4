@@ -1,23 +1,23 @@
-import {directoryView} from "./unified-directory.js?v=0138";
+import {directoryView} from "./unified-directory.js?v=0139";
 export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
  for(const node of [back,root,agent,add,settings])header.append(node);
 }
-import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0138";
-import {readNavigation,writeNavigation} from "./navigation-state.js?v=0138";
-import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0138";
-import {performanceController} from "./performance-controller.js?v=0138";
-import {perf} from "./performance-monitor.js?v=0138";
-import {PriorityScheduler} from "./priority-scheduler.js?v=0138";
-import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0138";
-import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0138";
-import {CORE} from "./linkcore.js?v=0138";
-import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0138";
-import {errorCode} from "./task-scheduler.js?v=0138";
-import {initTableDirectory} from "./table-directory-ui.js?v=0138";
-import {directoryNode,directoryPage,invalidateDirectory,directoryRootMatches} from "./table-directory-index.js?v=0138";
-import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories} from "./repositories.js?v=0138";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0138";
+import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0139";
+import {readNavigation,writeNavigation} from "./navigation-state.js?v=0139";
+import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0139";
+import {performanceController} from "./performance-controller.js?v=0139";
+import {perf} from "./performance-monitor.js?v=0139";
+import {PriorityScheduler} from "./priority-scheduler.js?v=0139";
+import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0139";
+import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0139";
+import {CORE} from "./linkcore.js?v=0139";
+import {listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex} from "./repositories.js?v=0139";
+import {errorCode} from "./task-scheduler.js?v=0139";
+import {initTableDirectory} from "./table-directory-ui.js?v=0139";
+import {directoryNode,directoryPage,invalidateDirectory,directoryRootMatches} from "./table-directory-index.js?v=0139";
+import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories} from "./repositories.js?v=0139";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0139";
 export function initRepositories({t,page,record,context:baseContext,authorizeStudy,status,repoAttention,agentStorage,getLocalWorkspace=()=>null,protectCloudDelete=()=>false}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false,moveCompletion=null;
@@ -67,11 +67,11 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function openTableChat(row){if(mapRow(row))return enterMap(row);if(study)return openMap(row);if(navBusy()||table.busy||table.management||!tableMode)return;const chain=beginInteraction(record,tableCfg.events.open),token=generation;let outcome="error";navigating=true;const loading=createAppLoadingScreen(t);loading.update(0,"studyStageVerify");loading.show();try{const target=await tableScope();if(token!==generation||!tableMode)return;scope=target.frames.length?target.current:null;parents=target.frames;rows=[row];selected=row.id;record("ui",tableCfg.events.open,{chainId:chain.chainId,depth:parents.length});loading.destroy();page("workspace");outcome="complete"}catch(e){record("error",tableCfg.events.open,{chainId:chain.chainId,code:errorCode(e)});status("failed")}finally{loading.destroy();navigating=false;finishInteraction(record,chain,outcome)}}
  async function toggleDirectory(target=!tableMode){if(study)return;if(navBusy()||table.busy||table.management||!loaded||mode||document.body.dataset.page!=="home"||target===tableMode)return false;const {root,user}=context();if(!root||!user)return false;const identity=repositoryStorageIdentity(root,user.sub),chain=beginInteraction(record,tableCfg.events.toggle);let outcome="error";navigating=true;try{if(target){const savedPath=parents.map(p=>({id:p.row.id,name:p.row.name}));tableMode=true;clearCardDirectory();scope=null;parents=[];selected=null;$("repoSearch").value="";render();if(!await table.bind(identity,savedPath)){tableMode=false;table.reset();await loadScope(root,user.sub);return false}}else{const path=table.path;tableMode=false;table.reset();restoreExpanded(identity);scope=null;parents=[];selected=null;let current=root;for(const part of path){const siblings=await listRepositories(current,user.sub,false,{readOnly:true}),row=siblings.find(x=>x.id===part.id);if(!row)break;const next=await childRepositoryScope(current,user.sub,row.id);parents.push({scope:parents.length?current:null,row,rows:siblings,search:"",y:0});current=next}scope=parents.length?current:null;await loadScope(current,user.sub)}saveTablePreference(identity);outcome="complete";record("ui",tableCfg.events.toggle,{chainId:chain.chainId,mode:tableMode?"table":"card"});return true}catch(e){record("error",tableCfg.events.toggle,{chainId:chain.chainId,code:errorCode(e)});status("failed");return false}finally{navigating=false;render();finishInteraction(record,chain,outcome)}}
  let packCreate=null;
- const workspace=initWorkspace({t,record,installBoard:agentStorage.installBoard,mapAvailable:()=>!!(map||parkedMap)&&!!studyRow&&baseContext().mapAllowed,mapIdle:()=>!(map||parkedMap)||!!(map||parkedMap).externalReady,mapCommand:async(name,args,valid,append,invalidate)=>{
+ const workspace=initWorkspace({t,record,globalPsLogContext:()=>agentStorage.globalPsLogContext?.(),installBoard:agentStorage.installBoard,mapAvailable:()=>!!(map||parkedMap)&&!!studyRow&&baseContext().mapAllowed,mapIdle:()=>!(map||parkedMap)||!!(map||parkedMap).externalReady,mapCommand:async(name,args,valid,append,invalidate)=>{
   const target=map||parkedMap,root=study,owner=baseContext().user?.sub,current=parkedMap?selected:null;
   const live=()=>valid()&&!!target&&target===(map||parkedMap)&&study===root&&baseContext().mapAllowed&&(parkedMap?selected:null)===current;
   if(!live()||target.busy||protectCloudDelete()&&name==="map_delete_node")throw Error("unavailable");
-  const {mapCommand}=await import("./map-agent.js?v=0138");
+  const {mapCommand}=await import("./map-agent.js?v=0139");
   return target.external(async store=>{
    const started=performance.now();await store.refresh(live);
    record("storage","learning.map.agent_refresh",{operation:name,ok:live(),durationMs:Math.round(performance.now()-started)});
@@ -79,6 +79,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    return mapCommand({store,root,owner,current,valid:live,append,invalidate},name,args);
   });
  },aiConfig:agentStorage.aiConfig,workspaceContext:()=>agentStorage.workspaceContext(),onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!study&&(!parents.length||cfg.allowNestedSubRepositories),onPackCreate:openPackCreate});
+ document.addEventListener("openglobalpslog",()=>workspace.openPsLog());
  const makeNav=(id,key,path,fn)=>{const b=document.createElement("button");b.id=id;b.type="button";b.className="iconButton";b.hidden=true;b.dataset.label=key;b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';b.onclick=fn;$("settings").before(b);return b};
  let nodeForm=null,nodeDelete=null;
  function editNode({key,row,scope:target,submit}){
@@ -132,10 +133,10 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   navigating=true;const progress=operationProgress(t,record,"studyList",["studyStageVerifyRepo","studyStageRepo","studyStageView"]);let ok=false;
   try{
    if(!await authorizeStudy(user.sub)||token!==generation)return;
-   const {studyRoot}=await import("./study-store.js?v=0138");
+   const {studyRoot}=await import("./study-store.js?v=0139");
    progress.update(1);const next=await studyRoot(root,user.sub);
    if(token!==generation||baseContext().root!==root||!baseContext().mapAllowed)return;
-   study=next;void import("./study-map.js?v=0138").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
+   study=next;void import("./study-map.js?v=0139").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
    progress.update(2);await load(study,user.sub);ok=loaded;
    record("ui","learning.repo.list",{chainId:crypto.randomUUID(),ok:loaded});
   }catch{status("failed");record("error","learning.repo.list",{ok:false})}
@@ -178,7 +179,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   navigating=true;
   try{
    const began=performance.now(),preload=view?.maps===root?boundedIndexRead(directoryPage(repositoryStorageIdentity(view.root,user.sub),row.id,0,cfg.explorer.indexMaxRows)).then(p=>p&&p.total===p.rows.length?p.rows:null):Promise.resolve(null);
-   const [{studyStore},{mountMap},cachedChildren]=await Promise.all([import("./study-store.js?v=0138"),import("./study-map.js?v=0138"),preload]);
+   const [{studyStore},{mountMap},cachedChildren]=await Promise.all([import("./study-store.js?v=0139"),import("./study-map.js?v=0139"),preload]);
    progress.update(1);
    const store=await studyStore(root,user.sub,row,active,progress.update,cachedChildren);
    record("storage","learning.map.directory_preload",{cacheHit:!!cachedChildren,count:cachedChildren?.length||0,durationMs:Math.round(performance.now()-began)});
@@ -367,7 +368,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  }
  if(!wasEditing&&!type.hidden&&typeValue===T.map){
   if(!baseContext().mapAllowed||scope||parents.length||study||!await authorizeStudy(user.sub)||token!==generation)throw Error("mismatch");
-  const {studyRoot}=await import("./study-store.js?v=0138"),base=baseContext().root;
+  const {studyRoot}=await import("./study-store.js?v=0139"),base=baseContext().root;
   const target=await studyRoot(base,user.sub);
   if(token!==generation||baseContext().root!==base||!baseContext().mapAllowed)throw Error("mismatch");
   progress=operationProgress(t,record,"studyMapOpening",["studyStageVerifyRepo","studyStageRepo","studyStageMapData","studyStageView"]);

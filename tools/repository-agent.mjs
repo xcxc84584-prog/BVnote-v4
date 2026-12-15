@@ -17,8 +17,8 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
  async function execute(name,args,actor){
   const start=performance.now(),trace=randomUUID();let ok=false,bytes=0;
   try{
-   const internalAudit=actor?.internal&&["repo_ps_record","repo_ps_probe"].includes(name);
-   const schema=internalAudit?{...(name==="repo_ps_record"?{record:{type:"string"}}:{}),root:{type:"string"},path:{type:"string"}}:S.schemas[name];if((!Object.hasOwn(S.schemas,name)&&!internalAudit)||!schema||!args||typeof args!=="object"||Array.isArray(args)||(S.required[name]||(name==="repo_ps_probe"?["root","path"]:["record"])).some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
+   const internalAudit=actor?.internal&&["repo_ps_record","repo_ps_probe","repo_ps_location"].includes(name);
+   const schema=internalAudit?{...(name==="repo_ps_record"?{record:{type:"string"}}:{}),root:{type:"string"},path:{type:"string"}}:S.schemas[name];if((!Object.hasOwn(S.schemas,name)&&!internalAudit)||!schema||!args||typeof args!=="object"||Array.isArray(args)||(S.required[name]||(name==="repo_ps_location"?["path"]:name==="repo_ps_probe"?["root","path"]:["record"])).some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema,k)||(schema[k].type==="integer"?!Number.isSafeInteger(args[k]):typeof args[k]!==schema[k].type)))throw fail("invalid_arguments");
    const context=binding();if(!context?.owner||!uuid(context.marker)||!actor?.name||actor.owner&&actor.owner!==context.owner||actor.valid&&!actor.valid())throw fail("local_repository_not_bound");
    const guard=()=>{const b=binding();if(!b||b.owner!==context.owner||b.scope!==context.scope||b.marker!==context.marker||b.mainRepository!==context.mainRepository&&!(name==="repo_ps_record"&&actor.internal&&actor.auditPath===args.path)||actor.valid&&!actor.valid())throw fail("scope_expired")};
    async function discoverRoot(){
@@ -57,7 +57,7 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
    const readJson=async p=>{let offset=0,size=null,version=null;const chunks=[];do{const r=await call("fs_read",p,{offset,length:A.ai.readBytes,encoding:"base64"});if(r.size>A.ai.jsonBytes||size!==null&&(r.size!==size||r.version!==version))throw fail("file_changed");size=r.size;version=r.version;chunks.push(Buffer.from(r.content,"base64"));if(r.next!==null&&r.next<=offset)throw fail("invalid_range");offset=r.next}while(offset!==null);const data=Buffer.concat(chunks);if(data.length!==size)throw fail("invalid_entry");return {value:JSON.parse(data.toString("utf8")),version}};
    const [{value:marker},{value:manifest}]=await readBatch([path.win32.join(root,S.markerFile),path.win32.join(root,CORE.storage.manifest)],readJson);
    if(marker.marker!==context.marker||marker.owner!==context.owner||manifest.owner!==context.owner||manifest.schema!==CORE.schema)throw fail("outside_scope");
-   let current=root;for(const id of ids){current=path.win32.join(current,R.directory,id);let m;try{m=(await readJson(path.win32.join(current,R.manifest))).value}catch(e){if(e.code==="ENOENT"&&internalAudit)throw fail("repository_not_found");throw e}if(m.id!==id||m.owner!==context.owner||m.schema!==R.schema)throw fail("owner_mismatch")}
+   let current=root,lastManifest=null;for(const id of ids){current=path.win32.join(current,R.directory,id);let m;try{m=(await readJson(path.win32.join(current,R.manifest))).value}catch(e){if(e.code==="ENOENT"&&internalAudit)throw fail("repository_not_found");throw e}if(m.id!==id||m.owner!==context.owner||m.schema!==R.schema)throw fail("owner_mismatch");lastManifest=m}
    if(name!=="repo_list"&&!ids.length)throw fail("repository_required");
    const entries=path.win32.join(repo,W.entries),files=path.win32.join(repo,R.files);
    const entryPath=id=>{if(!uuid(id))throw fail("invalid_id");return path.win32.join(entries,id+".json")};
@@ -93,6 +93,7 @@ export function createRepositoryAgent({fs,binding,loadPolicy=()=>({enabled:false
       transfers.delete(args.session);result={id:row.id,role:row.role,agentName:row.agentName,kind:row.kind,createdAt:row.createdAt,size:row.size,done:true};try{await dirty()}catch{result.indexRefreshRequired=true}
      }else throw fail("invalid_operation");
     }
+   }else if(name==="repo_ps_location"){if(!actor.internal||actor.auditPath!==args.path||!lastManifest)throw fail("forbidden");result={name:String(lastManifest.name||"").slice(0,R.nameMax)||null};
    }else if(name==="repo_ps_probe"){
     if(!actor.internal||actor.auditPath!==args.path)throw fail("forbidden");
     const logDir=path.win32.join(repo,W.psLog.directory),target=path.win32.join(logDir,"0-00000000-0000-4000-8000-000000000000.json");

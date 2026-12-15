@@ -1,7 +1,7 @@
 // Single-port Windows pairing, user control and scoped file gateway.
 import {createServer} from "node:http";
-import {createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
-import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,renameSync,watch} from "node:fs";
+import {createHmac,createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
+import {readFileSync,writeFileSync,unlinkSync,existsSync,lstatSync,renameSync,readdirSync,watch} from "node:fs";
 import {readdir,lstat} from "node:fs/promises";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {dirname,join,resolve,win32} from "node:path";
@@ -43,7 +43,7 @@ export function makePsRecord(t,encoding,limit=8192){
 }
 // Local state is metadata only. Never persist executable scripts, bearer tokens or captured output.
 export function localMetadataStore(dir,name,{record=()=>{},maxBytes=4194304,strict=false}={}){
- if(!/^[a-z-]+\.json$/.test(name))throw Error("invalid_metadata_name");const file=join(dir,name);
+ if(!/^[a-z0-9-]+\.json$/.test(name))throw Error("invalid_metadata_name");const file=join(dir,name);
  function inspect(){if(!existsSync(file))return false;const s=lstatSync(file);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.size>maxBytes)throw Error("invalid_metadata_file");return true}
  return {load(){try{return inspect()?JSON.parse(readFileSync(file,"utf8")):null}catch{record({event:"local_metadata_read",ok:false});if(strict)throw Error("audit_store_unavailable");return null}},save(value){let tmp=null;try{const text=JSON.stringify(value);if(Buffer.byteLength(text)>maxBytes)throw Error("metadata_too_large");inspect();tmp=join(dir,".cluster-state-"+randomUUID()+".tmp");writeFileSync(tmp,text,{flag:"wx",mode:0o600,flush:true});renameSync(tmp,file);return true}catch{if(tmp)try{unlinkSync(tmp)}catch{}record({event:"local_metadata_write",ok:false});return false}}};
 }
@@ -62,6 +62,22 @@ export function createLocalPsAudit({store,record=()=>{}}){
   if(!store.save(v))throw fail("audit_store_unavailable");
   record({event:"ps_local_audit",trace:log.id,ok:true,state:log.state});
  }};
+}
+// Account-isolated, per-record global audit. No repository/chat path is used as authority.
+export function createGlobalPsAudit({dir,record=()=>{},pageSize=40}){
+ const fail=code=>Object.assign(Error(code),{code}),uuid=id=>typeof id==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+ const prefix=owner=>{if(typeof owner!=="string"||!owner)throw fail("scope_expired");return "ps-log-"+createHash("sha256").update(owner).digest("hex")+"-"};
+ const name=(owner,stamp,id)=>prefix(owner)+stamp+"-"+id+".json";
+ const store=file=>localMetadataStore(dir,file,{record,strict:true});
+ function entries(owner){const p=prefix(owner);return readdirSync(dir).filter(n=>n.startsWith(p)&&/^\d+-[a-f0-9-]{36}\.json$/i.test(n.slice(p.length))).map(file=>{const suffix=file.slice(p.length);return {file,id:suffix.slice(suffix.indexOf("-")+1,-5),stamp:Number(suffix.split("-")[0])}}).filter(x=>uuid(x.id)&&Number.isSafeInteger(x.stamp)).sort((a,b)=>b.stamp-a.stamp||b.id.localeCompare(a.id))}
+ function read(owner,entry){const v=store(entry.file).load();if(!v||v.owner!==owner||v.row?.id!==entry.id||v.row.psRecord?.id!==entry.id||v.row.psRecord?.type!=="powershell"||!Array.isArray(v.row.psRecord.streams))throw fail("invalid_ps_record");return v}
+ return {ready(){try{const s=lstatSync(dir);return s.isDirectory()&&!s.isSymbolicLink()}catch{return false}},
+ write(log,audit){if(!audit?.owner||!audit.identity||!uuid(log.id))throw fail("invalid_ps_record");if(["queued","running"].includes(log.state)&&!audit.valid())throw fail("scope_expired");const stamp=log.submitted??log.started;if(!Number.isSafeInteger(stamp)||stamp<0)throw fail("invalid_ps_record");const file=name(audit.owner,stamp,log.id),db=store(file),prior=db.load();
+ if(prior&&(prior.owner!==audit.owner||prior.identity!==audit.identity||prior.row?.id!==log.id))throw fail("audit_identity_conflict");if(prior&&!["queued","running"].includes(prior.row.psRecord.state))throw fail("audit_state_conflict");
+ const safe={...log,executionLocation:audit.executionLocation??null,streams:log.streams.map(({rawBase64,...stream})=>stream)};const row={id:log.id,agentName:audit.agentName,createdAt:new Date(stamp).toISOString(),psRecord:safe};if(!db.save({owner:audit.owner,identity:audit.identity,row}))throw fail("audit_store_unavailable");record({event:"ps_global_audit",trace:log.id,ok:true,state:log.state})},
+ list(owner,{offset=0,limit=pageSize}={}){if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>pageSize)throw fail("invalid_arguments");const all=entries(owner),items=all.slice(offset,offset+limit).map(e=>read(owner,e).row);return {items,total:all.length,next:offset+items.length<all.length?offset+items.length:null}},
+ remove(owner,id){if(!uuid(id))throw fail("invalid_arguments");const matches=entries(owner).filter(e=>e.id===id);for(const entry of matches){const v=read(owner,entry);if(["queued","running","stopping"].includes(v.row.psRecord.state))throw fail("ps_log_active");unlinkSync(join(dir,entry.file))}return {ok:true}}
+ };
 }
 export function selectPsEngine({env=process.env,run=spawnSync,cwd,timeout=3000}={}){
  const candidates=[join(env.SystemRoot||"C:\\Windows","System32","WindowsPowerShell","v1.0","powershell.exe"),...(env.ProgramFiles?[join(env.ProgramFiles,"PowerShell","7","pwsh.exe")]:[])];
@@ -258,7 +274,7 @@ async function main(){
   try{unlinkSync(stop)}catch{}
   const {ps,version:psVersion}=selectPsEngine({cwd:dir,timeout:C.timeoutMs});
   let engineChecked=0,engineOk=true;const engineReady=()=>{const now=Date.now();if(now-engineChecked<5000)return engineOk;engineChecked=now;try{const result=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","exit 0"],{cwd:dir,timeout:3000,windowsHide:true});engineOk=result.status===0}catch{engineOk=false}return engineOk};
-  const token=loadLocalPairToken({dir,config:C,ps}),deviceId=cfg.deviceId;
+  const token=loadLocalPairToken({dir,config:C,ps}),deviceId=cfg.deviceId,processInstance=randomUUID();
   const record=e=>process.stderr.write(JSON.stringify(e)+"\n");
   let control=null,api=null,operationToken=null,executionReady=()=>false,remote=null,remoteControl=null;
   if(C.managedModules===true){
@@ -267,7 +283,7 @@ async function main(){
    const {CORE}=await import("./linkcore.js");
    const {hasFullPowerShellGrant,normalizePath}=await import("./agent-permission-policy.js");
    let bound=null,rootBinding=null,boundOwner=null;
-   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);if(b.transferSettings)transferPolicy.sync(b.owner,b.transferSettings);bound=candidate;boundOwner=b.owner;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return {...result,mainRepository:rootBinding?.mainRepository??null}}const result=bound.sync(b);if(b.transferSettings)transferPolicy.sync(b.owner,b.transferSettings);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return {...result,mainRepository:rootBinding?.mainRepository??null}},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null;boundOwner=null}};
+   control={maxBodyBytes:CORE.agentAPI.permissionPolicy.maxBodyBytes,sync(b){if(!bound){if(typeof b.owner!=="string"||typeof b.scope!=="string")throw Error("invalid_context");const candidate=createPathControl({owner:b.owner,scope:b.scope,record});const result=candidate.sync(b);if(b.transferSettings)transferPolicy.sync(b.owner,b.transferSettings);bound=candidate;boundOwner=b.owner;rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return {...result,mainRepository:rootBinding?.mainRepository??null,processInstance}}const result=bound.sync(b);if(b.transferSettings)transferPolicy.sync(b.owner,b.transferSettings);rootBinding=typeof b.rootMarker==="string"?{owner:b.owner,scope:b.scope,marker:b.rootMarker,rootName:b.rootName,mainRepository:typeof b.mainRepository==="string"?b.mainRepository:null}:null;return {...result,mainRepository:rootBinding?.mainRepository??null,processInstance}},list:()=>bound?.list()||[],decide:(id,ok)=>bound?.decide(id,ok)||false,disconnect(){bound?.disconnect();bound=null;rootBinding=null;boundOwner=null}};
    const envStore=localMetadataStore(dir,"ctl-environments.json",{record}),psStore=localMetadataStore(dir,"ctl-ps-state.json",{record});
    const {createTransferPolicy}=await import("./tools/path-upload.mjs");
    const transferPolicy=createTransferPolicy({store:localMetadataStore(dir,"ctl-transfer-settings.json",{record}),record});
@@ -279,7 +295,14 @@ async function main(){
    const nativePty=await inspectNativePty();record({event:"workspace_pty_probe",ok:!!nativePty.pty,reason:nativePty.reason});const terminals=createWorkspaceTerminals({pty:nativePty.pty,ps,authorized:actor=>!!actor&&bound===actor&&hasFullPowerShellGrant(actor.loadPolicy()),record});
    const wsError=code=>Object.assign(Error(code),{code});
    const watchWaiters=new Set();const notifyWatch=()=>{for(const fn of [...watchWaiters])fn()};
-   async function createChatAudit(expected,agentName,guard,required=true){const initial=rootBinding,controller=bound;if(!initial?.mainRepository||expected&&initial.mainRepository!==expected)throw wsError("chat_not_matched");const valid=()=>{try{guard();return bound===controller&&rootBinding?.marker===initial.marker&&rootBinding?.owner===initial.owner&&rootBinding?.scope===initial.scope}catch{return false}};const actor={owner:initial.owner,name:agentName,internal:true,auditPath:initial.mainRepository,valid};const ctx=await repositoryAgent.call("repo_context",{},actor);if(!valid())throw wsError("scope_expired");if(ctx.path!==initial.mainRepository)throw wsError("chat_not_matched");if(!ctx.root)throw wsError("explicit_root_path_required");await repositoryAgent.call("repo_ps_probe",{root:ctx.root,path:ctx.path},actor);if(!valid())throw wsError("scope_expired");return {root:ctx.root,path:ctx.path,actor,valid,required,destination:"repository"}}
+   async function executionLocation(guard){
+    const initial=rootBinding;if(!initial?.mainRepository)return null;
+    try{guard();const actor={owner:initial.owner,name:"Local Agent",internal:true,auditPath:initial.mainRepository,valid:()=>{try{guard();return rootBinding===initial||rootBinding?.marker===initial.marker&&rootBinding?.mainRepository===initial.mainRepository}catch{return false}}};const result=await repositoryAgent.call("repo_ps_location",{path:initial.mainRepository},actor);guard();return typeof result.name==="string"?result.name:null}catch(e){record({event:"ps_location_unavailable",ok:false,reason:e.code||"binding_unverified"});return null}
+   }
+   async function globalAuditContext(agentName,identity,guard){
+    guard();const owner=boundOwner,controller=bound;if(!owner||!globalAudit.ready())throw wsError("audit_store_unavailable");const location=await executionLocation(guard);guard();
+    return {required:true,destination:"global",owner,identity,agentName,executionLocation:location,valid:()=>{try{guard();return bound===controller&&boundOwner===owner}catch{return false}}};
+   }
 
    const privatePath=normalizePath(dir).toLowerCase();function checkedWorkspacePath(input){const p=normalizePath(input),k=p.toLowerCase();if(k===privatePath||k.startsWith(privatePath+"\\")||p==="ALL")throw wsError("protected_path");return p}
    async function stopRoot(rootId){const r=workspaceRoots.get(rootId);if(!r)return;if(r.closing)return r.closing;r.closing=(async()=>{await terminals.closeRoot(rootId);r.watcher?.close();workspaceRoots.delete(rootId);notifyWatch()})();try{await r.closing}finally{r.closing=null}}
@@ -298,6 +321,8 @@ async function main(){
     if(operation==="transfer.settings.status"){if(Object.keys(args).length)throw wsError("invalid_arguments");return transferPolicy.status()}
     if(operation==="transfer.settings.configure")return transferPolicy.configure(args);
     if(operation==="transfer.settings.sync")return transferPolicy.sync(boundOwner,args);
+    if(operation==="ps.audit.list"){if(Object.keys(args).some(k=>!["offset","limit"].includes(k)))throw wsError("invalid_arguments");return globalAudit.list(boundOwner,args)}
+    if(operation==="ps.audit.delete"){if(Object.keys(args).length!==1)return Promise.reject(wsError("invalid_arguments"));return globalAudit.remove(boundOwner,args.id)}
     if(operation==="ps.scheduler.status"){if(Object.keys(args).length)throw wsError("invalid_arguments");return psTasks.stats()}
     if(operation==="ps.scheduler.configure"){if(Object.keys(args).length!==1)throw wsError("invalid_arguments");return psTasks.configure(args.capacity)}
     if(operation==="root.changes"){
@@ -307,12 +332,10 @@ async function main(){
      guard();const info=rootStatus(actor),roots=info.filter(r=>cursors.has(r.rootId)).map(r=>({...r,...workspaceChangesSince(workspaceRoots.get(r.rootId),cursors.get(r.rootId))}));return {deviceId,authorized:true,terminalReady:terminals.available,terminalReason:nativePty.reason,roots};
     }
     if(operation.startsWith("chat.ps_")&&Object.values(WS.methods).includes(operation)){
-     const {chatPath,...params}=args;if(typeof chatPath!=="string"||!chatPath||rootBinding?.mainRepository!==chatPath)throw wsError("chat_not_matched");const name=operation.slice(5);
+     const {chatPath:ignored,...params}=args,name=operation.slice(5),identity="user:"+boundOwner;
      if(name==="ps_status")return psTasks.call(name,params);
-     if(["ps_session_list","ps_session_close","ps_history"].includes(name))return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
-     if(name==="ps_execute"){const audit=await createChatAudit(chatPath,CORE.agentAPI.ai.model,guard);guard();return psTasks.call(name,params,{audit,actor:"chat:"+boundOwner+":"+chatPath})}
-     // The scheduler owns the actor binding, including checkpointed history. Do not depend on a volatile per-chat task map.
-     return psTasks.call(name,params,{actor:"chat:"+boundOwner+":"+chatPath});
+     if(name==="ps_execute"){const audit=await globalAuditContext(CORE.agentAPI.ai.model,identity,guard);guard();return psTasks.call(name,params,{audit,actor:identity})}
+     return psTasks.call(name,params,{actor:identity});
     }
     if(operation==="root.locations"){
      const candidates=[homedir(),...WS.explorer.driveLetters.split("").map(c=>c+":\\")],locations=[];
@@ -363,12 +386,12 @@ async function main(){
    const {createRepositoryAgent}=await import("./tools/repository-agent.mjs");
    const repositoryAgent=createRepositoryAgent({fs:coreAPI,transferPolicy,rootStore:localMetadataStore(dir,"ctl-repository-root.json",{record}),resolveRoot:async(c,{guard})=>{if(!hasFullPowerShellGrant(bound?.loadPolicy()))return [];let stdout="";try{({stdout}=await promisify(execFile)(ps,["-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2 OR DriveType=3' | Sort-Object DriveType | ForEach-Object { $_.DeviceID }"],{encoding:"utf8",timeout:CORE.agentAPI.permissionPolicy.timeoutMs,windowsHide:true}))}catch{}guard();const drives=stdout.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^[A-Z]:$/i.test(s)).map(s=>s+"\\");return discoverNamedRepositoryRoots(c.rootName,{seeds:[...drives,process.env.USERPROFILE].filter(Boolean),guard,authorized:()=>hasFullPowerShellGrant(bound?.loadPolicy()),maxDepth:CORE.agentAPI.ai.depthMax,maxVisits:CORE.agentAPI.ai.scanMax,timeoutMs:CORE.agentAPI.permissionPolicy.timeoutMs})},binding:()=>bound?.loadPolicy().enabled?rootBinding:null,loadPolicy:()=>bound?.loadPolicy()||{enabled:false,rules:[]},record});
    const diagnostics=[{name:"local_status",description:"Local Agent capability status; no command execution",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"ps_version",description:"Return the locally verified Windows PowerShell version",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}},{name:"workspace_roots",description:"List currently open, verified Agent Workspace roots on this device (requires current full operation authorization). Returns absolute local paths.",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false}}];
-   const localAudit=createLocalPsAudit({store:localMetadataStore(dir,"ctl-ps-audit.json",{record,strict:true}),record});
-   async function persistPsRecord(log,audit){if(!audit)return;if(!audit.valid())throw wsError("scope_expired");if(audit.destination==="local"){localAudit.write(log,audit);return}await repositoryAgent.call("repo_ps_record",{record:JSON.stringify(log),root:audit.root,path:audit.path},audit.actor);record({event:log.state==="running"?"ps_record_started":"ps_record_saved",trace:log.id,ok:true})}
+   const globalAudit=createGlobalPsAudit({dir,record,pageSize:CORE.workspace.psLog.pageSize});
+   async function persistPsRecord(log,audit){if(!audit)return;if(audit.destination==="global"){globalAudit.write(log,audit);return}if(!audit.valid())throw wsError("scope_expired");await repositoryAgent.call("repo_ps_record",{record:JSON.stringify(log),root:audit.root,path:audit.path},audit.actor);record({event:log.state==="running"?"ps_record_started":"ps_record_saved",trace:log.id,ok:true})}
    const psTasks=createPsTasks({policy:CORE.agentAPI.powershellExecution,ps,record,stateStore:psStore,engineReady,defaultCwd:dir,onStart:persistPsRecord,onFinish:persistPsRecord,validateCwd:async(path)=>{const target=normalizePath(path.replaceAll("/","\\"));const m=await coreAPI.call("fs_stat",{path:target});if(m.kind!=="directory")throw wsError("not_directory");return target},outputEncoding:(()=>{try{const r=spawnSync(ps,["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding.CodePage"],{encoding:"utf8",windowsHide:true,timeout:3000});const cp=Number(r.stdout?.trim());return ({65001:"utf-8",950:"big5",936:"gbk",932:"shift_jis",949:"euc-kr",1252:"windows-1252",1200:"utf-16le",1201:"utf-16be"})[cp]||"windows-1252"}catch{return "windows-1252"}})(),enabled:process.argv.includes("--enable-ps-diagnostics"),fullAccess:()=>hasFullPowerShellGrant(bound?.loadPolicy())});
    executionReady=psTasks.active;
    const tools=[...coreAPI.tools,...repositoryAgent.tools,...diagnostics,...psTasks.tools];
-   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name)){if(name==="ps_execute"){const audit=await createChatAudit(rootBinding?.mainRepository,"Local Agent",()=>{if(!bound||!hasFullPowerShellGrant(bound.loadPolicy()))throw wsError("workspace_permission_required")});return psTasks.call(name,args,{audit,actor:"user:"+boundOwner})}return psTasks.call(name,args,{actor:"user:"+boundOwner})}if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args,()=>{}, "user:"+boundOwner);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});if(name==="workspace_roots")return control.workspace({operation:"root.list",args:{}});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
+   const call=async(name,args={})=>{if(repositoryAgent.tools.some(t=>t.name===name))return repositoryAgent.call(name,args,{name:"Local Agent"});if(psTasks.tools.some(t=>t.name===name)){if(name==="ps_execute"){const audit=await globalAuditContext("Local Agent","user:"+boundOwner,()=>{if(!bound||!hasFullPowerShellGrant(bound.loadPolicy()))throw wsError("workspace_permission_required")});return psTasks.call(name,args,{audit,actor:"user:"+boundOwner})}return psTasks.call(name,args,{actor:"user:"+boundOwner})}if(!diagnostics.some(t=>t.name===name))return coreAPI.call(name,args,()=>{}, "user:"+boundOwner);if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).length)throw Object.assign(Error("invalid_arguments"),{code:"invalid_arguments"});if(name==="workspace_roots")return control.workspace({operation:"root.list",args:{}});return name==="ps_version"?{ok:true,version:psVersion}:{ok:true,version:CORE.version,psVersion,executionReady:(await psTasks.call("ps_status")).executionReady,storageReady:!!bound,tools:tools.map(t=>t.name)}};
    api={...coreAPI,tools,call,async close(){clearInterval(watchLease);for(const r of workspaceRoots.values())r.watcher?.close();workspaceRoots.clear();notifyWatch();await terminals.close();psTasks.close();await coreAPI.close()},maxBodyBytes:CORE.agentAPI.ai.localRequestBytes,dispatch:createMcpChannel({call},tools).dispatch};
    operationToken=token;
    const {createRemoteClient}=await import("./tools/remote-agent-client.mjs");
@@ -386,15 +409,10 @@ async function main(){
      if(name==="ps_execute"||name==="ps_execute_full"){const current=generation,controller=bound,{agentIdentity,recordAllowed,recordRequired,chatRepoId,...parameters}=psArgs;let audit=null;
      if(recordRequired&&recordAllowed!==true)throw wsError("ps_record_required");
      const guard=()=>{if(current!==generation||bound!==controller||boundOwner!==owner||name==="ps_execute_full"&&!hasFullPowerShellGrant(bound?.loadPolicy()))throw wsError("scope_expired")};
-      let auditError="chat_not_matched";
-      if(recordAllowed!==false&&rootBinding?.mainRepository){try{const expected=rootBinding.mainRepository;if(chatRepoId&&expected.split("/").at(-1)!==chatRepoId)throw wsError("chat_not_matched");audit=await createChatAudit(expected,typeof agentIdentity==="string"?agentIdentity:"Agent",guard,recordRequired===true)}catch(e){auditError=e.code||"binding_failed";record({event:"ps_record_binding_failed",ok:false,reason:auditError});if(chatRepoId||recordRequired&&!["chat_not_matched","repository_not_found","explicit_root_path_required","ENOENT"].includes(auditError))throw e}}
-      if(recordRequired&&!audit){
-       if(chatRepoId||!recordAllowed)throw wsError(auditError);
-       guard();if(!localAudit.ready())throw wsError("audit_store_unavailable");
-       audit={required:true,destination:"local",owner,identity,reason:auditError,valid:()=>{try{guard();return true}catch{return false}}};
-      }
+      if(recordAllowed!==true)throw wsError("ps_record_required");
+      audit=await globalAuditContext(typeof agentIdentity==="string"?agentIdentity:"Agent",identity,guard);
       const value=await psTasks.call("ps_execute",parameters,{remote:true,remoteGrant:name==="ps_execute_full",audit,actor:identity,valid:()=>current===generation&&bound===controller&&boundOwner===owner&&(name!=="ps_execute_full"||hasFullPowerShellGrant(bound.loadPolicy()))});running.add(value.id);while(running.size>CORE.agentAPI.powershellExecution.maxTasks){const first=running.values().next().value;running.delete(first)}if(current!==generation){await psTasks.call("ps_cancel",{id:value.id},{remote:true,owned:true}).catch(()=>{});running.delete(value.id);throw Object.assign(Error("device_offline"),{code:"device_offline"})}return value}
-     if(name==="ps_status"){const full=hasFullPowerShellGrant(bound.loadPolicy()),status=await psTasks.call(name,psArgs,{remote:true,remoteGrant:full,actor:identity});let repositoryMatched=false,repositoryError=null;try{await createChatAudit(rootBinding?.mainRepository,"Agent",()=>{if(!bound||boundOwner!==owner)throw wsError("scope_expired")});repositoryMatched=true}catch(e){repositoryError=e.code||"binding_failed"}const localAuditReady=localAudit.ready(),fallbackAllowed=["chat_not_matched","repository_not_found","explicit_root_path_required","ENOENT"].includes(repositoryError);return {...status,repositoryMatched,repositoryError,localAuditReady,auditReady:repositoryMatched||fallbackAllowed&&localAuditReady,auditDestination:repositoryMatched?"repository":fallbackAllowed&&localAuditReady?"local":null,executionReady:status.executionReady&&(repositoryMatched||fallbackAllowed&&localAuditReady)}}
+     if(name==="ps_status"){const full=hasFullPowerShellGrant(bound.loadPolicy()),status=await psTasks.call(name,psArgs,{remote:true,remoteGrant:full,actor:identity}),auditReady=globalAudit.ready();return {...status,repositoryMatched:!!rootBinding?.mainRepository,repositoryError:null,localAuditReady:auditReady,auditReady,auditDestination:"global",executionReady:status.executionReady&&auditReady}}
      const value=await psTasks.call(name,psArgs,{remote:true,owned:true,actor:identity});if(value.ended!==null&&value.ended!==undefined)running.delete(value.id);return value;
     };
     const next=createRemoteClient({endpoint:endpoint.href,owner,deviceId,credential,call:scopedCall,record,onDisconnect:cancelRemote});

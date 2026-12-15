@@ -1,33 +1,33 @@
-import {levelForAgent} from "./aci.js?v=0138";
-import {createChatFileDialog} from "./chat-file-dialog.js?v=0138";
-import {lazyViewer} from "./document-viewer-core.js?v=0138";
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0138";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0138";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0138";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0138";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0138";
-import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0138";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0138";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0138";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0138";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0138";
-import {performanceController} from "./performance-controller.js?v=0138";
-import {perf} from "./performance-monitor.js?v=0138";
-import {createTextViewer} from "./text-viewer.js?v=0138";
-import {isTextFile} from "./text-index.js?v=0138";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0138";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0138";
-import {transferEntries} from "./workspace-transfer.js?v=0138";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0138";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0138";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0138";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0138";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0138";
-import {CORE} from "./linkcore.js?v=0138";
-import {sameValue} from "./sync-conflicts.js?v=0138";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0138";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0138";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0138";
+import {levelForAgent} from "./aci.js?v=0139";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0139";
+import {lazyViewer} from "./document-viewer-core.js?v=0139";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0139";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0139";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0139";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0139";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0139";
+import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0139";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0139";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0139";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0139";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0139";
+import {performanceController} from "./performance-controller.js?v=0139";
+import {perf} from "./performance-monitor.js?v=0139";
+import {createTextViewer} from "./text-viewer.js?v=0139";
+import {isTextFile} from "./text-index.js?v=0139";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0139";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0139";
+import {transferEntries} from "./workspace-transfer.js?v=0139";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0139";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0139";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0139";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0139";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0139";
+import {CORE} from "./linkcore.js?v=0139";
+import {sameValue} from "./sync-conflicts.js?v=0139";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0139";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0139";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0139";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -92,7 +92,7 @@ export function filterEntries(rows,mode,type,q="",from="",to="",ext="",ordered=f
 }
 
 async function put(dir,name,data){const h=await dir.getFileHandle(name,{create:true}),w=await h.createWritable();try{await w.write(data);await w.close()}catch(e){try{await w.abort()}catch{}throw e}}
-export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvailable=()=>false,mapIdle=()=>true,workspaceContext=()=>null,onHome,onRoot,onChildren,canEnterChildren=()=>false,onPackCreate}){
+export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvailable=()=>false,mapIdle=()=>true,workspaceContext=()=>null,globalPsLogContext=()=>null,onHome,onRoot,onChildren,canEnterChildren=()=>false,onPackCreate}){
  const host=document.getElementById("workspace"),settings=document.getElementById("settings"),menu=el("nav","headerMenu"),library=el("button","iconButton"),viewer=el("dialog","wsViewer");
  for(const [key,value] of Object.entries({
   width:M.widthPercent+"%",max:M.widthPx+"px",imageWidth:M.imageWidthPercent+"%",imageMax:M.imageWidthPx+"px",
@@ -122,7 +122,9 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  const usageStorage="cluster-note.ai.usage.v1",usagePanel=el("small","wsTokenUsage");usagePanel.hidden=true;usagePanel.setAttribute("aria-live","polite");let usageOwner=null,usageRepo=null,usage={input:0,output:0},lastUsage={input:0,output:0};
  function usageKey(){return usageStorage+":"+encodeURIComponent(positionOwner||"")+":"+encodeURIComponent(repo?.id||"")}
  function responseKey(){return repo&&positionOwner&&storageOwner?C.agentResponse.storagePrefix+JSON.stringify([positionOwner,storageOwner,repo.id]):null}
- function restoreResponse(){const key=responseKey();let enabled=C.agentResponse.defaultEnabled;try{if(key)enabled=localStorage.getItem(key)==="1"}catch{}agentEnabled=enabled&&agentReady();agentFiles=false;record("ui","ai_chat_response_restore",{enabled:agentEnabled,remembered:enabled,ok:!!key})}
+ function filePermissionKey(){return repo&&positionOwner&&storageOwner?C.agentResponse.filePermissionPrefix+JSON.stringify([positionOwner,storageOwner,repo.id]):null}
+ function restoreFilePermission(){const key=filePermissionKey();let remembered=false;try{remembered=!!key&&localStorage.getItem(key)==="1"}catch{}agentFiles=remembered&&agentEnabled&&agentReady()&&(!localWorkspace||localWorkspace.writable);return remembered}
+ function restoreResponse(){const key=responseKey();let enabled=C.agentResponse.defaultEnabled;try{if(key)enabled=localStorage.getItem(key)==="1"}catch{}agentEnabled=enabled&&agentReady();restoreFilePermission();record("ui","ai_chat_response_restore",{enabled:agentEnabled,remembered:enabled,ok:!!key})}
  function saveResponse(enabled){const key=responseKey();if(!key)return false;try{localStorage.setItem(key,enabled?"1":"0");return true}catch{return false}}
  function restoreUsage(){if(usageOwner===positionOwner&&usageRepo===repo?.id)return;usageOwner=positionOwner;usageRepo=repo?.id;usage={input:0,output:0};lastUsage={input:0,output:0};try{const v=JSON.parse(localStorage.getItem(usageKey())||"null");for(const k of ["input","output"]){if(Number.isSafeInteger(v?.[k])&&v[k]>=0)usage[k]=v[k];if(Number.isSafeInteger(v?.last?.[k])&&v.last[k]>=0&&v.last[k]<=usage[k])lastUsage[k]=v.last[k]}}catch{}}
  function paintUsage(){restoreUsage();usagePanel.hidden=!repo||mode!=="chat"||(!agentEnabled&&!usage.input&&!usage.output);const n=x=>new Intl.NumberFormat(document.documentElement.lang).format(x);const parts=["Tokens","↑ "+n(lastUsage.input),"↓ "+n(lastUsage.output),"Σ "+n(usage.input+usage.output)];if(usagePanel.dataset.value!==parts.join(" · ")){usagePanel.dataset.value=parts.join(" · ");usagePanel.replaceChildren(...parts.map(value=>el("span","",value)))}usagePanel.dataset.inputTotal=String(usage.input);usagePanel.dataset.outputTotal=String(usage.output);usagePanel.title=({"zh-TW":"↑ 最近一輪輸入／↓ 最近一輪輸出／Σ 此聊天室累計（本機）","en":"↑ Latest turn input / ↓ Latest turn output / Σ Chat total (local)","fr":"↑ Dernier tour entrée / ↓ sortie / Σ Total du chat (local)","ja":"↑ 直近ターン入力／↓ 出力／Σ チャット累計（ローカル）","es":"↑ Último turno entrada / ↓ salida / Σ Total del chat (local)","hi":"↑ पिछला टर्न इनपुट / ↓ आउटपुट / Σ चैट कुल (स्थानीय)"})[document.documentElement.lang]||"↑ Input / ↓ Output / Σ Chat total (local)"}
@@ -144,18 +146,18 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  document.addEventListener("localechange",paintAutonomy);
  function paintAgent(){document.querySelector("#wsAgentManagementDialog [data-t=aiVerified]").hidden=!agentReady();paintUsage();restoreAutonomy();paintAutonomy();agentFileToggle.checked=agentFiles&&agentEnabled&&agentReady();agentFileToggle.disabled=!agentEnabled||!agentReady()||!!agentTurn||!!localWorkspace&&!localWorkspace.writable;document.getElementById("wsAgentSyncLimit").hidden=!localWorkspace;agentToggle.checked=agentEnabled&&agentReady();agentToggle.disabled=!repo||!positionOwner;const responseState=document.getElementById("wsAgentResponseState");responseState.hidden=!!agentReady();responseState.dataset.t=repo&&positionOwner?"aiResponseNeedsKey":"aiResponseNeedsChat";responseState.textContent=t(responseState.dataset.t);agentProgress.hidden=!agentTurn&&!agentStatusKey;agentStop.hidden=!agentTurn;agentContinue.hidden=!agentTurn||!agentInterrupted;agentStop.textContent=t("aiStop");agentContinue.textContent=t("aiContinue");agentStop.setAttribute("aria-label",t("aiStop"));agentContinue.setAttribute("aria-label",t("aiContinue"));agentProgressText.textContent=agentStatusKey?t(agentStatusKey):"";if(agentTurn)send.disabled=true;else send.disabled=busy||!!mirrorPush||!!localWorkspace&&!localWorkspace.writable}
  function cancelAgent(reason){const turn=agentTurn;if(turn){agentTurn=null;turn.controller.abort();void board?.finishTurn?.();record("ui","ai_chat_cancel",{reason});}agentInterrupted=false;agentStatusKey="";paintAgent()}
- function applyAgentResponse(enabled){if(!agentReady())return false;agentEnabled=enabled;const saved=saveResponse(agentEnabled);record("ui","ai_chat_response_toggle",{enabled:agentEnabled,persisted:saved});if(!agentEnabled){board?.disablePaid();agentFiles=false;cancelAgent("disabled")}paintAgent();board?.sync();return true}
+ function applyAgentResponse(enabled){if(!agentReady())return false;agentEnabled=enabled;const saved=saveResponse(agentEnabled);record("ui","ai_chat_response_toggle",{enabled:agentEnabled,persisted:saved});if(!agentEnabled){board?.disablePaid();agentFiles=false;cancelAgent("disabled")}else restoreFilePermission();paintAgent();board?.sync();return true}
  agentToggle.onchange=()=>{
   const requested=agentToggle.checked;
   if(!repo||!positionOwner){paintAgent();return}
   if(!agentReady()){agentEnabled=false;paintAgent();if(requested){record("ui","ai_chat_response_needs_key",{ok:false});returnToAgentConfig(true,true)}return}
   applyAgentResponse(requested);
  };
- agentFileToggle.onchange=()=>{agentFiles=agentFileToggle.checked&&agentEnabled&&agentReady()&&!agentTurn;record("ui","ai_chat_file_permission",{enabled:agentFiles});paintAgent()};
+ agentFileToggle.onchange=()=>{if(!agentReady()||!agentEnabled||agentTurn||localWorkspace&&!localWorkspace.writable){paintAgent();return}agentFiles=agentFileToggle.checked;let persisted=false;try{const key=filePermissionKey();if(key){localStorage.setItem(key,agentFiles?"1":"0");persisted=true}}catch{}record("ui","ai_chat_file_permission",{enabled:agentFiles,persisted});paintAgent()};
  document.addEventListener("aiagentchange",e=>{if(!agentReady()){const rejected=!!agentTurn&&e.detail?.reason==="key_rejected";agentEnabled=false;agentFiles=false;cancelAgent("credential");if(rejected)agentStatusKey=aiFailureLabel("key_rejected")}else if(!agentTurn&&!agentEnabled&&repo)restoreResponse();paintAgent();board?.sync()});
  function canDeletePsLog(){return !!repo&&!!baseDir&&!busy&&!mirrorPush&&!agentTurn&&(!localWorkspace||localWorkspace.writable)}
  async function deleteLegacyPsLog(id){const row=rows.find(r=>r.id===id&&isPsLogRecord(r));if(!row)return true;if(!canDeletePsLog())return false;const result=await run("delete",async()=>{if(localWorkspace){await localWorkspace.remove(row)}else{try{const h=await dir.getFileHandle(id+".json"),f=await h.getFile(),stored=JSON.parse(await f.text());if(!isPsLogRecord(stored)||stored.id!==id)throw Error("invalid_ps_log");await dir.removeEntry(id+".json")}catch(e){if(e.name!=="NotFoundError")throw e}}removed(row)});return result.ok}
- const psLogViewer=createPsLogViewer({t,record,config:C.psLog,getContext:()=>repo&&baseDir?{base:baseDir,id:repo.id,owner:storageOwner,legacy:rows,canDelete:canDeletePsLog,deleteLegacy:deleteLegacyPsLog}:null});
+ const psLogViewer=createPsLogViewer({t,record,config:C.psLog,getContext:()=>globalPsLogContext()||(repo&&baseDir?{base:baseDir,id:repo.id,owner:storageOwner,legacy:rows,canDelete:canDeletePsLog,deleteLegacy:deleteLegacyPsLog}:null)});
  const composerActions=initComposerActions({trigger:attach,dialog:document.getElementById("wsAgentManagementDialog"),t,record,config:C.composerActions,input,
   available:()=>!!repo&&!busy&&!host.inert&&mode==="chat"&&!batchMode&&!attach.disabled&&!composer.hidden&&document.body.dataset.page==="workspace",
   onDownload:()=>void downloadChat(),canDownload:()=>!agentTurn,
@@ -343,7 +345,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0138");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0139");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -578,5 +580,5 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  const token=generation,position=capturePosition(),base=baseDir,entries=dir;setBusy(true);dismissContext();const valid=()=>token===generation&&repo!==null&&baseDir===base;
   return {valid,async release({refresh=false}={}){if(!valid())return;try{if(refresh){const next=await readIndex(base,entries,()=>{},()=>!valid(),{forceScan:true,readOnly:true});if(!valid())return;if(next.failed)throw Error("invalid_workspace_manifest");invalidate();cloudImageEpoch++;pendingImages.clear();imageCache.enter(storageOwner,repo.id);imageDimensions.clear();measuredRows.clear();rows=next.rows;sortedRows=null;viewCache.clear();heightCache.clear();extensionSignature="";indexState=null;indexWritable=true;render();restorePosition(position)}}finally{if(valid())setBusy(false)}}}
  }
- return {openStudyAttachment,openHelpImages,open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mapTaskBusy(){return !!board?.mapTaskBusy()},get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
+ return {openStudyAttachment,openHelpImages,openPsLog:()=>psLogViewer.open(),open,close,back,invalidate,refreshCloud,beginLocalMirror,setAgentMatch:(matched,label)=>composerActions.setAgentMatch(matched,label),get mapTaskBusy(){return !!board?.mapTaskBusy()},get mirrorPushActive(){return !!mirrorPush},get name(){return repo?.name??""},get busy(){return busy}};
 }
