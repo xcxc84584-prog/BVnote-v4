@@ -223,14 +223,15 @@ async function authorizeStudy(sub){
  if(reason)showFeatureRestriction({t,record,reason,feature:"study"});
  return !reason;
 }
-repoUI=initRepositories({t,page,record,authorizeStudy,context:()=>({user,root,mapAllowed:!!user&&user.sub===accountSnapshot?.sub&&!featureDenial("study",accountSnapshot),busy,backupBusy:!!backupJob&&!backupJob.finished}),status,repoAttention,agentStorage,getLocalWorkspace:path=>tsacWorkspace?.(path)??null,protectCloudDelete:()=>!!cloudContext&&!!tsacSession,authorizeRelocation:async()=>{
+async function canRelocateRepository(){
  const cloud=cloudContext,session=tsacSession;
  if(!cloud||!session)return true;
  if(session.status.running)return false;
  const store=createLocalStore();
  try{const summary=await store.summary(cloud.descriptor);return cloudContext===cloud&&tsacSession===session&&!session.status.running&&summary.pendingCount===0&&summary.conflictCount===0}
  finally{await store.close()}
- }});initFaq({t,record,closeMenu:()=>menu(false),openImages:(items,options)=>repoUI.openHelpImages(items,options)});page("login");
+ }
+repoUI=initRepositories({t,page,record,authorizeStudy,context:()=>({user,root,mapAllowed:!!user&&user.sub===accountSnapshot?.sub&&!featureDenial("study",accountSnapshot),busy,backupBusy:!!backupJob&&!backupJob.finished}),status,repoAttention,agentStorage,getLocalWorkspace:path=>tsacWorkspace?.(path)??null,protectCloudDelete:()=>!!cloudContext&&!!tsacSession,authorizeRelocation:canRelocateRepository});initFaq({t,record,closeMenu:()=>menu(false),openImages:(items,options)=>repoUI.openHelpImages(items,options)});page("login");
 const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(cloudMenu(false,"native_back")){$("wsCloud").focus();return true}if(agentStorage.closeMenu("native_back",true))return true;if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(agentStorage.workspaceBack())return true;if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 configureRemoteSession(sub=>userSessions.peek(sub),token=>userSessions.invalidate(token));
