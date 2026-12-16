@@ -718,7 +718,7 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 
 /* The product mark is independent of automatic and custom palettes. */
 .brand svg.brand-logo,.brand-logo,.logo{stroke:#A970FF;fill:none}
-.brand svg.brand-logo rect,.brand-logo rect,.logo rect{fill:#080B12;stroke:none}
+.brand svg.brand-logo rect,.brand-logo rect,.logo rect{fill:#000000;stroke:none}
 .brandDiamond{transform-origin:50px 50px}.brandCore{fill:#A970FF;stroke:none;opacity:.95}.brandScan{opacity:0;stroke-width:1.5;stroke-linecap:round}
 .cnLoadingContent .brandDiamond,.awLoadingContent .brandDiamond{animation:brandRotate 2.4s linear infinite}
 .cnLoadingContent .brandCore,.awLoadingContent .brandCore{animation:brandPulse 1.2s ease-in-out infinite alternate}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "fake-indexeddb/auto";
 import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,directoryPage,directoryNode,applyDirectoryChange,invalidateDirectory,directoryIds,directorySelectionIds,discardDirectoryBuild,reclaimDirectoryGeneration} from "../table-directory-index.js";
 const row=(id,name=id)=>({id,name,description:"",icon:"folder",createdAt:"",updatedAt:"",hasAvatar:true,avatar:new Uint8Array([1]),messages:[1]});
-test("partial legacy index upgrades without deleting another owner's state",async()=>{
+test("incompatible legacy index remains intact while isolated cache rebuilds",async()=>{
  const legacy=await new Promise((resolve,reject)=>{const r=indexedDB.open("cluster-note-table-directory",1);r.onupgradeneeded=()=>{r.result.createObjectStore("state",{keyPath:"owner"}).put({owner:"legacy",ready:false,mutation:"keep"})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
  legacy.close();
  assert.equal(await directoryReady("legacy"),false);
@@ -11,7 +11,7 @@ test("partial legacy index upgrades without deleting another owner's state",asyn
  await writeDirectoryBranch("repair","",[row("r1","Recovered")]);
  await finishDirectoryBuild("repair",generation);
  assert.equal((await directoryPage("repair","",0,1)).rows[0].name,"Recovered");
- const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("cluster-note-table-directory",2);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("cluster-note-table-directory",1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
  const state=await new Promise((resolve,reject)=>{const r=db.transaction("state").objectStore("state").get("legacy");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
  db.close();assert.equal(state.mutation,"keep");
 });
@@ -72,4 +72,19 @@ test("staged generation preserves previous rows, fences concurrent edits and ato
  const owner="generation-owner";let gen=await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("old")]);await finishDirectoryBuild(owner,gen);
  gen=await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("new")]);assert.equal((await directoryPage(owner,"",0,1)).rows[0].id,"old");await applyDirectoryChange(owner,"","create",row("concurrent"));await assert.rejects(finishDirectoryBuild(owner,gen),/index_build_changed/);await discardDirectoryBuild(owner,gen);assert.equal((await directoryPage(owner,"",0,10)).total,2);
  gen=await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("new"),row("concurrent")]);const retired=await finishDirectoryBuild(owner,gen);await reclaimDirectoryGeneration(owner,retired.generation);assert.deepEqual((await directoryPage(owner,"",0,10)).rows.map(x=>x.id),["new","concurrent"]);assert.equal(await directoryNode(owner,"old"),null);
+});
+
+test("same repository ID in different branches does not abort the index or resolve ambiguously",async()=>{
+ const owner="duplicate-path",gen=await startDirectoryBuild(owner);
+ await writeDirectoryBranch(owner,"",[row("a"),row("b")]);
+ await writeDirectoryBranch(owner,"a",[row("copy","First")]);
+ await writeDirectoryBranch(owner,"b",[row("copy","Second")]);
+ await finishDirectoryBuild(owner,gen);
+ assert.equal(await directoryNode(owner,"copy"),null);
+ assert.equal((await directoryNode(owner,"copy","a")).name,"First");
+ assert.equal((await directoryNode(owner,"copy","b")).name,"Second");
+ const {revision}=await directoryPage(owner,"a",0,10);
+ assert.deepEqual(await directorySelectionIds(owner,"a",{all:false,ids:["copy"]},revision),["copy"]);
+ await applyDirectoryChange(owner,"a","delete",["copy"]);
+ assert.equal((await directoryNode(owner,"copy","b")).name,"Second");
 });

@@ -45,3 +45,36 @@ test("cancelled index build never publishes a ready partial index",async()=>{
 test("cancelled warm rebuild leaves published generation available",async()=>{
  const owner="warm-cancel", {root}=fixture(owner);await ensureTableDirectory(root,owner);const before=await directoryPage(owner,"",0,10),controller=new AbortController();await assert.rejects(ensureTableDirectory(root,owner,{force:true,signal:controller.signal,onProgress:p=>{if(p.stage==="scan"&&p.done>0)controller.abort()}}),e=>e.name==="AbortError");assert.deepEqual(await directoryPage(owner,"",0,10),before);assert.equal(await directoryReady(owner),true);
 });
+
+test("denied IndexedDB still yields a navigable list from verified manifests",async()=>{
+ const owner="blocked-index-owner",{root}=fixture(owner);
+ const cache=await import("../table-directory-index.js?v="+CORE.version.replaceAll(".",""));
+ const old=globalThis.indexedDB;
+ // Browser storage permission failures can make open throw synchronously.
+ Object.defineProperty(globalThis,"indexedDB",{configurable:true,writable:true,value:{open(){throw new DOMException("Denied","SecurityError")}}});
+ try{
+  assert.equal(await ensureTableDirectory(root,owner),true);
+  assert.equal(cache.isVolatileDirectory(owner),true);
+  const page=await cache.directoryPage(owner,"",0,2);
+  assert.equal(page.total,3);assert.equal(page.rows.length,2);
+  assert.equal((await cache.directoryPage(owner,id(1),0,10)).rows[0].id,id(4));
+  assert.equal(await cache.directoryNode(owner,id(99)),null);
+  assert.deepEqual(await cache.directorySelectionIds(owner,id(1),{all:true,ids:[]},page.revision),[id(4)]);
+  await cache.invalidateDirectory(owner);
+  await assert.rejects(cache.directoryIds(owner,"",page.revision),/manageOrderChanged/);
+  assert.equal(await ensureTableDirectory(root,owner),true);
+ }finally{Object.defineProperty(globalThis,"indexedDB",{configurable:true,writable:true,value:old})}
+});
+
+test("published corrupt cache is detected and rebuilt without modifying manifests",async()=>{
+ const owner="corrupt-ready-owner",{root,all}=fixture(owner);
+ await ensureTableDirectory(root,owner);
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(C.tableDirectory.db,C.tableDirectory.schema);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+ await new Promise((resolve,reject)=>{const tx=db.transaction(["state","rows"],"readwrite"),req=tx.objectStore("state").get(owner);req.onsuccess=()=>{const key=[ [owner,req.result.active],"",0],rows=tx.objectStore("rows"),r=rows.get(key);r.onsuccess=()=>rows.put({...r.result,json:"{"})};tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)});
+ db.close();
+ assert.equal(await directoryReady(owner),false);
+ const before=await Promise.all(all.map(d=>d.children.get(C.manifest).getFile().then(f=>f.text())));
+ assert.equal(await ensureTableDirectory(root,owner),true);
+ assert.equal((await directoryPage(owner,"",0,10)).total,3);
+ assert.deepEqual(await Promise.all(all.map(d=>d.children.get(C.manifest).getFile().then(f=>f.text()))),before);
+});

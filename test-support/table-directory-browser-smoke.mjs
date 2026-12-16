@@ -23,4 +23,28 @@ try{browser=await chromium.launch({headless:true});for(const viewport of [{width
  await page.evaluate(()=>window.releaseBuild());await page.locator(".repoTableLoading").waitFor({state:"hidden"});await page.getByText("Lesson 4",{exact:true}).waitFor();if(viewport.width>=768){const rect=await page.evaluate(()=>{const a=document.querySelector(".repoTableDirectory").getBoundingClientRect(),b=document.querySelector("#repoSearchBox").getBoundingClientRect();return [Math.abs(a.left-b.left),Math.abs(a.right-b.right)]});assert.ok(rect.every(n=>n<2))}
  await page.evaluate(()=>{window.releaseBuild=null;window.rebuild=window.table.refresh(true)});await page.waitForFunction(()=>typeof window.releaseBuild==="function");assert.ok(await page.getByText("Lesson 4",{exact:true}).isVisible());await page.evaluate(()=>window.releaseBuild());await page.evaluate(()=>window.rebuild);await page.locator(".repoTableLoading").waitFor({state:"hidden"});await page.getByText("Lesson 4",{exact:true}).waitFor();
  await page.evaluate(()=>{window.table.hide();window.table.show();for(let i=0;i<20;i++)window.dispatchEvent(new Event("resize"))});await page.getByText("Lesson 4",{exact:true}).waitFor();assert.equal(await page.evaluate(()=>table.ready&&!table.empty),true);await page.evaluate(()=>table.setQuery("no match"));await page.waitForFunction(()=>table.ready&&table.total===0);assert.equal(await page.evaluate(()=>table.empty),false);await page.evaluate(()=>table.setQuery(""));await page.getByText("Lesson 4",{exact:true}).waitFor();assert.equal(await page.evaluate(()=>table.empty),false);await page.evaluate(()=>table.navigate([]));await page.waitForFunction(()=>table.ready&&table.empty);assert.equal(await page.evaluate(()=>table.total),0);assert.deepEqual(errors,[]);await page.close();console.log("table directory browser smoke passed",viewport);
- }}finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
+ }
+ // Actual list UI, actual build, and denied IndexedDB (mobile/private mode).
+ const denied=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+ denied.on("pageerror",e=>errors.push(e.message));
+ await denied.goto("http://127.0.0.1:"+server.address().port+"/fixture");
+ await denied.evaluate(async()=>{
+  const {CORE}=await import("/linkcore.js"),{ensureTableDirectory}=await import("/repositories.js"),{initTableDirectory}=await import("/table-directory-ui.js");
+  const owner="browser-denied",C=CORE.repositories,missing=()=>new DOMException("Missing","NotFoundError");
+  const id=n=>"repo_00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+  class Dir{constructor(){this.kind="directory";this.items=new Map()}async getDirectoryHandle(n){const v=this.items.get(n);if(!v||v.kind!=="directory")throw missing();return v}async getFileHandle(n){const v=this.items.get(n);if(!v||v.kind!=="file")throw missing();return v}async *entries(){yield* this.items.entries()}dir(n){const d=new Dir();this.items.set(n,d);return d}json(n,v){this.items.set(n,{kind:"file",getFile:async()=>new Blob([JSON.stringify(v)])})}}
+  const root=new Dir();root.json(CORE.storage.manifest,{owner,schema:CORE.schema});
+  const add=(dir,n,name,type)=>{const d=dir.dir(id(n));d.json(C.manifest,{id:id(n),owner,schema:C.schema,name,description:"",icon:"folder",repositoryType:type,updatedAt:"2026-12-01"});return d};
+  const parent=add(root.dir(C.directory),1,"Recovered Chat","Chat");add(parent.dir(C.directory),2,"Recovered Map","Map");
+  Object.defineProperty(window,"indexedDB",{configurable:true,value:{open(){throw new DOMException("Blocked","SecurityError")}}});
+  window.table=initTableDirectory({t:k=>k,record:()=>{},ensure:(force,onProgress,signal)=>ensureTableDirectory(root,owner,{force,onProgress,signal}),mapRow:r=>r.repositoryType==="Map",open:()=>{},canNavigate:()=>true,canManage:()=>true,edit:()=>{},remove:()=>{},move:()=>{}});
+  window.table.show();await window.table.bind(owner);
+ });
+ await denied.getByText("Recovered Chat",{exact:true}).waitFor();
+ await denied.getByRole("button",{name:"tableItems Recovered Chat"}).click();
+ await denied.getByText("Recovered Map",{exact:true}).waitFor();
+ assert.equal(await denied.evaluate(()=>table.ready&&table.total===1),true);
+ await denied.evaluate(()=>table.setQuery("no result"));await denied.waitForFunction(()=>table.ready&&table.total===0);
+ await denied.evaluate(()=>table.setQuery(""));await denied.getByText("Recovered Map",{exact:true}).waitFor();
+ assert.deepEqual(errors,[]);await denied.close();console.log("table directory browser smoke passed (IndexedDB denied)");
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
