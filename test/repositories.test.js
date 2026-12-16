@@ -89,3 +89,13 @@ test("interrupted verified relocation restores bytes and order on reload",async(
  assert.equal(target.children.has(row.id),false);
  assert.equal(await recoverRepositoryMoves(root,"A"),false);
 });
+
+test("recovery preserves both copies when an external edit conflicts",async()=>{
+ const {recoverDirectory}=await import("../repository-relocate.js");
+ const from=new Dir(),to=new Dir(),id="repo_"+crypto.randomUUID(),a=await from.getDirectoryHandle(id,{create:true}),b=await to.getDirectoryHandle(id,{create:true});
+ const put=async(d,v)=>{const w=await (await d.getFileHandle("notes",{create:true})).createWritable();await w.write(v);await w.close()};
+ await put(a,"new external edit");await put(b,"verified original");
+ await assert.rejects(()=>recoverDirectory(from,to,id,"verified"),/moveRollbackFailed/);
+ assert.equal(await (await (await a.getFileHandle("notes")).getFile()).text(),"new external edit");
+ assert.equal(await (await (await b.getFileHandle("notes")).getFile()).text(),"verified original");
+});

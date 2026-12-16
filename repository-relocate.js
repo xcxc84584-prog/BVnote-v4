@@ -32,6 +32,15 @@ async function measure(dir,check,result={files:0,bytes:0}){
  for await(const [,entry] of dir.entries()){check();if(entry.kind==="directory")await measure(entry,check,result);else{result.files++;result.bytes+=(await entry.getFile()).size}}
  return result;
 }
+// Existing files must be a matching subset before any recovery writes. An
+// external edit or ambiguous partial file is preserved for manual recovery.
+async function matchingSubset(partial,complete){
+ const entries=new Map();for await(const [n,h] of complete.entries())entries.set(n,h);
+ for await(const [n,h] of partial.entries()){const other=entries.get(n);if(!other||h.kind!==other.kind)return false;
+  if(h.kind==="directory"){if(!await matchingSubset(h,other))return false}
+  else if(!await equalFiles(await h.getFile(),await other.getFile(),()=>{}))return false}
+ return true;
+}
 // Called only after validating the journal, ownership and physical destination.
 export async function recoverDirectory(from,to,id,phase,checkpoint=async()=>{}){
  const source=await optional(from,id),target=await optional(to,id);
@@ -41,11 +50,12 @@ export async function recoverDirectory(from,to,id,phase,checkpoint=async()=>{}){
   await checkpoint();await to.moveRepository(id,from);return;
  }
  if(phase==="copying"){
-  if(!source)throw Error("moveRollbackFailed");
+  if(!source||!await matchingSubset(target,source))throw Error("moveRollbackFailed");
   await to.removeEntry(id,{recursive:true});return;
  }
  // Target was byte-verified before source deletion. Keep it until restoration
  // has itself been verified, including after an interrupted rollback.
+ if(source&&!await matchingSubset(source,target))throw Error("moveRollbackFailed");
  const restored=source||await from.getDirectoryHandle(id,{create:true});
  await copy(target,restored,()=>{});
  if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed");
