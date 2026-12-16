@@ -58,10 +58,11 @@ export async function relocateDirectory(from,to,id,check=()=>{},{checkpoint=asyn
   await checkpoint("cloud");onProgress({stage:"cloud"});
   try{await from.moveRepository(id,to)}catch(e){
    // A lost HTTP response is not proof the server failed to move the folder.
-   const current=await optional(to,id);
+   try{const current=await optional(to,id);
    if(!current||!source.isSameEntry||!await source.isSameEntry(current)||await optional(from,id))throw e;
+   }catch(cause){throw Object.assign(Error("moveRollbackFailed"),{cause})}
   }
-  await checkpoint("moved");
+  try{await checkpoint("moved")}catch(cause){throw Object.assign(Error("moveRollbackFailed"),{cause})}
   return async()=>{
    const current=await optional(to,id);
    if(!current||!source.isSameEntry||!await source.isSameEntry(current)||await optional(from,id))throw Error("moveRollbackFailed");

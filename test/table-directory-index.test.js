@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import "fake-indexeddb/auto";
 import {directoryReady,startDirectoryBuild,finishDirectoryBuild,writeDirectoryBranch,directoryPage,directoryNode,applyDirectoryChange,invalidateDirectory,directoryIds,directorySelectionIds,discardDirectoryBuild,reclaimDirectoryGeneration} from "../table-directory-index.js";
 const row=(id,name=id)=>({id,name,description:"",icon:"folder",createdAt:"",updatedAt:"",hasAvatar:true,avatar:new Uint8Array([1]),messages:[1]});
+test("partial legacy index upgrades without deleting another owner's state",async()=>{
+ const legacy=await new Promise((resolve,reject)=>{const r=indexedDB.open("cluster-note-table-directory",1);r.onupgradeneeded=()=>{r.result.createObjectStore("state",{keyPath:"owner"}).put({owner:"legacy",ready:false,mutation:"keep"})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+ legacy.close();
+ assert.equal(await directoryReady("legacy"),false);
+ const generation=await startDirectoryBuild("repair");
+ await writeDirectoryBranch("repair","",[row("r1","Recovered")]);
+ await finishDirectoryBuild("repair",generation);
+ assert.equal((await directoryPage("repair","",0,1)).rows[0].name,"Recovered");
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open("cluster-note-table-directory",2);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+ const state=await new Promise((resolve,reject)=>{const r=db.transaction("state").objectStore("state").get("legacy");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+ db.close();assert.equal(state.mutation,"keep");
+});
 test("independent persistent index supports bounded ranges, prefix search, mutation and subtree removal",async()=>{
  const owner="account-a",other="account-b";
  assert.equal(await directoryReady(owner),false);
