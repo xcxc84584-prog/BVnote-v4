@@ -38,14 +38,14 @@ function walk(dir){
      const attrs=markup.slice(0,markup.indexOf(">")),className=attrs.match(/class="([^"]+)"/)[1].split(" ").filter(c=>c!=="portal-mark").join(" ");
      return portalMarkup(id,{className,mode:attrs.match(/data-portal-mode="([^"]+)"/)[1],label:attrs.includes('role="img"'),size:Number(attrs.match(/ width="(\d+)"/)?.[1])||undefined});
     });
-    if(rel==="style.css")out=out.replace(/\/\* BEGIN GENERATED PORTAL V2 \*\/[\s\S]*?\/\* END GENERATED PORTAL V2 \*\//,"/* BEGIN GENERATED PORTAL V2 */\n"+portalCSS+"\n/* END GENERATED PORTAL V2 */");
+    if(rel==="style.css"){const eol=out.includes("\r\n")?"\r\n":"\n";out=out.replace(/\/\* BEGIN GENERATED PORTAL V2 \*\/[\s\S]*?\/\* END GENERATED PORTAL V2 \*\//,["/* BEGIN GENERATED PORTAL V2 */",portalCSS.replaceAll("\n",eol),"/* END GENERATED PORTAL V2 */"].join(eol));}
     return out;
    });
   }
  }
 }
 walk(root);
-plan(join(root,"logo.svg"),()=>standalonePortal()+"\n");
+plan(join(root,"logo.svg"),s=>{const expected=standalonePortal()+"\n";return s.replaceAll("\r\n","\n")===expected?s:expected});
 // Git checkout may translate LF to CRLF on Windows; compare canonical Markdown text, not platform line endings.
 plan(join(root,"docs/agent-manual.md"),s=>{const expected=renderAgentManual(version);return s.replaceAll("\r\n","\n")===expected?s:expected});
 plan(join(root,"package.json"),s=>{const p=JSON.parse(s);if(p.version===version)return s;p.version=version;return JSON.stringify(p,null,2)+"\n";});
