@@ -90,3 +90,65 @@ test("engine selection probes trusted Windows paths, falls back only before comm
 test("global audit isolates owners, captures execution location, rejects active deletion and preserves masked output",async()=>{const {mkdtempSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");const dir=mkdtempSync(join(tmpdir(),"cluster-global-ps-"));try{const log=createGlobalPsAudit({dir,pageSize:2}),id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",audit={owner:"owner",identity:"actor",agentName:"Agent",executionLocation:"Map / Chat",valid:()=>true},row={id,type:"powershell",state:"running",started:100,submitted:100,streams:[{stream:"stdout",text:"masked output",rawBase64:"unsafe"}]};log.write(row,audit);assert.equal(log.list("other").total,0);assert.equal(log.list("owner").items[0].psRecord.executionLocation,"Map / Chat");assert.throws(()=>log.remove("owner",id),/ps_log_active/);log.write({...row,state:"completed"},audit);assert.equal(log.list("owner").items[0].psRecord.streams[0].text,"masked output");assert.equal(log.list("owner").items[0].psRecord.streams[0].rawBase64,undefined);log.remove("other",id);assert.equal(log.list("owner").total,1);log.remove("owner",id);assert.equal(log.list("owner").total,0)}finally{rmSync(dir,{recursive:true,force:true})}});
 
 test("unbound global audit is committed before spawn and finalizes with NULL location even after route change",async()=>{const {mkdtempSync,rmSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");const dir=mkdtempSync(join(tmpdir(),"cluster-global-ps-"));let child,valid=true;const log=createGlobalPsAudit({dir}),audit={required:true,destination:"global",owner:"owner",identity:"actor",agentName:"Agent",executionLocation:null,valid:()=>valid};const api=createPsTasks({policy,ps:"powershell.exe",fullAccess:()=>true,onStart:(r,a)=>log.write(r,a),onFinish:(r,a)=>log.write(r,a),launch:()=>{assert.equal(log.list("owner").items[0].psRecord.state,"running");child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>{};return child}});try{const task=await api.call("ps_execute",{command:"Write-Output 42"},{audit,actor:"actor"});assert.equal(task.auditDestination,"global");valid=false;child.emit("close",0);const done=await api.call("ps_task_status",{id:task.id},{actor:"actor"});assert.equal(done.logState,"saved");assert.equal(log.list("owner").items[0].psRecord.executionLocation,null)}finally{api.close();rmSync(dir,{recursive:true,force:true})}});
+
+test("health probes share a flight, try only known engines and never retry the command",async()=>{
+ const {createPsHealth}=await import("../tools/ps-pair-agent.mjs");
+ const calls=[],env={SystemRoot:"C:\\Windows",ProgramFiles:"C:\\Program Files"};
+ const initial=selectPsEngine({env,run:()=>({status:0,stdout:"5.1"})}).ps;
+ const health=createPsHealth({initial,env,run:(file,args,options,done)=>{
+  calls.push(file);assert.equal(options.timeout,8000);assert.equal(args.at(-1),"exit 0");
+  queueMicrotask(()=>done(file===initial?{killed:true}:null));
+ }});
+ assert.deepEqual(await Promise.all([health.ready(),health.ready()]),[true,true]);
+ assert.equal(calls.length,2);assert.match(health.current(),/pwsh\.exe$/);
+ const spawned=[];
+ const api=createPsTasks({ps:initial,policy,fullAccess:()=>true,engineReady:health.ready,
+  currentEngine:health.current,launch:file=>{spawned.push(file);throw Error("launch failed")}});
+ try{await assert.rejects(api.call("ps_execute",{command:"test"}),/spawn_failed/);
+  assert.deepEqual(spawned,[health.current()]);assert.equal(calls.length,2);
+ }finally{api.close()}
+});
+
+test("timeout reason is safe and short-lived, and revocation during probe blocks dispatch",async()=>{
+ const {createPsHealth}=await import("../tools/ps-pair-agent.mjs");
+ let now=1,grant=true;
+ const health=createPsHealth({env:{},initial:selectPsEngine({env:{},run:()=>({status:0,stdout:"5.1"})}).ps,
+  clock:()=>now,run:(_file,_args,_options,done)=>done(now===1?{killed:true,message:"secret"}:null)});
+ assert.equal(await health.ready(),false);assert.equal(health.diagnostic().reason,"timeout");
+ assert.ok(!JSON.stringify(health.diagnostic()).includes("secret"));
+ now+=1100;assert.equal(await health.ready(),true);
+ let spawned=false;
+ const api=createPsTasks({policy,ps:"ps",fullAccess:()=>grant,engineReady:async()=>{grant=false;return true},launch:()=>{spawned=true}});
+ try{await assert.rejects(api.call("ps_execute",{command:"test"}),/scope_expired/);assert.equal(spawned,false)}finally{api.close()}
+});
+
+test("queued tasks snapshot the binding at dispatch and retain it at completion",async()=>{
+ const events=[],children=[];let location="Chat A";
+ const audit=()=>({required:true,destination:"global",valid:()=>true,resolveLocation:async()=>location});
+ const save=(r,a)=>events.push([r.state,a.executionLocation??null]);
+ const api=createPsTasks({ps:"ps",policy:{...policy,timeoutMs:null,maxQueued:2},fullAccess:()=>true,onStart:save,onFinish:save,launch:()=>{
+  const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();children.push(child);return child;
+ }});
+ try{
+  await api.call("ps_execute",{command:"one"},{audit:audit()});
+  await api.call("ps_execute",{command:"two"},{audit:audit()});
+  location="Map B";children[0].emit("close",0);await new Promise(resolve=>setImmediate(resolve));
+  location=null;children[1].emit("close",0);await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(events.filter(([state])=>state==="completed"),[["completed","Chat A"],["completed","Map B"]]);
+  assert.deepEqual(events.filter(([state])=>state==="running"),[["running","Chat A"],["running","Map B"]]);
+ }finally{api.close()}
+});
+
+test("the shared viewer displays NULL for missing bindings and preserves names",async()=>{
+ const {psLocation}=await import("../ps-log-viewer.js");
+ for(const value of [null,undefined,"","  "])assert.equal(psLocation({executionLocation:value}),"NULL");
+ assert.equal(psLocation({executionLocation:"研究 Map"}),"研究 Map");
+});
+
+test("Windows health check uses the selected executable without a chat binding",{skip:process.platform!=="win32"},async()=>{
+ const {createPsHealth}=await import("../tools/ps-pair-agent.mjs");
+ const {ps}=selectPsEngine({timeout:8000});
+ const health=createPsHealth({initial:ps});
+ assert.equal(await health.ready(),true);
+ assert.equal(health.diagnostic().exitCode,0);
+});
