@@ -724,7 +724,7 @@ try{
  await page.waitForFunction(()=>document.querySelector(".repoRelocateDialog h2")?.textContent===fixture.t("moveDone"));
  await page.locator(".repoRelocateDialog .repoActions button").first().click();
  await page.locator("#repoTableDirectory .repoTableRow").filter({hasText:"General"}).locator(".repoTableExpand").click();
- await page.getByText("Calculus",{exact:true}).waitFor();
+ await page.locator('#repoTableDirectory .repoTableRow[data-map="true"]').getByRole("button",{name:"Calculus",exact:true}).waitFor();
  await page.evaluate(()=>fixture.repoUI.openCreate());
  await page.waitForSelector("#repoType:visible");
  await page.fill("#repoName","Nested Map");
@@ -732,7 +732,7 @@ try{
  await page.locator('#repoTypeMenu [data-value="Map"]').click();
  await page.click("#repoSubmit");
  await page.locator("#repoCreateDialog").waitFor({state:"hidden"});
- await page.getByText("Nested Map",{exact:true}).click();
+ await page.locator('#repoTableDirectory .repoTableRow[data-map="true"]').getByRole("button",{name:"Nested Map",exact:true}).click();
  await page.waitForSelector("#studyMap:not([data-verifying])");
  assert.deepEqual(errors,[]);
  console.log("Study workflow passed");
