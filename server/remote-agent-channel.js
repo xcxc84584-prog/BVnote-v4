@@ -1,7 +1,7 @@
 import {boardRequest} from "./aci-service.js";
 import {neon} from "@neondatabase/serverless";
 import {CORE} from "../linkcore.js";
-import {hasFullPowerShellGrant} from "../agent-permission-policy.js";
+import {emptyPolicy,hasFullPowerShellGrant} from "../agent-permission-policy.js";
 import {REMOTE_AGENT as C,TRANSFER_PROFILE as P,REPOSITORY_AGENT,PATH_AGENT,validRemoteId,validRemoteCredential,parseRemoteMessage} from "../remote-agent-protocol.js";
 import {authenticateRemoteDevice,credentialDigest} from "./remote-device-grants.js";
 export const REMOTE_PATHS=Object.freeze({connect:C.paths.connect,task:C.paths.task,status:C.paths.status});
@@ -19,7 +19,7 @@ export async function routeRemote(req,env,sql,claims){
   const offers=(req.headers.get("Sec-WebSocket-Protocol")||"").split(",").map(x=>x.trim());
   const credential=offers.find(x=>x.startsWith("credential."))?.slice(11);
   if(!owner||owner.length>160||!validRemoteId(id)||!validRemoteCredential(credential)||!offers.includes(protocol)||!await authenticateRemoteDevice(sql,owner,id,credential))return fail("unauthorized",401);
-  return stub(env,owner,id).fetch("https://internal/connect",{headers:{Upgrade:"websocket","X-Remote-Owner":owner,"X-Remote-Device":id,"X-Remote-Digest":await credentialDigest(credential),"X-Remote-Capacity":u.searchParams.get("capacity")===String(P.revision)?String(P.revision):"1"}});
+  return stub(env,owner,id).fetch("https://internal/connect",{headers:{Upgrade:"websocket","X-Remote-Owner":owner,"X-Remote-Device":id,"X-Remote-Digest":await credentialDigest(credential),"X-Remote-Recovery":u.searchParams.get("recovery")==="1"?"1":"0","X-Remote-Capacity":u.searchParams.get("capacity")===String(P.revision)?String(P.revision):"1"}});
  }
  if(!claims?.sub)return fail("unauthorized",401);
  if(req.method!=="POST")return fail("method_not_allowed",405);
@@ -56,16 +56,17 @@ export async function routeRemote(req,env,sql,claims){
   if(operation==="ps_execute"){taskArguments={...taskArguments,recordRequired:true,recordAllowed:claims.role==="user"||claims.role==="plugin_mcp"&&claims.permissions?.includes("write")&&claims.permissions.includes("read"),agentIdentity:claims.role==="plugin_mcp"?"Agent · "+String(claims.jti||"").slice(0,8):"Local Agent"};if(full)operation="ps_execute_full"}
  }
  if(operation.startsWith("ps_"))taskArguments={...taskArguments,ctlActor:claims.role==="plugin_mcp"?"plugin:"+claims.sub+":"+String(claims.jti||""):"user:"+claims.sub};
- let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:crypto.randomUUID(),operation,arguments:taskArguments}))}catch{return fail("invalid_operation",400)}
- const response=await target.fetch("https://internal/task",{method:"POST",body:JSON.stringify(task)});
- if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported;const modern=Object.hasOwn(value.value,"engineReady"),authorized=ready||(!value.value.fullCommandAuthorized&&!!value.value.authorized),recordAllowed=claims.role==="user"||claims.permissions?.includes("read")&&claims.permissions?.includes("write");value.value={...value.value,fullCommandAuthorized:ready,...(modern?{authorized,executionReady:authorized&&value.value.engineReady&&value.value.auditReady&&recordAllowed,authorizationRequired:!authorized}:{executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)})}};return json(value,response.status)}
+ if(b.requestId!==undefined&&(b.operation!=="ps_execute"||!validRemoteId(b.requestId)))return fail("invalid_request_id",400);
+ let task;try{task=parseRemoteMessage(JSON.stringify({version:C.version,type:"task",id:b.requestId??crypto.randomUUID(),operation,arguments:taskArguments}))}catch{return fail("invalid_operation",400)}
+ const response=await target.fetch("https://internal/task",{method:"POST",headers:b.requestId?{"X-Recovery-Required":"1"}:{},body:JSON.stringify(task)});
+ if(b.operation==="ps_status"&&response.ok){const value=await response.json();if(value?.value&&value.ok){const supported=Object.hasOwn(value.value,"fullCommandAuthorized"),ready=full&&supported&&value.value.fullCommandAuthorized===true;const modern=Object.hasOwn(value.value,"engineReady"),authorized=ready||(!value.value.fullCommandAuthorized&&!!value.value.authorized),recordAllowed=claims.role==="user"||claims.permissions?.includes("read")&&claims.permissions?.includes("write");value.value={...value.value,fullCommandAuthorized:ready,...(modern?{authorized,executionReady:authorized&&value.value.engineReady&&value.value.auditReady&&recordAllowed,authorizationRequired:!authorized}:{executionReady:ready||value.value.executionReady,authorizationRequired:!(ready||value.value.executionReady)})}};return json(value,response.status)}
  return response;
 }
 export class RemoteAgentChannel{
  constructor(state,env){this.boardStorage=state?.storage;this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
  async valid(c){
   if(!c)return false;
-  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return false}
+  try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return null}
  }
  disconnect(c,reason="device_offline"){
   if(this.connection!==c)return;
@@ -76,7 +77,7 @@ export class RemoteAgentChannel{
   const path=new URL(req.url).pathname;
   if(path==="/aci")return boardRequest(this.boardStorage,req);
   if(path==="/connect"){
-   const c={owner:req.headers.get("X-Remote-Owner"),id:req.headers.get("X-Remote-Device"),digest:req.headers.get("X-Remote-Digest"),expanded:req.headers.get("X-Remote-Capacity")===String(P.revision)};
+   const c={owner:req.headers.get("X-Remote-Owner"),id:req.headers.get("X-Remote-Device"),digest:req.headers.get("X-Remote-Digest"),recovery:req.headers.get("X-Remote-Recovery")==="1",expanded:req.headers.get("X-Remote-Capacity")===String(P.revision)};
    if(!await this.valid(c))return fail("unauthorized",401);
    if(this.connection)this.disconnect(this.connection,"connection_replaced");
    const pair=new WebSocketPair();const [client,ws]=Object.values(pair);c.ws=ws;ws.accept();this.connection=c;this.lastSeen=Date.now();
@@ -85,14 +86,15 @@ export class RemoteAgentChannel{
    return new Response(null,{status:101,webSocket:client,headers:{"Sec-WebSocket-Protocol":protocol}});
   }
   const c=this.connection;
-  if(path==="/invalidate"){if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");return json({ok:true})}
-  if(c&&!await this.valid(c))this.disconnect(c,"grant_revoked");else if(c&&Date.now()-this.lastSeen>C.heartbeatMs*3)this.disconnect(c,"device_stale");
+  if(path==="/invalidate"){if(c){const valid=await this.valid(c);if(valid!==true)this.disconnect(c,valid===false?"grant_revoked":"device_offline");if(valid===null)return fail("permission_service_unavailable",503)}return json({ok:true})}
+  const valid=c?await this.valid(c):null;if(c&&valid!==true)this.disconnect(c,valid===false?"grant_revoked":"device_offline");else if(c&&Date.now()-this.lastSeen>C.heartbeatMs*3)this.disconnect(c,"device_stale");
   if(path==="/status")return json({online:!!this.connection,lastSeen:this.lastSeen||null,pending:this.pending.size,capacity:c?.expanded?C.maxPending:P.legacy.pending,transferProfile:c?.expanded?P.revision:1,fsChunkBytes:c?.expanded?P.fsBytes:P.legacy.fsBytes,repoChunkBytes:c?.expanded?P.repoBytes:P.legacy.repoBytes});
   if(path!=="/task")return fail("not_found",404);
   if(!c||this.connection!==c)return fail("device_offline",503);
+  if(req.headers.get("X-Recovery-Required")==="1"&&!c.recovery)return fail("runtime_upgrade_required",409);
   const capacity=c.expanded?C.maxPending:P.legacy.pending;
   if(this.pending.size>=capacity)return fail("task_busy",429);
-  let task;try{task=parseRemoteMessage(await req.text());if(task.type!=="task")throw Error()}catch{return fail("invalid_task",400)}
+ let task;try{task=parseRemoteMessage(await req.text());if(task.type!=="task")throw Error()}catch{return fail("invalid_task",400)}
   if(this.connection!==c)return fail("device_offline",503);
   if(this.pending.size>=capacity||this.pending.has(task.id))return fail("task_busy",429);
   // Do not send oversized frames or request large replies from a legacy agent.
@@ -107,10 +109,20 @@ export class RemoteAgentChannel{
  async receive(c,raw){
   if(this.connection!==c)return;
   let m;try{m=parseRemoteMessage(raw)}catch{this.disconnect(c,"invalid_message");return}
-  if(!await this.valid(c)){this.disconnect(c,"grant_revoked");return}
+  const valid=await this.valid(c);if(valid!==true){this.disconnect(c,valid===false?"grant_revoked":"device_offline");return}
   if(this.connection!==c)return;
   this.lastSeen=Date.now();
-  if(m.type==="ping"){try{c.ws.send(JSON.stringify({version:C.version,type:"pong"}))}catch{this.disconnect(c)}return}
+  if(m.type==="ping"){try{
+   if(c.recovery){
+    const sql=neon(this.env.DATABASE_URL);
+    const [row]=await sql`SELECT revision,policy FROM cn_agent_permission_policies WHERE owner=${c.owner} AND scope=${"root"}`;
+    if(this.connection!==c)return;
+    const frame=JSON.stringify({version:C.version,type:"policy",revision:Number(row?.revision??0),policy:row?.policy??emptyPolicy()});
+    if(new TextEncoder().encode(frame).length>C.maxMessageBytes)throw Error("policy_too_large");
+    c.ws.send(frame);
+   }
+   c.ws.send(JSON.stringify({version:C.version,type:"pong"}))
+  }catch{this.disconnect(c)}return}
   if(m.type!=="result"){this.disconnect(c,"invalid_message");return}
   const p=this.pending.get(m.id);if(!p)return;
   this.pending.delete(m.id);clearTimeout(p.timer);

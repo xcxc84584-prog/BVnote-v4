@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0141";
-import {createLocalStore,localScope} from "./local-store.js?v=0141";
+import {CORE} from "./linkcore.js?v=0142";
+import {createLocalStore,localScope} from "./local-store.js?v=0142";
 const C=CORE.storageProvider.localCommit;
 export function createLocalCommit({store=createLocalStore(),record=()=>{},clock=()=>performance.now(),uuid=()=>crypto.randomUUID(),now=()=>new Date().toISOString()}={}){
  const log=(event,detail)=>{try{record("storage",event,detail)}catch{}};

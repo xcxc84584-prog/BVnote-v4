@@ -37,7 +37,7 @@ const version=s=>createHash("sha256").update([s.dev,s.ino,s.size,s.mtimeNs,s.cti
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino;
 const stat=p=>lstat(p,{bigint:true});
 const metadata=(p,s)=>({path:p,kind:s.isDirectory()?"directory":"file",size:Number(s.size),version:version(s),modifiedTime:new Date(Number(s.mtimeMs)).toISOString()});
-export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],envStore=null,platform=process.platform,transferPolicy=null}={}){
+export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,record=()=>{},protectedPaths=[],envStore=null,platform=process.platform,transferPolicy=null,uploadStorageDir=null}={}){
  if(typeof loadPolicy!=="function")throw deny("policy_required");
  const tools=Object.entries(specs).map(([name,[mask,properties,required]])=>({name,description:"Local authorized filesystem: "+name,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:{readOnlyHint:mask===8,destructiveHint:["fs_write","fs_delete"].includes(name)}}));
  const uploadTools=Object.entries(uploadSpecs).map(([name,properties])=>({name,description:"Staged local file upload: "+name,inputSchema:{type:"object",properties,required:Object.keys(properties).filter(k=>k!=="version"),additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:name==="fs_upload_finish"}}));
@@ -59,7 +59,7 @@ export function createAuthorizedPathAPI({loadPolicy,approve=async()=>false,recor
  if(previous&&JSON.stringify(previous.ancestors)!==JSON.stringify(ancestors))throw deny("file_changed");
  return {path:target,version:v,signature,ancestors};
  }
- const uploads=createPathUploads({record,transferPolicy,authorize:snapshot,commit:async(target,source,total,sha256,guard=()=>{})=>{guard();
+ const uploads=createPathUploads({record,transferPolicy,storageDir:uploadStorageDir,authorize:snapshot,commit:async(target,source,total,sha256,guard=()=>{})=>{guard();
  const tmp=path.win32.join(path.win32.dirname(target.path),".cluster-"+randomUUID()+".tmp");
  const checkTemp=async()=>{guard();await snapshot(target.path,target.version,target);if(previewPermission(await loadPolicy(),[{path:tmp,mask:4}]).decision!=="auto")throw deny("staging_path_not_authorized")};
  await checkTemp();const h=await open(tmp,"wx",0o600);let published=false;

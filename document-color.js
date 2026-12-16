@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0141";
+import {CORE} from "./linkcore.js?v=0142";
 const labels={"zh-TW":"自動著色",en:"Auto color",fr:"Couleurs auto",ja:"自動配色",es:"Color automático",hi:"स्वतः रंग"};
 export function colorPreference(value){return value!=="false"}
 export function colorLabel(locale){return labels[locale]||labels.en}

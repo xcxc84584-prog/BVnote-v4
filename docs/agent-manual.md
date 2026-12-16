@@ -1,6 +1,6 @@
 # Cluster Note — Agent 工具規範 / Agent Tool Specification
 
-Manual-Version: 0.1.41
+Manual-Version: 0.1.42
 
 > 規範版本獨立記錄於此文件；必須與網站 CORE.version、release.json 完全一致。禁止手動改寫生成文件。此文件是完整公開能力目錄，不代表當前使用者已授權全部工具。
 
@@ -541,7 +541,7 @@ Submit command; existing grants and confirmation apply
 
 | 接入 | 後端 | 參數 |
 |---|---|---|
-| MCP / CLI | `ps_execute` | `deviceId!:string`, `command!:string`, `confirm!:boolean`, `parallel:boolean`, `cwd:string`, `session:string` |
+| MCP / CLI | `ps_execute` | `deviceId!:string`, `command!:string`, `confirm!:boolean`, `parallel:boolean`, `cwd:string`, `session:string`, `requestId:string` |
 | API KEY / Workspace | `ps_execute` | `deviceId!:string`, `command!:string`, `parallel:boolean`, `cwd:string`, `session:string` |
 
 ### `task<status>`
@@ -752,7 +752,7 @@ task_publish 可指定逗號分隔的既有任務 ID 作為 dependencies。task_
 | `remote_devices` | 無 |
 | `remote_status` | `deviceId!:string` |
 | `ps_status` | `deviceId!:string` |
-| `ps_execute` | `deviceId!:string`, `command!:string`, `confirm!:boolean`, `parallel:boolean`, `cwd:string`, `session:string` |
+| `ps_execute` | `deviceId!:string`, `command!:string`, `confirm!:boolean`, `parallel:boolean`, `cwd:string`, `session:string`, `requestId:string` |
 | `ps_session_list` | `deviceId!:string` |
 | `ps_session_close` | `deviceId!:string`, `session!:string` |
 | `ps_task_status` | `deviceId!:string`, `id!:string` |

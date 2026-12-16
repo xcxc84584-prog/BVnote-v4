@@ -1,11 +1,11 @@
-import {downloadFilename} from "./download-filename.js?v=0141";
-import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0141";
-import {CORE} from "./linkcore.js?v=0141";
-import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0141";
-import {localPSWords} from "./local-ps-language.js?v=0141";
-import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0141";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0141";
-import {perf} from "./performance-monitor.js?v=0141";
+import {downloadFilename} from "./download-filename.js?v=0142";
+import {createRemoteAgentPanel} from "./remote-agent-ui.js?v=0142";
+import {CORE} from "./linkcore.js?v=0142";
+import {createAgentConfirmation} from "./agent-confirm-ui.js?v=0142";
+import {localPSWords} from "./local-ps-language.js?v=0142";
+import {managedModulePaths,buildSetup,validPort,blockedPort,validToken,windowsCandidate,verifyLocalPS,loopbackPermission,pairOutcome} from "./local-ps-setup.js?v=0142";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0142";
+import {perf} from "./performance-monitor.js?v=0142";
 const C=CORE.agentAPI.localPS,E=C.events,M=C.metrics,L=CORE.agentMenu.layout;
 const {createLocalPairVault}=await import("./local-pair-vault.js?v="+CORE.version.replaceAll(".",""));
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
@@ -15,12 +15,12 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  const tr=k=>t("localPS."+k),active=id=>dialog.open&&epoch===id&&context().user?.sub===owner;
  const confirmation=createAgentConfirmation({t,record,active:()=>dialog.open&&!busy&&(page===3&&!!paired||!windowsCandidate(navigator))&&context().user?.sub===owner});
  const remotePanel=createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm:message=>confirmation.ask(message),notify:message=>confirmation.notify(message),active:()=>dialog.open&&context().user?.sub===owner,paired:()=>paired?{deviceId:paired.deviceId,port:Number(port),token}:null});
- const vault=createLocalPairVault({config:C,validPort,validToken});let restoreKey="",restoreRoot=null,restoring=false;
+ const vault=createLocalPairVault({config:C,validPort,validToken});let restoreKey="",restoreRoot=null,restoring=false,retryTimer=null,retryDelay=1000;
  const scopeOf=c=>Object.hasOwn(c,"pathScope")?c.pathScope:c.scope;
  const pairKey=u=>C.pairLegacyPrefix+encodeURIComponent(u);
  async function remember(){if(!owner||!paired)return;const u=owner,ok=await vault.save(u,{port:Number(port),token,deviceId:paired.deviceId});if(ok)try{localStorage.removeItem(pairKey(u))}catch{}record("storage","local_ps_pair_remember",{ok})}
  async function recalled(u){const saved=await vault.load(u);if(saved)return saved;try{const v=JSON.parse(localStorage.getItem(pairKey(u))||"null");if(v&&await vault.save(u,v)){localStorage.removeItem(pairKey(u));return v}}catch{}return null}
- function forgetPair(event){if(busy)return;void vault.remove(owner);try{localStorage.removeItem(pairKey(owner))}catch{}restoreKey="";void pathControl?.disconnect();document.dispatchEvent(new Event("localagentoffline"));track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
+ function forgetPair(event){if(busy)return;clearTimeout(retryTimer);retryTimer=null;void vault.remove(owner);try{localStorage.removeItem(pairKey(owner))}catch{}restoreKey="";void pathControl?.disconnect();document.dispatchEvent(new Event("localagentoffline"));track(event);paired=null;token="";port="";generated=false;tested=false;go(0)}
  async function confirmForget(){const id=epoch;if(await confirmation.ask(tr("forgetConfirm"))&&active(id)&&!busy&&page===3&&paired)forgetPair(E.forget)}
  const button=(key,fn,cls="",disabled=false,icon=null)=>{const b=el("button",tr(key),cls);b.type="button";b.disabled=disabled;b.onclick=fn;if(icon)b.prepend(glyph(icon));return b};
  function track(event,ok=true){const c=beginInteraction(record,event);record("ui",event,{chainId:c.chainId,ok});observeFrame(record,c,()=>dialog.open);finishInteraction(record,c)}
@@ -28,7 +28,7 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  function queueLayout(){if(dialog.open&&!raf)raf=requestAnimationFrame(()=>{raf=0;layout()})}
  window.addEventListener("resize",queueLayout,{passive:true});window.visualViewport?.addEventListener("resize",queueLayout,{passive:true});
  function close(){confirmation.cancel();if(chain){record("error",E.error,{chainId:chain.chainId,outcome:"abort",ok:false});finishInteraction(record,chain,"abort");chain=null}epoch++;abort?.abort();abort=null;busy=false;notice="";if(!paired)token="";if(dialog.open)dialog.close()}
- function clear(){restoreKey="";restoreRoot=null;remotePanel.clear();void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
+ function clear(){clearTimeout(retryTimer);retryTimer=null;retryDelay=1000;restoreKey="";restoreRoot=null;remotePanel.clear();void pathControl?.disconnect();close();owner=null;paired=null;token="";port="";generated=false;tested=false;page=0}
  function go(n){if(busy)return;page=n;notice="";detail="";track(E.step);render()}
  function render(){
  if(!dialog.open)return;const started=performance.now(),c=beginInteraction(record,E.render),head=el("div",undefined,"dialogHead"),title=el("h2",tr("title"));title.id="localPSTitle";
@@ -69,8 +69,10 @@ export function initLocalPS({t,record,context,glyph,openPermissions,pathControl,
  catch(e){if(current()){const permission=await loopbackPermission();if(!current())return;outcome=pairOutcome(e,ctrl.signal.aborted,permission);paired=null;tested=false;page=2;if(outcome==="version_mismatch"){await vault.remove(owner);try{localStorage.removeItem(pairKey(owner))}catch{}if(!current())return;void pathControl?.disconnect();port="";token="";generated=false;page=0;record("storage","local_ps_pair_version_invalidated",{ok:true})}notice="pair_"+outcome;const cause=typeof e?.message==="string"&&/^[a-z_]{1,50}$/.test(e.message)&&e.message!==outcome?e.message:null;detail=[outcome,status===null?"HTTP —":"HTTP "+status,...(cause?[cause]:[]),...(e?.stage==="permission_sync"&&Number.isInteger(e.status)?["SYNC HTTP "+e.status]:[]),"FE "+CORE.version].join(" · ");record("error",E.error,{chainId:c.chainId,outcome,status,ok:false})}}
  finally{clearTimeout(timer);if(current()){const ms=performance.now()-c.start,rate=readRateKBps(bytesIn+bytesOut,ms);record("http",E.http,{chainId:c.chainId,operation:"pair",status,ok,outcome:ok?undefined:outcome,durationMs:Math.round(ms),bytesIn,bytesOut,KBps:rate===null?undefined:Math.round(rate)});perf.observe(M.http,ms);if(rate!==null)perf.observe(M.rate,rate);busy=false;abort=null;chain=null;render();finishInteraction(record,c,ok?"complete":"error")}else if(epoch===id){busy=false;abort=null;chain=null;paired=null;finishInteraction(record,c,"abort");void pathControl?.disconnect()}}
  }
- async function restore(force=false){const c=context(),u=c.user?.sub,scope=scopeOf(c)?.id;if(!u||!scope||!windowsCandidate(navigator)||document.visibilityState!=="visible"||busy||restoring)return;if(owner!==u)clear();owner=u;const key=JSON.stringify([u,scope]),same=restoreKey===key&&restoreRoot===c.localRoot;if(same&&!force||same&&paired&&(!paired.controlReady||pathControl?.connected()))return;restoreKey=key;restoreRoot=c.localRoot;const id=epoch;restoring=true;try{const saved=await recalled(u);if(!saved||epoch!==id||context().user?.sub!==u||scopeOf(context())?.id!==scope||context().localRoot!==c.localRoot)return;port=String(saved.port);token=saved.token;page=2;await pair(saved.deviceId,true)}finally{restoring=false}}
+ function scheduleRestore(){if(retryTimer||!owner)return;retryTimer=setTimeout(()=>{retryTimer=null;void restore(true)},retryDelay);retryDelay=Math.min(retryDelay*2,30000)}
+ async function restore(force=false){const c=context(),u=c.user?.sub,scope=scopeOf(c)?.id;if(!u||!scope||!windowsCandidate(navigator)||document.visibilityState!=="visible"||busy||restoring)return;if(owner!==u)clear();owner=u;const key=JSON.stringify([u,scope]),same=restoreKey===key&&restoreRoot===c.localRoot;if(same&&!force||same&&paired&&(!paired.controlReady||pathControl?.connected()))return;restoreKey=key;restoreRoot=c.localRoot;const id=epoch;restoring=true;try{const saved=await recalled(u);if(!saved||epoch!==id||context().user?.sub!==u||scopeOf(context())?.id!==scope||context().localRoot!==c.localRoot)return;port=String(saved.port);token=saved.token;page=2;await pair(saved.deviceId,true);if(epoch===id&&context().user?.sub===u){if(paired){retryDelay=1000;clearTimeout(retryTimer);retryTimer=null}else if(notice!=="pair_version_mismatch")scheduleRestore()}}finally{restoring=false}}
  function open(){const u=context().user?.sub;if(!u)return;if(owner!==u)clear();owner=u;if(!busy){page=paired?3:validPort(Number(port))?2:0;tested=false;notice="";detail=""}if(!dialog.open)dialog.showModal();track(E.open);render();void restore(true)}
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void restore(true)});
+ document.addEventListener("localagentoffline",()=>{if(paired)scheduleRestore()});window.addEventListener("online",()=>{void restore(true)});
  dialog.addEventListener("cancel",e=>{e.preventDefault();close()});dialog.addEventListener("close",()=>{if(busy)close()});document.addEventListener("localechange",()=>{if(dialog.open)render()});return {open,clear,restore,paired:()=>!!paired&&context().user?.sub===owner};
 }
