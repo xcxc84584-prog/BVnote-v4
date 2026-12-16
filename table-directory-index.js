@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0143";
+import {CORE} from "./linkcore.js?v=0144";
 const C=CORE.repositories.tableDirectory;
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 const range=(owner,path)=>IDBKeyRange.bound([owner,path,0],[owner,path,Number.MAX_SAFE_INTEGER]);
@@ -6,7 +6,14 @@ const branchKey=(owner,path)=>[owner,path];
 const childPath=(path,id)=>path?path+"/"+id:id;
 const normalized=s=>s.normalize("NFKC").toLowerCase();
 const notify=(owner,invalid=false)=>{const detail={owner,invalid};if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(C.events.change,{detail}));if(typeof window!=="undefined"&&typeof BroadcastChannel!=="undefined"){const c=new BroadcastChannel(C.channel);c.postMessage(detail);c.close()}};
-function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open(C.db,C.schema);r.onupgradeneeded=()=>{const d=r.result,s=d.createObjectStore(C.rows,{keyPath:["owner","path","rank"]});s.createIndex("node",["owner","id"],{unique:true});s.createIndex("name",["owner","path","name","rank"]);d.createObjectStore(C.branches,{keyPath:["owner","path"]});d.createObjectStore(C.state,{keyPath:"owner"})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("index_blocked"))})}
+function db(){return new Promise((resolve,reject)=>{
+ if(!globalThis.indexedDB){reject(Error("index_unavailable"));return}
+ const r=indexedDB.open(C.db,C.schema);let settled=false;
+ const fail=e=>{if(settled)return;settled=true;clearTimeout(timer);reject(e||Error("index_unavailable"))};
+ const timer=setTimeout(()=>fail(Error("index_open_timeout")),CORE.repositories.explorer.indexTransactionTimeoutMs);
+ r.onupgradeneeded=()=>{const d=r.result,s=d.objectStoreNames.contains(C.rows)?r.transaction.objectStore(C.rows):d.createObjectStore(C.rows,{keyPath:["owner","path","rank"]});if(!s.indexNames.contains("node"))s.createIndex("node",["owner","id"],{unique:true});if(!s.indexNames.contains("name"))s.createIndex("name",["owner","path","name","rank"]);if(!d.objectStoreNames.contains(C.branches))d.createObjectStore(C.branches,{keyPath:["owner","path"]});if(!d.objectStoreNames.contains(C.state))d.createObjectStore(C.state,{keyPath:"owner"})};
+ r.onsuccess=()=>{if(settled){r.result.close();return}settled=true;clearTimeout(timer);r.result.onversionchange=()=>r.result.close();resolve(r.result)};r.onerror=()=>fail(r.error);r.onblocked=()=>fail(Error("index_blocked"))
+})}
 async function tx(stores,mode,fn){const d=await db();try{const t=d.transaction(stores,mode),done=new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error("index_aborted"));t.onerror=()=>reject(t.error)});try{const v=await fn(t);await done;return v}catch(e){try{t.abort()}catch{}await done.catch(()=>{});throw e}}finally{d.close()}}
 const all=[C.rows,C.branches,C.state];
 function safeRow(owner,path,rank,r,count=0){const {id,name,description,icon,createdAt,updatedAt,hasAvatar,repositoryType}=r;return {owner,path,rank,id,name:normalized(name),json:JSON.stringify({id,name,description,icon,createdAt,updatedAt,hasAvatar:!!hasAvatar,...(repositoryType?{repositoryType}:{}),childCount:count})}}

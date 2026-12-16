@@ -1,5 +1,5 @@
-import {rootStorageIdentity} from "./storage-provider.js?v=0143";
-import {CORE} from "./linkcore.js?v=0143";
+import {rootStorageIdentity} from "./storage-provider.js?v=0144";
+import {CORE} from "./linkcore.js?v=0144";
 const C=CORE.repositories.explorer;
 const validId=id=>typeof id==="string"&&/^repo_[0-9a-f-]{36}$/.test(id);
 export function indexRows(rows){
@@ -11,7 +11,7 @@ export function indexRows(rows){
  }
  return out;
 }
-function db(){return new Promise((resolve,reject)=>{if(!globalThis.indexedDB){reject(Error("unavailable"));return}const r=indexedDB.open(C.indexDb,C.indexSchema);r.onupgradeneeded=()=>{const s=r.result.createObjectStore(C.indexStore,{keyPath:"key"});s.createIndex("owner","owner")};let settled=false;const fail=e=>{if(settled)return;settled=true;clearTimeout(timer);reject(e)};const timer=setTimeout(()=>fail(Error('index_open_timeout')),C.indexTransactionTimeoutMs);r.onsuccess=()=>{if(settled){r.result.close();return}settled=true;clearTimeout(timer);resolve(r.result)};r.onerror=()=>fail(r.error);r.onblocked=()=>fail(Error('blocked'))})}
+function db(){return new Promise((resolve,reject)=>{if(!globalThis.indexedDB){reject(Error("unavailable"));return}const r=indexedDB.open(C.indexDb,C.indexSchema);r.onupgradeneeded=()=>{const s=r.result.objectStoreNames.contains(C.indexStore)?r.transaction.objectStore(C.indexStore):r.result.createObjectStore(C.indexStore,{keyPath:"key"});if(!s.indexNames.contains("owner"))s.createIndex("owner","owner")};let settled=false;const fail=e=>{if(settled)return;settled=true;clearTimeout(timer);reject(e)};const timer=setTimeout(()=>fail(Error('index_open_timeout')),C.indexTransactionTimeoutMs);r.onsuccess=()=>{if(settled){r.result.close();return}settled=true;clearTimeout(timer);resolve(r.result)};r.onerror=()=>fail(r.error);r.onblocked=()=>fail(Error('blocked'))})}
 const keyFor=(owner,path)=>JSON.stringify([owner,path]);
 async function transaction(mode,fn){const d=await db();try{return await new Promise((resolve,reject)=>{const tx=d.transaction(C.indexStore,mode),s=tx.objectStore(C.indexStore);let value;const timer=setTimeout(()=>{try{tx.abort()}catch{}reject(Error('index_transaction_timeout'))},C.indexTransactionTimeoutMs);const finish=(ok,v)=>{clearTimeout(timer);(ok?resolve:reject)(v)};tx.oncomplete=()=>finish(true,value);tx.onerror=()=>finish(false,tx.error);tx.onabort=()=>finish(false,tx.error);try{fn(s,v=>{value=v})}catch(e){try{tx.abort()}catch{}finish(false,e)}})}finally{d.close()}}
 export async function readBranchIndex(root,owner,path){try{const data=await transaction("readonly",(s,done)=>{const r=s.get(keyFor(owner,path));r.onsuccess=()=>done(r.result)});if(!data||data.owner!==owner||data.path!==path||!Number.isFinite(data.ts)||data.ts>Date.now()||Date.now()-data.ts>C.indexMaxAgeMs||!root?.isSameEntry||(data.rootIdentity?data.rootIdentity!==rootStorageIdentity(root,owner):!await root.isSameEntry(data.root)))return null;return indexRows(data.rows)}catch{return null}}

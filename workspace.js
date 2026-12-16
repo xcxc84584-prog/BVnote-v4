@@ -1,34 +1,34 @@
-import {downloadFilename} from "./download-filename.js?v=0143";
-import {levelForAgent} from "./aci.js?v=0143";
-import {createChatFileDialog} from "./chat-file-dialog.js?v=0143";
-import {lazyViewer} from "./document-viewer-core.js?v=0143";
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0143";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0143";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0143";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0143";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0143";
-import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0143";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0143";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0143";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0143";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0143";
-import {performanceController} from "./performance-controller.js?v=0143";
-import {perf} from "./performance-monitor.js?v=0143";
-import {createTextViewer} from "./text-viewer.js?v=0143";
-import {isTextFile} from "./text-index.js?v=0143";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0143";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0143";
-import {transferEntries} from "./workspace-transfer.js?v=0143";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0143";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0143";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0143";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0143";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0143";
-import {CORE} from "./linkcore.js?v=0143";
-import {sameValue} from "./sync-conflicts.js?v=0143";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0143";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0143";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0143";
+import {downloadFilename} from "./download-filename.js?v=0144";
+import {levelForAgent} from "./aci.js?v=0144";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0144";
+import {lazyViewer} from "./document-viewer-core.js?v=0144";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0144";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0144";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0144";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0144";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0144";
+import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0144";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0144";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0144";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0144";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0144";
+import {performanceController} from "./performance-controller.js?v=0144";
+import {perf} from "./performance-monitor.js?v=0144";
+import {createTextViewer} from "./text-viewer.js?v=0144";
+import {isTextFile} from "./text-index.js?v=0144";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0144";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0144";
+import {transferEntries} from "./workspace-transfer.js?v=0144";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0144";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0144";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0144";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0144";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0144";
+import {CORE} from "./linkcore.js?v=0144";
+import {sameValue} from "./sync-conflicts.js?v=0144";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0144";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0144";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0144";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -54,7 +54,7 @@ export function createAppLoadingScreen(t,extraClass="",{dockScoped=false}={}){
  status.id="cnLoading-"+crypto.randomUUID();dialog.setAttribute("aria-labelledby",status.id);bar.setAttribute("aria-labelledby",status.id);bar.max=100;
  numbers.append(status,percent);content.append(logo,heading,bar,numbers);dialog.append(content);document.body.append(dialog);dialog.hidden=true;
  dialog.addEventListener("cancel",e=>e.preventDefault());
- function update(value,key){bar.value=Math.max(0,Math.min(100,value));percent.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent",maximumFractionDigits:0}).format(bar.value/100);if(key){status.dataset.t=key;status.textContent=t(key)}}
+ function update(value,key){bar.value=Math.max(0,Math.min(100,value));dialog.dataset.complete=String(bar.value===100);percent.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent",maximumFractionDigits:0}).format(bar.value/100);if(key){status.dataset.t=key;status.textContent=t(key)}}
  const locale=()=>{if(dialog.open)update(bar.value,status.dataset.t)};
  document.addEventListener("localechange",locale);
  let dock=null,releases=[],watch=null;
@@ -348,7 +348,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0143");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0144");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;

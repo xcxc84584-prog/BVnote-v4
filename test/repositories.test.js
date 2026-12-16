@@ -71,3 +71,21 @@ test("repository relocation rejects self, map destination and foreign owner",asy
  await assert.rejects(()=>moveRepositoriesInto(root,"A",m.id,[a.id]),/repoInvalid/);
  await assert.rejects(()=>moveRepositoriesInto(root,"B",a.id,[m.id]),/mismatch/);
 });
+
+test("interrupted verified relocation restores bytes and order on reload",async()=>{
+ const {recoverRepositoryMoves}=await import("../repositories.js");
+ const root=new Dir(),write=async(dir,name,value)=>{const w=await (await dir.getFileHandle(name,{create:true})).createWritable();await w.write(value);await w.close()};
+ await write(root,CORE.storage.manifest,JSON.stringify({owner:"A",schema:CORE.schema}));
+ const parent=await createRepository(root,"A",{name:"Parent"}),row=await createRepository(root,"A",{name:"Child"});
+ const base=await root.getDirectoryHandle(CORE.repositories.directory),scope=await childRepositoryScope(root,"A",parent.id),target=await scope.getDirectoryHandle(CORE.repositories.directory,{create:true});
+ const original=await base.getDirectoryHandle(row.id);
+ await write(original,"payload.bin",new Blob([new Uint8Array([0,1,255])]));
+ target.children.set(row.id,original);base.children.delete(row.id);
+ await write(root,".cluster-note-relocation.json",JSON.stringify({schema:1,owner:"A",status:"active",path:"",parentId:parent.id,sourceOrder:[parent.id,row.id],targetOrder:[],items:[{id:row.id,phase:"moved",legacy:false}]}));
+ assert.equal(await recoverRepositoryMoves(root,"A"),true);
+ const restored=await base.getDirectoryHandle(row.id);
+ assert.deepEqual(new Uint8Array(await (await (await restored.getFileHandle("payload.bin")).getFile()).arrayBuffer()),new Uint8Array([0,1,255]));
+ assert.deepEqual((await listRepositories(root,"A")).map(x=>x.id),[parent.id,row.id]);
+ assert.equal(target.children.has(row.id),false);
+ assert.equal(await recoverRepositoryMoves(root,"A"),false);
+});
