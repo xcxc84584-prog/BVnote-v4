@@ -716,17 +716,29 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 #wsAgentManagementDialog .wsAgentMatchActions{display:flex;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;gap:var(--agent-dialog-gap);max-width:100%;margin-inline-start:auto}
 #wsAgentManagementDialog .wsAgentMatchActions button{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;word-break:normal;overflow-wrap:normal;font-size:.85rem}
 
-/* The product mark is independent of automatic and custom palettes. */
-.brand svg.brand-logo,.brand-logo,.logo{stroke:#A970FF;fill:none}
-.brand svg.brand-logo rect,.brand-logo rect,.logo rect{fill:#000000;stroke:none}
-.brandDiamond{transform-origin:50px 50px}.brandCore{fill:#A970FF;stroke:none;opacity:.95}.brandScan{opacity:0;stroke-width:1.5;stroke-linecap:round}
-.cnLoadingContent .brandDiamond,.awLoadingContent .brandDiamond{animation:brandRotate 2.4s linear infinite}
-.cnLoadingContent .brandCore,.awLoadingContent .brandCore{animation:brandPulse 1.2s ease-in-out infinite alternate}
-.cnLoadingContent .brandScan,.awLoadingContent .brandScan{animation:brandScan 1.6s ease-in-out infinite}
-.cnLoadingScreen[data-complete=true] .brandDiamond{animation:brandFinish .35s ease-out both}
-.cnLoadingScreen[data-complete=true] .brandScan{animation:none;opacity:0}
-@keyframes brandRotate{to{transform:rotate(360deg)}}@keyframes brandPulse{from{opacity:.35}to{opacity:1;filter:drop-shadow(0 0 6px #A970FF)}}@keyframes brandScan{0%{transform:translateY(-23px);opacity:0}25%,75%{opacity:.7}100%{transform:translateY(23px);opacity:0}}@keyframes brandFinish{from{transform:scale(.9)}60%{transform:scale(1.09)}to{transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.cnLoadingContent .brandDiamond,.awLoadingContent .brandDiamond,.cnLoadingContent .brandCore,.awLoadingContent .brandCore,.cnLoadingContent .brandScan,.awLoadingContent .brandScan,.cnLoadingScreen[data-complete=true] .brandDiamond{animation:none}}
+/* BEGIN GENERATED PORTAL V2 */
+.portal-mark{--portal-bg:var(--bg,#181818);--portal-primary:var(--border,#a1a1a1);--portal-highlight:var(--text,#ffffff);display:inline-block;vertical-align:middle;flex:none;stroke:none;fill:none}
+.portal-mark.portal-inline[width="32"]{width:32px;height:32px;stroke:none}
+.portal-mark.portal-inline[width="80"]{width:80px;height:80px;stroke:none}
+.portal-mark .portal-bg{fill:var(--portal-bg);stroke:none}
+.portal-mark .portal-facets{stroke:var(--portal-bg);stroke-width:1.2;stroke-linejoin:round}
+.portal-mark .portal-primary{fill:var(--portal-primary)}
+.portal-mark .portal-highlight{fill:var(--portal-highlight)}
+.portal-mark .portal-stop-primary{stop-color:var(--portal-primary)}
+.portal-mark .portal-stop-highlight{stop-color:var(--portal-highlight)}
+.portal-mark .portal-index{fill:none;stroke:var(--portal-primary);stroke-linejoin:round}
+.portal-mark .portal-core{animation:portal-breathe 5s ease-in-out infinite}
+.portal-mark .portal-energy{fill:none;stroke:var(--portal-highlight);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:24 504;opacity:0}
+.portal-mark[data-portal-mode="boot"] .portal-facet>path,.portal-mark[data-portal-mode="loading"] .portal-facet>path{animation:portal-activate .6s ease-out backwards;animation-delay:var(--portal-delay)}
+.portal-mark[data-portal-mode="loading"] .portal-energy{opacity:.95;animation:portal-flow 2.8s linear infinite}
+.portal-mark[data-portal-mode="loading"] .portal-index-inner{stroke:var(--portal-highlight)}
+.portal-mark[data-portal-mode="loading"] .portal-facet[data-pending]{opacity:.42}
+.portal-mark[data-portal-mode="loading"] .portal-facet:not([data-pending]){opacity:1}
+@keyframes portal-breathe{0%,100%{opacity:1}50%{opacity:.72}}
+@keyframes portal-activate{from{opacity:.15}to{opacity:1}}
+@keyframes portal-flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-528}}
+@media(prefers-reduced-motion:reduce){.portal-mark .portal-core,.portal-mark[data-portal-mode] .portal-facet>path,.portal-mark[data-portal-mode] .portal-energy{animation:none}.portal-mark .portal-core{opacity:1}}
+/* END GENERATED PORTAL V2 */
 .repoMoveModes{display:flex;gap:6px;flex-wrap:wrap}.repoMoveModes button{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}.repoMoveModes button[aria-pressed=true]{background:var(--hover);border-color:var(--text)}
 .repoMoveHint{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0;color:var(--muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
 .repoMoveHint .repoMoveCancel{min-height:0;padding:3px 0;border:0;border-radius:0;background:transparent;white-space:nowrap;text-decoration:underline;text-underline-offset:3px;font-size:inherit}

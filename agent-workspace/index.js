@@ -1,18 +1,19 @@
-import {createMarkdownViewer} from "../markdown-viewer.js?v=0145";
-import {createCapacityWriter} from "./tool-settings.js?v=0145";
-import {CORE} from "../linkcore.js?v=0145";
-import {createLinker} from "../linker/index.js?v=0145";
-import {words} from "./i18n.js?v=0145";
-import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0145";
-import {createChatDock} from "./chat-dock.js?v=0145";
-import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0145";
-import {mountEditor} from "./editor.js?v=0145";
-import {openTerminal} from "./terminal.js?v=0145";
-import {fileTypeFor} from "./file-types.js?v=0145";
-import {createWorkspacePicker} from "./picker.js?v=0145";
-import {createExplorerSplitter} from "./splitter.js?v=0145";
-import {createWorkspaceLoadingScreen} from "./loading.js?v=0145";
-import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0145";
+import {createBrandLogo} from "../brand-logo.js?v=0146";
+import {createMarkdownViewer} from "../markdown-viewer.js?v=0146";
+import {createCapacityWriter} from "./tool-settings.js?v=0146";
+import {CORE} from "../linkcore.js?v=0146";
+import {createLinker} from "../linker/index.js?v=0146";
+import {words} from "./i18n.js?v=0146";
+import {createAgentConfirmation} from "../agent-confirm-ui.js?v=0146";
+import {createChatDock} from "./chat-dock.js?v=0146";
+import {keyFor,joinPath,readPage,readDocument,nextChunk,previousChunk,encodeText} from "./document.js?v=0146";
+import {mountEditor} from "./editor.js?v=0146";
+import {openTerminal} from "./terminal.js?v=0146";
+import {fileTypeFor} from "./file-types.js?v=0146";
+import {createWorkspacePicker} from "./picker.js?v=0146";
+import {createExplorerSplitter} from "./splitter.js?v=0146";
+import {createWorkspaceLoadingScreen} from "./loading.js?v=0146";
+import {beginInteraction,finishInteraction,observeFrame} from "../foreground-performance.js?v=0146";
 const C=CORE.agentAPI.workspaceUI;
 export function createWorkspace({t,record,context,configure,permissions,workspaceGrant,paired,restore,request,closeMenus,glyph,chatNavigation=null,onClose=()=>{}}){
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n},w=k=>words(document.documentElement.lang)[k];
@@ -95,9 +96,9 @@ export function createWorkspace({t,record,context,configure,permissions,workspac
  function typeMark(path){const info=fileTypeFor(path),mark=el("span","awFileType",info.label);mark.dataset.role=info.role;mark.setAttribute("aria-hidden","true");return mark}
  function tabLabel(d,path){const name=d.isTerminal?path:path.split("\\").at(-1);d.select.replaceChildren(d.isTerminal?glyph("terminal"):typeMark(path),el("span","awTabName",name));d.select.title=d.isTerminal?name:path;d.select.setAttribute("role","tab");if(!d.select.id){d.select.id="aw-tab-"+crypto.randomUUID();d.panel.id=d.select.id+"-panel";d.panel.setAttribute("role","tabpanel");d.panel.setAttribute("aria-labelledby",d.select.id);d.select.setAttribute("aria-controls",d.panel.id)}}
  const gate=el("dialog","awGate"),gateHead=el("div","dialogHead"),gateTitle=el("h2"),gateClose=btn("close",()=>clear(),"close"),gateMessage=el("p"),gateActions=el("div","repoActions"),cancel=btn("cancel",()=>clear()),go=btn("configure",()=>{});gateClose.classList.add("awGateClose");const gateIcon=el("div","awGateIcon");gateIcon.append(glyph("monitor"));const gateReason=el("strong","awGateReason");gateHead.append(gateTitle,gateClose);gate.append(gateHead,gateIcon,gateReason,gateMessage,gateActions);go.classList.add("awPrimary");gateActions.append(cancel,go);document.body.append(gate);gate.addEventListener("cancel",e=>{e.preventDefault();if(!gateSaving)clear()});
- const loading=el("dialog","awLoading"),logo=document.querySelector(".brand-logo").cloneNode(true),progress=el("progress"),loadingContent=el("div","awLoadingContent"),loadingText=label(el("p"),"loading");
+ const loading=el("dialog","awLoading"),logo=createBrandLogo("brand-logo","loading"),progress=el("progress"),loadingContent=el("div","awLoadingContent"),loadingText=label(el("p"),"loading");
  loadingText.id="awLoadingText";loading.setAttribute("aria-labelledby",loadingText.id);progress.setAttribute("aria-labelledby",loadingText.id);loadingContent.append(logo,el("strong",null,CORE.name),progress,loadingText);loading.append(loadingContent);
- const loadingScreen=createWorkspaceLoadingScreen(loading,progress,()=>clear());document.body.append(loading);
+ const loadingScreen=createWorkspaceLoadingScreen(loading,progress,()=>clear(),logo);document.body.append(loading);
  let stateDetail="";function setState(s,detail=""){state=s;stateDetail=detail;foot.dataset.state=s;const text=detail||w(s);if(status.textContent!==text)status.textContent=text}
  function paintActive(){const d=docs.get(active);if(selectedFileRow)selectedFileRow.removeAttribute("aria-current");selectedFileRow=d&&!d.isTerminal?fileRows.get(d.key)||null:null;if(selectedFileRow?.isConnected)selectedFileRow.setAttribute("aria-current","true");setState(d?.isTerminal?d.terminalState||"synced":d?.dirty||d?.conflict?"unsynced":"synced");crumb.textContent=d?d.path:w("empty");fileInfo.textContent=d&&!d.isTerminal?fileTypeFor(d.path).language+" · UTF-8":"";for(const [k,v] of docs){v.panel.hidden=k!==active;v.tab.dataset.active=String(k===active);v.tab.dataset.dirty=String(!!v.dirty);v.select.setAttribute("aria-selected",String(k===active));v.select.tabIndex=k===active?0:-1}d?.terminal?.resize?.();d?.view?.schedule();if(d?.tab?.isConnected){const t=tabs.getBoundingClientRect(),r=d.tab.getBoundingClientRect();if(r.left<t.left)tabs.scrollLeft+=r.left-t.left;else if(r.right>t.right)tabs.scrollLeft+=r.right-t.right}}
  function remember(){if(!valid()||!device)return;try{localStorage.setItem(C.rememberKey+":"+owner+":"+device,JSON.stringify([...roots.values()].map(x=>x.absolutePath)))}catch{}}
