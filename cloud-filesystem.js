@@ -1,7 +1,7 @@
-import {CloudReadCache} from "./cloud-read-cache.js?v=0142";
-import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0142";
-import {CORE} from "./linkcore.js?v=0142";
-import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0142";
+import {CloudReadCache} from "./cloud-read-cache.js?v=0143";
+import {transportMetrics,validStorageUUID} from "./storage-telemetry.js?v=0143";
+import {CORE} from "./linkcore.js?v=0143";
+import {storageDescriptor,storageIdentity} from "./storage-provider.js?v=0143";
 const C=CORE.storageProvider,A=CORE.agentAPI,D=CORE.agentStorage;
 const folder=f=>f.mimeType===D.folderMime;
 const fail=(name,message=name)=>new DOMException(message,name);
@@ -18,7 +18,7 @@ function sizeOf(f){const n=f.size==null?NaN:Number(f.size);if(!Number.isSafeInte
 function checkVersion(f){if(f.version==null)throw fail("DataError","version_unavailable")}
 export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,getChain=()=>null}){
  return async(op,body={},options={})=>{
-  if(op!=="batch"&&!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
+  if(op!=="batch"&&op!=="move_repository"&&!Object.hasOwn(A.operations,op))throw new TypeError("Unknown storage operation");
   signal?.throwIfAborted();const started=performance.now(),requestId=crypto.randomUUID(),route=C.cloud.basePath+"/"+op;
   const chainId=validStorageUUID(options.chainId)?options.chainId:getChain()?.chainId||crypto.randomUUID();let status=null,ok=false,trace=null,bytesIn=0,bytesOut=0;
   try{
@@ -36,7 +36,7 @@ export function createCloudRequest({getToken,fetcher=fetch,record=()=>{},signal,
 }
 class CloudContext{
  constructor(descriptor,request,{cacheReads=false,record=()=>{}}={}){this.record=record;this.cacheReads=cacheReads;this.directoryCache=new CloudReadCache({ttlMs:C.cache.directoryTtlMs,maxEntries:C.cache.maxEntries});this.metadataCache=new CloudReadCache({ttlMs:C.cache.metadataTtlMs,maxEntries:C.cache.maxEntries});this.descriptor=descriptor;this.identity=storageIdentity(descriptor);this.request=request;this.active=true;this.initialVerification=true;this.pending=new Map();this.listPending=new Map();this.created=new Map();this.freshFiles=new Set()}
- async call(op,body,options){if(!this.active)throw invalid();const mutating=["mkdir","create","write","trash","upload_start","upload_chunk"].includes(op);if(mutating)this.invalidateCaches();try{const data=await this.request(op,body,options);if(!this.active)throw invalid();return data}catch(error){const e=Number.isInteger(error.status)?cloudError(error.message,error.status):error;if(e.name==="NotAllowedError"||e.name==="InvalidStateError"||e.message==="version_conflict")this.invalidateCaches();throw e}finally{if(mutating)this.invalidateCaches()}}
+ async call(op,body,options){if(!this.active)throw invalid();const mutating=["mkdir","create","write","trash","move_repository","upload_start","upload_chunk"].includes(op);if(mutating)this.invalidateCaches();try{const data=await this.request(op,body,options);if(!this.active)throw invalid();return data}catch(error){const e=Number.isInteger(error.status)?cloudError(error.message,error.status):error;if(e.name==="NotAllowedError"||e.name==="InvalidStateError"||e.message==="version_conflict")this.invalidateCaches();throw e}finally{if(mutating)this.invalidateCaches()}}
  invalidateCaches(){this.directoryCache.clear();this.metadataCache.clear();this.listPending.clear()}
  cacheEvent(kind,hit){try{this.record("storage","cloud_"+kind+"_cache",{cache:hit?"hit":"miss"})}catch{}}
  async advisoryMetadata(id){if(!this.active)throw invalid();const hit=this.cacheReads?this.metadataCache.get(id):undefined;this.cacheEvent("metadata",!!hit);if(hit)return hit;const epoch=this.metadataCache.epoch,f=checkedFile((await this.call("metadata",{id})).file);if(this.cacheReads)this.metadataCache.put(id,f,epoch);return f}
@@ -76,6 +76,15 @@ class CloudDirectory extends CloudHandle{
  async *keys(){for await(const [name] of this.entries())yield name}
  async *values(){for await(const [,handle] of this.entries())yield handle}
  [Symbol.asyncIterator](){return this.entries()}
+ async moveRepository(name,target){
+  validateName(name);
+  if(!(target instanceof CloudDirectory)||target.ctx!==this.ctx||target.id===this.id)throw fail("InvalidModificationError");
+  const f=await this.ctx.lookup(this.id,name,{fresh:true});
+  if(!f||!folder(f))throw fail("NotFoundError");
+  const request={id:f.id,from:this.id,to:target.id,name};
+  for(let attempt=0;;attempt++){try{await this.ctx.call("move_repository",request);break}catch(e){if(attempt>=2||!(["TypeError","TimeoutError","AbortError"].includes(e.name)||[502,503,504].includes(e.status)))throw e;await new Promise(resolve=>setTimeout(resolve,250*2**attempt))}}
+  this.ctx.forgetCreated(this.id,name);this.ctx.forgetCreated(target.id,name);
+ }
  async removeEntry(name,{recursive=false}={}){validateName(name);return this.ctx.serialized(JSON.stringify([this.id,name]),async()=>{const f=await this.ctx.lookup(this.id,name,{fresh:true});if(!f)throw fail("NotFoundError");await this.ctx.call("trash",{id:f.id,confirm:true,recursive:recursive===true});this.ctx.forgetCreated(this.id,name)})}
 }
 class CloudFile extends CloudHandle{

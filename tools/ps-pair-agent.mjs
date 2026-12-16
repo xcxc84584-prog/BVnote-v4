@@ -424,7 +424,7 @@ async function main(){
       const status=await psTasks.call(name,params),auditReady=globalAudit.ready();guard();
       return {...status,auditReady,auditDestination:"global",executionReady:status.executionReady&&auditReady};
      }
-     if(name==="ps_execute"){const audit=await globalAuditContext(CORE.agentAPI.ai.model,identity,guard);guard();return psTasks.call(name,params,{audit,actor:identity})}
+     if(name==="ps_execute"){const {requestId,...command}=params;if(requestId!==undefined&&!(typeof requestId==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)))throw wsError("invalid_request_id");const audit=await globalAuditContext(CORE.agentAPI.ai.model,identity,guard);guard();return psTasks.call(name,command,{audit,actor:identity,requestId})}
      return psTasks.call(name,params,{actor:identity});
     }
     if(operation==="root.locations"){

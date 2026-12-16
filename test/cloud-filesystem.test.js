@@ -78,3 +78,17 @@ for(const raw of ["","{"]){test("create preserves damaged manifest and ordering 
 test("opt-in advisory directory cache reuses reads but mutations invalidate it",async()=>{const m=mock(),{root}=await openCloudFilesystem({owner:"u",request:m.request,cacheReads:true});await root.getFileHandle("a",{create:true});await root.getFileHandle("a");const before=m.calls.filter(x=>x==="list").length;await root.getFileHandle("a");assert.equal(m.calls.filter(x=>x==="list").length,before);await root.getFileHandle("b",{create:true});await root.getFileHandle("b");assert.ok(m.calls.filter(x=>x==="list").length>before);await root.removeEntry("a");await assert.rejects(root.getFileHandle("a"),{name:"NotFoundError"})});
 
 test("listed small snapshots avoid extra initial metadata but reject changed listed versions",async()=>{const m=mock(),{root}=await openCloudFilesystem({owner:"u",request:m.request});await put(root,"small","hello");const entries=[];for await(const [n,h] of root.entries())entries.push(h);const h=entries[0],start=m.calls.length;assert.equal(await (await h.getFile({useListedMetadata:true})).text(),"hello");assert.deepEqual(m.calls.slice(start),["read","metadata"]);await put(root,"small","new");await assert.rejects(h.getFile({useListedMetadata:true}),/version_conflict/)});
+
+test("cloud relocation reparents original provider folders and rolls back cancellation without trash",async()=>{
+ const {moveRepositoriesInto}=await import("../repositories.js");
+ const m=mock(),moves=[];
+ const request=async(op,b)=>{if(op==="move_repository"){const row=m.rows.get(b.id);assert.equal(row.parent,b.from);row.parent=b.to;moves.push(b);return {file:{id:row.id}}}return m.request(op,b)};
+ const {root}=await openCloudFilesystem({owner:"u",request});await bindRoot(root,"u",true,{persist:false});
+ const parent=await createRepository(root,"u",{name:"Destination"}),a=await createRepository(root,"u",{name:"Map",repositoryType:"Map"});
+ const prior=await workspaceDirectory(root,"u",a.id),abort=new AbortController();
+ await assert.rejects(()=>moveRepositoriesInto(root,"u",parent.id,[a.id],{signal:abort.signal,onProgress:p=>{if(p.phase==="moving"&&p.done===1)abort.abort()}}),{name:"AbortError"});
+ assert.ok(await prior.isSameEntry(await workspaceDirectory(root,"u",a.id)));assert.equal(moves.length,2);
+ await moveRepositoriesInto(root,"u",parent.id,[a.id]);
+ const target=await childRepositoryScope(root,"u",parent.id);
+ assert.ok(await prior.isSameEntry(await workspaceDirectory(target,"u",a.id)));assert.equal((await listRepositories(target,"u"))[0].repositoryType,"Map");assert.equal(m.calls.includes("trash"),false);
+});
