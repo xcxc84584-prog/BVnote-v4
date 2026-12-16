@@ -1,10 +1,10 @@
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0143";
-import {rootStorageIdentity} from "./storage-provider.js?v=0143";
-import {CORE} from "./linkcore.js?v=0143";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0143";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0143";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0143";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory} from "./table-directory-index.js?v=0143";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0144";
+import {rootStorageIdentity} from "./storage-provider.js?v=0144";
+import {CORE} from "./linkcore.js?v=0144";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0144";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0144";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0144";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory} from "./table-directory-index.js?v=0144";
 const cfg=CORE.repositories;
 const directoryBuilds=new Map();
 function directoryBuildLock(identity,fn){const previous=directoryBuilds.get(identity)||Promise.resolve();const job=previous.catch(()=>{}).then(()=>globalThis.navigator?.locks?.request?navigator.locks.request("cluster-note-table-build:"+identity,fn):fn());const tail=job.catch(()=>{});directoryBuilds.set(identity,tail);void tail.finally(()=>{if(directoryBuilds.get(identity)===tail)directoryBuilds.delete(identity)});return job}
@@ -49,7 +49,7 @@ export async function childRepositoryScope(root,owner,id){const depth=scopes.get
 export function normalizeRepository(input){const name=String(input.name||"").trim(),description=String(input.description||"").trim();if(!name||name.length>cfg.nameMax||description.length>cfg.descriptionMax)throw Error("repoInvalid");const icon=cfg.icons.includes(input.icon)?input.icon:cfg.icons[0];return {name,description,icon}}
 async function write(dir,name,data){await writeStorageFile(dir,name,data)}
 async function ownerCheck(root,owner){const scope=scopes.get(root);if(scope){if(scope.owner!==owner)throw Error('mismatch');const current=await ownRepository(scope.root,owner,scope.id);if(current.dir.isSameEntry&&!await current.dir.isSameEntry(scope.dir))throw Error('mismatch');return;}const f=await root.getFileHandle(CORE.storage.manifest);const m=await readJsonFile(f);if(m.owner!==owner||m.schema!==CORE.schema)throw Error("mismatch")}
-async function scan(root,owner,images=false,options={}){options.signal?.throwIfAborted();if(!options.verified)await scanPhase("root_manifest",()=>ownerCheck(root,owner));let base;try{base=await scanPhase("repository_directory",()=>root.getDirectoryHandle(cfg.directory))}catch(e){if(e.name==="NotFoundError")return [];throw e}const entries=[];await scanPhase("directory_list",async()=>{for await(const [id,dir] of base.entries()){options.signal?.throwIfAborted();if(dir.kind==="directory"&&/^repo_[0-9a-f-]{36}$/.test(id))entries.push([id,dir])}});if(entries.length===0)return [];const orderPromise=scanPhase("order_read",()=>readOrderState(base,owner)).then(state=>({state}),error=>({error}));const results=await pool(entries,cfg.ioConcurrency,async([id,dir])=>{options.signal?.throwIfAborted();try{let f;try{f=await dir.getFileHandle(cfg.manifest)}catch(e){if(e.name==="NotFoundError")return null;throw e}let m;try{m=await readJsonFile(f)}catch(e){if(e.code!=="invalid_json"&&e.name!=="SyntaxError")throw e;if(!options.readOnly&&!options.isolateInvalid)throw e;options.result?.damagedIds?.push(id);options.onWarning?.("repository_manifest",1,{repositoryId:id,reason:e.jsonKind||"malformed",bytes:e.jsonBytes});return null}if(m.id!==id||m.owner!==owner||m.schema!==cfg.schema)return null;const data=normalizeRepository(m);let avatar=null;if(images&&m.avatar===cfg.avatar){try{avatar=await (await (await dir.getFileHandle(cfg.avatar)).getFile()).arrayBuffer()}catch(e){if(e.name!=="NotFoundError")throw e}}options.onValidated?.(id,dir);return {...data,id,createdAt:m.createdAt,updatedAt:m.updatedAt,avatar,hasAvatar:m.avatar===cfg.avatar,...((m.repositoryType==="Map"||base.repositoryKind?.(id)==="Map")?{repositoryType:"Map"}:{})}}finally{options.onManifest?.()}});const error=results.find(r=>r.status==="rejected");if(error)await scanPhase("repository_manifest",()=>{throw error.reason});const rows=results.map(r=>r.value).filter(Boolean).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))||a.id.localeCompare(b.id));const ordering=await orderPromise;if(ordering.error)throw ordering.error;const state=ordering.state;if(state.damaged)options.onWarning?.("order_read",1);const map=new Map(rows.map(r=>[r.id,r])),ordered=reconcileOrder(state.order,rows.map(r=>r.id)).map(id=>map.get(id));if(options.result){options.result.base=base;options.result.state=state}return ordered}
+async function scan(root,owner,images=false,options={}){options.signal?.throwIfAborted();if(!options.verified)await scanPhase("root_manifest",()=>ownerCheck(root,owner));let base;try{base=await scanPhase("repository_directory",()=>root.getDirectoryHandle(cfg.directory))}catch(e){if(e.name==="NotFoundError")return [];throw e}const entries=[];await scanPhase("directory_list",async()=>{for await(const [id,dir] of base.entries()){options.signal?.throwIfAborted();if(dir.kind==="directory"&&/^repo_[0-9a-f-]{36}$/.test(id))entries.push([id,dir])}});if(entries.length===0)return [];const orderPromise=scanPhase("order_read",()=>readOrderState(base,owner)).then(state=>({state}),error=>({error}));const results=await pool(entries,cfg.ioConcurrency,async([id,dir])=>{options.signal?.throwIfAborted();try{let f;try{f=await dir.getFileHandle(cfg.manifest)}catch(e){if(e.name==="NotFoundError")return null;throw e}let m;try{m=await readJsonFile(f)}catch(e){if(e.code!=="invalid_json"&&e.name!=="SyntaxError")throw e;if(!options.readOnly&&!options.isolateInvalid)throw e;options.result?.damagedIds?.push(id);options.onWarning?.("repository_manifest",1,{repositoryId:id,reason:e.jsonKind||"malformed",bytes:e.jsonBytes});return null}if(m.id!==id||m.owner!==owner||m.schema!==cfg.schema)return null;let data;try{data=normalizeRepository(m)}catch(e){if(!options.readOnly&&!options.isolateInvalid)throw e;options.result?.damagedIds?.push(id);options.onWarning?.("repository_manifest",1,{repositoryId:id,reason:"invalid_metadata"});return null}let avatar=null;if(images&&m.avatar===cfg.avatar){try{avatar=await (await (await dir.getFileHandle(cfg.avatar)).getFile()).arrayBuffer()}catch(e){if(e.name!=="NotFoundError")throw e}}options.onValidated?.(id,dir);return {...data,id,createdAt:m.createdAt,updatedAt:m.updatedAt,avatar,hasAvatar:m.avatar===cfg.avatar,...((m.repositoryType==="Map"||base.repositoryKind?.(id)==="Map")?{repositoryType:"Map"}:{})}}finally{options.onManifest?.()}});const error=results.find(r=>r.status==="rejected");if(error)await scanPhase("repository_manifest",()=>{throw error.reason});const rows=results.map(r=>r.value).filter(Boolean).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt))||a.id.localeCompare(b.id));const ordering=await orderPromise;if(ordering.error)throw ordering.error;const state=ordering.state;if(state.damaged)options.onWarning?.("order_read",1);const map=new Map(rows.map(r=>[r.id,r])),ordered=reconcileOrder(state.order,rows.map(r=>r.id)).map(id=>map.get(id));if(options.result){options.result.base=base;options.result.state=state}return ordered}
 export const listRepositories=(root,owner,images=true,{readOnly=false,onWarning}={})=>structuralLock(async()=>{const result={},rows=await scan(root,owner,images,{result,readOnly,onWarning});if(rows.length&&!readOnly){const {base,state}=result,order=rows.map(r=>r.id);if(JSON.stringify(state.order)!==JSON.stringify(order)||state.pending>0)await checkpointOrder(base,owner,order,state.revision+1,state.compacted)}return rows});
 // Keep the manifest, child directory and sidecar on the same verified handle.
 export function readChildSnapshot(root,owner,id,readSidecar,cachedChildren=null){
@@ -123,10 +123,48 @@ export function moveTableRepositories(root,owner,selected,op,revision){return st
 // Move only siblings into a Chat sibling; this makes self/descendant cycles
 // impossible. Keep identity and all sidecars, and use the same structural gate
 // as create/delete/reorder. Report only completed moves, not elapsed time.
+// The journal is kept on the bound storage root, not in disposable browser
+// caches. The last terminal record remains to avoid deleting cloud files.
+const moveJournal=".cluster-note-relocation.json";
+const journalId=id=>typeof id==="string"&&/^repo_[0-9a-f-]{36}$/.test(id);
+async function readMoveJournal(root){
+ try{return await readJsonFile(await root.getFileHandle(moveJournal))}
+ catch(e){if(e.name==="NotFoundError")return null;throw e}
+}
+async function saveMoveJournal(root,j){await write(root,moveJournal,JSON.stringify(j))}
+async function recoverMoveUnlocked(base,owner,onProgress=()=>{}){
+ await ownerCheck(base,owner);
+ const j=await readMoveJournal(base);if(!j)return false;
+ if(j.schema!==1||j.owner!==owner||!["active","committed","rolledBack"].includes(j.status))throw Error("moveRollbackFailed");
+ if(j.status!=="active")return false;
+ if(typeof j.path!=="string"||!j.path.split("/").filter(Boolean).every(journalId)||!journalId(j.parentId)||!Array.isArray(j.items)||!j.items.length||!Array.isArray(j.sourceOrder)||!Array.isArray(j.targetOrder)||!j.sourceOrder.every(journalId)||!j.targetOrder.every(journalId)||new Set(j.items.map(x=>x.id)).size!==j.items.length||j.items.some(x=>!journalId(x.id)||x.id===j.parentId||!["pending","copying","verified","cloud","moved","restored"].includes(x.phase)))throw Error("moveRollbackFailed");
+ let scope=base;for(const part of j.path.split("/").filter(Boolean))scope=await childRepositoryScope(scope,owner,part);
+ const source=await scope.getDirectoryHandle(cfg.directory),targetScope=await childRepositoryScope(scope,owner,j.parentId),target=await targetScope.getDirectoryHandle(cfg.directory);
+ const {recoverDirectory}=await import("./repository-relocate.js?v=0144");
+ for(const row of [...j.items].reverse()){
+  if(["pending","restored"].includes(row.phase))continue;
+  let physical=source;
+  if(row.legacy){if(j.path)throw Error("moveRollbackFailed");const {studyRoot}=await import("./study-store.js?v=0144");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
+  // Check the manifest of the surviving verified copy before touching it.
+  const validate=async dir=>{const h=await dir.getDirectoryHandle(row.id),m=await readJsonFile(await h.getFileHandle(cfg.manifest));if(m.id!==row.id||m.owner!==owner||m.schema!==cfg.schema)throw Error("moveRollbackFailed")};
+  try{await validate(physical)}catch(e){if(e.name!=="NotFoundError"&&row.phase==="copying")throw e;await validate(target)}
+  await recoverDirectory(physical,target,row.id,row.phase);
+  row.phase="restored";await saveMoveJournal(base,j);
+  onProgress({phase:"rollback",done:j.items.filter(x=>!["pending","restored"].includes(x.phase)).length,total:j.items.length});
+ }
+ const a=await readOrderState(source,owner),b=await readOrderState(target,owner);
+ await checkpointOrder(source,owner,j.sourceOrder,a.revision+1,a.compacted);
+ await checkpointOrder(target,owner,j.targetOrder,b.revision+1,b.compacted);
+ j.status="rolledBack";await saveMoveJournal(base,j);
+ await clearBranchIndex(repositoryStorageIdentity(base,owner));await invalidateDirectory(repositoryStorageIdentity(base,owner)).catch(()=>{});
+ return true;
+}
+export function recoverRepositoryMoves(root,owner,onProgress){return structuralLock(()=>recoverMoveUnlocked(repositoryRoot(root),owner,onProgress))}
 export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,onProgress=()=>{}}={}){
  return structuralLock(async()=>{
-  const check=()=>signal?.throwIfAborted(),publish=(phase,done,total,name="")=>{try{onProgress({phase,done,total,name})}catch{}};
+  const check=()=>signal?.throwIfAborted(),publish=(phase,done,total,name="",detail)=>{try{onProgress({phase,done,total,name,detail})}catch{}};
   check();await ownerCheck(root,owner);
+  const disk=repositoryRoot(root);await recoverMoveUnlocked(disk,owner);
   const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root);
   if(revision!==undefined){const expected=await directoryIds(identity,path,revision);if(!expected.includes(parentId)||ids.some(id=>!expected.includes(id)))throw Error("manageOrderChanged")}
   const sourceRows=await scan(root,owner,false,{readOnly:true}),chosen=new Set(ids);
@@ -139,7 +177,9 @@ export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,on
   if(targetRows.some(r=>chosen.has(r.id)))throw Error("manageOrderChanged");
   const source=await root.getDirectoryHandle(cfg.directory),target=await targetScope.getDirectoryHandle(cfg.directory,{create:true});
   const sourceState=await readOrderState(source,owner),targetState=await readOrderState(target,owner);
-  const {relocateDirectory}=await import("./repository-relocate.js?v=0143"),undo=[];
+  const {relocateDirectory}=await import("./repository-relocate.js?v=0144"),undo=[];
+  const journal={schema:1,owner,taskId:crypto.randomUUID(),status:"active",path,parentId,sourceOrder:sourceState.order,targetOrder:targetState.order,items:selected.map(row=>({id:row.id,legacy:source.repositoryKind?.(row.id)==="Map",phase:"pending"}))};
+  await saveMoveJournal(disk,journal);
   let done=0,ordersTouched=false;
   publish("moving",0,selected.length);
   try{
@@ -151,7 +191,8 @@ export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,on
     let marked=false;
     try{
      if(legacy&&owned.m.repositoryType!=="Map"){await write(owned.dir,cfg.manifest,JSON.stringify({...owned.m,repositoryType:"Map"}));marked=true}
-     const rollback=await relocateDirectory(physical,target,row.id,check);
+     const item=journal.items.find(x=>x.id===row.id);
+     const rollback=await relocateDirectory(physical,target,row.id,check,{checkpoint:async phase=>{item.phase=phase;await saveMoveJournal(disk,journal)},onProgress:detail=>publish("moving",done,selected.length,row.name,detail)});
      if(legacy)source.setLegacyMap(row.id,false);
      undo.push(async()=>{await rollback();if(legacy)source.setLegacyMap(row.id,true);if(marked){const dir=await physical.getDirectoryHandle(row.id);await write(dir,cfg.manifest,JSON.stringify(owned.m))}});
     }catch(e){if(marked&&e.message!=="moveRollbackFailed"){const dir=await physical.getDirectoryHandle(row.id);await write(dir,cfg.manifest,JSON.stringify(owned.m))}throw e}
@@ -162,13 +203,17 @@ export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,on
    await checkpointOrder(source,owner,reconcileOrder(sourceState.order.filter(id=>!chosen.has(id)),[...sourceRows.filter(r=>!chosen.has(r.id)).map(r=>r.id),...sourceState.order.filter(id=>!chosen.has(id))]),sourceState.revision+1,sourceState.compacted);
    check();
    await checkpointOrder(target,owner,[...reconcileOrder(targetState.order,[...targetRows.map(r=>r.id),...targetState.order.filter(id=>!chosen.has(id))]),...selected.map(r=>r.id)],targetState.revision+1,targetState.compacted);
-   check();
+   check();journal.status="committed";await saveMoveJournal(disk,journal);
   }catch(e){
+   // A lost response to the final journal write is ambiguous. Do not undo an
+   // already committed batch; the persisted marker decides on recovery.
+   if(journal.status==="committed")throw Error("moveRollbackFailed");
    let failed=e.message==="moveRollbackFailed";
    publish("rollback",done,selected.length);
    for(const rollback of undo.reverse()){try{await rollback();publish("rollback",--done,selected.length)}catch{failed=true}}
    if(ordersTouched){try{const a=await readOrderState(source,owner),b=await readOrderState(target,owner);await checkpointOrder(source,owner,sourceState.order,a.revision+1,a.compacted);await checkpointOrder(target,owner,targetState.order,b.revision+1,b.compacted)}catch{failed=true}}
    if(failed)throw Error("moveRollbackFailed");
+   journal.status="rolledBack";await saveMoveJournal(disk,journal);
    throw e;
   }finally{
    await clearBranchIndex(identity);

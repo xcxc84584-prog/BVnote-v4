@@ -9,7 +9,11 @@ export function createRepositoryMoveDialog(t){
   const running=state==="moving"||state==="rollback",confirming=state==="confirm",terminal=!running&&!confirming;
   head.textContent=t({confirm:"moveConfirm",moving:"moveProgress",rollback:"moveRollback",done:"moveDone",cancelled:"moveCancelled",error:"moveFailed",rollbackFailed:"moveRollbackFailed",blocked:"moveFailed"}[state]||"moveConfirm");
   label.textContent=t("moveTarget");path.textContent=plan?.path||"";summary.textContent=t("manageSelected").replace("{n}",String(plan?.rows.length||0));summary.hidden=list.hidden=!confirming;current.hidden=progress.hidden=stats.hidden=!running;
-  current.textContent=last.name||"";progress.max=Math.max(1,last.total);progress.value=last.done;count.textContent=last.done+" / "+last.total;percent.textContent=Math.round(last.done/Math.max(1,last.total)*100)+"%";
+  const d=last.detail,stage=d?.stage;
+  current.textContent=[last.name,stage?t("moveStage_"+stage):""].filter(Boolean).join(" · ");
+  progress.max=Math.max(1,last.total);const fraction=stage==="copy"?Math.min(.99,.85*(d.totalBytes?d.bytes/d.totalBytes:d.totalFiles?d.files/d.totalFiles:0)):stage==="verify"?.85:0;
+  if(stage==="scan"||stage==="cloud"){progress.removeAttribute("value");percent.textContent="—"}else{progress.value=Math.min(last.total,last.done+fraction);percent.textContent=Math.min(state==="moving"?99:100,Math.floor(progress.value/Math.max(1,last.total)*100))+"%"}
+  count.textContent=last.done+" / "+last.total+(d?.totalFiles!==undefined?" · "+d.files+"/"+d.totalFiles+" "+t("moveFiles")+" · "+(d.bytes/1048576).toFixed(2)+"/"+(d.totalBytes/1048576).toFixed(2)+" MiB":"");
   status.textContent=t(state==="blocked"?"cloudManualRestricted":state==="rollback"?"moveRollbackHint":state==="rollbackFailed"?"moveRollbackFailedHint":state==="cancelled"?"moveCancelledHint":state==="error"?"moveFailedHint":state==="moving"?"moveProgressHint":state==="confirm"?"moveConfirmHint":"moveDoneHint");
   cancel.textContent=t(confirming?"repoCancel":state==="rollback"?"moveCancelling":running?"moveCancel":"manageDone");cancel.disabled=state==="rollback";confirm.textContent=t("moveConfirm");confirm.hidden=!confirming;
  }
