@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0142";
+import {CORE} from "./linkcore.js?v=0143";
 const C=CORE.repositories.tableDirectory;
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 const range=(owner,path)=>IDBKeyRange.bound([owner,path,0],[owner,path,Number.MAX_SAFE_INTEGER]);
@@ -9,7 +9,7 @@ const notify=(owner,invalid=false)=>{const detail={owner,invalid};if(typeof wind
 function db(){return new Promise((resolve,reject)=>{const r=indexedDB.open(C.db,C.schema);r.onupgradeneeded=()=>{const d=r.result,s=d.createObjectStore(C.rows,{keyPath:["owner","path","rank"]});s.createIndex("node",["owner","id"],{unique:true});s.createIndex("name",["owner","path","name","rank"]);d.createObjectStore(C.branches,{keyPath:["owner","path"]});d.createObjectStore(C.state,{keyPath:"owner"})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("index_blocked"))})}
 async function tx(stores,mode,fn){const d=await db();try{const t=d.transaction(stores,mode),done=new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error("index_aborted"));t.onerror=()=>reject(t.error)});try{const v=await fn(t);await done;return v}catch(e){try{t.abort()}catch{}await done.catch(()=>{});throw e}}finally{d.close()}}
 const all=[C.rows,C.branches,C.state];
-function safeRow(owner,path,rank,r,count=0){const {id,name,description,icon,createdAt,updatedAt,hasAvatar}=r;return {owner,path,rank,id,name:normalized(name),json:JSON.stringify({id,name,description,icon,createdAt,updatedAt,hasAvatar:!!hasAvatar,childCount:count})}}
+function safeRow(owner,path,rank,r,count=0){const {id,name,description,icon,createdAt,updatedAt,hasAvatar,repositoryType}=r;return {owner,path,rank,id,name:normalized(name),json:JSON.stringify({id,name,description,icon,createdAt,updatedAt,hasAvatar:!!hasAvatar,...(repositoryType?{repositoryType}:{}),childCount:count})}}
 const decode=r=>r?JSON.parse(r.json):null;
 const byId=(s,owner,id)=>request(s.index("node").get([owner,id]));
 const branch=(s,owner,path)=>request(s.get(branchKey(owner,path)));

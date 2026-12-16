@@ -712,6 +712,28 @@ try{
  await page.getByText("General",{exact:true}).first().waitFor();
  await page.evaluate(()=>window.testWorkspace.clear());
  await page.getByText("Calculus",{exact:true}).first().waitFor();
+ // Move a legacy Map into a Chat using the actual two-step table UI; then
+ // create another Map there and open it through its persisted type.
+ await page.evaluate(()=>fixture.repoUI.enterManage("move"));
+ await page.locator("#repoTableDirectory .repoMoveModes button").last().click();
+ await page.locator('#repoTableDirectory input[type="radio"][aria-label="General"]').check();
+ await page.locator('#repoTableDirectory input[type="checkbox"][aria-label="Calculus"]').check();
+ assert.equal(await page.locator('#repoTableDirectory input[type="checkbox"][aria-label="General"]').isDisabled(),true);
+ await page.locator("#repoTableDirectory .repoTableManageLine").first().locator("button").click();
+ await page.locator(".repoRelocateDialog[open] .repoRelocateConfirm").click();
+ await page.waitForFunction(()=>document.querySelector(".repoRelocateDialog h2")?.textContent===fixture.t("moveDone"));
+ await page.locator(".repoRelocateDialog .repoActions button").first().click();
+ await page.locator("#repoTableDirectory .repoTableRow").filter({hasText:"General"}).locator(".repoTableExpand").click();
+ await page.getByText("Calculus",{exact:true}).waitFor();
+ await page.evaluate(()=>fixture.repoUI.openCreate());
+ await page.waitForSelector("#repoType:visible");
+ await page.fill("#repoName","Nested Map");
+ await page.click("#repoType");
+ await page.locator('#repoTypeMenu [data-value="Map"]').click();
+ await page.click("#repoSubmit");
+ await page.locator("#repoCreateDialog").waitFor({state:"hidden"});
+ await page.getByText("Nested Map",{exact:true}).click();
+ await page.waitForSelector("#studyMap:not([data-verifying])");
  assert.deepEqual(errors,[]);
  console.log("Study workflow passed");
 } catch(e){console.error(await page.evaluate(()=>({body:document.body.innerText.slice(0,420),page:document.body.dataset.page,study:document.body.dataset.study})));throw e}

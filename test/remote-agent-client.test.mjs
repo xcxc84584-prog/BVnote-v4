@@ -23,3 +23,11 @@ test("recovery retries beyond the previous twelve attempts, and stops on confirm
  const c=createRemoteClient({endpoint:"wss://example.invalid/remote-agent/connect",owner:"owner",deviceId:id,credential:"a".repeat(64),call:()=>{},recovery:true,WebSocketImpl:MockSocket});
  try{for(let n=0;n<15;n++){sockets.at(-1).close();t.mock.timers.tick(30000)}assert.equal(sockets.length,16);sockets.at(-1).close(1008,"grant_revoked");t.mock.timers.tick(120000);assert.equal(sockets.length,16)}finally{c.close();t.mock.timers.reset()}
 });
+
+test("reconnects when a socket hangs and does not emit close",t=>{
+ t.mock.timers.enable({apis:["setTimeout","setInterval","Date"]});
+ const sockets=[];
+ class MockSocket extends EventTarget{constructor(){super();this.readyState=0;sockets.push(this)}close(){this.readyState=2}send(){}}
+ const client=createRemoteClient({endpoint:"wss://example.invalid/remote-agent/connect",owner:"owner",deviceId:id,credential:"a".repeat(64),call:()=>{},recovery:true,WebSocketImpl:MockSocket});
+ try{t.mock.timers.tick(30000);t.mock.timers.tick(2000);assert.equal(sockets.length,2);sockets[1].readyState=1;sockets[1].dispatchEvent(new Event("open"));t.mock.timers.tick(20000);t.mock.timers.tick(3000);assert.ok(sockets.length>=3)}finally{client.close();t.mock.timers.reset()}
+});

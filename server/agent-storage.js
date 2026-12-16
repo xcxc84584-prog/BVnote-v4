@@ -20,8 +20,8 @@ export async function handleAgentStorage(req,env,sql,c,{fetcher=fetch,refresh=ac
  const reply=(v,s=200)=>{status=s;return json({ok:s<400,trace,...v},s)};
  try{
   if(req.method!=="POST")throw err("method_not_allowed",405);
-  if(!own(A.operations,op))throw err("unknown_operation",404);
-  if(!(repositoryOwner?c.scope===CORE.storageProvider.cloud.bindingScope:validateGrant(c))||!idOK(c.folder)||!Array.isArray(c.permissions)||!c.permissions.includes(A.operations[op]))throw err("forbidden",403);
+  if(!(repositoryOwner&&op==="move_repository")&&!own(A.operations,op))throw err("unknown_operation",404);
+  if(!(repositoryOwner?c.scope===CORE.storageProvider.cloud.bindingScope:validateGrant(c))||!idOK(c.folder)||!Array.isArray(c.permissions)||!(op==="move_repository"&&repositoryOwner?c.permissions.includes("write")&&c.permissions.includes("trash"):c.permissions.includes(A.operations[op])))throw err("forbidden",403);
   const raw=await bounded(req.body,A.maxBodyBytes);bytesIn=raw.length;let b;try{b=JSON.parse(new TextDecoder().decode(raw)||"{}")}catch{throw err("invalid_json")}if(!b||typeof b!=="object"||Array.isArray(b))throw err("invalid_request");
   if(repositoryOwner){const valid=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);if(valid(b.chainId))chainId=b.chainId;if(valid(b.requestId))requestId=b.requestId}
   const [binding]=await sql`SELECT b.folder_id,b.folder_name,u.transfer_throughput_mib,u.transfer_limit_mib,u.transfer_revision FROM cn_drive_bindings b JOIN cn_drive_credentials c ON c.owner=b.owner JOIN cn_users u ON u.id=b.owner WHERE b.owner=${c.sub} AND b.scope=${c.scope}`;
@@ -35,6 +35,25 @@ export async function handleAgentStorage(req,env,sql,c,{fetcher=fetch,refresh=ac
   const checked=(id,opts)=>withinRoot(get,id,root,opts);
   const parent=async()=>{const id=b.parentId??root;await checked(id,{folder:true});return id};
   async function uniqueName(id,name){if(!repositoryOwner)return;const q=new URLSearchParams({q:"\u0027"+id+"\u0027 in parents and trashed = false and name = \u0027"+name.replace(/\\/g,"\\\\").replace(/\u0027/g,"\\\u0027")+"\u0027",fields:"files(id),nextPageToken",pageSize:"1"});const result=await provider("/files?"+q);if(result.files?.length||result.nextPageToken)throw err("storage_conflict",409)}
+  // Owner-only provider reparent. Never expose this operation to an Agent grant.
+  if(op==="move_repository"){
+   const R=CORE.repositories;
+   const {id,from,to,name}=b;
+   if(![id,from,to].every(idOK)||id===from||id===to||from===to||!/^repo_[0-9a-f-]{36}$/.test(name||""))throw err("invalid_request");
+   const file=await checked(id,{folder:true,allowRoot:false}),source=await checked(from,{folder:true,allowRoot:false});
+   if(file.name!==name||source.name!==R.directory||file.parents?.length!==1)throw err("storage_conflict",409);
+   // Check every destination ancestor against the actual repository being moved.
+   const target=await withinRoot(async key=>{if(key===id)throw err("storage_conflict",409);return get(key)},to,root,{folder:true,allowRoot:false});
+   if(target.name!==R.directory)throw err("invalid_request");
+   // A repeated request after a lost response is a verified no-op.
+   if(file.parents[0]===to)return reply({file:publicFile(file)});
+   if(file.parents[0]!==from)throw err("storage_conflict",409);
+   await uniqueName(to,name);
+   const q=new URLSearchParams({addParents:to,removeParents:from,fields});
+   const result=await provider(filePath(id)+"?"+q,{method:"PATCH",headers:{"Content-Type":"application/json"},body:"{}"});
+   if(result.id!==id||result.parents?.length!==1||result.parents[0]!==to)throw err("storage_conflict",409);
+   return reply({file:publicFile(result)});
+  }
   if(op==="list"){const id=await parent();const pageSize=b.pageSize??A.maxList;if(!Number.isInteger(pageSize)||pageSize<1||pageSize>A.maxList||b.pageToken!==undefined&&(typeof b.pageToken!=="string"||b.pageToken.length>2048))throw err("invalid_pagination");const q=new URLSearchParams({q:"'"+id+"' in parents and trashed = false",fields:"nextPageToken,files("+fields+")",pageSize:String(pageSize),orderBy:"name"});if(b.pageToken)q.set("pageToken",b.pageToken);const data=await provider("/files?"+q);return reply({files:(data.files||[]).filter(f=>f.parents?.includes(id)&&!f.trashed&&f.mimeType!=="application/vnd.google-apps.shortcut").map(publicFile),nextPageToken:data.nextPageToken??null})}
   if(op==="metadata"&&messageCommit&&repositoryOwner){
    const {cmd,recover,proof}=messageCommit,R=CORE.repositories,W=CORE.workspace;if(!recover&&!c.permissions.includes(A.operations.create))throw err("forbidden",403);

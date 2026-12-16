@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0142";
-import {registeredStorageDescriptor,registerStorageRoot} from "./storage-provider.js?v=0142";
-import {limits} from "./study-model.js?v=0142";
-import {studyRoot} from "./study-store.js?v=0142";
+import {CORE} from "./linkcore.js?v=0143";
+import {registeredStorageDescriptor,registerStorageRoot} from "./storage-provider.js?v=0143";
+import {limits} from "./study-model.js?v=0143";
+import {studyRoot} from "./study-store.js?v=0143";
 const folder=CORE.repositories.directory;
 async function optional(dir,key){
  try{return await dir.getDirectoryHandle(key)}
@@ -28,6 +28,9 @@ export async function directoryView(base,owner){
   if(name!==folder)return base.getDirectoryHandle(name,options);
   const main=await base.getDirectoryHandle(folder,{create:true});
   return overlay(main,{
+   repositoryKind:id=>ids.has(id)?"Map":undefined,
+   physicalParent:id=>ids.has(id)?source:main,
+   setLegacyMap:(id,value)=>value?ids.add(id):ids.delete(id),
    async *entries(){yield* main.entries();for await(const entry of source.entries())if(ids.has(entry[0]))yield entry},
    getDirectoryHandle(id,opts){return (ids.has(id)?source:main).getDirectoryHandle(id,opts)},
    async removeEntry(id,opts){await (ids.has(id)?source:main).removeEntry(id,opts);ids.delete(id)}

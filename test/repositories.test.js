@@ -39,3 +39,35 @@ test("failed reader releases structural gate",async()=>{await assert.rejects(str
 test("independent child branches may read concurrently without writes",async()=>{const root=new Dir(),w=await (await root.getFileHandle(CORE.storage.manifest,{create:true})).createWritable();await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();const a=await createRepository(root,"A",{name:"A"}),b=await createRepository(root,"A",{name:"B"});let active=0,peak=0;const get=root.getFileHandle.bind(root);root.getFileHandle=async(...args)=>{active++;peak=Math.max(peak,active);try{await new Promise(r=>setTimeout(r,5));return await get(...args)}finally{active--}};await Promise.all([listChildRepositories(root,"A",a.id),listChildRepositories(root,"A",b.id)]);assert.equal(peak,2)});
 
 test("verified callback precedes scan and unverified owners never receive snapshots",async()=>{const root=new Dir(),w=await (await root.getFileHandle(CORE.storage.manifest,{create:true})).createWritable();await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();const a=await createRepository(root,"A",{name:"Parent"}),scope=await childRepositoryScope(root,"A",a.id),b=await createRepository(scope,"A",{name:"Child"});const events=[];await listChildRepositories(root,"A",a.id,undefined,async target=>{assert.ok(target);events.push("verified")},(target,rows)=>{assert.equal(rows[0].id,b.id);events.push("scanned")});assert.deepEqual(events,["verified","scanned"]);await assert.rejects(()=>listChildRepositories(root,"B",a.id,undefined,()=>events.push("bad")),/mismatch/);assert.deepEqual(events,["verified","scanned"])});
+
+test("moving sibling Chat and Map repositories preserves manifests, attachments, order and nested IDs",async()=>{
+ const {moveRepositoriesInto}=await import("../repositories.js");
+ const root=new Dir();const w=await (await root.getFileHandle(CORE.storage.manifest,{create:true})).createWritable();await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();
+ const parent=await createRepository(root,"A",{name:"Destination"}),chat=await createRepository(root,"A",{name:"Chat"}),map=await createRepository(root,"A",{name:"Map",repositoryType:"Map"});
+ const nested=await childRepositoryScope(root,"A",chat.id),kid=await createRepository(nested,"A",{name:"Nested"});
+ const d=await workspaceDirectory(root,"A",map.id),f=await d.getFileHandle("attachment.bin",{create:true}),writer=await f.createWritable();await writer.write(new Uint8Array([1,2,3]));await writer.close();
+ const target=await childRepositoryScope(root,"A",parent.id),existing=await createRepository(target,"A",{name:"Existing"});
+ const events=[];await moveRepositoriesInto(root,"A",parent.id,[map.id,chat.id],{onProgress:p=>events.push(p)});
+ assert.deepEqual((await listRepositories(root,"A")).map(r=>r.id),[parent.id]);
+ const result=await listRepositories(target,"A");assert.deepEqual(result.map(r=>r.id),[existing.id,chat.id,map.id]);assert.equal(result.at(-1).repositoryType,"Map");
+ const moved=await workspaceDirectory(target,"A",map.id);assert.deepEqual(new Uint8Array(await (await (await moved.getFileHandle("attachment.bin")).getFile()).arrayBuffer()),new Uint8Array([1,2,3]));
+ assert.equal((await listRepositories(await childRepositoryScope(target,"A",chat.id),"A"))[0].id,kid.id);
+ assert.equal(events.at(-1).done,2);
+});
+test("cancelling repository relocation rolls back all moved siblings",async()=>{
+ const {moveRepositoriesInto}=await import("../repositories.js");
+ const root=new Dir();const w=await (await root.getFileHandle(CORE.storage.manifest,{create:true})).createWritable();await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();
+ const parent=await createRepository(root,"A",{name:"P"}),a=await createRepository(root,"A",{name:"A"}),b=await createRepository(root,"A",{name:"B"});
+ const abort=new AbortController(),events=[];
+ await assert.rejects(()=>moveRepositoriesInto(root,"A",parent.id,[a.id,b.id],{signal:abort.signal,onProgress:p=>{events.push(p);if(p.phase==="moving"&&p.done===1)abort.abort()}}),{name:"AbortError"});
+ assert.deepEqual((await listRepositories(root,"A")).map(r=>r.id),[parent.id,a.id,b.id]);assert.deepEqual(await listRepositories(await childRepositoryScope(root,"A",parent.id),"A"),[]);
+ assert.equal(events.at(-1).phase,"rollback");assert.equal(events.at(-1).done,0);
+});
+test("repository relocation rejects self, map destination and foreign owner",async()=>{
+ const {moveRepositoriesInto}=await import("../repositories.js");
+ const root=new Dir();const w=await (await root.getFileHandle(CORE.storage.manifest,{create:true})).createWritable();await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();
+ const a=await createRepository(root,"A",{name:"A"}),m=await createRepository(root,"A",{name:"M",repositoryType:"Map"});
+ await assert.rejects(()=>moveRepositoriesInto(root,"A",a.id,[a.id]),/repoInvalid/);
+ await assert.rejects(()=>moveRepositoriesInto(root,"A",m.id,[a.id]),/repoInvalid/);
+ await assert.rejects(()=>moveRepositoriesInto(root,"B",a.id,[m.id]),/mismatch/);
+});

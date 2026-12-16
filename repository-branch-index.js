@@ -1,5 +1,5 @@
-import {rootStorageIdentity} from "./storage-provider.js?v=0142";
-import {CORE} from "./linkcore.js?v=0142";
+import {rootStorageIdentity} from "./storage-provider.js?v=0143";
+import {CORE} from "./linkcore.js?v=0143";
 const C=CORE.repositories.explorer;
 const validId=id=>typeof id==="string"&&/^repo_[0-9a-f-]{36}$/.test(id);
 export function indexRows(rows){
@@ -7,7 +7,7 @@ export function indexRows(rows){
  const out=[],seen=new Set();
  for(const r of rows){
   if(!r||!validId(r.id)||seen.has(r.id)||typeof r.name!=="string"||!r.name||r.name.length>CORE.repositories.nameMax||typeof r.description!=="string"||r.description.length>CORE.repositories.descriptionMax||!CORE.repositories.icons.includes(r.icon)||typeof r.createdAt!=="string"||typeof r.updatedAt!=="string")return null;
-  seen.add(r.id);out.push({id:r.id,name:r.name,description:r.description,icon:r.icon,createdAt:r.createdAt,updatedAt:r.updatedAt,hasAvatar:!!r.hasAvatar,avatar:null});
+  seen.add(r.id);out.push({id:r.id,name:r.name,description:r.description,icon:r.icon,createdAt:r.createdAt,updatedAt:r.updatedAt,hasAvatar:!!r.hasAvatar,avatar:null,...(r.repositoryType==="Map"?{repositoryType:"Map"}:{})});
  }
  return out;
 }
