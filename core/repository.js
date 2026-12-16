@@ -12,9 +12,9 @@ export const storage = Object.freeze({
 export const repositories = Object.freeze({
   allowNestedSubRepositories: true,
   tableDirectory: Object.freeze({
-    db:"cluster-note-table-directory",schema:2,rows:"rows",branches:"branches",state:"state",
+    db:"cluster-note-table-directory-path",schema:1,rows:"rows",branches:"branches",state:"state",
     defaultMode:"table",modeKey:"cluster-note.table-directory.mode",channel:"cluster-note-table-directory",
-    rowPx:40,bufferRows:3,maxViewportPx:560,minViewportPx:160,viewportInsetPx:230,selectionPx:34,dragTolerancePx:10,buildParallel:3,buildQueueCompactAt:256,buildRetries:2,renderRetryMs:250,breadcrumbPx:32,breadcrumbGapPx:4,edgeInsetPx:12,frameRadiusPx:8,progressPx:5,
+    rowPx:40,bufferRows:3,maxViewportPx:560,minViewportPx:160,viewportInsetPx:230,selectionPx:34,dragTolerancePx:10,buildParallel:3,buildQueueCompactAt:256,buildRetries:2,openTimeoutMs:10000,transactionTimeoutMs:60000,renderRetryMs:250,breadcrumbPx:32,breadcrumbGapPx:4,edgeInsetPx:12,frameRadiusPx:8,progressPx:5,
     events:Object.freeze({build:"repository_table_build",change:"repository_table_change",query:"repository_table_query",toggle:"repository_table_toggle",navigate:"repository_table_navigate",open:"repository_table_open",manage:"repository_table_manage",select:"repository_table_select",delete:"repository_table_delete",edit:"repository_table_edit",move:"repository_table_move"})
   }),
   explorer: Object.freeze({

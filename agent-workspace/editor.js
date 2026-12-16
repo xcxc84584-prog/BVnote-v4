@@ -1,6 +1,6 @@
-import {CORE} from "../linkcore.js?v=0144";
-import {languageFor,tokensFor} from "../syntax-tokenizer.js?v=0144";
-import {perf} from "../performance-monitor.js?v=0144";
+import {CORE} from "../linkcore.js?v=0145";
+import {languageFor,tokensFor} from "../syntax-tokenizer.js?v=0145";
+import {perf} from "../performance-monitor.js?v=0145";
 const C=CORE.agentAPI.workspaceUI.editor;
 export function createLineModel(language,initialState=""){
  let lines=[],cache=[];
