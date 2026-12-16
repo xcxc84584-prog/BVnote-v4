@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0141";
-import {REMOTE_AGENT as C} from "./remote-agent-protocol.js?v=0141";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0141";
-import {perf} from "./performance-monitor.js?v=0141";
+import {CORE} from "./linkcore.js?v=0142";
+import {REMOTE_AGENT as C} from "./remote-agent-protocol.js?v=0142";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0142";
+import {perf} from "./performance-monitor.js?v=0142";
 const words={
  "zh-TW":["遠端裝置","重新整理","連線此裝置","撤銷","有效分鐘","直到取消","允許此裝置連上遠端服務？不會自動開啟 PowerShell 執行權限。","在線","離線","已撤銷","操作失敗","執行狀態","撤銷此裝置的遠端授權？","處理中","尚無裝置","憑證已到期"],
  en:["Remote devices","Refresh","Connect this device","Revoke","Valid minutes","Until revoked","Allow this device to connect remotely? This does not enable PowerShell execution.","Online","Offline","Revoked","Operation failed","Execution status","Revoke remote access for this device?","Working","No devices","Expired"],
@@ -23,7 +23,7 @@ const layoutWords={"zh-TW":["遠端連線授權","授權有效期","裝置詳情
 const authHints={"zh-TW":"請在電腦停止 Local Agent，再以 --enable-ps-diagnostics 參數啟動，重新連線後才可執行固定診斷。",en:"Stop the Local Agent, restart with --enable-ps-diagnostics, then reconnect to authorize fixed diagnostics.",fr:"Arrêtez l’agent local, redémarrez avec --enable-ps-diagnostics, puis reconnectez-vous.",ja:"Local Agent を停止し、--enable-ps-diagnostics で再起動して再接続してください。",es:"Detén el agente local, reinicia con --enable-ps-diagnostics y vuelve a conectar.",hi:"स्थानीय एजेंट रोकें, --enable-ps-diagnostics के साथ पुनः शुरू करें और फिर जोड़ें।"};
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 export function createRemoteAgentPanel({record,context,loginCredential,recoverLogin,confirm,notify,active,paired}){
- const P=CORE.agentAPI.localPS,E=P.events,A=C.deviceActions;let rows=[],notice="",busy=false,epoch=0,container=null,duration=String(C.defaultGrantMinutes),permanent=false,taskState=new Map(),commandState=new Map(),expanded=new Set();
+ const P=CORE.agentAPI.localPS,E=P.events,A=C.deviceActions;let rows=[],notice="",busy=false,epoch=0,container=null,duration=String(C.defaultGrantMinutes),permanent=false,taskState=new Map(),commandState=new Map(),expanded=new Set(),refreshTimer=null;
  const tr=i=>(words[document.documentElement.lang]||words.en)[i];
  const rw=i=>(remoteResetWords[document.documentElement.lang]||remoteResetWords.en)[i];
  const lw=i=>(layoutWords[document.documentElement.lang]||layoutWords.en)[i];
@@ -52,7 +52,15 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   for(let i=0;i<devices.length;i+=C.statusBatch){if(!valid())return;
    const batch=await Promise.all(devices.slice(i,i+C.statusBatch).map(async row=>{const expired=row.expires_at&&Date.parse(row.expires_at)<=Date.now();let online=false,unknown=false;if(!row.revoked_at&&!expired){try{const status=await cloud(C.paths.status,{deviceId:row.device_id},owner,chain);online=status.online===true}catch{unknown=true}}return {...row,expired,online,unknown}}));next.push(...batch)
   }
-  if(valid())rows=next;
+  if(valid()){
+   rows=next;
+   // Recover the latest task by authenticated actor rather than browser memory.
+   for(const row of rows.filter(r=>r.online&&!r.expired&&!r.revoked_at&&expanded.has(r.device_id))){
+    try{const response=await cloud(C.paths.task,{deviceId:row.device_id,operation:"ps_history",arguments:{limit:1}},owner,chain);
+     const t=response.value?.tasks?.[0];if(valid()&&t){const previous=taskState.get(row.device_id);taskState.set(row.device_id,{...t,output:previous?.id===t.id?previous.output:""})}
+    }catch{}
+   }
+  }
  }
  async function connect(){
   if(busy||!paired()||!await confirm(tr(6)))return;
@@ -89,7 +97,9 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
  async function task(row,operation,args={},requireConfirm=false){
   if(busy||requireConfirm&&!await confirm(tw(5)))return;
   await run(async(owner,chain,valid)=>{
-   const response=await cloud(C.paths.task,{deviceId:row.device_id,operation,arguments:args,...(requireConfirm?{confirm:true}:{})},owner,chain);
+   const requestId=operation==="ps_execute"?crypto.randomUUID():null;
+   if(requestId)taskState.set(row.device_id,{id:requestId,state:"unknown",output:""});
+   const response=await cloud(C.paths.task,{deviceId:row.device_id,operation,arguments:args,...(requestId?{requestId}:{}),...(requireConfirm?{confirm:true}:{})},owner,chain);
    if(!valid())return;
    const v=response.value||{};
    if(operation==="ps_status"){notice=v.executionReady===true?"enabled":"disabled";taskState.set(row.device_id,{...taskState.get(row.device_id),executionReady:v.executionReady===true});return}
@@ -125,9 +135,9 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
    const state=el("strong",row.unknown?lw(5):tr(row.revoked_at?9:row.expired?15:row.online?7:8),"remoteAgentState");state.dataset.online=String(row.online&&!row.revoked_at&&!row.expired);
    cell(line,short);cell(line,state);cell(line,el("small",row.expires_at?new Date(row.expires_at).toLocaleString(document.documentElement.lang):tr(5)));
    const detailsRow=el("tr",undefined,"remoteAgentDetailRow"),details=el("div",undefined,"remoteAgentDetailContent");detailsRow.hidden=!expanded.has(id);
-   const toggle=control(lw(2),()=>{if(expanded.has(id))expanded.delete(id);else expanded.add(id);detailsRow.hidden=!expanded.has(id);toggle.setAttribute("aria-expanded",String(expanded.has(id)))});toggle.setAttribute("aria-expanded",String(expanded.has(id)));
+   const toggle=control(lw(2),()=>{if(expanded.has(id))expanded.delete(id);else{expanded.add(id);void run(refresh)}detailsRow.hidden=!expanded.has(id);toggle.setAttribute("aria-expanded",String(expanded.has(id)))});toggle.setAttribute("aria-expanded",String(expanded.has(id)));
    const actions=el("div",undefined,"remoteAgentTableActions");actions.append(toggle);if(!row.revoked_at)actions.append(control(tr(3),()=>revoke(row.device_id)));cell(line,actions);
-   details.append(el("small",id));if(!row.revoked_at&&row.online&&!row.expired){details.append(control(tr(11),()=>task(row,"ps_status")));renderTasks(details,row)}
+   details.append(el("small",id));if(!row.online&&!row.expired&&!row.revoked_at)details.append(el("small",lw(7)));if(!row.revoked_at&&row.online&&!row.expired){details.append(control(tr(11),()=>task(row,"ps_status")));renderTasks(details,row)}
    cell(detailsRow,details).colSpan=4;tbody.append(line,detailsRow);
   }
   container.append(table);
@@ -141,5 +151,6 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   }
   if(notice||busy){const status=el("small",busy?tr(13):notice.startsWith("error")?tr(10)+(notice.includes(":")?" · "+notice.split(":")[1]:""):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
  }
- return {render(){container=el("section",undefined,"remoteAgentPanel");paint();return container},clear(){epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
+ function poll(){clearTimeout(refreshTimer);refreshTimer=null;if(!container?.isConnected||!active())return;if(!busy)void run(refresh);refreshTimer=setTimeout(poll,C.recoveryHeartbeatMs)}
+ return {render(){container=el("section",undefined,"remoteAgentPanel");paint();clearTimeout(refreshTimer);refreshTimer=setTimeout(poll,0);return container},clear(){clearTimeout(refreshTimer);refreshTimer=null;epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
 }

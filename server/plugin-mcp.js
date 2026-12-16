@@ -28,9 +28,9 @@ export async function pluginMcp(req,env,sql,claims){
  if(Object.hasOwn(catalog,name))return mcpRequest(env,sql,claims,name,args);
  if(remote(name)){
   if(name==="ps_execute"&&(args.confirm!==true||!args.command.trim()))return {status:400,data:{error:"invalid_command_or_confirmation"}};
-  const {deviceId,confirm,...parameters}=args;if(name==="repo_delete"||name==="fs_delete")parameters.confirm=confirm;
+  const {deviceId,confirm,requestId,...parameters}=args;if(name==="repo_delete"||name==="fs_delete")parameters.confirm=confirm;
   const path=name==="remote_devices"?REMOTE_DEVICE_PATH:name==="remote_status"?REMOTE_PATHS.status:REMOTE_PATHS.task;
-  const payload=name==="remote_devices"?{action:"list"}:name==="remote_status"?{deviceId}:{deviceId,operation:name,arguments:parameters,confirm};
+  const payload=name==="remote_devices"?{action:"list"}:name==="remote_status"?{deviceId}:{deviceId,operation:name,arguments:parameters,confirm,...(requestId?{requestId}:{})};
   const request=new Request(new URL(path,req.url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const response=name==="remote_devices"?await remoteDeviceControl(request,sql,claims):await routeRemote(request,env,sql,claims);
   return {status:response.status,data:await response.json()};

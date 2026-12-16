@@ -13,3 +13,13 @@ test("remote client sends credentials in offered protocol, not URL",()=>{
 });
 
 test("native error codes survive remote serialization without exposing exception text",()=>{for(const code of ["ENOENT","EACCES","EPERM","EBUSY","repository_not_found"])assert.equal(remoteErrorCode({code}),code);assert.equal(remoteErrorCode({code:"bad path /secret"}),"operation_failed");assert.equal(remoteErrorCode({code:"X".repeat(65)}),"operation_failed")});
+
+test("recovery retries beyond the previous twelve attempts, and stops on confirmed revocation",t=>{
+ t.mock.timers.enable({apis:["setTimeout","setInterval","Date"]});
+ const sockets=[];
+ class MockSocket extends EventTarget{constructor(){super();this.readyState=0;sockets.push(this)}
+ close(code=1006,reason=""){this.readyState=3;const e=new Event("close");Object.assign(e,{code,reason});this.dispatchEvent(e)}
+ send(){}}
+ const c=createRemoteClient({endpoint:"wss://example.invalid/remote-agent/connect",owner:"owner",deviceId:id,credential:"a".repeat(64),call:()=>{},recovery:true,WebSocketImpl:MockSocket});
+ try{for(let n=0;n<15;n++){sockets.at(-1).close();t.mock.timers.tick(30000)}assert.equal(sockets.length,16);sockets.at(-1).close(1008,"grant_revoked");t.mock.timers.tick(120000);assert.equal(sockets.length,16)}finally{c.close();t.mock.timers.reset()}
+});

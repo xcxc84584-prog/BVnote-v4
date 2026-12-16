@@ -152,3 +152,24 @@ test("Windows health check uses the selected executable without a chat binding",
  assert.equal(await health.ready(),true);
  assert.equal(health.diagnostic().exitCode,0);
 });
+
+test("durable request receipts refuse duplicate, mismatched and unknown execution after a restart",async()=>{
+ const receipts=new Map();let saved=null,launches=0,child;
+ const store={load:()=>saved,save:v=>{saved=structuredClone(v);return true}};
+ const receiptStore=id=>({load:()=>receipts.get(id)||null,save:v=>{receipts.set(id,v);return true}});
+ const options={policy,ps:"powershell.exe",fullAccess:()=>true,stateStore:store,receiptStore,launch:()=>{launches++;child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>{};return child}};
+ const requestId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",access={actor:"A",requestId};const api=createPsTasks(options);
+ try{
+  const first=await api.call("ps_execute",{command:"date"},access);assert.equal(first.id,requestId);
+  assert.equal((await api.call("ps_execute",{command:"date"},access)).id,requestId);assert.equal(launches,1);
+  await assert.rejects(api.call("ps_execute",{command:"other"},access),/request_id_conflict/);
+  await assert.rejects(api.call("ps_execute",{command:"date"},{...access,actor:"B"}),/request_id_conflict/);
+  const crashSnapshot=structuredClone(saved);child.emit("close",0);api.close();saved=crashSnapshot;
+  const restored=createPsTasks(options);try{assert.equal((await restored.call("ps_execute",{command:"date"},access)).state,"interrupted");assert.equal(launches,1)}finally{restored.close()}
+  saved=null;const lost=createPsTasks(options);try{await assert.rejects(lost.call("ps_execute",{command:"date"},access),/task_outcome_unknown/);assert.equal(launches,1)}finally{lost.close()}
+ }finally{api.close()}
+});
+test("failed durable checkpoint prevents command launch",async()=>{
+ let launches=0;const api=createPsTasks({policy,ps:"powershell.exe",fullAccess:()=>true,stateStore:{load:()=>null,save:()=>false},launch:()=>{launches++;throw Error("unexpected")}});
+ try{await assert.rejects(api.call("ps_execute",{command:"date"},{actor:"A"}),/scheduler_persist_failed/);assert.equal(launches,0)}finally{api.close()}
+});

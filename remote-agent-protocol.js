@@ -15,8 +15,8 @@ export const PATH_AGENT=Object.freeze({
 });
 // Remote Agent protocol: versioned, bounded, with an internal full-grant dispatch.
 export const REMOTE_AGENT=Object.freeze({
- version:1, deviceActions:Object.freeze({list:"list",issue:"issue",revoke:"revoke",reset:"reset"}), resetEvent:"remote_device_reset", paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:TRANSFER_PROFILE.frameBytes,pathChunkBytes:TRANSFER_PROFILE.fsBytes, heartbeatMs:20000, reconnectMinMs:1000,
- reconnectMaxMs:30000,maxReconnectAttempts:12,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:TRANSFER_PROFILE.pending,
+ version:1, deviceActions:Object.freeze({list:"list",issue:"issue",revoke:"revoke",reset:"reset"}), resetEvent:"remote_device_reset", paths:Object.freeze({device:"/user/remote-device",connect:"/remote-agent/connect",task:"/user/remote-agent/task",status:"/user/remote-agent/status",localConnect:"/v1/control/remote-connect",localDisconnect:"/v1/control/remote-disconnect"}), maxMessageBytes:TRANSFER_PROFILE.frameBytes,pathChunkBytes:TRANSFER_PROFILE.fsBytes, heartbeatMs:20000, recoveryHeartbeatMs:5000, reconnectMinMs:1000,
+ reconnectMaxMs:30000,statusBatch:6,defaultGrantMinutes:60, taskTimeoutMs:30000, maxPending:TRANSFER_PROFILE.pending,
  credentialBytes:32, maxGrantMinutes:1440,
  operations:Object.freeze(["workspace_roots","ps_status","ps_execute","ps_execute_full","ps_task_status","ps_task_output","ps_cancel","ps_history","ps_session_list","ps_session_close",...Object.keys(REPOSITORY_AGENT.schemas),...Object.keys(PATH_AGENT.schemas)])
 });
@@ -33,6 +33,7 @@ export function parseRemoteMessage(raw){
  const m=JSON.parse(raw);
  if(!m||typeof m!=="object"||Array.isArray(m)||m.version!==REMOTE_AGENT.version)throw Error("invalid_protocol");
  if(m.type==="ping"||m.type==="pong")return {version:m.version,type:m.type};
+ if(m.type==="policy"&&Number.isSafeInteger(m.revision)&&m.revision>=0&&typeof m.policy?.enabled==="boolean"&&Array.isArray(m.policy.rules))return {version:m.version,type:m.type,revision:m.revision,policy:m.policy};
  if(!validRemoteId(m.id))throw Error("invalid_task_id");
  if(m.type==="task"){
   if(!REMOTE_AGENT.operations.includes(m.operation)||!m.arguments||typeof m.arguments!=="object"||Array.isArray(m.arguments))throw Error("invalid_operation");

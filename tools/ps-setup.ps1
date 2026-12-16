@@ -53,10 +53,12 @@ try {
     Assert-RegularPath $running
     Assert-RegularPath $stopFile
     $agents = @(Get-InstalledAgentProcess)
-    if ($agents.Count -gt 1) { throw 'multiple_agent_processes' }
-    if ($agents.Count -eq 1) {
+    $supervisors = @($agents | Where-Object { $_.CommandLine -match '(?:^|\s)--supervise(?:\s|$)' })
+    $children = @($agents | Where-Object { $_.CommandLine -notmatch '(?:^|\s)--supervise(?:\s|$)' })
+    if ($supervisors.Count -gt 1 -or $children.Count -gt 1) { throw 'multiple_agent_processes' }
+    if ($agents.Count -gt 0) {
       $lockedPid = 0
-      if (-not (Test-Path -LiteralPath $running) -or -not [int]::TryParse(([IO.File]::ReadAllText($running)).Trim(),[ref]$lockedPid) -or $lockedPid -ne $agents[0].ProcessId) { throw 'agent_identity_mismatch' }
+      if ($children.Count -eq 1 -and (-not (Test-Path -LiteralPath $running) -or -not [int]::TryParse(([IO.File]::ReadAllText($running)).Trim(),[ref]$lockedPid) -or $lockedPid -ne $children[0].ProcessId)) { throw 'agent_identity_mismatch' }
       Write-Host $T.stoppingPrevious
       [IO.File]::WriteAllText($stopFile,'')
       $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -184,13 +186,13 @@ try {
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-"%~dp0node.exe" "%~dp0agent.mjs" %*
+"%~dp0node.exe" "%~dp0agent.mjs" --supervise %*
 pause
 '@
     $stop = @'
 @echo off
 cd /d "%~dp0"
-if exist "%~dp0running.lock" (type nul > "%~dp0stop.request")
+type nul > "%~dp0stop.request"
 '@
     $uninstall = @'
 @echo off
@@ -204,7 +206,7 @@ if exist "%~dp0running.lock" (
 choice /C YN /M "__REMOVE_CONFIRM__"
 if not errorlevel 1 exit /b 1
 if errorlevel 2 exit /b 0
-del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0__PAIR_TOKEN_FILE__" "%~dp0Cluster-Agent-Start.cmd" "%~dp0Cluster-Agent-Stop.cmd" "%~dp0stop.request" 2>nul
+del /q "%~dp0node.exe" "%~dp0agent.mjs" "%~dp0config.json" "%~dp0__PAIR_TOKEN_FILE__" "%~dp0remote-credential.json" "%~dp0Cluster-Agent-Start.cmd" "%~dp0Cluster-Agent-Stop.cmd" "%~dp0stop.request" 2>nul
 cd /d "%TEMP%"
 del /q "%~f0" & rmdir "%~dp0" 2>nul
 '@
@@ -338,7 +340,7 @@ del /q "%~f0" & rmdir "%~dp0" 2>nul
         finally { if ($ptyStage -and (Test-Path -LiteralPath $ptyStage)) { Remove-Item -LiteralPath $ptyStage -Recurse -Force -ErrorAction SilentlyContinue } }
       }
     }
-    & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs') @agentArgs
+    & (Join-Path $root 'node.exe') (Join-Path $root 'agent.mjs') --supervise @agentArgs
     if ($LASTEXITCODE -ne 0) { throw 'agent_start_failed' }
   } finally {
     if (-not $preserveStage -and (Test-Path -LiteralPath $stage)) { try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } catch { Write-Warning ('Temporary setup cleanup deferred: ' + $stage) } }
