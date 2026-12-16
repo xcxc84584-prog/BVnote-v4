@@ -156,9 +156,11 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  };
  agentFileToggle.onchange=()=>{if(!agentReady()||!agentEnabled||agentTurn||localWorkspace&&!localWorkspace.writable){paintAgent();return}agentFiles=agentFileToggle.checked;let persisted=false;try{const key=filePermissionKey();if(key){localStorage.setItem(key,agentFiles?"1":"0");persisted=true}}catch{}record("ui","ai_chat_file_permission",{enabled:agentFiles,persisted});paintAgent()};
  document.addEventListener("aiagentchange",e=>{if(!agentReady()){const rejected=!!agentTurn&&e.detail?.reason==="key_rejected";agentEnabled=false;agentFiles=false;cancelAgent("credential");if(rejected)agentStatusKey=aiFailureLabel("key_rejected")}else if(!agentTurn&&!agentEnabled&&repo)restoreResponse();paintAgent();board?.sync()});
- function canDeletePsLog(){return !!repo&&!!baseDir&&!busy&&!mirrorPush&&!agentTurn&&(!localWorkspace||localWorkspace.writable)}
- async function deleteLegacyPsLog(id){const row=rows.find(r=>r.id===id&&isPsLogRecord(r));if(!row)return true;if(!canDeletePsLog())return false;const result=await run("delete",async()=>{if(localWorkspace){await localWorkspace.remove(row)}else{try{const h=await dir.getFileHandle(id+".json"),f=await h.getFile(),stored=JSON.parse(await f.text());if(!isPsLogRecord(stored)||stored.id!==id)throw Error("invalid_ps_log");await dir.removeEntry(id+".json")}catch(e){if(e.name!=="NotFoundError")throw e}}removed(row)});return result.ok}
- const psLogViewer=createPsLogViewer({t,record,config:C.psLog,getContext:()=>globalPsLogContext()||(repo&&baseDir?{base:baseDir,id:repo.id,owner:storageOwner,legacy:rows,canDelete:canDeletePsLog,deleteLegacy:deleteLegacyPsLog}:null)});
+ // A disconnected Local Agent must not silently switch to a different
+ // repository's history or expose legacy deletion actions.
+ const unavailablePsLog={id:null,owner:null,base:null,canDelete:()=>false,
+  listGlobal:async()=>{throw Error("local_agent_unavailable")}};
+ const psLogViewer=createPsLogViewer({t,record,config:C.psLog,getContext:()=>globalPsLogContext()||unavailablePsLog});
  const composerActions=initComposerActions({trigger:attach,dialog:document.getElementById("wsAgentManagementDialog"),t,record,config:C.composerActions,input,
   available:()=>!!repo&&!busy&&!host.inert&&mode==="chat"&&!batchMode&&!attach.disabled&&!composer.hidden&&document.body.dataset.page==="workspace",
   onDownload:()=>void downloadChat(),canDownload:()=>!agentTurn,
