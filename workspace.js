@@ -1,34 +1,35 @@
-import {downloadFilename} from "./download-filename.js?v=0145";
-import {levelForAgent} from "./aci.js?v=0145";
-import {createChatFileDialog} from "./chat-file-dialog.js?v=0145";
-import {lazyViewer} from "./document-viewer-core.js?v=0145";
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0145";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0145";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0145";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0145";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0145";
-import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0145";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0145";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0145";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0145";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0145";
-import {performanceController} from "./performance-controller.js?v=0145";
-import {perf} from "./performance-monitor.js?v=0145";
-import {createTextViewer} from "./text-viewer.js?v=0145";
-import {isTextFile} from "./text-index.js?v=0145";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0145";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0145";
-import {transferEntries} from "./workspace-transfer.js?v=0145";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0145";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0145";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0145";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0145";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0145";
-import {CORE} from "./linkcore.js?v=0145";
-import {sameValue} from "./sync-conflicts.js?v=0145";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0145";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0145";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0145";
+import {createBrandLogo,setBrandProgress} from "./brand-logo.js?v=0146";
+import {downloadFilename} from "./download-filename.js?v=0146";
+import {levelForAgent} from "./aci.js?v=0146";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0146";
+import {lazyViewer} from "./document-viewer-core.js?v=0146";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0146";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0146";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0146";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0146";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0146";
+import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0146";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0146";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0146";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0146";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0146";
+import {performanceController} from "./performance-controller.js?v=0146";
+import {perf} from "./performance-monitor.js?v=0146";
+import {createTextViewer} from "./text-viewer.js?v=0146";
+import {isTextFile} from "./text-index.js?v=0146";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0146";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0146";
+import {transferEntries} from "./workspace-transfer.js?v=0146";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0146";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0146";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0146";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0146";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0146";
+import {CORE} from "./linkcore.js?v=0146";
+import {sameValue} from "./sync-conflicts.js?v=0146";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0146";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity} from "./repositories.js?v=0146";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0146";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -48,13 +49,13 @@ function lockDockContent(node){
 // native modal. Only the dock's content and navigation are inert in this mode.
 export function createAppLoadingScreen(t,extraClass="",{dockScoped=false}={}){
  const dialog=el("dialog","cnLoadingScreen "+extraClass),content=el("div","cnLoadingContent"),login=document.getElementById("login");
- const logo=login.querySelector(".logo").cloneNode(true),heading=login.querySelector("h1").cloneNode(true);
+ const logo=createBrandLogo("logo","loading"),heading=login.querySelector("h1").cloneNode(true);
  heading.removeAttribute("id");heading.textContent=CORE.name;logo.removeAttribute("id");
  const bar=el("progress"),numbers=el("div","cnLoadingNumbers"),status=el("span","wsOpeningStatus"),percent=el("strong","cnLoadingPercent");
  status.id="cnLoading-"+crypto.randomUUID();dialog.setAttribute("aria-labelledby",status.id);bar.setAttribute("aria-labelledby",status.id);bar.max=100;
  numbers.append(status,percent);content.append(logo,heading,bar,numbers);dialog.append(content);document.body.append(dialog);dialog.hidden=true;
  dialog.addEventListener("cancel",e=>e.preventDefault());
- function update(value,key){bar.value=Math.max(0,Math.min(100,value));dialog.dataset.complete=String(bar.value===100);percent.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent",maximumFractionDigits:0}).format(bar.value/100);if(key){status.dataset.t=key;status.textContent=t(key)}}
+ function update(value,key){bar.value=Math.max(0,Math.min(100,value));dialog.dataset.complete=String(bar.value===100);setBrandProgress(logo,bar.value,bar.max);percent.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent",maximumFractionDigits:0}).format(bar.value/100);if(key){status.dataset.t=key;status.textContent=t(key)}}
  const locale=()=>{if(dialog.open)update(bar.value,status.dataset.t)};
  document.addEventListener("localechange",locale);
  let dock=null,releases=[],watch=null;
@@ -348,7 +349,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0145");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0146");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;

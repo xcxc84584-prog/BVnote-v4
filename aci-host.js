@@ -1,8 +1,8 @@
-import {featureDenial} from "./feature-access.js?v=0145";
-import {CORE} from "./linkcore.js?v=0145";
-import {config as C,executeTask,encodeTaskResult,isMap} from "./aci.js?v=0145";
-import {loggedFetch} from "./journal.js?v=0145";
-import {repositoryStorageIdentity} from "./repositories.js?v=0145";
+import {featureDenial} from "./feature-access.js?v=0146";
+import {CORE} from "./linkcore.js?v=0146";
+import {config as C,executeTask,encodeTaskResult,isMap} from "./aci.js?v=0146";
+import {loggedFetch} from "./journal.js?v=0146";
+import {repositoryStorageIdentity} from "./repositories.js?v=0146";
 const labels={
  board:["任務看板","Task board","Tableau des tâches","タスクボード","Panel de tareas","कार्य बोर्ड"],
  join:["啟用協作","Enable collaboration","Activer la collaboration","連携を開始","Activar colaboración","सहयोग शुरू करें"],

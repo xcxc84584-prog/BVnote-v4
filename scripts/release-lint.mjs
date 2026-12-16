@@ -17,7 +17,7 @@ function literals(path,line){
  if(path==="core/agent.js")line=line.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@xterm\/(?:xterm|addon-fit)@\d+\.\d+\.\d+\//g,"");
  const found=[];
  // Generated cache references are permitted only on local resource paths.
- line=line.replace(/(?:\.{1,2}\/|\/)?[\w./-]+\.(?:js|mjs|css|html)\?v=\d{3,}(?!\d)/g,match=>{return "";});
+ line=line.replace(/(?:\.{1,2}\/|\/)?[\w./-]+\.(?:js|mjs|css|html|svg)\?v=\d{3,}(?!\d)/g,match=>{return "";});
  for(const m of line.matchAll(/(?<![\d.])(?:v)?0\.\d+\.\d+(?![\d.])|\?v=\d{3,}(?!\d)|["']00\d{2,}["']/g))found.push(m[0]);
  return found;
 }

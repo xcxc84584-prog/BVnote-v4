@@ -1,10 +1,10 @@
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0145";
-import {rootStorageIdentity} from "./storage-provider.js?v=0145";
-import {CORE} from "./linkcore.js?v=0145";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0145";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0145";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0145";
-import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory,activateVolatileDirectory,isVolatileDirectory} from "./table-directory-index.js?v=0145";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0146";
+import {rootStorageIdentity} from "./storage-provider.js?v=0146";
+import {CORE} from "./linkcore.js?v=0146";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0146";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0146";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0146";
+import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory,activateVolatileDirectory,isVolatileDirectory} from "./table-directory-index.js?v=0146";
 const cfg=CORE.repositories;
 const directoryBuilds=new Map();
 function directoryBuildLock(identity,fn){const previous=directoryBuilds.get(identity)||Promise.resolve();const job=previous.catch(()=>{}).then(()=>globalThis.navigator?.locks?.request?navigator.locks.request("cluster-note-table-build:"+identity,fn):fn());const tail=job.catch(()=>{});directoryBuilds.set(identity,tail);void tail.finally(()=>{if(directoryBuilds.get(identity)===tail)directoryBuilds.delete(identity)});return job}
@@ -141,11 +141,11 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{}){
  if(typeof j.path!=="string"||!j.path.split("/").filter(Boolean).every(journalId)||!journalId(j.parentId)||!Array.isArray(j.items)||!j.items.length||!Array.isArray(j.sourceOrder)||!Array.isArray(j.targetOrder)||!j.sourceOrder.every(journalId)||!j.targetOrder.every(journalId)||new Set(j.items.map(x=>x.id)).size!==j.items.length||j.items.some(x=>!journalId(x.id)||x.id===j.parentId||!["pending","copying","verified","cloud","moved","restored"].includes(x.phase)))throw Error("moveRollbackFailed");
  let scope=base;for(const part of j.path.split("/").filter(Boolean))scope=await childRepositoryScope(scope,owner,part);
  const source=await scope.getDirectoryHandle(cfg.directory),targetScope=await childRepositoryScope(scope,owner,j.parentId),target=await targetScope.getDirectoryHandle(cfg.directory);
- const {recoverDirectory}=await import("./repository-relocate.js?v=0145");
+ const {recoverDirectory}=await import("./repository-relocate.js?v=0146");
  for(const row of [...j.items].reverse()){
   if(["pending","restored"].includes(row.phase))continue;
   let physical=source;
-  if(row.legacy){if(j.path)throw Error("moveRollbackFailed");const {studyRoot}=await import("./study-store.js?v=0145");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
+  if(row.legacy){if(j.path)throw Error("moveRollbackFailed");const {studyRoot}=await import("./study-store.js?v=0146");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
   // Check the manifest of the surviving verified copy before touching it.
   const validate=async dir=>{const h=await dir.getDirectoryHandle(row.id),m=await readJsonFile(await h.getFileHandle(cfg.manifest));if(m.id!==row.id||m.owner!==owner||m.schema!==cfg.schema)throw Error("moveRollbackFailed")};
   try{await validate(physical)}catch(e){if(e.name!=="NotFoundError"&&row.phase==="copying")throw e;await validate(target)}
@@ -178,7 +178,7 @@ export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,on
   if(targetRows.some(r=>chosen.has(r.id)))throw Error("manageOrderChanged");
   const source=await root.getDirectoryHandle(cfg.directory),target=await targetScope.getDirectoryHandle(cfg.directory,{create:true});
   const sourceState=await readOrderState(source,owner),targetState=await readOrderState(target,owner);
-  const {relocateDirectory}=await import("./repository-relocate.js?v=0145"),undo=[];
+  const {relocateDirectory}=await import("./repository-relocate.js?v=0146"),undo=[];
   const journal={schema:1,owner,taskId:crypto.randomUUID(),status:"active",path,parentId,sourceOrder:sourceState.order,targetOrder:targetState.order,items:selected.map(row=>({id:row.id,legacy:source.repositoryKind?.(row.id)==="Map",phase:"pending"}))};
   await saveMoveJournal(disk,journal);
   let done=0,ordersTouched=false;

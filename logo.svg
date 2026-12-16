@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="3" y="3" width="94" height="94" rx="22" fill="#000000"/><path d="M50 20 80 50 50 80 20 50Z" fill="none" stroke="#A970FF" stroke-width="3" stroke-linejoin="round"/><path d="M50 39 61 50 50 61 39 50Z" fill="#A970FF"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" class="portal-mark" data-portal-logo="portal-asset" data-portal-mode="idle" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Cluster Note" focusable="false" style="--bg:#181818;--border:#a1a1a1;--text:#ffffff"><style>.portal-mark{--portal-bg:var(--bg,#181818);--portal-primary:var(--border,#a1a1a1);--portal-highlight:var(--text,#ffffff);display:inline-block;vertical-align:middle;flex:none;stroke:none;fill:none}
+.portal-mark.portal-inline[width="32"]{width:32px;height:32px;stroke:none}
+.portal-mark.portal-inline[width="80"]{width:80px;height:80px;stroke:none}
+.portal-mark .portal-bg{fill:var(--portal-bg);stroke:none}
+.portal-mark .portal-facets{stroke:var(--portal-bg);stroke-width:1.2;stroke-linejoin:round}
+.portal-mark .portal-primary{fill:var(--portal-primary)}
+.portal-mark .portal-highlight{fill:var(--portal-highlight)}
+.portal-mark .portal-stop-primary{stop-color:var(--portal-primary)}
+.portal-mark .portal-stop-highlight{stop-color:var(--portal-highlight)}
+.portal-mark .portal-index{fill:none;stroke:var(--portal-primary);stroke-linejoin:round}
+.portal-mark .portal-core{animation:portal-breathe 5s ease-in-out infinite}
+.portal-mark .portal-energy{fill:none;stroke:var(--portal-highlight);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:24 504;opacity:0}
+.portal-mark[data-portal-mode="boot"] .portal-facet>path,.portal-mark[data-portal-mode="loading"] .portal-facet>path{animation:portal-activate .6s ease-out backwards;animation-delay:var(--portal-delay)}
+.portal-mark[data-portal-mode="loading"] .portal-energy{opacity:.95;animation:portal-flow 2.8s linear infinite}
+.portal-mark[data-portal-mode="loading"] .portal-index-inner{stroke:var(--portal-highlight)}
+.portal-mark[data-portal-mode="loading"] .portal-facet[data-pending]{opacity:.42}
+.portal-mark[data-portal-mode="loading"] .portal-facet:not([data-pending]){opacity:1}
+@keyframes portal-breathe{0%,100%{opacity:1}50%{opacity:.72}}
+@keyframes portal-activate{from{opacity:.15}to{opacity:1}}
+@keyframes portal-flow{from{stroke-dashoffset:0}to{stroke-dashoffset:-528}}
+@media(prefers-reduced-motion:reduce){.portal-mark .portal-core,.portal-mark[data-portal-mode] .portal-facet>path,.portal-mark[data-portal-mode] .portal-energy{animation:none}.portal-mark .portal-core{opacity:1}}</style><defs><linearGradient id="portal-asset-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="portal-stop-highlight"/><stop offset="1" class="portal-stop-primary"/></linearGradient><linearGradient id="portal-asset-bottom" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="portal-stop-primary"/><stop offset="1" class="portal-stop-highlight"/></linearGradient></defs><rect class="portal-bg" width="200" height="200" rx="26"/><g class="portal-facets"><g class="portal-facet" style="--portal-delay:0ms"><path d="M100 12L176.2 56L150.2 71L100 42Z" fill="url(#portal-asset-top)"/></g><g class="portal-facet" style="--portal-delay:100ms"><path d="M176.2 56V144L150.2 129V71Z" class="portal-primary"/></g><g class="portal-facet" style="--portal-delay:200ms"><path d="M176.2 144L100 188V158L150.2 129Z" class="portal-primary" opacity=".83"/></g><g class="portal-facet" style="--portal-delay:300ms"><path d="M100 188L23.8 144L49.8 129L100 158Z" fill="url(#portal-asset-bottom)"/></g><g class="portal-facet" style="--portal-delay:400ms"><path d="M23.8 144V56L49.8 71V129Z" class="portal-primary"/></g><g class="portal-facet" style="--portal-delay:500ms"><path d="M23.8 56L100 12V42L49.8 71Z" class="portal-primary" opacity=".8"/></g></g><path class="portal-index" d="M100 49L144.2 74.5V125.5L100 151L55.8 125.5V74.5Z" opacity=".55" stroke-width="1"/><path class="portal-index portal-index-inner" d="M100 65L130.3 82.5V117.5L100 135L69.7 117.5V82.5Z" stroke-width="1.8"/><g class="portal-core"><path class="portal-highlight" d="M100 77L123 100L100 123L77 100Z"/><path class="portal-primary" d="M100 77L123 100H100Z" opacity=".6"/><path class="portal-primary" d="M77 100L100 123V100Z" opacity=".45"/></g><path class="portal-energy" d="M100 12L176.2 56V144L100 188L23.8 144V56Z" pathLength="528"/></svg>

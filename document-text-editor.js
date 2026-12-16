@@ -1,7 +1,7 @@
-import {setTextLineTotal} from "./document-viewer-core.js?v=0145";
-import {CORE} from "./linkcore.js?v=0145";
-import {TextPieceDocument} from "./text-piece-document.js?v=0145";
-import {beginInteraction,finishInteraction} from "./foreground-performance.js?v=0145";
+import {setTextLineTotal} from "./document-viewer-core.js?v=0146";
+import {CORE} from "./linkcore.js?v=0146";
+import {TextPieceDocument} from "./text-piece-document.js?v=0146";
+import {beginInteraction,finishInteraction} from "./foreground-performance.js?v=0146";
 const C=CORE.textViewer.editor;
 const el=(tag,cls="",text="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 export function attachDocumentEditor({t,record,dialog,body,position,total,go,button,hideView,showView,onSaved,onCancelled=()=>{}}){

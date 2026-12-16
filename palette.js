@@ -1,6 +1,7 @@
-import {CORE} from "./linkcore.js?v=0145";
-import {syntaxPalette} from "./syntax-palette.js?v=0145";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0145";
+import {updateBrandFavicon} from "./brand-logo.js?v=0146";
+import {CORE} from "./linkcore.js?v=0146";
+import {syntaxPalette} from "./syntax-palette.js?v=0146";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0146";
 const cfg=CORE.palette;
 const clamp=x=>Math.max(0,Math.min(1,x));
 export function hsvToRGB(h,s,v){return [5,3,1].map(n=>{let k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))})}
@@ -57,6 +58,7 @@ export function applyPalette(rgb,preset){
  if(!rgb)({rgb,preset}=restorePalette());
  const colors={...derive(rgb,preset),...Object.fromEntries(Object.entries(syntaxPalette(rgb)).map(([k,v])=>[k,css(v)]))};
  for(const [k,val] of Object.entries(colors))document.documentElement.style.setProperty("--"+k,val);
+ updateBrandFavicon(colors);
 }
 function publish(rgb,preset){
  applyPalette(rgb,preset);
