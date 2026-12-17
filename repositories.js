@@ -6,6 +6,8 @@ import {CORE} from "./linkcore.js?v=0155";
 import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0155";
 import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0155";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
+import {readPlacement} from "./repository-placement-store.js";
+import {listLogicalRepositories,logicalBreadcrumb} from "./repository-placement-navigation.js";
 import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory,activateVolatileDirectory,isVolatileDirectory} from "./table-directory-index.js?v=0155";
 const cfg=CORE.repositories;
 const directoryBuilds=new Map();
@@ -45,6 +47,18 @@ async function scanPhase(stage,fn){try{return await fn()}catch(e){throw Object.a
 export function repositoryRoot(scope){while(scopes.has(scope))scope=scopes.get(scope).root;return scope}
 export function repositoryPath(scope){const ids=[];while(scopes.has(scope)){const s=scopes.get(scope);ids.push(s.id);scope=s.root}return ids.reverse().join('/')}
 export const repositoryStorageIdentity=(root,owner)=>rootStorageIdentity(repositoryRoot(root),owner);
+// Explicit opt-in read-only adapter. Legacy production navigation stays unchanged.
+// A missing index returns null; an invalid index is never silently ignored.
+export async function readLogicalRepositoryView(root,owner,parentId=null,{signal}={}){
+ return structuralReadLock(async()=>{
+  const disk=repositoryRoot(root);
+  await ownerCheck(disk,owner);
+  const index=await readPlacement(disk,owner);
+  if(!index)return null;
+  const rows=await listLogicalRepositories(disk,owner,index,parentId,{signal});
+  return {revision:index.revision,parentId,rows,breadcrumb:logicalBreadcrumb(index,parentId)};
+ });
+}
 export const refreshBranchIndex=(owner,root)=>structuralLock(()=>clearBranchIndex(root?repositoryStorageIdentity(root,owner):owner));
 // A scoped handle exposes only its own repository directory; ownership is checked on the real root and every ancestor.
 export async function childRepositoryScope(root,owner,id){const depth=scopes.get(root)?.depth||0;if(depth&&!cfg.allowNestedSubRepositories)throw Error('repoInvalid');const {dir,m}=await ownRepository(root,owner,id);const scope={getDirectoryHandle:(name,options)=>{if(name!==cfg.directory)throw Error('repoInvalid');return dir.getDirectoryHandle(name,options)},queryPermission:options=>dir.queryPermission?dir.queryPermission(options):Promise.resolve('granted'),requestPermission:options=>dir.requestPermission?dir.requestPermission(options):Promise.resolve('granted')};scopes.set(scope,{root,owner,id,depth:depth+1,dir,manifest:m});return scope}
