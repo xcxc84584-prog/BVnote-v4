@@ -760,3 +760,32 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 #storageRepairDiagnostic{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;min-width:0;font-size:.78rem;line-height:1.45}
 #storageRepairDiagnostic[hidden]{display:none}
 #storageRepairCode{white-space:normal;overflow-wrap:anywhere;user-select:text;color:var(--text)}
+
+/* Repository V7: only the name is a workspace entry; existing hierarchy stays intact. */
+.repoTableLink{text-decoration:none;transition:transform .12s ease,background-color .12s ease;min-height:0;max-width:100%;touch-action:pan-y}
+.repoTableLink.repoNamePressed{background:var(--hover);transform:scale(.98)}
+/* Storage V14 uses the shared palette and real authorization state. */
+#setup{gap:var(--storage-choice-setup-gap);text-align:start}
+.storageSetupPanel{width:var(--storage-choice-setup-width);max-width:100%}
+.storageSetupActions{display:flex;align-items:center;justify-content:center;gap:var(--storage-choice-setup-gap)}
+.storageSetupMark{width:var(--storage-choice-setup-mark-width);height:var(--storage-choice-setup-mark-height);flex:none;overflow:visible;--storage-motion:var(--storage-choice-setup-idle-ms)}
+.storageWorking .storageSetupMark{--storage-motion:var(--storage-choice-setup-busy-ms)}
+#setup .storageChoices{display:flex;flex-direction:column;align-items:stretch;gap:0;width:auto;flex:1;min-width:0;margin:0}
+#setup .storageChoice{background:none;border:0;min-height:0;height:var(--storage-choice-setup-link-height);width:100%;aspect-ratio:auto;padding:0;font-size:14px;white-space:nowrap;text-decoration:underline;text-underline-offset:4px;color:var(--text)}
+.storageSetupNotice{border-top:1px solid var(--border);margin-top:var(--storage-choice-setup-notice-gap);padding-top:var(--storage-choice-setup-notice-gap);display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.65;color:var(--text)}
+.storageSetupNotice svg{flex:none;margin-top:3px}
+.storageSetupNotice p{color:var(--text);-webkit-text-fill-color:var(--text);opacity:1}
+#storageSetupStatus{font-weight:600}
+body[data-page="setup"] #status{display:none}
+.storageSetupMark .stack{animation:storageLift var(--storage-motion) ease-in-out infinite}
+.storageSetupMark .left,.storageSetupMark .right{transform-origin:100px 108px}
+.storageSetupMark .left{animation:storageLeft var(--storage-motion) ease-in-out infinite}
+.storageSetupMark .right{animation:storageRight var(--storage-motion) ease-in-out infinite}
+.storageSetupMark .center{animation:storageCenter var(--storage-motion) ease-in-out infinite}
+.storageSetupMark .flap{transform-origin:100px 111px;animation:storageFlap var(--storage-motion) ease-in-out infinite}
+@keyframes storageLift{0%,12%,84%,100%{transform:none}35%,62%{transform:translateY(-94px)}}
+@keyframes storageLeft{0%,32%,70%,100%{transform:none}44%,56%{transform:translate(-23px,5px) rotate(-19deg)}}
+@keyframes storageRight{0%,32%,70%,100%{transform:none}44%,56%{transform:translate(23px,5px) rotate(19deg)}}
+@keyframes storageCenter{0%,32%,70%,100%{transform:none}44%,56%{transform:translateY(-12px)}}
+@keyframes storageFlap{0%,6%,91%,100%{transform:none}20%,77%{transform:scaleY(.7)}}
+@media(prefers-reduced-motion:reduce){.storageSetupMark .stack,.storageSetupMark .left,.storageSetupMark .right,.storageSetupMark .center,.storageSetupMark .flap{animation:none}.repoTableLink{transition:none}}

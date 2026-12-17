@@ -1,6 +1,6 @@
-import {observeSyncEvent} from "./sync-metrics.js?v=0151";
-import {perf} from "./performance-monitor.js?v=0151";
-import {CORE} from "./linkcore.js?v=0151";
+import {observeSyncEvent} from "./sync-metrics.js?v=0152";
+import {perf} from "./performance-monitor.js?v=0152";
+import {CORE} from "./linkcore.js?v=0152";
 // The active identity is supplied by the authenticated app. No remote transfer by default.
 let identity=null,session=null,last=null,timer=null,queue=Promise.resolve(),clearing=false;
 const J=CORE.performance.foreground;let buffered=[],flushTimer=null;
@@ -23,4 +23,16 @@ export async function ownEvents(){const owner=identity;if(!owner)throw Error("no
 export async function ownSummary(){checkpoint();const rows=await ownEvents();return {durationMs:rows.reduce((n,r)=>n+(r.kind==="usage"?r.durationMs||0:0),0),rows}}
 // Legacy explicit export adapter; automatic synchronization uses pendingEvents and durable receipts.
 export async function syncOwnEvents(adapter){if(typeof adapter!=="function")throw Error("adapter_required");const owner=identity,rows=await ownEvents();if(!owner||identity!==owner)throw Error("session_changed");return adapter({schema:CORE.journal.schema,events:rows})}
-export async function loggedFetch(label,input,options,meta={}){const started=performance.now(),owner=identity,sessionAtStart=session;try{const response=await fetch(input,options);if(owner&&owner===identity&&sessionAtStart===session)record("http",label,{...meta,status:response.status,durationMs:Math.round(performance.now()-started),ok:response.ok});return response}catch(error){if(owner&&owner===identity&&sessionAtStart===session)record("http",label,{...meta,status:null,ok:false,durationMs:Math.round(performance.now()-started)});throw error}}
+export async function loggedFetch(label,input,options,meta={}){
+ const started=performance.now(),owner=identity,sessionAtStart=session,chainId=meta.chainId||crypto.randomUUID();
+ const method=String(options?.method||input?.method||"GET").toUpperCase(),httpMethod=/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(method)?method:"OTHER";
+ const current=()=>owner&&owner===identity&&sessionAtStart===session;
+ try{
+  const response=await fetch(input,options);
+  if(current())record("http",label,{...meta,chainId,httpMethod,status:response.status,durationMs:Math.round(performance.now()-started),ok:response.ok});
+  return response;
+ }catch(error){
+  if(current())record("http",label,{...meta,chainId,httpMethod,status:null,ok:false,code:error?.name==="AbortError"?"aborted":error?.name==="TimeoutError"?"timeout":"network_error",durationMs:Math.round(performance.now()-started)});
+  throw error
+ }
+}

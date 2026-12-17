@@ -24,6 +24,7 @@ export const performance = Object.freeze({
   settingsKey: 'cluster-note.performance',
   defaultLevel: 3,
   foreground: Object.freeze({
+    mapCanvasDprMax: 2,
     interactionGuardMs: 150,
     navigationGuardMs: 300,
     maxFrameSampleMs: 1000,
@@ -46,6 +47,7 @@ export const performance = Object.freeze({
     journalBufferMax: 256
   }),
   units: Object.freeze({
+    mapRenderMs: 'ms',
     imageReadKBps: 'KB/s',
     interactionFrameFPS: 'FPS',
     agentReadKBps: 'KB/s',
@@ -105,5 +107,5 @@ export const performance = Object.freeze({
     sync: 3,
     maintenance: 4
   }),
-  metrics: Object.freeze("repositoryExpandMs repositoryCollapseMs chatLoadMs imageLoadMs httpLatencyMs cacheUsedKB preloadUsedKB cacheHits cacheMisses evictionCount averageFPS longTaskMs repositoryRenderMs routeSyncMs interactionFrameGapMs interactionFrameFPS imageReadKBps workspaceRenderMs workspaceRenderYieldCount repositoryContentMs imageFileAccessMs repositoryFilterMs repositoryReconcileSkipCount branchIndexWriteMs workspaceCleanupMs shortPressureCount imageDecodeMs imageDecodeWaitMs decodedImageKB journalWriteMs journalBatchCount journalDroppedCount agentRenderMs agentViewSwitchMs agentLayoutMs agentDomPatchCount agentHttpLatencyMs agentReadKBps localCommitMs cloudCommitMs syncPullMs attachmentTransferMs cloudAckCount cloudCommitRetryCount cloudRequestDedupCount cloudDirectoryCacheHitPercent cloudMetadataCacheHitPercent commitCompressionPercent cloudTransferKBps cloudCancellationMs syncConflictCount syncPendingCount syncPendingKB".split(" "))
+  metrics: Object.freeze("mapRenderMs repositoryExpandMs repositoryCollapseMs chatLoadMs imageLoadMs httpLatencyMs cacheUsedKB preloadUsedKB cacheHits cacheMisses evictionCount averageFPS longTaskMs repositoryRenderMs routeSyncMs interactionFrameGapMs interactionFrameFPS imageReadKBps workspaceRenderMs workspaceRenderYieldCount repositoryContentMs imageFileAccessMs repositoryFilterMs repositoryReconcileSkipCount branchIndexWriteMs workspaceCleanupMs shortPressureCount imageDecodeMs imageDecodeWaitMs decodedImageKB journalWriteMs journalBatchCount journalDroppedCount agentRenderMs agentViewSwitchMs agentLayoutMs agentDomPatchCount agentHttpLatencyMs agentReadKBps localCommitMs cloudCommitMs syncPullMs attachmentTransferMs cloudAckCount cloudCommitRetryCount cloudRequestDedupCount cloudDirectoryCacheHitPercent cloudMetadataCacheHitPercent commitCompressionPercent cloudTransferKBps cloudCancellationMs syncConflictCount syncPendingCount syncPendingKB".split(" "))
 });

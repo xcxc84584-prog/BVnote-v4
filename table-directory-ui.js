@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0151";
-import {directoryPage,isVolatileDirectory,invalidateVolatileDirectory,activateVolatileDirectory} from "./table-directory-index.js?v=0151";
-import {TableSelection} from "./table-directory/selection.js?v=0151";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0151";
+import {CORE} from "./linkcore.js?v=0152";
+import {directoryPage,isVolatileDirectory,invalidateVolatileDirectory,activateVolatileDirectory} from "./table-directory-index.js?v=0152";
+import {TableSelection} from "./table-directory/selection.js?v=0152";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0152";
 const C=CORE.repositories.tableDirectory;
 const element=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const button=(text,fn,cls)=>{const b=element("button",cls,text);b.type="button";b.onclick=fn;return b};
@@ -62,7 +62,19 @@ export function initTableDirectory({mapRow=()=>false,study=()=>false,t,record,en
  // stay unchanged. A new query, navigation or edit invalidates the key.
  let renderedSlice,renderedOwner="",renderedPath="";
  function clearRows(){renderedSlice=null;renderedOwner=renderedPath="";ready=false;canvas.replaceChildren();canvas.style.height="0px";total=0;onState?.()}
- function row(r,i){const line=element("div","repoTableRow");line.dataset.id=r.id;line.dataset.map=String(mapRow(r));line.dataset.rank=String(i);line.style.top=i*C.rowPx+"px";const name=element("span","repoTableName"),icon=element("span","repoTableIcon");icon.setAttribute("aria-hidden","true");icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4Z"/></svg>';if(study()||mapRow(r))icon.querySelector("path").setAttribute("d","M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4H6v4m6-4h6v4");name.append(icon,management?element("span","repoTablePlainName",r.name):button(r.name,()=>open(r),"repoTableLink"));const type=element("span","",study()||mapRow(r)?CORE.repositories.form.types.map:CORE.repositories.form.types.chat),items=element("span","repoTableItems");
+ function repositoryName(r){
+  const b=button(r.name,e=>{if(suppressed){e.stopPropagation();suppressed=false;return}if(active()&&!management)open(r)},"repoTableLink");
+  b.title=r.name;let hold=null,suppressed=false;
+  const cancel=()=>{if(hold)clearTimeout(hold.timer);hold=null;b.classList.remove("repoNamePressed")};
+  const manage=()=>{if(!b.isConnected||!active()||management)return;record("ui",C.events.manage,{mode:"name_hold"});document.getElementById("repoAdd").click()};
+  b.onpointerdown=e=>{cancel();suppressed=false;if(e.button!==0||!e.isPrimary||!active())return;const h={pid:e.pointerId,x:e.clientX,y:e.clientY,epoch};hold=h;b.classList.add("repoNamePressed");h.timer=setTimeout(()=>{if(hold!==h||h.epoch!==epoch||!b.isConnected)return;cancel();suppressed=true;manage()},CORE.repositories.holdMs)};
+  b.onpointermove=e=>{if(hold&&hold.pid===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>C.dragTolerancePx){suppressed=true;cancel()}};
+  b.onpointerup=cancel;b.onpointerleave=cancel;b.onpointercancel=()=>{suppressed=true;cancel()};
+  b.oncontextmenu=e=>{e.preventDefault();if(suppressed)return;cancel();suppressed=true;manage()};
+  b.onkeydown=e=>{if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){e.preventDefault();manage()}};
+  return b;
+ }
+ function row(r,i){const line=element("div","repoTableRow");line.dataset.id=r.id;line.dataset.map=String(mapRow(r));line.dataset.rank=String(i);line.style.top=i*C.rowPx+"px";const name=element("span","repoTableName"),icon=element("span","repoTableIcon");icon.setAttribute("aria-hidden","true");icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4Z"/></svg>';if(study()||mapRow(r))icon.querySelector("path").setAttribute("d","M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4H6v4m6-4h6v4");name.append(icon,management?element("span","repoTablePlainName",r.name):repositoryName(r));const type=element("span","",study()||mapRow(r)?CORE.repositories.form.types.map:CORE.repositories.form.types.chat),items=element("span","repoTableItems");
  if(management==="edit"){const b=button("✎",()=>void runManagement(C.events.edit,()=>edit(r)),"repoTableExpand");b.setAttribute("aria-label",t("manageEdit")+" "+r.name);items.append(b)}
  else if(management||study()||mapRow(r)){items.textContent=String(r.childCount+(study()||mapRow(r)?1:0))}
  else {const link=button(String(r.childCount)+" ›",()=>navigate([...path,{id:r.id,name:r.name}]),"repoTableExpand");link.setAttribute("aria-label",t("tableItems")+" "+r.name);items.append(link)}

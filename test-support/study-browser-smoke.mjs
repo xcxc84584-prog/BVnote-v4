@@ -167,6 +167,15 @@ try{
  await page.waitForSelector('[data-tool="studyArrange"][title="Undo layout"]');
  await canvasTools();await tool("studyArrange").click();
  await page.waitForSelector('[data-tool="studyArrange"][title="Auto arrange"]');
+ // Multi -> long press -> single; leaving the subtree removes selected effects.
+ await mainTools();await tool("studyNodeActions").click();await tool("studyMultiSelect").click();
+ await rootButton.click();await page.getByText("Limits",{exact:true}).first().click();
+ await page.waitForFunction(()=>document.querySelectorAll(".studyBoard [data-node][aria-pressed=true]").length===2);
+ await rootButton.hover();await page.mouse.down();
+ await page.waitForSelector('.studyTools[data-level="node"]');await page.mouse.up();
+ await page.waitForFunction(()=>document.querySelectorAll(".studyBoard [data-node][aria-pressed=true]").length===1);
+ assert.equal(await rootButton.getAttribute("aria-pressed"),"true");
+ await mainTools();await page.waitForFunction(()=>!document.querySelector(".studyBoard [data-node][aria-pressed=true]"));
  // Delay actual entry-directory initialization, not the animation.
  await page.evaluate(()=>{
   const proto=FileSystemDirectoryHandle.prototype,original=proto.getDirectoryHandle;
