@@ -348,7 +348,13 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
      if(cancelling||!active()||disposed)break;
      if(!store.graph.nodes.some(n=>n.id===id))continue;
      counter.textContent=t("studyBatchDelete")+" · "+completed+" / "+order.length;
-     try{await store.remove(id)}catch(e){failed=true;trace("learning.node.batch.delete",{ok:false,nodeId:id});break}
+     try{await store.remove(id)}catch(e){
+      // A post-commit index failure can reject after physical deletion. Inspect
+      // the authoritative graph before classifying this item as incomplete.
+      const stillPresent=store.graph.nodes.some(n=>n.id===id);
+      if(!stillPresent){completed++;meter.value=completed;multiSelected.delete(id)}
+      failed=true;trace("learning.node.batch.delete",{ok:false,nodeId:id,stillPresent});break;
+     }
      completed++;meter.value=completed;multiSelected.delete(id);queue();
     }
    }finally{
