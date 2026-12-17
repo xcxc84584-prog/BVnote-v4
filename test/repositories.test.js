@@ -255,3 +255,23 @@ test("explicit quarantine preserves source, journal evidence and does not recrea
  const j=JSON.parse(await (await (await root.getFileHandle(".cluster-note-relocation.json")).getFile()).text());
  assert.equal(j.status,"quarantined");assert.equal(j.quarantine.dataRestored,false);
 });
+
+test("interrupted physical deletion restores the verified repository snapshot on reload",async()=>{
+ const root=new Dir(),f=await root.getFileHandle(CORE.storage.manifest,{create:true}),w=await f.createWritable();
+ await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();
+ const a=await createRepository(root,"A",{name:"Keep data"});
+ const base=await root.getDirectoryHandle(CORE.repositories.directory);
+ const dir=await base.getDirectoryHandle(a.id);
+ const payload=await dir.getFileHandle("user-data.txt",{create:true});
+ const out=await payload.createWritable();await out.write("important data");await out.close();
+ const original=base.removeEntry.bind(base);
+ base.removeEntry=async(name,options)=>{if(name===a.id)throw Object.assign(Error("interrupted"),{name:"AbortError"});return original(name,options)};
+ const result=await deleteRepositories(root,"A",[a.id]);
+ assert.deepEqual(result.deleted,[]);assert.deepEqual(result.failed,[a.id]);
+ base.removeEntry=original;
+ const rows=await listRepositories(root,"A");
+ assert.ok(rows.some(r=>r.id===a.id));
+ const restored=await base.getDirectoryHandle(a.id);
+ assert.equal(await (await (await restored.getFileHandle("user-data.txt")).getFile()).text(),"important data");
+ assert.equal([...base.children.keys()].some(name=>name.startsWith(".cluster-note-delete-")),false);
+});
