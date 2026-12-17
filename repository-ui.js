@@ -71,7 +71,10 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function moveInto(root,user,parent,picked,revision,chainId,pathRows){
   const token=generation,base=baseContext().root,valid=()=>token===generation&&baseContext().root===base&&baseContext().user===user;
   if(!await authorizeRelocation())throw Error("cloudManualRestricted");
-  // A logical placement requires the logical navigator and CRUD adapters.\n  // Never perform a physical move from the legacy UI against that index.\n  const placement=await readPlacement(repositoryRoot(root),user.sub);\n  if(placement)throw Error("placement_ui_not_ready");\n  const siblings=await listRepositories(root,user.sub,false,{readOnly:true});
+  // Prevent legacy physical moves while logical placement is active.
+  const placement=await readPlacement(repositoryRoot(root),user.sub);
+  if(placement)throw Error("placement_ui_not_ready");
+  const siblings=await listRepositories(root,user.sub,false,{readOnly:true});
   const ids=revision===undefined?picked:await directorySelectionIds(repositoryStorageIdentity(root,user.sub),pathRows.map(r=>r.id).join("/"),picked,revision);
   const selectedRows=siblings.filter(r=>ids.includes(r.id));if(!valid()||selectedRows.length!==ids.length||!selectedRows.length||ids.includes(parent.id)||mapRow(parent))throw Error("manageOrderChanged");
   const {selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v=0155");
