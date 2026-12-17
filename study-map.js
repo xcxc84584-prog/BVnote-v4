@@ -2,6 +2,7 @@ import {downloadFilename} from "./download-filename.js?v=0151";
 import {CORE} from "./linkcore.js?v=0151";
 import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0151";
 import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0151";
+import {selectDescendants} from "./study-selection.js";
 import {fileIcon} from "./workspace.js?v=0151";
 import {editableTextName} from "./text-piece-document.js?v=0151";
 import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0151";
@@ -599,7 +600,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   if(key==="studySingleSelect"){setToolbar("single",null);return}
    if(key==="studyMultiSelect"){multiSelected.clear();setToolbar("multi",null);return}
    if(key==="studySelectAll"){for(const n of store.graph.nodes)multiSelected.add(n.id);queue();return}
-   if(key==="studySelectDescendants"){let changed=true;while(changed){changed=false;for(const n of store.graph.nodes)if(n.parent&&multiSelected.has(n.parent)&&!multiSelected.has(n.id)){multiSelected.add(n.id);changed=true}}queue();return}
+   if(key==="studySelectDescendants"){const result=selectDescendants(store.graph.nodes,multiSelected);multiSelected.clear();for(const id of result)multiSelected.add(id);queue();return}
    if(key==="studyClearSelection"){multiSelected.clear();setToolbar("multi",null);return}
    if(key==="studyBatchMove"){if(!multiSelected.size)return;setToolbar("multiMove",null);armed={batchMove:true};queue();return}
    if(key==="studyBatchDelete")return;
