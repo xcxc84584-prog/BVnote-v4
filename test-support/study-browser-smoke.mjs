@@ -61,13 +61,21 @@ async function releaseWrites(waitForMap=true){
  await page.evaluate(()=>window.releaseLock());
  if(waitForMap)await page.waitForSelector("#studyMap:not([aria-busy])");
 }
+const tool=key=>page.locator('[data-tool="'+key+'"]');
+async function mainTools(){for(let i=0;i<5&&await page.locator('.studyTools[data-level="main"]').count()===0;i++)await tool("studyToolbarBack").click();await page.locator('.studyTools[data-level="main"]').waitFor()}
+async function canvasTools(){if(await page.locator('.studyTools[data-level="canvas"]').count())return;await mainTools();await tool("studyCanvasSettings").click()}
+async function nodeTool(key){
+ const groups={studyChild:"studyCreateGroup",studyPeer:"studyCreateGroup",studyAttachment:"studyCreateGroup",studyRename:"studyManageGroup",studyCopy:"studyManageGroup",studyDelete:"studyManageGroup",studyMove:"studyStructureGroup",studyLink:"studyStructureGroup",ws_view:"studyFileGroup",ws_download:"studyFileGroup",studyAddFiles:"studyFileGroup"};
+ if(!await tool(key).count())await tool(groups[key]).click();
+ await tool(key).click();
+}
 async function assertMiniProgress(title){
  const panel=page.locator('.studyNodeProgress[data-state="working"]');
  await panel.waitFor();
  assert.equal(await panel.locator("strong").textContent(),title);
  assert.equal(await page.locator(".cnLoadingScreen[open],#repoCreateDialog[open],#manageDeleteDialog[open],.studyAttachmentDialog[open]").count(),0);
  assert.ok(await panel.evaluate(d=>{const r=d.getBoundingClientRect(),b=d.closest(".studyBoard").getBoundingClientRect();return getComputedStyle(d).pointerEvents==="none"&&r.left>=b.left&&r.left-b.left<24&&r.bottom<=b.bottom&&b.bottom-r.bottom<24&&getComputedStyle(document.querySelector("header")).visibility==="visible"}));
- const grid=page.locator('[data-tool="studyGrid"]'),before=await grid.getAttribute("aria-pressed");await grid.click();
+ await canvasTools();const grid=page.locator('[data-tool="studyGrid"]'),before=await grid.getAttribute("aria-pressed");await grid.click();
  await page.waitForFunction(previous=>document.querySelector('[data-tool="studyGrid"]').getAttribute("aria-pressed")!==previous,before);
  await grid.click();await page.waitForFunction(previous=>document.querySelector('[data-tool="studyGrid"]').getAttribute("aria-pressed")===previous,before);
 }
@@ -104,7 +112,7 @@ try{
   await page.waitForTimeout(60);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(await page.locator("#studyMenu,#studyEdit,#studyBack").count(),0);
-  assert.equal(await page.locator(".studyTools button").count(),4);
+  assert.equal(await page.locator(".studyTools button").count(),3);
   assert.ok(await page.evaluate(()=>{
    const bar=document.querySelector(".studyTools"),r=bar.getBoundingClientRect();
    return Math.abs(r.bottom-innerHeight)<1&&r.width===innerWidth&&
@@ -112,7 +120,7 @@ try{
   }));
  }
  await page.setViewportSize({width:390,height:844});
- await page.click('[data-tool="studyFit"]');
+ await canvasTools();await tool("studyFit").click();
  await page.click('[data-tool="studyCurve"]');
  await page.click('[data-tool="studyGrid"]');
  await page.waitForSelector('[data-tool="studyCurve"][aria-pressed=true]');
@@ -124,10 +132,10 @@ try{
  const rootButton=page.locator("[data-root][data-node]");
  await rootButton.hover();
  await page.mouse.down();
- await page.waitForFunction(()=>!!document.querySelector(".studyPopup button:disabled"));
+ await page.waitForFunction(()=>!!document.querySelector(".studyTools[data-level=node] button:disabled"));
  await page.mouse.up();
- await page.waitForSelector(".studyPopup button:enabled");
- await page.click(".studyPopup button");
+ await page.waitForSelector('[data-tool="studyCreateGroup"]:enabled');
+ await nodeTool("studyChild");
  await page.waitForSelector("#repoCreateDialog[open]");
  await page.fill("#repoName","Limits");
  await blockWrites();
@@ -137,9 +145,9 @@ try{
  await releaseWrites();
  await page.waitForSelector('.studyNodeProgress[data-state="complete"]');
  await page.waitForSelector(".studyBoard button:nth-of-type(2)");
- await page.click('[data-tool="studyArrange"]');
+ await canvasTools();await tool("studyArrange").click();
  await page.waitForSelector('[data-tool="studyArrange"][title="Undo layout"]');
- await page.click('[data-tool="studyArrange"]');
+ await canvasTools();await tool("studyArrange").click();
  await page.waitForSelector('[data-tool="studyArrange"][title="Auto arrange"]');
  // Delay actual entry-directory initialization, not the animation.
  await page.evaluate(()=>{
@@ -277,7 +285,7 @@ try{
  assert.equal(await page.locator(".studyBoard button").count(),2);
  assert.ok(await page.isVisible("#studyMap"));
  // Canvas is visible while the actual read lock is held, without permitting stale edits.
- const grid=page.locator('[data-tool="studyGrid"]'),gridBefore=await grid.getAttribute("aria-pressed");
+ await canvasTools();const grid=page.locator('[data-tool="studyGrid"]'),gridBefore=await grid.getAttribute("aria-pressed");
  await grid.click();await page.waitForFunction(v=>document.querySelector('[data-tool="studyGrid"]').getAttribute("aria-pressed")!==v,gridBefore);
  await page.locator(".studyBoard button").filter({hasText:"Limits"}).click();
  assert.equal(await page.locator(".studyLoading[open],.wsOpening[open]").count(),0);
@@ -291,7 +299,7 @@ try{
   const node=page.locator(".studyBoard button:not(.studyNodePending):enabled").filter({hasText:name});
   // A just-created node can be culled for one frame when its preview is replaced.
   // Fit the committed canvas before sampling the actual touch coordinates.
-  await page.click('[data-tool="studyFit"]');
+  await canvasTools();await tool("studyFit").click();
   await node.waitFor({state:"visible"});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const b=await node.boundingBox();
@@ -302,18 +310,18 @@ try{
   await page.waitForTimeout(530);
   await touch("touchEnd");
   if(drag){
-   assert.equal(await page.locator(".studyPopup:visible").count(),0);
+   assert.equal(await page.locator('.studyTools[data-level="node"]').count(),0);
    assert.ok(await page.isVisible("#studyMap"));
-  }else await page.waitForSelector(".studyPopup button:enabled");
+  }else await page.waitForSelector('[data-tool="studyCreateGroup"]:enabled');
  }
  await holdNode("Limits",true);
  // Exercise the actual touch path, then verify the final
  // position remains stable across persistence and a chat/map round trip.
- await page.click('[data-tool="studyFit"]');
+ await canvasTools();await tool("studyFit").click();
  const limitNode=page.locator(".studyBoard button").filter({hasText:"Limits"});
  const beforeMove=await limitNode.evaluate(b=>[b.worldX,b.worldY]);
  await holdNode("Limits");
- await page.getByRole("button",{name:"Move node",exact:true}).click();
+ await nodeTool("studyMove");
  const pos=await limitNode.boundingBox(),px=pos.x+pos.width/2,py=pos.y+pos.height/2;
  await touch("touchStart",[{x:px,y:py}]);
  await touch("touchMove",[{x:px+36,y:py-24}]);
@@ -325,7 +333,7 @@ try{
  await touch("touchEnd");
  await page.waitForTimeout(120);
  assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));
- await limitNode.tap();
+ await mainTools();await limitNode.tap();
  await page.waitForSelector(".wsComposer textarea:enabled");
  assert.ok(await page.locator("#wsAgentResponseToggle").evaluate(e=>e.checked));
  assert.equal(await page.locator(".wsTokenUsage").getAttribute("data-input-total"),"123");
@@ -335,7 +343,7 @@ try{
  assert.ok((await limitNode.evaluate(b=>[b.worldX,b.worldY])).every((v,i)=>Math.abs(v-duringMove[i])<2));
  for(const [name,action,next] of [["Limits","Copy with empty chat","Extra"],["Extra","Rename","Updated"]]){
   await holdNode(name);
-  await page.locator(".studyPopup button").filter({hasText:action}).click();
+  await nodeTool(action==="Rename"?"studyRename":"studyCopy");
   await page.waitForSelector("#repoCreateDialog[open]");
   assert.equal(await page.inputValue("#repoName"),name);
   if(action==="Rename")await blockWrites();
@@ -348,7 +356,7 @@ try{
   }else await page.waitForSelector("#studyMap:not([aria-busy])");
  }
  await holdNode("Updated");
- await page.locator(".studyPopup button").filter({hasText:"Delete node"}).click();
+ await nodeTool("studyDelete");
  await page.waitForSelector("#manageDeleteDialog[open]");
  await blockWrites();
  await page.click("#manageDeleteApply");
@@ -358,9 +366,9 @@ try{
  await releaseWrites();
  await page.waitForFunction(()=>document.querySelectorAll(".studyBoard button").length===2);
  // Create image as a single attachment node; no thumbnail or child chat.
- await page.click('[data-tool="studyFit"]');
+ await canvasTools();await tool("studyFit").click();
  await holdNode("Calculus");
- await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
+ await nodeTool("studyAttachment");
  const attachmentDialog=page.locator(".studyAttachmentDialog[open]");
  const localeCases=[
   ["zh-TW","建立附件節點","選擇文件","尚未選擇文件","取消","建立"],
@@ -388,7 +396,7 @@ try{
  await attachmentDialog.locator(".studyAttachmentActions button").first().click();
  await attachmentDialog.waitFor({state:"detached"});
  await holdNode("Calculus");
- await page.getByRole("button",{name:"Add attachment node",exact:true}).click();
+ await nodeTool("studyAttachment");
  await page.locator(".studyAttachmentDialog input[type=text]").fill("sample.png");
  await page.locator(".studyAttachmentDialog input[type=file]").setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")});
  assert.equal(await page.locator(".studyFileChoose").textContent(),"Add files");
@@ -415,19 +423,18 @@ try{
  assert.equal(await attachment.locator("svg text").textContent(),"PNG");
  assert.equal(await attachment.locator("img").count(),0);
  assert.ok((await attachment.textContent()).includes("sample.png"));
- await page.click('[data-tool="studyFit"]');
+ await canvasTools();await tool("studyFit").click();
  await holdNode("sample.png");
- await page.getByRole("button",{name:"Download",exact:true}).waitFor();
- await page.getByRole("button",{name:"View",exact:true}).waitFor();
- assert.equal(await page.locator(".studyPopup").getByText("Add child",{exact:true}).count(),1);
+ await tool("studyCreateGroup").click();assert.equal(await tool("studyChild").count(),1);await tool("studyToolbarBack").click();await tool("studyFileGroup").click();
+ await tool("ws_download").waitFor();await tool("ws_view").waitFor();
  // Add a second file via the node menu, then verify the actual modal and independent node name.
- await page.getByRole("button",{name:"Add files",exact:true}).click();
+ await nodeTool("studyAddFiles");
  const directory=page.locator(".studyAttachmentDirectory[open]");
  await directory.getByRole("button",{name:"Add",exact:true}).waitFor();await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
  await directory.locator("input[type=file]").setInputFiles([{name:"notes.md",mimeType:"text/markdown",buffer:Buffer.from("# attachment notes")},{name:"sample-2.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=","base64")}]);
  await directory.locator(".studyAttachmentFile").nth(2).waitFor();
  assert.equal(await directory.locator(".studyAttachmentFile").count(),3);
- const noteRow=directory.locator(".studyAttachmentFile").filter({hasText:"notes.md"}),fileMenu=page.locator(".studyAttachmentFileMenu[open]");
+ const noteRow=directory.locator(".studyAttachmentFile").filter({hasText:"notes.md"}),fileMenu=directory.locator(".studyFileToolbar:visible");
  const noteBounds=await noteRow.boundingBox();await page.mouse.move(noteBounds.x+noteBounds.width/2,noteBounds.y+noteBounds.height/2);await page.mouse.down();await fileMenu.waitFor();await page.mouse.up();
  assert.equal(await fileMenu.getByRole("button",{name:"Edit",exact:true}).count(),1);
  await fileMenu.getByRole("button",{name:"Details",exact:true}).click();const details=page.locator(".studyAttachmentDialog[open]:has(.studyAttachmentDetails)");await details.waitFor();assert.ok((await details.innerText()).includes("notes.md"));await details.getByRole("button",{name:"Close",exact:true}).click();
@@ -435,6 +442,7 @@ try{
  await updatedNote.click({button:"right"});await fileMenu.getByRole("button",{name:"Edit",exact:true}).click();const editViewer=page.locator(".textViewer[open]");await editViewer.locator(".fileEditorBlock").first().waitFor();await editViewer.locator(".fileEditorBlock").first().fill("# edited attachment notes");await editViewer.locator(".fileEditorAction").click();await page.waitForFunction(()=>document.querySelector(".textViewer[open] .fileEditorAction")?.textContent==="Edit");await editViewer.locator(".mdHead button").first().click();await editViewer.waitFor({state:"hidden"});
  await updatedNote.click({button:"right"});await fileMenu.getByRole("button",{name:"Edit",exact:true}).click();await editViewer.locator(".fileEditorBlock").first().waitFor();assert.ok((await editViewer.locator(".fileEditorBlock").first().inputValue()).includes("edited attachment notes"));await editViewer.locator(".mdHead button").first().click();await editViewer.locator(".mdHead button").first().click();await editViewer.waitFor({state:"hidden"});
 
+ await fileMenu.getByRole("button",{name:"Back",exact:true}).click();await fileMenu.getByRole("button",{name:"Back",exact:true}).click();
  assert.equal(await directory.getByRole("button",{name:"Add child",exact:true}).count(),0);
  await directory.locator(".studyAttachmentFile").first().click();
  const gallery=page.locator("dialog:has(.wsStage)[open]");await gallery.waitFor();
@@ -443,29 +451,29 @@ try{
  await gallery.getByRole("button",{name:"Previous image",exact:true}).click();
  await gallery.locator(".faqCaption").filter({hasText:"sample.png"}).waitFor();
  await gallery.getByRole("button",{name:"Close",exact:true}).click();await gallery.waitFor({state:"hidden"});
- await directory.locator(".studyAttachmentActions button").last().click();
+ await directory.locator(".studyAttachmentActions:not([hidden]) button:visible").last().click();
  await directory.waitFor({state:"detached"});
  // Node click opens catalog; the same immediate event must not enter a viewer.
- const guard=await attachment.evaluate(b=>{b.click();const d=document.querySelector(".studyAttachmentDirectory[open]");if(!d)return false;const row=d.querySelector(".studyAttachmentFile");row.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return d.dataset.activationGuard==="true"&&row.disabled&&!document.querySelector("dialog:has(.wsStage)[open]")});assert.ok(guard,"200ms activation guard");
+ await mainTools();const guard=await attachment.evaluate(b=>{b.click();const d=document.querySelector(".studyAttachmentDirectory[open]");if(!d)return false;const row=d.querySelector(".studyAttachmentFile");row.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return d.dataset.activationGuard==="true"&&row.disabled&&!document.querySelector("dialog:has(.wsStage)[open]")});assert.ok(guard,"200ms activation guard");
  await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
- assert.equal(await directory.locator(".dialogHead button:visible").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions button").allTextContents(),["Add","Download","Remove","Close"]);
+ assert.equal(await directory.locator(".dialogHead button:visible").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions:not([hidden]) button:visible").allTextContents(),["Add","Download","Remove","File actions","Close"]);
  await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.equal(await directory.getByRole("checkbox",{checked:true}).count(),3);
  const batchDownload=page.waitForEvent("download");await directory.getByRole("button",{name:"Confirm download (3)",exact:true}).click();const archive=await batchDownload;assert.ok(archive.suggestedFilename().endsWith("（FromClusterNote）.zip"));const zip=await readFile(await archive.path());assert.equal(zip.readUInt32LE(0),0x04034b50);assert.ok(zip.includes(Buffer.from("updated-notes.md")));await directory.getByRole("button",{name:"Download",exact:true}).waitFor();
  await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();await directory.getByRole("button",{name:"Cancel",exact:true}).click();assert.equal(await directory.getByRole("checkbox").count(),0);
  await directory.getByRole("button",{name:"Remove",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.ok(await directory.getByRole("button",{name:"Confirm removal (3)",exact:true}).isDisabled());await directory.getByRole("button",{name:"Clear selection",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"updated-notes.md"}).click();assert.ok(await directory.getByRole("checkbox").first().locator(".studyAttachmentSelect").evaluate(e=>{const b=e.getBoundingClientRect();return Math.abs(b.width-b.height)<1&&b.width<=28.5&&e===e.parentElement.lastElementChild}));
  await directory.getByRole("button",{name:"Confirm removal (1)",exact:true}).click();await directory.getByRole("checkbox").first().waitFor({state:"detached"});assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
  await directory.locator("input[type=file]").setInputFiles(Array.from({length:20},(_,i)=>({name:"extra-"+i+".txt",mimeType:"text/plain",buffer:Buffer.from("extra")})));await directory.locator(".studyAttachmentMore").waitFor();await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.ok(await directory.getByRole("button",{name:"Confirm download (22)",exact:true}).isEnabled());await directory.getByRole("button",{name:"Cancel",exact:true}).click();
- await directory.locator(".studyAttachmentActions button").last().click();await directory.waitFor({state:"detached"});
+ await directory.locator(".studyAttachmentActions:not([hidden]) button:visible").last().click();await directory.waitFor({state:"detached"});
  await page.waitForSelector(".studyAttachmentStack");
  await holdNode("sample.png");
- await page.getByRole("button",{name:"Add child",exact:true}).click();
+ await nodeTool("studyChild");
  await page.waitForSelector("#repoCreateDialog[open]");
  await page.fill("#repoName","Attachment details");
  await page.click("#repoSubmit");
  const nested=page.locator(".studyBoard button").filter({hasText:"Attachment details"});
  await nested.waitFor();await page.waitForSelector("#studyMap:not([aria-busy])");
  await holdNode("Attachment details");
- await page.getByRole("button",{name:"Delete node",exact:true}).click();
+ await nodeTool("studyDelete");
  await page.waitForSelector("#manageDeleteDialog[open]");
  await page.click("#manageDeleteApply");
  await nested.waitFor({state:"detached"});await page.waitForSelector("#studyMap:not([aria-busy])");
@@ -473,14 +481,14 @@ try{
  // the existing navigation/latency test.
  await page.click("#repoBrandHome");
  await row.waitFor();await row.click();
- await attachment.waitFor();await page.waitForSelector("#studyMap:not([data-verifying])");await page.click('[data-tool="studyFit"]');
+ await attachment.waitFor();await page.waitForSelector("#studyMap:not([data-verifying])");await canvasTools();await tool("studyFit").click();
  await holdNode("sample.png");
- await page.getByRole("button",{name:"Delete node",exact:true}).click();
+ await nodeTool("studyDelete");
  await page.waitForSelector("#manageDeleteDialog[open]");
  await page.click("#manageDeleteApply");
  await attachment.waitFor({state:"detached"});
  await page.waitForSelector("#studyMap:not([aria-busy])");
- const times=[],returns=[];
+ await mainTools();const times=[],returns=[];
  await page.evaluate(()=>{
   window.timings={chat:[],map:[]};
   document.addEventListener("pointerdown",event=>{
@@ -544,7 +552,30 @@ try{
  await page.click("#repoSubmit");
  await page.getByText("New map",{exact:true}).first().waitFor();
  await row.click();
- await page.waitForSelector("#studyMap");
+ await page.waitForSelector("#studyMap:not([data-verifying])");
+ await mainTools();await tool("studyMapFiles").click();
+ const mapDownload=page.waitForEvent("download");await tool("studyMapExport").click();const mapZip=await mapDownload;
+ assert.ok(mapZip.suggestedFilename().endsWith("（FromClusterNote）.zip"));
+ const mapBytes=await readFile(await mapZip.path());
+ await page.locator(".studyAttachmentDialog[open]").getByRole("button",{name:"Close",exact:true}).click();
+ await tool("studyToolbarBack").click();await page.click("#repoBrandHome");
+ await page.getByText("New map",{exact:true}).first().click();await page.waitForSelector("#studyMap:not([data-verifying])");
+ await tool("studyMapFiles").click();await tool("studyMapImport").click();
+ const importDialog=page.locator(".studyAttachmentDialog[open]");await importDialog.locator("input[type=file]").setInputFiles({name:"map.zip",mimeType:"application/zip",buffer:mapBytes});
+ await importDialog.getByRole("button",{name:"Import",exact:true}).click();
+ await page.getByText("ZIP restored as a subtree of the current root.",{exact:true}).waitFor();
+ await page.locator(".studyAttachmentDialog[open]").getByRole("button",{name:"Close",exact:true}).click();
+ assert.equal(await page.locator(".studyBoard [data-root]").count(),1);
+ assert.equal(await page.locator(".studyBoard [data-node]").filter({hasText:"Calculus"}).count(),1);
+ assert.ok(await page.evaluate(async()=>{
+  const version="?v="+fixture.version.replaceAll(".","");
+  const {studyRoot,studyStore}=await import("./study-store.js"+version);
+  const {listRepositories}=await import("./repositories.js"+version);
+  const r=await studyRoot(fixture.root,"fixture"),all=await listRepositories(r,"fixture"),dst=all.find(x=>x.name==="New map");
+  const s=await studyStore(r,"fixture",dst,()=>true),n=s.graph.nodes.find(n=>s.rows.get(n.id)?.name==="Calculus");
+  return all.length===2&&n.parent===dst.id&&s.graph.nodes.some(x=>x.parent===n.id&&s.rows.get(x.id)?.name==="Limits");
+ }));
+ await mainTools();
  await page.click("#repoAgent");
  await page.click('[data-feature="studyHome"]');
  await page.getByText("General",{exact:true}).first().waitFor();
@@ -571,7 +602,7 @@ try{
    const arm=async()=>{
     node.onkeydown({key:"ContextMenu",preventDefault(){}});
     await new Promise(r=>setTimeout(r,250));
-    [...document.querySelectorAll(".studyPopup button")].find(b=>b.textContent===fixture.t("studyMove")).click();
+    document.querySelector('[data-tool="studyStructureGroup"]').click();document.querySelector('[data-tool="studyMove"]').click();
     await tick();
    };
    const event=(x,y)=>({button:0,target:node,pointerId:1,clientX:x,clientY:y});
@@ -609,7 +640,7 @@ try{
    async function choose(key){
     child().onkeydown({key:"ContextMenu",preventDefault(){}});
     await new Promise(r=>setTimeout(r,250));
-    [...document.querySelectorAll(".studyPopup button")].find(b=>b.textContent===fixture.t(key)).click();
+    document.querySelector('[data-tool="studyManageGroup"]').click();document.querySelector('[data-tool="'+key+'"]').click();
    }
    await choose("studyRename");
    const rename=submit({name:"Preview"}).catch(()=>false);
@@ -640,8 +671,12 @@ try{
   }
   return reports;
  });
- assert.ok(report.length>=2&&report.every(r=>r.fps>0));
  console.log("MAP",report);
+ // A resize may cancel an initial wheel gesture before two frames are rendered.
+ // Require a real positive FPS sample for BOTH graph sizes, and ensure
+ // unsampled gestures never claim a measured frame rate.
+ for(const count of [100,1000])assert.ok(report.some(r=>r.totalNodeCount===count&&r.frameSampleCount>0&&Number.isFinite(r.fps)&&r.fps>0),"missing measured FPS for "+count);
+ assert.ok(report.every(r=>r.frameSampleCount===0?r.fps===undefined:r.fps>0));
  await page.close();
  page=await browser.newPage({viewport:{width:360,height:740}});
  page.setDefaultTimeout(4500);

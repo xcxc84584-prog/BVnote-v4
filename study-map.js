@@ -1,6 +1,7 @@
 import {downloadFilename} from "./download-filename.js?v=0146";
 import {CORE} from "./linkcore.js?v=0146";
-import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition,contextMenuPosition} from "./study-model.js?v=0146";
+import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0146";
+import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0146";
 import {fileIcon} from "./workspace.js?v=0146";
 import {editableTextName} from "./text-piece-document.js?v=0146";
 import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0146";
@@ -13,15 +14,41 @@ const toolIcons={
  studyArrange:'<path d="m12 2 4 4-4 4-4-4z M12 10v6 M4 16v-1.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V16"/><circle cx="4" cy="18.5" r="2.25"/><circle cx="12" cy="18.5" r="2.25"/><circle cx="20" cy="18.5" r="2.25"/>',
  studyUndo:'<path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2"/>',
  studyGrid:'<circle cx="5" cy="5" r="1.2"/><circle cx="12" cy="5" r="1.2"/><circle cx="19" cy="5" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="19" r="1.2"/><circle cx="12" cy="19" r="1.2"/><circle cx="19" cy="19" r="1.2"/>',
- studyCurve:'<circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/><path d="M6 19C19 19 5 5 18 5"/>'
+ studyCurve:'<circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/><path d="M6 19C19 19 5 5 18 5"/>',
+ studyCanvasSettings:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h10M7 16h10"/><circle cx="10" cy="8" r="2" fill="var(--hover)"/><circle cx="15" cy="16" r="2" fill="var(--hover)"/>',
+ studyNodeActions:'<path d="M12 3l4 4-4 4-4-4zM12 11v5M4 18v-2h16v2M12 16v2"/><circle cx="4" cy="20" r="2"/><circle cx="12" cy="20" r="2"/><circle cx="20" cy="20" r="2"/>',
+ studyMapFiles:'<path d="M3 6V4h7l3 3h8v13H3z"/>',
+ studyToolbarBack:'<path d="M19 12H5m7-7-7 7 7 7"/>',
+ studyCreateGroup:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
+ studyManageGroup:'<path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4"/>',
+ studyStructureGroup:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h7.5V14"/>',
+ studyFileGroup:'<path d="M8 3h8l4 4v14H8zM16 3v5h4M4 7v14"/>',
+ studyChild:'<path d="M3 5h7v6H3zM14 14h7v6h-7zM6 11v6h8"/>',
+ studyAttachment:'<path d="M5 3h9l5 5v13H5zM14 3v5h5M12 11v6m-3-3h6"/>',
+ studyPeer:'<path d="M3 8h7v8H3zM14 8h7v8h-7zM10 12h4"/>',
+ studyRename:'<path d="M4 5h16M12 5v14M8 19h8"/>',
+ studyCopy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M3 16V3h13"/>',
+ studyDelete:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
+ studyMove:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
+ studyLink:'<path d="M10 7l2-2a5 5 0 0 1 7 7l-3 3M14 17l-2 2a5 5 0 0 1-7-7l3-3M9 15l6-6"/>',
+ ws_view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+ ws_download:'<path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+ ws_edit:'<path d="m14 5 5 5M4 20l5-1L20 8l-5-5L4 14z"/>',
+ studyFileDetails:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
+ studyAddFiles:'<path d="M12 4v16M4 12h16"/>',
+ studyMapImport:'<path d="M3 7V5h6l3 3h9v12H3zM7 14h10m-4-4 4 4-4 4"/>',
+ studyMapExport:'<path d="M3 7V5h6l3 3h9v12H3zM17 14H7m4-4-4 4 4 4"/>',
+ studyPickNode:'<path d="M4 3l15 10-7 1-3 7z"/>',
+ studyDragNode:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3"/>',
+ studyTarget:'<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>' 
 };
 export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete,viewAttachment,mountTarget=()=>document.querySelector(".awChatScroll[data-mounted]")||document.body}){
  const start=performance.now(),chainId=crypto.randomUUID(),key="study.view."+store.key;
- const host=element("section"),board=element("div","studyBoard"),canvas=element("canvas"),layer=element("div","studyLayer"),info=element("div","studyInfo"),scale=element("div","studyScale"),popup=element("div","studyPopup");
- host.id="studyMap";popup.hidden=true;const bar=element("div","studyTools wsComposerActionMenu");
+ const host=element("section"),board=element("div","studyBoard"),canvas=element("canvas"),layer=element("div","studyLayer"),info=element("div","studyInfo"),scale=element("div","studyScale");
+ host.id="studyMap";const bar=element("div","studyTools wsComposerActionMenu");
  bar.setAttribute("role","group");
  const mini=element("div","studyNodeProgress"),miniHead=element("div","studyNodeProgressHead"),miniTitle=element("strong"),miniValue=element("span"),miniDetail=element("div","studyNodeProgressDetail"),miniStage=element("span"),miniName=element("span"),miniBar=element("progress");mini.hidden=true;mini.setAttribute("role","status");mini.setAttribute("aria-live","polite");miniBar.max=100;miniHead.append(miniTitle,miniValue);miniDetail.append(miniStage,miniName);mini.append(miniHead,miniDetail,miniBar);
- board.append(canvas,layer,info,scale,mini);host.append(board,bar,popup);mountTarget().append(host);
+ board.append(canvas,layer,info,scale,mini);host.append(board,bar);mountTarget().append(host);
  const ctx=canvas.getContext("2d"),buttons=new Map(),points=new Map(),header=document.querySelector("header");
  const v={s:1,x:0,y:0,grid:true,curve:false};
  let restored=false,surface=null;
@@ -64,9 +91,11 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   layer.style.transform="translate("+v.x+"px,"+v.y+"px) scale("+s+")";
   ctx.clearRect(0,0,w,h);ctx.strokeStyle=ink;ctx.lineWidth=1.5;
   board.classList.toggle("grid",v.grid);
+  if(menuNode&&!store.graph.nodes.some(n=>n.id===menuNode)){menuNode=null;toolbarPage="pick";armed=null;}
   paintTools();
   scale.textContent=percent();
-  info.textContent=armed?t(armed.link?"studyTarget":"studyMove"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+  const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
+   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"?t("studyPickNode"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
   for(const n of nodes){
    const pos=movePreview?.id===n.id?movePreview:n;
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
@@ -80,7 +109,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     b.style.width=nw+"px";b.style.height=nh+"px";
     if(n.kind==="attachment")b.classList.add("studyAttachment");
     b.onclick=e=>{if(e.detail===0)select(n.id)};
-    b.setAttribute("aria-haspopup","menu");
+
     b.onkeydown=e=>{
      if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10")){
       e.preventDefault();select(n.id,true,b.getBoundingClientRect());
@@ -88,6 +117,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     };
     layer.append(b);buttons.set(n.id,b);
    }
+   const pressed=String(menuNode===n.id);if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
    const pending=preview?.pendingId===n.id||preview?.removedId===n.id;
    b.classList.toggle("studyNodePending",pending);b.classList.toggle("studyNodeCreating",pending&&!!preview.creating);b.disabled=pending;
    const name=byId(n.id).name,signature=n.kind==="attachment"?JSON.stringify([name,n.size,n.files?.length??1,n.files?.[0]?.name,document.documentElement.lang]):name;
@@ -120,7 +150,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  }
  function queue(){if(!frame)frame=requestAnimationFrame(draw)}
  function center(fit){
-  if(!w||!h)return;close();
+  if(!w||!h)return;
   const {nodes}=preview?.graph||store.graph;
   let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
   for(const n of nodes){const [nw,nh]=dims(n);left=Math.min(left,n.x-nw/2);right=Math.max(right,n.x+nw/2);top=Math.min(top,n.y-nh/2);bottom=Math.max(bottom,n.y+nh/2)}
@@ -149,37 +179,30 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    canvas.style.width=w+"px";canvas.style.height=h+"px";
   }
   ctx.setTransform(d,0,0,d,0,0);
-  ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();if(!popup.hidden&&menuNode)requestAnimationFrame(()=>{if(!popup.hidden&&menuNode)positionMenu(buttons.get(menuNode)?.getBoundingClientRect())});
+  ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();
  }
- let unlockTimer,refreshId=0,menuNode=null;
- const close=()=>{clearTimeout(unlockTimer);menuNode=null;popup.hidden=true;popup.style.removeProperty("left");popup.style.removeProperty("top");popup.style.removeProperty("right");popup.style.removeProperty("max-height");popup.style.removeProperty("max-width")};
- function positionMenu(anchor){if(!anchor)return;const bounds=board.getBoundingClientRect(),outer=host.getBoundingClientRect(),inset=C.contextInsetPx;popup.style.maxHeight=Math.max(0,bounds.height-2*inset)+"px";popup.style.maxWidth=Math.max(0,bounds.width-2*inset)+"px";const {x,y}=contextMenuPosition(anchor,bounds,popup.getBoundingClientRect());popup.style.right="auto";popup.style.left=(x-outer.left)+"px";popup.style.top=(y-outer.top)+"px"}
- function show(items,title,anchor=null,id=null){
-  close();menuNode=id;popup.replaceChildren();popup.hidden=false;
-  const delay=title?CORE.workspace.contextActivationDelayMs:0;
-  const readyAt=performance.now()+delay;
-  if(title){const label=element("strong");label.textContent=title;popup.append(label)}
-  for(const [label,action] of items){
-   const b=localize(element("button"),label);
-   b.disabled=!!delay;
-   b.onclick=()=>{
-    if(popup.hidden||busy||verifying||!active()||performance.now()<readyAt)return;
-    close();action();
-   };
-   popup.append(b);
-  }
-  if(anchor){
-   positionMenu(anchor);
-   trace("learning.node.menu",{placement:"anchor",durationMs:performance.now()-(readyAt-delay)});
-  }
-  if(delay)unlockTimer=setTimeout(()=>{
-   for(const b of popup.querySelectorAll("button"))b.disabled=false;
-  },delay);
+ let unlockTimer,refreshId=0,menuNode=null,toolbarPage="main",readyAt=0,toolSignature="";
+ const close=()=>{clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
+ function setToolbar(page,id=menuNode){
+  if(id!==menuNode){clearTimeout(unlockTimer);readyAt=0}
+  toolbarPage=page;menuNode=id;armed=null;paintTools();queue();
+ }
+ function backToolbar(){const previous=toolbarBack(toolbarPage);if(!previous)return false;
+  setToolbar(previous,previous==="main"||previous==="pick"?null:menuNode);return true;
+ }
+ function chooseNode(id){
+  if(busy||verifying||!active()||!store.graph.nodes.some(n=>n.id===id))return;
+  clearTimeout(unlockTimer);toolbarPage="node";menuNode=id;armed=null;
+  readyAt=performance.now()+CORE.workspace.contextActivationDelayMs;
+  paintTools();queue();
+  function unlock(){const remaining=readyAt-performance.now();if(remaining>0){unlockTimer=setTimeout(unlock,Math.ceil(remaining));return}paintTools()}
+  unlockTimer=setTimeout(unlock,CORE.workspace.contextActivationDelayMs);
+  trace("learning.node.menu",{placement:"toolbar",nodeId:id,durationMs:0});
  }
  async function run(op,fn,form=false,pending=null,progressSpec=null){
   if(busy||verifying||!active()){if(form)throw Error("failed");return}
   const previousIds=progressSpec&&op!=="remove"?new Set(store.graph.nodes.map(n=>n.id)):null;
-  refreshId++;busy=true;const began=performance.now();let progress=null,ok=false;
+  refreshId++;busy=true;paintTools();const began=performance.now();let progress=null,ok=false;
   try{
    if(pending){
     preview=pending;host.setAttribute("aria-busy","true");if(pending.creating){const n=pending.graph.nodes.find(n=>n.id===pending.pendingId);if(n)revealNode(n)}queue();
@@ -203,7 +226,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }
   finally{
    if(pending){preview=null;host.removeAttribute("aria-busy");if(!disposed)queue()}
-   busy=false;progress?.finish(ok);
+   busy=false;progress?.finish(ok);if(!disposed)queue();
   }
  }
  function remove(id){
@@ -217,37 +240,43 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   const next=structuredClone(store.graph);fn(next);
   return run(op,()=>store.commit(next),false,{graph:next});
  }
- function select(id,actions=false,anchor=null){
+ function select(id,actions=false){
   if(busy||verifying||!active())return;
-  const n=store.graph.nodes.find(n=>n.id===id),row=byId(id);
+  const n=store.graph.nodes.find(n=>n.id===id),row=byId(id);if(!n||!row)return;
   if(armed?.link){
-   const a=armed.link;armed=null;queue();
+   const a=armed.link;setToolbar("structure");
    if(a!==id)void change("link",g=>{
     const i=g.links.findIndex(pair=>pair.includes(a)&&pair.includes(id));
     if(i<0)g.links.push([a,id]);else g.links.splice(i,1);
    });
    return;
   }
-  armed=null;
-  if(!actions){if(isAttachment(n)){attachmentDirectory(n);return}trace("learning.chat.open",{nodeId:id});chat(row,chainId);return}
-  if(isAttachment(n)){
-   const items=[["ws_view",()=>attachmentDirectory(n)],["ws_download",()=>void attachmentAction(n,true)],["studyChild",()=>editNode({key:"studyChild",row,scope:store.scope,submit:input=>createNode("add",input,id)})],["studyAttachment",()=>attachmentForm(n,false)],["studyAddFiles",()=>attachmentDirectory(n,true)],["studyRename",()=>attachmentForm(n,true)],["studyMove",()=>{armed={move:id};queue()}],["studyLink",()=>{armed={link:id};queue()}],["studyDelete",()=>{if(allowDelete())deleteNode(row,store.graph.nodes.filter(m=>m.parent===id).length,()=>remove(id))}]];
-   show(items,row.name,anchor,id);return;
-  }
+  if(actions||selectionPages.has(toolbarPage)||toolbarPage==="move"){chooseNode(id);return}
+  if(isAttachment(n)){attachmentDirectory(n);return}
+  trace("learning.chat.open",{nodeId:id});chat(row,chainId);
+ }
+ function nodeAction(key){
+  const id=menuNode,n=store.graph.nodes.find(n=>n.id===id),row=byId(id);
+  if(!n||!row||!mapTools(toolbarPage,nodeType(n)).includes(key))return;
+  const attachment=isAttachment(n);
   const ask=(key,parent)=>{
    const op=key==="studyRename"?"rename":key==="studyCopy"?"copy":"add";
-   editNode({key,row,scope:n.parent?store.scope:null,submit:input=>
+   editNode({key,row,scope:attachment||n.parent?store.scope:null,submit:input=>
     op==="rename"?renameNode(id,input):createNode(op,input,parent)});
   };
-  const items=[["studyChild",()=>ask("studyChild",id)],["studyAttachment",()=>attachmentForm(n,false)]];
-  if(n.parent)items.push(["studyPeer",()=>ask("studyPeer",n.parent)]);
-  items.push(["studyRename",()=>ask("studyRename")],["studyMove",()=>{armed={move:id};queue()}],
-   ["studyCopy",()=>ask("studyCopy",n.parent||id)],["studyLink",()=>{armed={link:id};queue()}]);
-  if(n.parent)items.push(["studyDelete",()=>{
-   const count=store.graph.nodes.filter(m=>m.parent===id).length;
-   if(allowDelete())deleteNode(row,count,()=>remove(id));
-  }]);
-  show(items,row.name,anchor,id);
+  switch(key){
+   case "studyChild":return ask(key,id);
+   case "studyAttachment":return attachmentForm(n,false);
+   case "studyPeer":return n.parent&&!attachment&&ask(key,n.parent);
+   case "studyRename":return attachment?attachmentForm(n,true):ask(key,n.parent);
+   case "studyCopy":return !attachment&&ask(key,n.parent||id);
+   case "studyMove":setToolbar("move");armed={move:id};queue();return;
+   case "studyLink":setToolbar("link");armed={link:id};queue();return;
+   case "studyDelete":if(n.parent&&allowDelete())deleteNode(row,store.graph.nodes.filter(m=>m.parent===id).length,()=>remove(id));return;
+   case "ws_view":return attachment&&attachmentDirectory(n);
+   case "ws_download":return attachment&&void attachmentAction(n,true);
+   case "studyAddFiles":return attachment&&attachmentDirectory(n,true);
+  }
  }
  const attachmentDialogs=new Set();
  async function writeAttachment(files,write){const chain=beginInteraction(record,events.attachment),bytes=files.reduce((n,f)=>n+f.size,0);let ok=false;try{const result=await write();ok=true;return result}finally{const durationMs=performance.now()-chain.start;trace(events.attachment,{chainId:chain.chainId,count:files.length,bytes,KBps:ok?readRateKBps(bytes,durationMs):undefined,ok,durationMs});observeFrame(record,chain,()=>active()&&!disposed);finishInteraction(record,chain,ok?"complete":"error")}}
@@ -258,6 +287,37 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   d.addEventListener("cancel",e=>{if(d.dataset.pending)e.preventDefault()});d.addEventListener("close",()=>{attachmentDialogs.delete(d);d.remove()},{once:true});attachmentDialogs.add(d);document.body.append(d);return {d,h};
  }
  function notice(message){const {d}=modal(message);const b=localize(element("button"),"close");b.onclick=()=>d.close();d.append(b);d.showModal()}
+ function archiveError(e){return e.message==="map_archive_cleanup"?"studyMapArchiveCleanup":["archive_limit","artifact_size_limit"].includes(e.code||e.message)?"studyMapArchiveLimit":"studyMapArchiveFailed"}
+ function importMapZip(){
+  if(!toolEnabled("studyMapImport")||!store.importArchive)return;
+  const {d}=modal("studyMapImport"),hint=localize(element("p"),"studyMapImportConfirm"),form=element("form"),input=element("input"),status=element("p","studyAttachmentHint"),progress=element("progress"),foot=element("div","repoActions studyAttachmentActions"),cancel=localize(element("button"),"repoCancel"),submit=localize(element("button"),"studyMapImport");
+  input.type="file";input.accept=".zip,application/zip";input.required=true;input.setAttribute("aria-label",t("studyChooseFile"));cancel.type="button";submit.type="submit";progress.hidden=true;status.setAttribute("role","status");status.setAttribute("aria-live","polite");foot.append(cancel,submit);form.append(hint,input,status,progress,foot);d.append(form);
+  cancel.onclick=()=>{if(!d.dataset.pending)d.close()};
+  form.onsubmit=async e=>{
+   e.preventDefault();const file=input.files?.[0];if(!file||busy||!active()||d.dataset.pending)return;
+   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=submit.disabled=cancel.disabled=true;progress.hidden=false;localize(status,"studyMapArchivePreparing");
+   const valid=()=>active()&&!disposed&&d.open;let ok=false;
+   const chain=beginInteraction(record,"learning.map.archive.import");
+   try{
+    const result=await store.importArchive(file,{valid,progress:(done,total)=>{if(valid()){progress.max=total;progress.value=done;status.textContent=t("studyMapArchivePreparing")+" "+done+"/"+total}}});
+    ok=true;undo=null;if(valid()){d.close();setToolbar("files",null);const n=store.graph.nodes.find(n=>n.id===result.id);if(n)revealNode(n);notice("studyMapImportReady")}
+   }catch(e){if(valid()){localize(status,archiveError(e));status.setAttribute("role","alert")}}
+   finally{delete d.dataset.pending;input.disabled=submit.disabled=cancel.disabled=false;progress.hidden=true;busy=false;host.removeAttribute("aria-busy");if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+  };
+  d.showModal();
+ }
+ async function exportMapZip(){
+  if(!toolEnabled("studyMapExport")||!store.exportArchive)return;
+  const {d}=modal("studyMapExport"),status=localize(element("p"),"studyMapArchivePreparing"),progress=element("progress"),done=localize(element("button"),"close");done.disabled=true;done.onclick=()=>d.close();status.setAttribute("role","status");status.setAttribute("aria-live","polite");d.append(status,progress,done);d.dataset.pending="true";d.showModal();
+  refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
+  try{
+   const zip=await store.exportArchive({valid,progress:(n,total)=>{if(valid()){progress.max=total;progress.value=n;status.textContent=t("studyMapArchivePreparing")+" "+n+"/"+total}}});
+   if(!valid())return;
+   const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip),a=element("a");a.href=url;a.download=downloadFilename(title+"-map.zip");try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}
+   ok=true;localize(status,"studyMapExportReady");
+  }catch(e){if(valid())localize(status,archiveError(e))}
+  finally{busy=false;delete d.dataset.pending;progress.hidden=true;done.disabled=false;if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+ }
  function fileRow(ref){const row=element("div","studyAttachmentPreview"),info=element("span","wsFileInfo"),name=element("span","wsFileName"),size=element("small","studyAttachmentSize");name.textContent=ref.name;name.title=ref.name;size.textContent=sizeLabel(ref.size);info.append(name,size);row.append(fileIcon(ref.name),info);return row}
  async function readFile(n,ref,parentChainId){const started=performance.now(),chain=beginInteraction(record,C.attachmentEvents.read);let ok=false;try{const file=await store.readAttachment(n.id,ref.id);ok=true;return file}finally{const durationMs=performance.now()-started;trace(C.attachmentEvents.read,{chainId:chain.chainId,parentChainId,nodeId:n.id,bytes:ref.size,ok,durationMs});finishInteraction(record,chain,ok?"complete":"error")}}
  async function attachmentAction(n,download,ref=null,editorOptions={}){
@@ -272,18 +332,18 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function attachmentDirectory(n,pickNow=false,download=false){
   if(busy||!active()||[...attachmentDialogs].some(d=>d.open))return;
   const chain=beginInteraction(record,C.attachmentEvents.directory);
-  const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyDirectoryAdd"),downloadButton=localize(element("button"),"ws_download"),remove=localize(element("button"),"studyDirectoryRemove"),done=localize(element("button"),"close"),all=localize(element("button","studyAttachmentAll"),"studySelectAll"),picker=element("input"),error=element("p"),status=element("p","studyAttachmentHint");
-  d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;status.hidden=true;status.setAttribute("role","status");all.hidden=true;h.parentElement.append(all);foot.append(add,downloadButton,remove,done);d.append(summary,hint,list,error,status,picker,foot);
-  let limit=C.attachmentPageSize,painted=0,mode=download?"download":"view",selected=new Set(),readyAt=Infinity,guardTimer=0,pickerRequested=false;
+  const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyDirectoryAdd"),downloadButton=localize(element("button"),"ws_download"),remove=localize(element("button"),"studyDirectoryRemove"),done=localize(element("button"),"close"),fileOp=localize(element("button"),"studyFileActions"),fileBar=element("div","studyAttachmentActions studyAttachmentDirectoryActions studyFileToolbar"),fileStatus=element("p","studyAttachmentHint"),all=localize(element("button","studyAttachmentAll"),"studySelectAll"),picker=element("input"),error=element("p"),status=element("p","studyAttachmentHint");
+  d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;status.hidden=true;status.setAttribute("role","status");all.hidden=true;h.parentElement.append(all);foot.append(add,downloadButton,remove,fileOp,done);fileBar.hidden=true;fileStatus.hidden=true;fileStatus.setAttribute("role","status");d.append(summary,hint,list,error,status,fileStatus,picker,foot,fileBar);
+  let limit=C.attachmentPageSize,painted=0,mode=download?"download":"view",selected=new Set(),readyAt=Infinity,guardTimer=0,pickerRequested=false,fileMode=false,fileId=null,fileReadyAt=0,fileTimer=0;
   const guarded=()=>performance.now()<readyAt;
   const blocked=()=>guarded()||busy||!d.open||!active();
   const selecting=()=>mode!=="view";
   function guardEvent(e){if(!guarded())return;e.preventDefault();e.stopImmediatePropagation();trace(C.attachmentEvents.guard,{chainId:chain.chainId,durationMs:performance.now()-chain.start,ok:true})}
   d.addEventListener("click",guardEvent,true);
-  d.addEventListener("cancel",e=>{guardEvent(e);if(!e.defaultPrevented&&selecting()){e.preventDefault();if(!blocked())setMode("view")}});
+  d.addEventListener("cancel",e=>{guardEvent(e);if(!e.defaultPrevented&&(selecting()||fileMode)){e.preventDefault();if(!blocked()){if(fileMode)leaveFileMode();else setMode("view")}}});
   function controls(){
    const disabled=guarded()||busy,refs=attachmentFiles(n),count=selected.size,total=refs.length,full=count===total&&total>0,choosing=selecting();
-   add.disabled=disabled||choosing;done.disabled=disabled;
+   add.disabled=disabled||choosing;done.disabled=disabled;fileOp.disabled=disabled||choosing;fileOp.hidden=choosing;foot.hidden=fileMode;fileBar.hidden=!fileMode;fileStatus.hidden=!fileMode;
    downloadButton.disabled=disabled||mode==="remove"||mode==="download"&&!count;
    remove.disabled=disabled||mode==="download"||mode==="remove"&&(!count||full)||mode==="view"&&(total<2||!allowDelete());
    localize(downloadButton,mode==="download"?"studyDownloadConfirm":"ws_download");
@@ -293,9 +353,39 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    localize(done,choosing?"repoCancel":"close");localize(all,full?"studyClearAll":"studySelectAll");all.hidden=!choosing;all.disabled=disabled||!total;
    downloadButton.classList.toggle("studyAttachmentActive",mode==="download");remove.classList.toggle("studyAttachmentActive",mode==="remove");
    hint.hidden=!choosing;if(choosing){localize(hint,mode==="download"?"studyDownloadHint":full?"studyKeepFile":"studyRemoveFilesHint");hint.textContent+=" "+sizeFormatterText(count)+" / "+sizeFormatterText(total)+" · "+sizeLabel(refs.filter(f=>selected.has(f.id)).reduce((sum,f)=>sum+f.size,0))}
-   for(const b of list.querySelectorAll("button")){b.disabled=disabled;if(b.dataset.fileId&&choosing){const checked=selected.has(b.dataset.fileId);b.setAttribute("aria-checked",String(checked));const mark=b.querySelector(".studyAttachmentSelect");if(mark)mark.textContent=checked?(mode==="remove"?"×":"✓"):""}}
+   for(const b of list.querySelectorAll("button")){b.disabled=disabled;if(b.dataset.fileId)b.toggleAttribute("data-file-selected",fileMode&&b.dataset.fileId===fileId);if(b.dataset.fileId&&choosing){const checked=selected.has(b.dataset.fileId);b.setAttribute("aria-checked",String(checked));const mark=b.querySelector(".studyAttachmentSelect");if(mark)mark.textContent=checked?(mode==="remove"?"×":"✓"):""}}
+   if(fileMode)paintFileTools();
   }
-  function setMode(next){mode=next;selected.clear();error.hidden=true;status.hidden=true;paint()}
+  function setMode(next){fileMode=false;fileId=null;mode=next;selected.clear();error.hidden=true;status.hidden=true;paint()}
+  function enterFileMode(){if(blocked()||selecting())return;fileMode=true;fileId=null;controls()}
+  function leaveFileMode(){clearTimeout(fileTimer);fileMode=false;fileId=null;fileReadyAt=0;controls();if(!fileOp.disabled)fileOp.focus({preventScroll:true})}
+  fileOp.onclick=enterFileMode;
+  function paintFileTools(){
+   const ref=attachmentFiles(n).find(f=>f.id===fileId);
+   if(!ref)fileId=null;
+   const keys=ref?fileTools(editableTextName(ref.name)):["studyToolbarBack"];
+   const signature=keys.join("|")+"|"+document.documentElement.lang+"|"+(fileId||"");
+   fileStatus.textContent=ref?ref.name+" · "+sizeLabel(ref.size):t("studyPickFile");
+   if(fileBar.signature!==signature){
+    fileBar.signature=signature;fileBar.replaceChildren();fileBar.style.setProperty("--study-file-columns",String(keys.length));
+    for(const key of keys){
+     const b=element("button");b.type="button";b.dataset.fileTool=key;b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+toolIcons[key]+'</svg>';
+     b.append(localize(element("span"),key));b.title=t(key);
+     b.onclick=()=>{
+      if(blocked()||!fileMode||performance.now()<fileReadyAt)return;
+      if(key==="studyToolbarBack"){if(fileId){fileId=null;controls()}else leaveFileMode();return}
+      const current=attachmentFiles(n).find(f=>f.id===fileId);if(!current||!fileTools(editableTextName(current.name)).includes(key))return;
+      if(key==="ws_view")openFile(current);
+      else if(key==="ws_edit")openFile(current,true);
+      else if(key==="studyRename")renameFile(current);
+      else if(key==="studyFileDetails")fileDetails(current);
+      else if(key==="ws_download")void attachmentAction(n,true,current).finally(()=>{if(d.open)controls()});
+     };
+     fileBar.append(b);
+    }
+   }
+   for(const b of fileBar.children)b.disabled=blocked()||performance.now()<fileReadyAt;
+  }
   all.onclick=()=>{if(blocked()||!selecting())return;const refs=attachmentFiles(n);if(selected.size===refs.length)selected.clear();else selected=new Set(refs.map(f=>f.id));error.hidden=true;controls();trace(C.attachmentEvents.batchSelect,{chainId:chain.chainId,mode,count:selected.size,total:refs.length,ok:true})};
   function fileOptions(ref,initialEdit=false){
    if(!editableTextName(ref.name))return {};
@@ -325,17 +415,15 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     finally{busy=false;delete d.dataset.pending;delete formDialog.dataset.pending;field.disabled=submit.disabled=cancel.disabled=false;if(d.open)controls();trace(C.attachmentEvents.rename,{chainId:task.chainId,parentChainId:chain.chainId,nodeId:n.id,ok,durationMs:performance.now()-task.start});observeFrame(record,task,()=>d.open);finishInteraction(record,task,ok?"complete":"error")}
    };formDialog.showModal();field.focus();
   }
-  function fileMenu(ref,anchor){
+  function fileMenu(ref){
    if(blocked()||selecting()||[...attachmentDialogs].some(dialog=>dialog!==d&&dialog.open))return;
-   const task=beginInteraction(record,C.attachmentEvents.menu),{d:menu,h:menuTitle}=modal(ref.name,true),actions=element("div","studyAttachmentFileMenuActions");menu.classList.add("studyAttachmentFileMenu");
-   for(const [key,value] of [["menu-row",C.attachmentMenuRowPx+"px"],["menu-width",C.attachmentMenuWidthPx+"px"],["menu-icon",C.attachmentMenuIconPx+"px"],["menu-lines",C.attachmentMenuTitleLines]])menu.style.setProperty("--study-attachment-"+key,value);
-   const head=menuTitle.parentElement,meta=element("div","studyAttachmentMenuMeta"),size=element("small","studyAttachmentSize");size.textContent=sizeLabel(ref.size);menuTitle.title=ref.name;head.prepend(fileIcon(ref.name));meta.append(menuTitle,size);head.append(meta);
-   const glyphs={ws_view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',ws_edit:'<path d="m14 5 5 5M4 20l5-1L20 8l-5-5L4 14z"/>',studyRename:'<path d="M4 5h16M12 5v14M8 19h8"/>',studyFileDetails:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',ws_download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>'};
-   const addAction=(key,fn)=>{const b=element("button"),label=localize(element("span"),key);b.type="button";if(glyphs[key])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+glyphs[key]+'</svg>';else b.className="studyAttachmentMenuClose";b.append(label);b.onclick=()=>{menu.close();fn()};actions.append(b)};
-   addAction("ws_view",()=>openFile(ref));if(editableTextName(ref.name))addAction("ws_edit",()=>openFile(ref,true));addAction("studyRename",()=>renameFile(ref));addAction("studyFileDetails",()=>fileDetails(ref));addAction("ws_download",()=>void attachmentAction(n,true,ref));addAction("close",()=>{});
-   menu.append(actions);menu.addEventListener("close",()=>{if(d.open&&anchor.isConnected)anchor.focus({preventScroll:true})},{once:true});menu.showModal();
-   const menuReadyAt=performance.now()+C.attachmentActivationMs;let menuTimer;const menuButtons=[...actions.querySelectorAll("button")];for(const b of menuButtons)b.disabled=true;function unlockMenu(){if(!menu.open)return;const remaining=menuReadyAt-performance.now();if(remaining>0){menuTimer=setTimeout(unlockMenu,Math.ceil(remaining));return}for(const b of menuButtons)b.disabled=false}menuTimer=setTimeout(unlockMenu,C.attachmentActivationMs);menu.addEventListener("close",()=>clearTimeout(menuTimer),{once:true});menu.addEventListener("click",e=>{if(performance.now()<menuReadyAt){e.preventDefault();e.stopImmediatePropagation()}},true);
-   trace(C.attachmentEvents.menu,{chainId:task.chainId,parentChainId:chain.chainId,ok:true,durationMs:performance.now()-task.start});observeFrame(record,task,()=>menu.open);finishInteraction(record,task,"complete");
+   const task=beginInteraction(record,C.attachmentEvents.menu);
+   fileMode=true;fileId=ref.id;fileReadyAt=performance.now()+C.attachmentActivationMs;
+   clearTimeout(fileTimer);controls();
+   function unlock(){if(!d.open||!fileMode)return;const remaining=fileReadyAt-performance.now();if(remaining>0){fileTimer=setTimeout(unlock,Math.ceil(remaining));return}controls()}
+   fileTimer=setTimeout(unlock,C.attachmentActivationMs);
+   trace(C.attachmentEvents.menu,{chainId:task.chainId,parentChainId:chain.chainId,placement:"toolbar",ok:true,durationMs:performance.now()-task.start});
+   observeFrame(record,task,()=>d.open&&fileMode);finishInteraction(record,task,"complete");
   }
   const holds=new Map();
   function cancelHold(b){const hold=holds.get(b);if(hold){clearTimeout(hold.timer);holds.delete(b)}}
@@ -355,7 +443,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     const b=element("button","studyAttachmentFile");b.type="button";b.dataset.fileId=ref.id;const row=fileRow(ref);
     if(selecting()){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent=selected.has(ref.id)?(mode==="remove"?"×":"✓"):"";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
     b.append(row);b.disabled=guarded()||busy;const suppressClick=bindFileHold(b,ref);
-    b.onclick=()=>{if(suppressClick()||blocked())return;if(!selecting()){openFile(ref);return}
+    b.onclick=()=>{if(suppressClick()||blocked())return;if(!selecting()){if(fileMode)fileMenu(ref,b);else openFile(ref);return}
      if(selected.has(ref.id))selected.delete(ref.id);else selected.add(ref.id);
      error.hidden=true;controls();
     };list.append(b);
@@ -370,10 +458,10 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    finally{busy=false;delete d.dataset.pending;if(d.open)controls();const durationMs=performance.now()-task.start;trace(event,{chainId:task.chainId,parentChainId:chain.chainId,count:result.count,bytes:result.bytes,cleanupFailed:result.cleanupFailed,KBps:ok&&[C.attachmentEvents.append,C.attachmentEvents.batchDownload].includes(event)?readRateKBps(result.bytes,durationMs):undefined,ok,durationMs});observeFrame(record,task,()=>d.open);finishInteraction(record,task,ok?"complete":"error")}
   }
   function chooseFiles(){pickerRequested=true;picker.click()}
-  add.onclick=()=>{if(!blocked()&&!selecting())chooseFiles()};
+  add.onclick=()=>{if(!blocked()&&!selecting()&&!fileMode)chooseFiles()};
   function deliver(blob,name){const url=URL.createObjectURL(blob),a=element("a");a.href=url;a.download=downloadFilename(name);try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}}
   downloadButton.onclick=()=>{
-   if(blocked())return;if(mode==="view"){setMode("download");return}if(mode!=="download"||!selected.size)return;
+   if(blocked()||fileMode)return;if(mode==="view"){setMode("download");return}if(mode!=="download"||!selected.size)return;
    const refs=attachmentFiles(n).filter(f=>selected.has(f.id)),bytes=refs.reduce((sum,f)=>sum+f.size,0);
    void mutate(C.attachmentEvents.batchDownload,async()=>{
     const valid=()=>d.open&&active()&&!disposed;
@@ -399,16 +487,16 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    });
   };
   remove.onclick=()=>{
-   if(blocked())return;
+   if(blocked()||fileMode)return;
    if(mode==="view"){if(attachmentFiles(n).length<2||!allowDelete())return;setMode("remove");return}
    if(mode!=="remove"||!selected.size||selected.size>=attachmentFiles(n).length||!allowDelete())return;
    const ids=[...selected];void mutate(C.attachmentEvents.remove,async()=>{const result=await store.removeAttachments(n.id,ids);n=result.node;mode="view";selected.clear();if(result.cleanupFailed){localize(error,"studyCleanupPending");error.hidden=false;trace(C.attachmentEvents.cleanup,{chainId:chain.chainId,count:result.cleanupFailed,ok:false})}return {count:result.removedCount,bytes:result.bytes,cleanupFailed:result.cleanupFailed}})
   };
   done.onclick=()=>{if(!blocked()){if(selecting())setMode("view");else d.close()}};
   picker.addEventListener("cancel",()=>{pickerRequested=false});
-  picker.onchange=()=>{const files=[...picker.files],intent=pickerRequested;pickerRequested=false;picker.value="";if(!files.length||busy||!d.open||!active()||(!intent&&guarded())||selecting())return;void mutate(C.attachmentEvents.append,async()=>{n=await store.appendAttachments(n.id,files);return {count:files.length,bytes:files.reduce((sum,f)=>sum+f.size,0)}})};
+  picker.onchange=()=>{const files=[...picker.files],intent=pickerRequested;pickerRequested=false;picker.value="";if(!files.length||busy||!d.open||!active()||(!intent&&guarded())||selecting()||fileMode)return;void mutate(C.attachmentEvents.append,async()=>{n=await store.appendAttachments(n.id,files);return {count:files.length,bytes:files.reduce((sum,f)=>sum+f.size,0)}})};
   list.addEventListener("scroll",()=>{if(!blocked()&&painted<attachmentFiles(n).length&&list.scrollTop+list.clientHeight>=list.scrollHeight-1){limit+=C.attachmentPageSize;appendPage()}},{passive:true});
-  document.addEventListener("localechange",paint);d.addEventListener("close",()=>{clearTimeout(guardTimer);for(const b of holds.keys())cancelHold(b);document.removeEventListener("localechange",paint)},{once:true});
+  document.addEventListener("localechange",paint);d.addEventListener("close",()=>{clearTimeout(guardTimer);clearTimeout(fileTimer);for(const b of holds.keys())cancelHold(b);document.removeEventListener("localechange",paint)},{once:true});
   paint();d.showModal();readyAt=performance.now()+C.attachmentActivationMs;d.dataset.activationGuard="true";function unlock(){if(!d.open)return;const remaining=readyAt-performance.now();if(remaining>0){guardTimer=setTimeout(unlock,Math.ceil(remaining));return}delete d.dataset.activationGuard;controls()}
   guardTimer=setTimeout(unlock,C.attachmentActivationMs);if(pickNow)chooseFiles();
   trace(C.attachmentEvents.directory,{chainId:chain.chainId,count:attachmentFiles(n).length,ok:true,durationMs:performance.now()-chain.start});observeFrame(record,chain,()=>d.open);finishInteraction(record,chain);
@@ -441,22 +529,50 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  }
  bar.style.setProperty("--ws-action-icon",config.iconPx+"px");
  bar.style.setProperty("--ws-action-radius",config.menuRadiusPx+"px");
- bar.style.setProperty("--ws-panel-columns",Object.keys(actions).length);
- for(const [key,action] of Object.entries(actions)){
-  const b=element("button","wsComposerActionRow");b.type="button";b.dataset.tool=key;
-  b.onclick=()=>{if((!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange")&&!gesture&&active()){close();armed=null;void action()}};
-  bar.append(b);
+ const routes={studyCanvasSettings:"canvas",studyNodeActions:"pick",studyMapFiles:"files",studyCreateGroup:"create",studyManageGroup:"manage",studyStructureGroup:"structure",studyFileGroup:"nodeFiles"};
+ const hints=new Set(["studyPickNode","studyDragNode","studyTarget"]);
+ const canvasTools=new Set(Object.keys(actions));
+ const menuAccessible=()=>!disposed&&!host.hidden&&active();
+ function toolEnabled(key){
+  if(!menuAccessible()||gesture)return false;
+  if(key==="studyToolbarBack")return true;
+  if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
+  if(key==="studyCanvasSettings")return !busy||miniActive;
+  if((key==="studyMapImport"&&!store.importArchive)||(key==="studyMapExport"&&!store.exportArchive))return false;
+  return !busy&&!verifying&&performance.now()>=readyAt;
+ }
+ function dispatchTool(key){
+  if(!toolEnabled(key))return;
+  if(key==="studyToolbarBack"){backToolbar();return}
+  if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
+  if(actions[key]){void actions[key]();return}
+  if(key==="studyMapImport"){importMapZip();return}
+  if(key==="studyMapExport"){void exportMapZip();return}
+  nodeAction(key);
  }
  function paintTools(){
-  bar.setAttribute("aria-label",t("study"));
+  const type=nodeType(menuNode?store.graph.nodes.find(n=>n.id===menuNode):null),keys=mapTools(toolbarPage,type);
+  const signature=keys.join("|")+"|"+document.documentElement.lang;
+  if(toolSignature!==signature){
+   bar.dataset.level=toolbarPage;
+   bar.setAttribute("aria-label",t(toolbarPage==="main"?"study":toolbarPage==="canvas"?"studyCanvasSettings":toolbarPage==="files"?"studyMapFiles":"studyNodeActions"));
+   toolSignature=signature;bar.replaceChildren();
+   bar.style.setProperty("--ws-panel-columns",String(keys.reduce((count,key)=>count+(hints.has(key)?2:1),0)));
+   for(const key of keys){
+    const hint=hints.has(key),b=element(hint?"div":"button",hint?"studyToolHint":"wsComposerActionRow");b.dataset.tool=key;
+    if(hint)b.setAttribute("role","status");else{b.type="button";b.onclick=()=>dispatchTool(key)}
+    bar.append(b);
+   }
+  }
   for(const b of bar.children){
-   const key=b.dataset.tool,icon=key==="studyArrange"&&undo?"studyUndo":key;
-   const label=t(icon);
-   if(b.title!==label){
+   const key=b.dataset.tool,icon=key==="studyArrange"&&undo?"studyUndo":key,label=t(icon);
+   if(b.title!==label||!b.firstElementChild){
     b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">'+toolIcons[icon]+'</svg><span></span>';
     b.title=b.lastElementChild.textContent=label;
+    b.setAttribute("aria-label",label);
    }
-   if(key==="studyGrid"||key==="studyCurve")b.setAttribute("aria-pressed",String(key==="studyGrid"?v.grid:v.curve));
+   if(!hints.has(key)){const disabled=!toolEnabled(key);if(b.disabled!==disabled)b.disabled=disabled}
+   if(key==="studyGrid"||key==="studyCurve"){const pressed=String(key==="studyGrid"?v.grid:v.curve);if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed)}
   }
  }
  board.oncontextmenu=e=>{
@@ -468,23 +584,25 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function finish(cancel=false){
   const g=gesture;if(!g)return;
   gesture=null;points.clear();clearTimeout(wheelTimer);clearTimeout(g.hold);
-  if(g.held)return;
+  if(g.held){queue();return}
   if(g.node){
    armed=null;
    const pending=movePreview;
    if(!cancel&&g.drag&&pending){
+    setToolbar("structure");
     // The same transient position drives nodes and edges until storage commits.
     // Never mutate the authoritative graph or restore its old position mid-save.
     void change("move",graph=>Object.assign(graph.nodes.find(n=>n.id===g.id),{x:pending.x,y:pending.y})).finally(()=>{
      if(movePreview===pending){movePreview=null;if(!disposed)queue()}
     });
-   }else movePreview=null;
+   }else{movePreview=null;setToolbar("structure")}
    queue();
   }
   if(g.drag){
    save();const a=g.samples.sort((x,y)=>x-y),ms=a.reduce((x,y)=>x+y,0);
-   trace("learning.map.gesture.end",{durationMs:performance.now()-g.start,totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,fps:ms?1000*a.length/ms:undefined,frameIntervalP95Ms:a[Math.ceil(a.length*.95)-1]});
+   trace("learning.map.gesture.end",{durationMs:performance.now()-g.start,totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,frameSampleCount:a.length,fps:ms?1000*a.length/ms:undefined,frameIntervalP95Ms:a[Math.ceil(a.length*.95)-1]});
   }else if(!cancel&&g.id&&!g.node)select(g.id);
+  queue();
  }
  const point=e=>[e.clientX-rect.left,e.clientY-rect.top];
  function previewMove(g,p){
@@ -493,7 +611,6 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const begin=()=>({samples:[],start:performance.now()});
  board.onpointerdown=e=>{
   if(busy&&!miniActive||e.button!==0)return;
-  if(!popup.hidden){close();return}
   if(gesture?.wheel)finish();
   if(!gesture)rect=board.getBoundingClientRect();
   board.setPointerCapture(e.pointerId);
@@ -510,9 +627,9 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    }
   }else{
    clearTimeout(gesture.hold);
-   if(gesture.held){gesture.held=false;close()}
+   if(gesture.held){gesture.held=false;setToolbar("pick",null)}
    gesture.drag=true;
-   if(gesture.node){movePreview=null;gesture.node=null;armed=null;queue()}
+   if(gesture.node){movePreview=null;gesture.node=null;setToolbar("structure")}
   }
  };
  board.onpointermove=e=>{
@@ -539,7 +656,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  };
  board.onpointercancel=board.onlostpointercapture=e=>{if(points.has(e.pointerId))finish(true)};
  board.onwheel=e=>{
-  e.preventDefault();if(points.size||busy&&!miniActive)return;close();
+  e.preventDefault();if(points.size||busy&&!miniActive)return;
   gesture??={...begin(),wheel:true,drag:true};
   zoomAt(v,point(e),point(e),Math.exp(-e.deltaY*C.wheelFactor));queue();
   clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>finish(),C.wheelDelay);
@@ -554,8 +671,6 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  });
  observer.observe(board);observer.observe(header);
  const theme=new MutationObserver(resize);theme.observe(document.documentElement,{attributes:true,attributeFilter:["style","lang"]});
- const outside=e=>{if(!popup.contains(e.target)&&!board.contains(e.target))close()};
- document.addEventListener("pointerdown",outside);
  resize();cancelAnimationFrame(frame);draw();
  if(store.cleanupFailed)trace(C.attachmentEvents.cleanup,{ok:false,count:store.cleanupFailed});
  trace(restored?"learning.map.restore":"learning.map.open",{totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,durationMs:performance.now()-start});
@@ -572,24 +687,23 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    refreshId++;verifying=false;delete host.dataset.verifying;for(const d of attachmentDialogs)if(d.open)d.close();close();finish(true);
    appearance={lang:document.documentElement.lang,style:document.documentElement.style.cssText,ratio:devicePixelRatio,dirty:!!armed||!!frame};
    armed=null;
-   observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);
+   observer.disconnect();theme.disconnect();
    cancelAnimationFrame(frame);frame=0;host.hidden=true;
   },
   resume(onRefreshed=()=>{}){
    host.hidden=false;
    observer.observe(board);observer.observe(header);
    theme.observe(document.documentElement,{attributes:true,attributeFilter:["style","lang"]});
-   document.addEventListener("pointerdown",outside);
    // The parked canvas retains pixels and node positions. ResizeObserver handles geometry changes.
    if(!appearance||appearance.dirty||appearance.lang!==document.documentElement.lang||
       appearance.style!==document.documentElement.style.cssText||appearance.ratio!==devicePixelRatio)resize();
    reconcileVisible(onRefreshed);
   },
-  back(){if(!popup.hidden)close();else if(!busy)list()},destroy(){
-  disposed=true;for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();document.removeEventListener("pointerdown",outside);cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
+  back(){if(!backToolbar()&&!busy)list()},destroy(){
+  disposed=true;for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
  }};
  function reconcileVisible(onRefreshed=()=>{}){
-   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";queue();
+   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";paintTools();queue();
    const began=performance.now(),valid=()=>!disposed&&!host.hidden&&ticket===refreshId&&active()&&!busy;
    // Reveal the retained canvas on the first frame; the full storage check is
    // outside the navigation critical path. Writes and node activation wait for it.

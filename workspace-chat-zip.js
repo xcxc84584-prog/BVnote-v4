@@ -6,14 +6,14 @@ const invalid=()=>{throw Error("invalid_chat_zip")};
 const read=async(blob,start,end)=>new DataView(await blob.slice(start,end).arrayBuffer());
 const decoder=new TextDecoder("utf-8",{fatal:true});
 // Accept the store-only ZIP format produced by the chat exporter. Never extract paths.
-export async function readChatZip(blob,{valid=()=>true}={}){
+export async function readStoredZip(blob,{valid=()=>true,maxBytes=classicZipLimits.maxBytes,maxEntries=classicZipLimits.maxEntries}={}){
  const check=()=>{if(!valid())throw Error("archive_cancelled")};
- if(blob.size<22||blob.size>classicZipLimits.maxBytes)invalid();
+ if(!(blob instanceof Blob)||blob.size<22||blob.size>Math.min(maxBytes,classicZipLimits.maxBytes))invalid();
  const tail=await read(blob,Math.max(0,blob.size-65557),blob.size);let end=-1;
  for(let i=tail.byteLength-22;i>=0;i--)if(tail.getUint32(i,true)===0x06054b50&&i+22+tail.getUint16(i+20,true)===tail.byteLength){end=i;break}
  if(end<0||tail.getUint16(end+4,true)||tail.getUint16(end+6,true))invalid();
  const count=tail.getUint16(end+10,true),size=tail.getUint32(end+12,true),start=tail.getUint32(end+16,true);
- if(!count||count>classicZipLimits.maxEntries||count!==tail.getUint16(end+8,true)||start+size!==blob.size-tail.byteLength+end)invalid();
+ if(!count||count>Math.min(maxEntries,classicZipLimits.maxEntries)||count!==tail.getUint16(end+8,true)||start+size!==blob.size-tail.byteLength+end)invalid();
  const members=new Map(),names=new Set(),ranges=[];let p=start;
  for(let i=0;i<count;i++){
   check();if(p+46>start+size)invalid();
@@ -30,8 +30,13 @@ export async function readChatZip(blob,{valid=()=>true}={}){
  }
  if(p!==start+size)invalid();
  ranges.sort((a,b)=>a[0]-b[0]);let cursor=0;for(const [from,to] of ranges){if(from!==cursor)invalid();cursor=to}if(cursor!==start)invalid();
- const manifest=members.get("chat.json");if(!manifest||manifest.blob.size>CORE.agentAPI.ai.documentReadBytes)invalid();
  for(const [name,entry] of members){check();if((await zipBlobEntry(name,entry.blob,valid)).crc!==entry.crc)invalid()}
+ return members;
+}
+export async function readChatZip(blob,{valid=()=>true}={}){
+ const check=()=>{if(!valid())throw Error("archive_cancelled")};
+ const members=await readStoredZip(blob,{valid});
+ const manifest=members.get("chat.json");if(!manifest||manifest.blob.size>CORE.agentAPI.ai.documentReadBytes)invalid();
  const data=JSON.parse(decoder.decode(await manifest.blob.arrayBuffer()));
  if(!data||typeof data.chat!=="string"||!Array.isArray(data.messages))invalid();
  const used=new Set(["chat.json"]),ids=new Set(),result=[];

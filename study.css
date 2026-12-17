@@ -11,9 +11,6 @@ body[data-study=map]:not([data-agent-workspace]) header>button:not(#repoAgent):n
 .studyInfo,.studyScale{position:absolute;pointer-events:none;padding:6px 10px;background:var(--bg);border-radius:8px;font-size:.85rem}
 .studyInfo{top:8px;left:6px;max-width:85%;white-space:pre-line;overflow-wrap:anywhere;max-height:25%;overflow:hidden}
 .studyScale{bottom:0;right:6px}
-.studyPopup{position:absolute;right:8px;top:6px;max-width:calc(100% - 16px);max-height:calc(100% - 18px);overflow:auto;overscroll-behavior:contain;display:grid;min-width:min(14rem,90%);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px;box-shadow:0 6px 18px color-mix(in srgb,var(--text) 12%,transparent)}
-.studyPopup :is(button,strong){padding:10px;border:none;text-align:start;overflow-wrap:anywhere;white-space:normal}
-.studyPopup button:disabled{opacity:.55}
 .studyTools.wsComposerActionMenu{flex:none;margin:0;border-top:1px solid var(--border);padding-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))}
 .studyTools .wsComposerActionRow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ws-panel-gap);min-width:0;min-height:var(--ws-panel-touch);padding:0 2px;border:0;border-radius:var(--ws-action-radius);font-size:var(--ws-panel-label);line-height:1.2;background:transparent}
 .studyTools svg{height:var(--ws-action-icon);width:var(--ws-action-icon);flex:none}
@@ -87,7 +84,7 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 .aciBoard .aciPages button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px}
 
 /* Shared palette and bounded ordinary modal; only the file catalog scrolls. */
-.studyAttachmentDialog{width:min(calc(100% - 36px),var(--study-attachment-dialog-width));max-height:90dvh;min-width:0;box-sizing:border-box}.studyAttachmentDialog .studyAttachmentFile,.studyAttachmentDialog .wsFileInfo{min-width:0;overflow-wrap:anywhere}.studyPopup strong{min-width:0}
+.studyAttachmentDialog{width:min(calc(100% - 36px),var(--study-attachment-dialog-width));max-height:90dvh;min-width:0;box-sizing:border-box}.studyAttachmentDialog .studyAttachmentFile,.studyAttachmentDialog .wsFileInfo{min-width:0;overflow-wrap:anywhere}
 .studyAttachmentList{max-height:var(--study-attachment-list-height);overflow:auto;overscroll-behavior:contain;display:grid;gap:.4rem;min-width:0}
 .studyAttachmentList:empty{display:none}.studyAttachmentList .studyAttachmentPreview{min-width:0;width:100%;text-align:start}.studyAttachmentFile{display:block;width:100%;min-width:0;padding:0;border:0;background:transparent}.studyAttachmentFile:focus-visible{outline:2px solid var(--text);outline-offset:-2px}.studyAttachmentRemove{flex:none;padding:.3rem}.studyAttachmentSummary{color:var(--muted)}.studyAttachmentStack{width:var(--study-stack-width);height:var(--study-stack-height);flex:none}.studyAttachmentStack svg{display:block;width:100%;height:100%}.studyAttachmentDialog .studyAttachmentActions{margin-top:.6rem}
 
@@ -101,8 +98,27 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 
 .studyAttachmentFile[aria-checked=true] .studyAttachmentSelect{background:var(--text);color:var(--surface)}
 
-/* File-level context menu uses existing modal and palette; the list remains scrollable. */
-.studyAttachmentFileMenuActions{display:grid;gap:var(--study-attachment-action-gap)}.studyAttachmentFileMenuActions button{text-align:start;white-space:normal;overflow-wrap:anywhere}.studyAttachmentFileMenuActions button:last-child{text-align:center}.studyAttachmentDetails{display:grid;gap:.35rem;margin:0;min-width:0}.studyAttachmentDetails dt{color:var(--muted);font-size:.85rem}.studyAttachmentDetails dd{margin:0 0 .4rem;overflow-wrap:anywhere;min-width:0}.studyAttachmentFile{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+/* File details use the existing modal and palette; the catalog remains scrollable. */
+.studyAttachmentDetails{display:grid;gap:.35rem;margin:0;min-width:0}.studyAttachmentDetails dt{color:var(--muted);font-size:.85rem}.studyAttachmentDetails dd{margin:0 0 .4rem;overflow-wrap:anywhere;min-width:0}.studyAttachmentFile{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
 
-/* Attachment catalog: fixed four-action footer, header select-all, shared batch selection. */
-.studyAttachmentDirectoryActions{grid-template-columns:repeat(4,minmax(0,1fr))}.studyAttachmentDirectory .dialogHead{align-items:center;flex:none}.studyAttachmentAll{flex:none;min-width:0;max-width:45%;font-size:.8rem;white-space:normal;overflow-wrap:anywhere;padding:.35em .55em}.studyAttachmentDirectoryActions .studyAttachmentActive{background:var(--hover)}.studyAttachmentDirectory .wsFileName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.studyAttachmentFileMenu{width:min(calc(100% - 36px),var(--study-attachment-menu-width))}.studyAttachmentFileMenu .dialogHead{align-items:center;padding-bottom:var(--study-attachment-action-gap);border-bottom:1px solid var(--border)}.studyAttachmentMenuMeta{flex:1;min-width:0}.studyAttachmentMenuMeta h2{font-size:1rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:var(--study-attachment-menu-lines);-webkit-box-orient:vertical;overflow:hidden}.studyAttachmentFileMenuActions{gap:0}.studyAttachmentFileMenuActions button:not(.studyAttachmentMenuClose){display:flex;align-items:center;gap:var(--study-attachment-action-gap);min-height:var(--study-attachment-menu-row);border:0;background:transparent;padding-inline:.65em}.studyAttachmentFileMenuActions button:not(.studyAttachmentMenuClose):is(:hover,:focus-visible,:active){background:var(--hover)}.studyAttachmentFileMenuActions svg{width:var(--study-attachment-menu-icon);height:var(--study-attachment-menu-icon);flex:none}.studyAttachmentMenuClose{margin-top:var(--study-attachment-action-gap)}
+/* Attachment catalog: five normal actions; batch mode keeps four and header select-all. */
+.studyAttachmentDirectoryActions{grid-template-columns:repeat(5,minmax(0,1fr))}.studyAttachmentDirectory .dialogHead{align-items:center;flex:none}.studyAttachmentAll{flex:none;min-width:0;max-width:45%;font-size:.8rem;white-space:normal;overflow-wrap:anywhere;padding:.35em .55em}.studyAttachmentDirectoryActions .studyAttachmentActive{background:var(--hover)}.studyAttachmentDirectory .wsFileName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.studyAttachmentMenuClose{margin-top:var(--study-attachment-action-gap)}
+
+/* Same measured toolbar height for every menu level and locale. The colors
+   derive solely from the global palette, including custom palettes. */
+#studyMap .studyTools.wsComposerActionMenu{margin:0;gap:var(--ws-panel-gap);grid-auto-rows:max(var(--ws-panel-touch),calc(var(--ws-action-icon) + var(--ws-panel-gap) + 3.6 * var(--ws-panel-label)));background:var(--hover);color:var(--text)}
+#studyMap .studyTools .wsComposerActionRow{width:100%;color:var(--text);white-space:normal;text-align:center;overflow-wrap:anywhere}
+#studyMap .studyTools .wsComposerActionRow>span:last-child{display:block;overflow-wrap:anywhere;word-break:normal;hyphens:auto;max-width:100%;overflow:visible;font-size:clamp(10px,var(--ws-panel-label),12px)}
+.studyTools .studyToolHint{grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--muted);min-width:0;text-align:center;overflow-wrap:anywhere;font-size:var(--ws-panel-label)}
+.studyTools .studyToolHint svg{flex:none}
+.studyBoard button[data-node][aria-pressed=true]{border-color:var(--text);box-shadow:0 0 0 2px var(--text);background:var(--hover);color:var(--text)}
+.studyAttachmentFile[data-file-selected] .studyAttachmentPreview{background:var(--hover);border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.studyAttachmentDirectory .studyAttachmentActions.studyFileToolbar{grid-template-columns:repeat(var(--study-file-columns,1),minmax(0,1fr))}
+.studyFileToolbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:var(--study-attachment-menu-row,44px);gap:4px;overflow-wrap:anywhere;font-size:.72rem;background:var(--hover);color:var(--text)}
+.studyFileToolbar button svg{height:20px;width:20px;flex:none}
+.studyAttachmentDirectoryActions button{overflow-wrap:anywhere}
+.studyAttachmentDirectory .studyAttachmentActions[hidden]{display:none!important}
+.studyAttachmentDirectoryActions:has(>button[hidden]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.studyAttachmentDialog input[type=file]:not([hidden]){max-width:100%;min-width:0;color:var(--text);font:inherit}
+.studyAttachmentDialog progress{width:100%;accent-color:var(--text)}
+@media(max-width:380px){.studyAttachmentDirectory .studyFileToolbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
