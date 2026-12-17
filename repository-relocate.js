@@ -1,7 +1,7 @@
 // Provider-neutral relocation; cloud folders retain their provider IDs.
 // On local storage the complete verified destination is retained until the
 // source is removed. Rollback never deletes the only verified copy.
-import {writeStorageFile} from "./storage-json.js?v=0148";
+import {writeStorageFile} from "./storage-json.js?v=0149";
 const optional=async(base,name)=>{try{return await base.getDirectoryHandle(name)}catch(e){if(e.name!=="NotFoundError")throw e;return null}};
 async function equalFiles(a,b,check){
  if(a.size!==b.size)return false;
@@ -34,12 +34,48 @@ async function measure(dir,check,result={files:0,bytes:0}){
 }
 // Existing files must be a matching subset before any recovery writes. An
 // external edit or ambiguous partial file is preserved for manual recovery.
-async function matchingSubset(partial,complete){
+export async function matchingSubset(partial,complete){
  const entries=new Map();for await(const [n,h] of complete.entries())entries.set(n,h);
  for await(const [n,h] of partial.entries()){const other=entries.get(n);if(!other||h.kind!==other.kind)return false;
   if(h.kind==="directory"){if(!await matchingSubset(h,other))return false}
   else if(!await equalFiles(await h.getFile(),await other.getFile(),()=>{}))return false}
  return true;
+}
+// Explicit local repair preserves divergent bytes in a separate verified recovery copy.
+// The authoritative side is selected by the durable transaction phase, not timestamps.
+export async function repairDirectory(from,to,id,phase,{preserve,checkpoint=async()=>{}}){
+ if(typeof from.moveRepository==="function")return recoverDirectory(from,to,id,phase,checkpoint);
+ const source=await optional(from,id),target=await optional(to,id);
+ if(!source&&!target)throw Error("moveRecoveryMissing");
+ if(!target)return;
+ if(phase==="copying"||phase==="rollbackReady"){
+  if(!source)throw Error("moveRecoveryMissing");
+  if(!await matchingSubset(target,source)){
+   await preserve(target,"target");
+   // Preserve returns only after complete verification. Retain the original
+   // if the journal/backup checkpoint cannot be persisted.
+   await checkpoint();
+  }
+  await checkpoint("rollbackReady");await to.removeEntry(id,{recursive:true});return;
+ }
+ if(source&&!await matchingSubset(source,target)){
+  await preserve(source,"source");await checkpoint();
+  await from.removeEntry(id,{recursive:true});
+ }
+ // Re-read the source because a previous attempt may have left a partial tree.
+ const restored=await optional(from,id)||await from.getDirectoryHandle(id,{create:true});
+ await copy(target,restored,()=>{});
+ if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed");
+ await checkpoint("rollbackReady");await to.removeEntry(id,{recursive:true});
+}
+export async function preserveRecoveryCopy(root,dir,{id,side,taskId}){
+ // Never overwrite a previous attempt, even after a crash.
+ const recovery=await root.getDirectoryHandle(".cluster-note-recovery",{create:true});
+ const name=taskId+"-"+id+"-"+side+"-"+crypto.randomUUID();
+ const backup=await recovery.getDirectoryHandle(name,{create:true});
+ await copy(dir,backup,()=>{});
+ if(!await verifyTree(dir,backup,()=>{}))throw Error("moveRecoveryBackupFailed");
+ return {name,verify:()=>verifyTree(dir,backup,()=>{})};
 }
 // Called only after validating the journal, ownership and physical destination.
 export async function recoverDirectory(from,to,id,phase,checkpoint=async()=>{}){
@@ -49,9 +85,9 @@ export async function recoverDirectory(from,to,id,phase,checkpoint=async()=>{}){
   if(source)throw Error("moveRollbackFailed");
   await checkpoint();await to.moveRepository(id,from);return;
  }
- if(phase==="copying"){
+ if(phase==="copying"||phase==="rollbackReady"){
   if(!source||!await matchingSubset(target,source))throw Error("moveRollbackFailed");
-  await to.removeEntry(id,{recursive:true});return;
+  await checkpoint("rollbackReady");await to.removeEntry(id,{recursive:true});return;
  }
  // Target was byte-verified before source deletion. Keep it until restoration
  // has itself been verified, including after an interrupted rollback.
@@ -59,7 +95,7 @@ export async function recoverDirectory(from,to,id,phase,checkpoint=async()=>{}){
  const restored=source||await from.getDirectoryHandle(id,{create:true});
  await copy(target,restored,()=>{});
  if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed");
- await checkpoint();await to.removeEntry(id,{recursive:true});
+ await checkpoint("rollbackReady");await to.removeEntry(id,{recursive:true});
 }
 export async function relocateDirectory(from,to,id,check=()=>{},{checkpoint=async()=>{},onProgress=()=>{}}={}){
  check();const source=await from.getDirectoryHandle(id);
@@ -90,8 +126,8 @@ export async function relocateDirectory(from,to,id,check=()=>{},{checkpoint=asyn
   await from.removeEntry(id,{recursive:true});await checkpoint("moved");
  }catch(e){
   try{
-   if(verified){const restored=await from.getDirectoryHandle(id,{create:true});await copy(target,restored,()=>{});if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed")}
-   await to.removeEntry(id,{recursive:true});
+   if(verified){const current=await optional(from,id);if(current&&!await matchingSubset(current,target))throw Error("moveRollbackFailed");const restored=current||await from.getDirectoryHandle(id,{create:true});await copy(target,restored,()=>{});if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed")}
+   await checkpoint("rollbackReady");await to.removeEntry(id,{recursive:true});
   }catch(rollback){throw Object.assign(Error("moveRollbackFailed"),{cause:rollback})}
   throw e;
  }
@@ -99,6 +135,6 @@ export async function relocateDirectory(from,to,id,check=()=>{},{checkpoint=asyn
   if(await optional(from,id))throw Error("moveRollbackFailed");
   const restored=await from.getDirectoryHandle(id,{create:true});
   await copy(target,restored,()=>{});if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed");
-  await to.removeEntry(id,{recursive:true});
+  await checkpoint("rollbackReady");await to.removeEntry(id,{recursive:true});
  };
 }

@@ -744,3 +744,14 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 .repoMoveHint .repoMoveCancel{min-height:0;padding:3px 0;border:0;border-radius:0;background:transparent;white-space:nowrap;text-decoration:underline;text-underline-offset:3px;font-size:inherit}
 .repoRelocateDialog{width:min(370px,calc(100vw - 32px));padding:16px}.repoRelocateDialog h2{font-size:16px;margin:0 0 12px;overflow-wrap:anywhere}
 .repoRelocateBody{display:grid;gap:8px}.repoRelocateBody p,.repoRelocateBody small{overflow-wrap:anywhere}.repoRelocateTarget{padding:9px;background:var(--hover);border:1px solid var(--border);border-radius:6px;color:var(--text)}.repoRelocateList{margin:0;padding:0;list-style:none;border:1px solid var(--border);border-radius:6px;max-height:150px;overflow:auto}.repoRelocateList li{padding:8px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.repoRelocateList li:last-child{border:0}.repoRelocateDialog progress{width:100%;height:8px;accent-color:var(--text)}.repoRelocateStats{display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums}.repoRelocateDialog .repoActions{margin-top:12px}.repoRelocateDialog .repoRelocateConfirm{background:var(--hover);border-color:var(--text)}
+
+/* Local repository recovery: only shown for the failed bound root. */
+#setup .storageRepair{display:grid;gap:14px;min-width:0;width:100%;padding:16px;text-align:start;background:var(--surface);border:1px solid var(--border);border-radius:14px}
+.storageRepair h2{font-size:1rem;line-height:1.4;margin:0;color:var(--text)}
+.storageRepair p{font-size:.85rem;line-height:1.55;overflow-wrap:anywhere}
+#storageRepairState{color:var(--text)}
+#storageRepairApply{width:100%;min-height:44px;background:var(--hover)}
+#storageRepairProgress{display:block;appearance:none;-webkit-appearance:none;width:100%;height:8px;border:0;border-radius:999px;background:var(--hover);accent-color:var(--text);overflow:hidden}
+#storageRepairProgress::-webkit-progress-bar{background:var(--hover)}
+#storageRepairProgress::-webkit-progress-value{background:var(--text);border-radius:999px}
+#storageRepairProgress::-moz-progress-bar{background:var(--text);border-radius:999px}
