@@ -79,3 +79,14 @@ test("legacy head without digest remains readable",async()=>{
  root.files.set(key,JSON.stringify(head));
  assert.equal((await readPlacement(root,owner)).revision,0);
 });
+
+test("head points to exact committed snapshot after move",async()=>{
+ const root=fakeRoot(),owner="owner";
+ await initializePlacement(root,owner,initial());
+ const moved=await movePlacement(root,owner,[id(1)],id(2));
+ const head=JSON.parse(root.files.get(".cluster-note-placement-head.json"));
+ const snapshot=JSON.parse(root.files.get(".cluster-note-placement-"+head.slot+".json"));
+ assert.equal(head.revision,moved.revision);
+ assert.equal(head.digest,JSON.stringify(snapshot));
+ assert.equal(snapshot.entries[0].parentId,id(2));
+});
