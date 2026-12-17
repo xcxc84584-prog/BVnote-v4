@@ -4,6 +4,7 @@
  */
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
 import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js";
+import {structuralLock} from "./task-scheduler.js?v=0155";
 const HEAD=".cluster-note-placement-head.json";
 const SLOT=n=>".cluster-note-placement-"+n+".json";
 const invalid=code=>{throw Error(code)};
@@ -29,7 +30,7 @@ export async function readPlacement(root,owner){
   if(index.revision!==head.revision)invalid("placement_revision_mismatch");
   return index;
 }
-export async function initializePlacement(root,owner,index){
+async function initializePlacementUnlocked(root,owner,index){
   // Initialization is explicit and never guesses existing physical paths.
   if(await optionalJson(root,HEAD))invalid("placement_already_initialized");
   const first=checked({...index,owner,schema:1,revision:0},owner);
@@ -37,7 +38,7 @@ export async function initializePlacement(root,owner,index){
   await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:0,revision:0}));
   return first;
 }
-export async function commitPlacement(root,owner,expectedRevision,next){
+async function commitPlacementUnlocked(root,owner,expectedRevision,next){
   const head=await optionalJson(root,HEAD);
   if(!head)invalid("placement_not_initialized");
   const current=await readPlacement(root,owner);
@@ -54,9 +55,15 @@ export async function commitPlacement(root,owner,expectedRevision,next){
   await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:target,revision:proposed.revision}));
   return proposed;
 }
-export async function movePlacement(root,owner,ids,destinationId,expectedRevisions={}){
+async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={}){
   const current=await readPlacement(root,owner);
   if(!current)invalid("placement_not_initialized");
   const next=planLogicalMove(current,ids,destinationId,expectedRevisions);
-  return commitPlacement(root,owner,current.revision,next);
+  return commitPlacementUnlocked(root,owner,current.revision,next);
 }
+
+// All writes are serialized with existing repository structure operations,
+// including other tabs where Web Locks are supported. No nested lock calls.
+export const initializePlacement=(root,owner,index)=>structuralLock(()=>initializePlacementUnlocked(root,owner,index));
+export const commitPlacement=(root,owner,expectedRevision,next)=>structuralLock(()=>commitPlacementUnlocked(root,owner,expectedRevision,next));
+export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={})=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions));
