@@ -16,7 +16,7 @@ try{
  await page.route("https://cluster-note-api.xcxc84584.workers.dev/**",async r=>{let status=200,body={ok:true};const path=new URL(r.request().url()).pathname,auth=r.request().headers().authorization;
  if(path==="/auth/visitor"){calls++;if(expired&&auth){status=401;body={error:"visitor_expired"}}else body=result(expired?2:1)}
  else if(path==="/visitor/status"){if(expired&&auth==="Bearer test-1"){status=401;body={error:"visitor_expired"}}else body={ok:true,expiresAt:Date.now()+604800000}}
- else if(path==="/user/feedback"){feedback.push({auth,payload:r.request().postDataJSON()});body={ok:true}}
+ else if(path==="/user/feedback"){feedback.push({auth,payload:r.request().postDataJSON()});if(feedback.length===1){status=429;body={error:"rate_limit"}}else body={ok:true}}
  else if(path==="/user/logs")body={accepted:(r.request().postDataJSON()?.events??[]).map(e=>e.id)};
  await r.fulfill({status,json:body,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"Authorization,Content-Type","Access-Control-Allow-Methods":"GET,POST,OPTIONS"}});
  });
@@ -32,8 +32,10 @@ try{
  await page.locator("#settings").click();
  await page.locator("#feedback").click();await page.locator("#feedbackDialog[open]").waitFor();
  await page.locator('#feedbackStars button[data-rating="4"]').click();await page.locator("#feedbackSubject").fill("Visitor feedback");await page.locator("#feedbackContent").fill("Mobile smoke test");await page.locator("#feedbackSend").click();
- await page.locator("#feedbackDialog").waitFor({state:"hidden"});
- assert.equal(feedback.length,1);assert.equal(feedback[0].auth,"Bearer test-1");assert.equal(feedback[0].payload.rating,4);assert.equal(feedback[0].payload.subject,"Visitor feedback");assert.equal(feedback[0].payload.content,"Mobile smoke test");
+ await page.waitForFunction(()=>document.getElementById("feedbackStatus").textContent.length>0&&!document.getElementById("feedbackSend").disabled);
+ assert.equal(await page.locator("#feedbackDialog").evaluate(e=>e.open),true);assert.equal(await page.locator("#feedbackSubject").inputValue(),"Visitor feedback");
+ await page.locator("#feedbackSend").click();await page.locator("#feedbackDialog").waitFor({state:"hidden"});
+ assert.equal(feedback.length,2);assert.deepEqual(feedback[0],feedback[1]);assert.equal(feedback[0].auth,"Bearer test-1");assert.equal(feedback[0].payload.rating,4);assert.equal(feedback[0].payload.subject,"Visitor feedback");assert.equal(feedback[0].payload.content,"Mobile smoke test");
  const getRepo=name=>page.getByRole("button",{name,exact:true});
  const makeRepo=async name=>{await page.locator("#repoAdd").click();await page.locator("#repoMenuCreate").click();await page.locator("#repoName").fill(name);await page.locator("#repoSubmit").click();await getRepo(name).waitFor()};
  const physicallyRemove=async name=>page.evaluate(async name=>{const {readVisitor,visitorRoot}=await import("/visitor-session.js?v=0155"),{CORE}=await import("/linkcore.js?v=0155");const root=await visitorRoot(readVisitor()),base=await root.getDirectoryHandle(CORE.repositories.directory);for await(const [id,dir] of base.entries()){if(dir.kind!=="directory"||!id.startsWith("repo_"))continue;const m=JSON.parse(await (await (await dir.getFileHandle(CORE.repositories.manifest)).getFile()).text());if(m.name===name){await base.removeEntry(id,{recursive:true});return id}}throw Error("fixture repository missing")},name);
