@@ -1,5 +1,5 @@
-import {CORE} from "./linkcore.js?v=0152";
-import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0152";
+import {CORE} from "./linkcore.js?v=0153";
+import {commitReason,commitDiagnosticEvent} from "./commit-diagnostics.js?v=0153";
 // Only fixed event identifiers and validated UUIDs enter the existing 100-character server event field.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const C=CORE.agentAPI.permissionPolicy,E=C.events;
