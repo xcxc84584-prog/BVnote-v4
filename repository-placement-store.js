@@ -2,9 +2,9 @@
  * Two immutable generations + a small head pointer allow recovery after
  * interrupted writes. No legacy repository directories are changed.
  */
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0156";
-import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0156";
-import {structuralLock} from "./task-scheduler.js?v=0156";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0157";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0157";
+import {structuralLock} from "./task-scheduler.js?v=0157";
 export const PLACEMENT_HEAD=".cluster-note-placement-head.json";
 const HEAD=PLACEMENT_HEAD;
 const SLOT=n=>".cluster-note-placement-"+n+".json";
@@ -85,12 +85,13 @@ async function commitPlacementUnlocked(root,owner,expectedRevision,next){
     invalid("placement_commit_conflict");
   return proposed;
 }
-async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={},verify){
+async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={},verify,afterCommit){
   const current=await readPlacement(root,owner);
   if(!current)invalid("placement_not_initialized");
   const next=planLogicalMove(current,ids,destinationId,expectedRevisions);
   if(verify)await verify(current);
-  return commitPlacementUnlocked(root,owner,current.revision,next);
+  const committed=await commitPlacementUnlocked(root,owner,current.revision,next);
+  await afterCommit?.(committed);return committed;
 }
 
 // All writes are serialized with existing repository structure operations,
@@ -99,4 +100,4 @@ export const initializePlacement=(root,owner,index,verify)=>structuralLock(()=>i
 export const commitPlacement=(root,owner,expectedRevision,next)=>structuralLock(()=>commitPlacementUnlocked(root,owner,expectedRevision,next));
 // The caller must already hold the structural write lock.
 export const commitPlacementLocked=commitPlacementUnlocked;
-export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={},verify)=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions,verify));
+export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={},verify,afterCommit)=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions,verify,afterCommit));

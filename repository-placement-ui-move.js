@@ -2,9 +2,9 @@
  * The prepare phase is a read-only snapshot; commit revalidates under the
  * repository structural lock. No physical directory is relocated.
  */
-import {readPlacement} from "./repository-placement-store.js?v=0156";
-import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0156";
-import {moveRepositoriesByReference,readLogicalRepositoryView} from "./repositories.js?v=0156";
+import {readPlacement} from "./repository-placement-store.js?v=0157";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0157";
+import {moveRepositoriesByReference,logicalWorkspaceDirectory} from "./repositories.js?v=0157";
 const fail=code=>{throw Error(code)};
 export function planPreparedLogicalMove(index,sourceParentId,destinationId,ids){
  const byId=validatePlacementIndex(index);
@@ -22,7 +22,7 @@ export async function prepareLogicalMove(root,owner,sourceParentId,destinationId
  if(!index)fail("placement_not_initialized");
  const prepared=planPreparedLogicalMove(index,sourceParentId,destinationId,ids);
  // Verify destination is still physically readable and owned by this user.
- await readLogicalRepositoryView(root,owner,destinationId,{signal});
+ await logicalWorkspaceDirectory(root,owner,destinationId,{signal});
  signal?.throwIfAborted();
  // The verification must not silently mix two index generations.
  const latest=await readPlacement(root,owner);

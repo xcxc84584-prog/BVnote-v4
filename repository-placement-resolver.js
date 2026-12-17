@@ -1,7 +1,7 @@
 /* Read-only resolver for stable logical repository IDs.
  * Legacy physical paths remain authoritative until explicit migration.
  */
-import {validatePlacementIndex} from "./repository-placement.js?v=0156";
+import {validatePlacementIndex} from "./repository-placement.js?v=0157";
 const ID=/^repo_[0-9a-f-]{36}$/;
 const fail=code=>{throw Error(code)};
 export function placementEntry(index,id){
@@ -10,8 +10,10 @@ export function placementEntry(index,id){
  if(!entry)fail("placement_repository_not_found");
  return entry;
 }
-export async function resolvePhysicalRepository(root,index,id,{directoryName="repositories",manifestName="repository.json",owner,readManifest}={}){
- const entry=placementEntry(index,id);
+export async function resolvePhysicalRepository(root,index,id,options){return resolvePhysicalEntry(root,placementEntry(index,id),options)}
+// Call only with an entry obtained from a validated placement snapshot.
+export async function resolvePhysicalEntry(root,entry,{directoryName="repositories",manifestName="repository.json",owner,readManifest}={}){
+ const id=entry.id;
  if(!Array.isArray(entry.storagePath)||!entry.storagePath.length||entry.storagePath.at(-1)!==id)
    fail("placement_invalid_storage_path");
  if(typeof readManifest!=="function")fail("placement_manifest_reader_required");

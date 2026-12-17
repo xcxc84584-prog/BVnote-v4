@@ -88,3 +88,14 @@ test("same repository ID in different branches does not abort the index or resol
  await applyDirectoryChange(owner,"a","delete",["copy"]);
  assert.equal((await directoryNode(owner,"copy","b")).name,"Second");
 });
+
+test("repair reuses only matching branches, keeps unrelated cached rows, and fences stale builds",async()=>{
+ const cache=await import("../table-directory-index.js");
+ const owner="repair-cache-branch";await startDirectoryBuild(owner);await writeDirectoryBranch(owner,"",[row("a"),row("b"),row("c")]);await writeDirectoryBranch(owner,"a",[row("x")]);await writeDirectoryBranch(owner,"b",[row("y")]);await writeDirectoryBranch(owner,"c",[row("untouched")]);await finishDirectoryBuild(owner);
+ const initial=await directoryPage(owner,"",0,10),staged=await startDirectoryBuild(owner);
+ assert.equal(await cache.verifyRecoveredDirectory(owner,[{path:"a",rows:[row("x")]},{path:"b",rows:[row("y")]}]),true);
+ assert.equal((await directoryNode(owner,"untouched")).id,"untouched");
+ await assert.rejects(finishDirectoryBuild(owner,staged),/index_build_changed/);
+ await assert.rejects(directoryIds(owner,"",initial.revision),/manageOrderChanged/);
+ assert.equal(await cache.verifyRecoveredDirectory(owner,[{path:"a",rows:[row("different")]}]),false);
+});
