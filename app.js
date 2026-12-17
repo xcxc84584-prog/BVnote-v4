@@ -1,41 +1,42 @@
-import {purgeVisitorBranches} from "./repository-branch-index.js?v=0156";
-import {loginVisitor,visitorRoot,purgeVisitor,readVisitor,cleanupExpiredVisitor} from "./visitor-session.js?v=0156";
-import {downloadFilename} from "./download-filename.js?v=0156";
-import {perf as routePerf} from "./performance-monitor.js?v=0156";
-import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0156";
-import {createWorkspaceLocal} from "./workspace-local.js?v=0156";
-import {createSyncSession} from "./sync-session.js?v=0156";
-import {createLocalMirrorSession} from "./local-mirror.js?v=0156";
-import {registeredStorageDescriptor,storageDescriptor} from "./storage-provider.js?v=0156";
-import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0156";
-import {initCloudProgress} from "./cloud-progress-ui.js?v=0156";
-import {createLocalStore} from "./local-store.js?v=0156";
-import {syncStream} from "./sync-snapshot.js?v=0156";
-import {initPerformanceSettings} from "./performance-settings.js?v=0156";
-import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0156";
-import {createRepoAttention} from "./repo-attention.js?v=0156";
-import {createAttention} from "./attention.js?v=0156";
-import {CORE} from "./linkcore.js?v=0156";
-import {initLanguage,t} from "./language.js?v=0156";
-import {revealLogin} from "./login-bootstrap.js?v=0156";
-import {initPaletteDialog} from "./palette.js?v=0156";
-import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0156";
-import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0156";
-import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection,purgeVisitorStorageMetadata} from "./storage.js?v=0156";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,purgeVisitorEvents,loggedFetch} from "./journal.js?v=0156";
-import {createCloudTask} from "./cloud-task.js?v=0156";
-import {installNativeBack} from "./native-back.js?v=0156";
-import {createSessionManager} from "./session-manager.js?v=0156";
-import {featureDenial} from "./feature-access.js?v=0156";
-import {showFeatureRestriction} from "./feature-access-ui.js?v=0156";
-import {initAgentStorage} from "./agent-storage-ui.js?v=0156";
-import {createCloudSelection} from "./cloud-storage-selection.js?v=0156";
-import {createStorageProgress} from "./storage-progress.js?v=0156";
-import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0156";
-import {initRepositories} from "./repository-ui.js?v=0156";
-import {repositoryStorageIdentity,refreshBranchIndex,repairRepositoryMoves} from "./repositories.js?v=0156";
-import {invalidateDirectory,purgeVisitorDirectory} from "./table-directory-index.js?v=0156";
-import {initFaq} from "./faq-ui.js?v=0156";
+import {createFrozenProgress} from "./repository-move-ui.js?v=0157";
+import {purgeVisitorBranches} from "./repository-branch-index.js?v=0157";
+import {loginVisitor,visitorRoot,purgeVisitor,readVisitor,cleanupExpiredVisitor} from "./visitor-session.js?v=0157";
+import {downloadFilename} from "./download-filename.js?v=0157";
+import {perf as routePerf} from "./performance-monitor.js?v=0157";
+import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0157";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0157";
+import {createSyncSession} from "./sync-session.js?v=0157";
+import {createLocalMirrorSession} from "./local-mirror.js?v=0157";
+import {registeredStorageDescriptor,storageDescriptor} from "./storage-provider.js?v=0157";
+import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0157";
+import {initCloudProgress} from "./cloud-progress-ui.js?v=0157";
+import {createLocalStore} from "./local-store.js?v=0157";
+import {syncStream} from "./sync-snapshot.js?v=0157";
+import {initPerformanceSettings} from "./performance-settings.js?v=0157";
+import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0157";
+import {createRepoAttention} from "./repo-attention.js?v=0157";
+import {createAttention} from "./attention.js?v=0157";
+import {CORE} from "./linkcore.js?v=0157";
+import {initLanguage,t} from "./language.js?v=0157";
+import {revealLogin} from "./login-bootstrap.js?v=0157";
+import {initPaletteDialog} from "./palette.js?v=0157";
+import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0157";
+import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0157";
+import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection,purgeVisitorStorageMetadata} from "./storage.js?v=0157";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,purgeVisitorEvents,loggedFetch} from "./journal.js?v=0157";
+import {createCloudTask} from "./cloud-task.js?v=0157";
+import {installNativeBack} from "./native-back.js?v=0157";
+import {createSessionManager} from "./session-manager.js?v=0157";
+import {featureDenial} from "./feature-access.js?v=0157";
+import {showFeatureRestriction} from "./feature-access-ui.js?v=0157";
+import {initAgentStorage} from "./agent-storage-ui.js?v=0157";
+import {createCloudSelection} from "./cloud-storage-selection.js?v=0157";
+import {createStorageProgress} from "./storage-progress.js?v=0157";
+import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0157";
+import {initRepositories} from "./repository-ui.js?v=0157";
+import {repositoryStorageIdentity,refreshBranchIndex,repairRepositoryMoves} from "./repositories.js?v=0157";
+import {invalidateDirectory,purgeVisitorDirectory} from "./table-directory-index.js?v=0157";
+import {initFaq} from "./faq-ui.js?v=0157";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -130,7 +131,7 @@ async function switchStorage(h,nextCloud,descriptor,{fastRestore=false}={}){cons
 async function activate(h,create,{auto=false}={}){if(user?.visitor)throw Error("visitorUnavailable");
  const current=user;
  if(repairCandidate&&(repairCandidate.handle!==h||repairCandidate.owner!==current?.sub))clearStorageRepair();
- try{const result=await withStorageChain(CORE.storageProvider.providers.local,async()=>{await storageStage(record,activeStorageChain,storageEvents.manifestRead,()=>bindRoot(h,user.sub,create,{persist:false,allowPrompt:!auto}));const fastRestore=auto&&!create&&h===lastLocal&&lastSelection?.provider===CORE.storageProvider.providers.local;const descriptor=await prepareStorageSelection(h,user.sub,fastRestore?lastSelection:undefined);await switchStorage(h,null,descriptor,{fastRestore});if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus()});if(user===current)clearStorageRepair();return result}
+ try{const result=await withStorageChain(CORE.storageProvider.providers.local,async()=>{await storageStage(record,activeStorageChain,storageEvents.manifestRead,()=>bindRoot(h,user.sub,create,{persist:false,allowPrompt:!auto}));const fastRestore=auto&&!create&&h===lastLocal&&lastSelection?.provider===CORE.storageProvider.providers.local;const descriptor=await prepareStorageSelection(h,user.sub,fastRestore?lastSelection:registeredStorageDescriptor(h)??undefined);await switchStorage(h,null,descriptor,{fastRestore});if(pending){pending=null;try{await clearPendingRoot()}catch{}}repositoryStatus()});if(user===current)clearStorageRepair();return result}
  catch(e){if(e.recoveryRequired&&current===user)setRepairCandidate(h,current.sub,e.recoveryReason);throw e}
 }
 async function enterSession(profile){if(blockedAccount)return;try{await checkAccount(profile.sub)}catch(e){if(!blockedAccount){loginAccountError();void warmGoogle()}return}clearLoginAccountError();user=profile;watchAccount();void agentStorage.aiConfig.restore(user.sub);startJournal(user.sub);paletteUI?.recordRestore();record("ui","auth:environment:"+(browserEnvironment.embedded||browserEnvironment.reason||"supported"));drainAuthDiagnostics();if(profile.localSession){userSessions.restore(user.sub);restoreRemote(user.sub);}beginRemote(user.sub);if(profile.localSession)record("session","local_restore");else record("http","google_userinfo",{status:user.httpStatus,ok:true});$("account").textContent=user.email;page("setup");status("storageVerifying");const [binding]=await Promise.all([savedStorageBinding(user.sub).catch(()=>({root:null,selection:null})),loadPending]);lastLocal=binding.root;lastSelection=binding.selection;lastCloud=lastSelection?.provider===CORE.storageProvider.providers.cloud?lastSelection:null;syncStorageButtons();const resumed=cloudSelection.resume(user.sub);if(resumed){history.replaceState(history.state,"",resumed.url);if(resumed.ok)await activateCloud(false,undefined,true);else{status("storageReauthorize");if(resumed.diagnostic){record("error","storage_oauth_callback",{diagnostic:resumed.diagnostic});$("status").textContent+=" · "+resumed.diagnostic}}return}if(lastCloud){status();return}const candidate=profile.localSession?(lastLocal||pending):(pending||lastLocal);if(candidate){try{await activate(candidate,candidate===pending,{auto:true});return}catch(e){const denied=e.name==="NotAllowedError";record("storage",CORE.storage.backup.events.restore,{ok:false,stage:denied?"permission_required":"auto_restore"});const key=e.recoveryRequired?"moveRollbackFailed":denied?"repositoryPermissionExpired":errorKey(e);status(e.recoveryRequired?"":key);repositoryStatus(key)}return}status(window.showDirectoryPicker?"":"storageChrome")}
@@ -152,18 +153,20 @@ function showCloudApplication(){if(!user||user.visitor||repoUI?.saving)return;co
 $("storageRepairApply").onclick=()=>exclusive(async()=>{
  const candidate=repairCandidate,current=user;if(!candidate||candidate.owner!==current?.sub)return;
  repairState="moveRepairWorking";repairCount=null;repairDiagnostic="";status();paintStorageRepair();
- const chain=beginInteraction(record,"repository_move_manual_repair");let ok=false,stage="permission_check";
+ const chain=beginInteraction(record,"repository_move_manual_repair");let ok=false,stage="permission_check";const progress=createFrozenProgress(t,{title:"moveRepairWorking"});
  try{
   // Permission and original owner are rechecked on the exact failed root.
   await bindRoot(candidate.handle,current.sub,false,{persist:false});
   if(user!==current||repairCandidate!==candidate)throw Error("mismatch");
+  // Resolve the exact persisted root identity before repairing its cache.
+  await prepareStorageSelection(candidate.handle,current.sub,registeredStorageDescriptor(candidate.handle)??undefined);
   stage="validate_transaction";
   await repairRepositoryMoves(candidate.handle,current.sub,p=>{
    if(user!==current||repairCandidate!==candidate)return;
-   repairCount={done:p.total-p.done,total:p.total};paintStorageRepair();
+   repairCount={done:p.phase==="index"?p.done:p.total-p.done,total:p.total};paintStorageRepair();progress.update({stage:p.phase==="index"?"operationIndex":"moveRepairWorking",...repairCount});
   });
   if(user!==current||repairCandidate!==candidate)return;
-  stage="reopen_storage";await activate(candidate.handle,false);ok=true;
+  stage="reopen_storage";progress.close();await activate(candidate.handle,false);ok=true;
   status("moveRepairDone");
  }catch(e){
   // Display only bounded diagnostic identifiers, never file names, paths,
@@ -173,7 +176,7 @@ $("storageRepairApply").onclick=()=>exclusive(async()=>{
   const reason=recoveryReasons.has(e.message)||["mismatch","manageOrderChanged"].includes(e.message)?e.message:recoveryReasons.has(e.recoveryReason)?e.recoveryReason:"";
   if(user===current&&repairCandidate){repairState=recoveryReasons.has(reason)?reason:e.name==="NotAllowedError"?"managementPermission":e.name==="QuotaExceededError"?"moveRepairQuota":e.name==="NotFoundError"?"moveRecoveryMissing":"moveRepairFailed";repairCount=null;repairDiagnostic=[failedStage,errorName,reason].filter(Boolean).join(" / ");paintStorageRepair()}
   record("error","repository_move_manual_repair",{chainId:chain.chainId,ok:false,stage:failedStage,code:errorName,...(reason?{reason}:{})});
- }finally{finishInteraction(record,chain,ok?"complete":"error")}
+ }finally{progress.close();finishInteraction(record,chain,ok?"complete":"error")}
 });
 function routeToRepair(handle,account,reason){
  if(account!==user||handle!==root||cloudContext)return;
@@ -218,12 +221,12 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 async function runBackup(mode,policy,backgroundAllowed=true,learning=backupType.value==="Map"){if(!backupConfig.modes.includes(policy)||!canBackup())return;return exclusive(async()=>{let h=activeRoot();const current=user,owner=current.sub,event=backupConfig.events[mode],chain=beginInteraction(record,event),job={mode,policy,learning,backgroundAllowed,backgrounded:false,chainId:chain.chainId,controller:new AbortController(),done:0,total:0,phase:"manifest",sealed:false,finished:false,retries:0,detail:null,network:null,retryable:false};backupJob=job;paintBackupTask();let outcome="error",result="backupFailed",diagnose=e=>e?.name||"unknown_error";const signal=job.controller.signal;
  try{const access=await checkAccount(owner,signal);if(featureDenial("repositoryBackup",access)){result="backupMemberOnly";showFeatureRestriction({t,record,reason:"member_required",feature:"repositoryBackup"});return}if(learning){
   if(featureDenial("study",access)||current!==user)throw Error("mismatch");
-  const {readPlacement}=await import("./repository-placement-store.js?v=0156");
+  const {readPlacement}=await import("./repository-placement-store.js?v=0157");
   if(await readPlacement(h,owner))throw Error("placement_backup_mismatch");
-  const {studyRoot}=await import("./study-store.js?v=0156");
+  const {studyRoot}=await import("./study-store.js?v=0157");
   h=await studyRoot(root,owner);
  }
- const {syncRepositoryBackup,backupErrorCode}=await import("./repository-backup.js?v=0156");diagnose=backupErrorCode;
+ const {syncRepositoryBackup,backupErrorCode}=await import("./repository-backup.js?v=0157");diagnose=backupErrorCode;
  const call=async(payload,requestSignal)=>{const response=await loggedFetch(backupConfig.events.http,CORE.apiOrigin+(learning?backupConfig.studyPath:backupConfig.path),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+access.credential.token},body:JSON.stringify(payload),signal:requestSignal,cache:"no-store"},{chainId:chain.chainId,operation:payload.op});const v=await response.json().catch(()=>null);if(!response.ok){if(v?.error==="account_blocked")blockAccount();const after=response.headers.get("Retry-After"),retryAfterMs=after?(Number.isFinite(Number(after))?Number(after)*1000:Math.max(0,Date.parse(after)-Date.now())):0;throw Object.assign(Error(v?.error||"backup_failed"),{status:response.status,retryAfterMs})}if(!v)throw Object.assign(Error("backup_network"),{code:"backup_network"});return v};
  await syncRepositoryBackup({root:h,owner,mode,policy,call,signal,progress:(phase,done,total,detail={})=>{const changed=job.phase!==phase;if(changed){record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:phase});if(job.network&&job.phase==="transfer")job.network.ended=performance.now()}if(phase==="transfer"&&detail.network){if(!job.network)job.network={started:performance.now()};Object.assign(job.network,detail)}job.retry=null;Object.assign(job,{phase,done,total,detail});queueBackupPaint(changed)},onRetry:retry=>{job.retries++;job.retry=retry;record("ui",backupConfig.events.retry,{chainId:chain.chainId,operation:retry.op,attempt:retry.attempt,delayMs:retry.delay});queueBackupPaint(true)},confirm:({changed,removed})=>{record("storage",backupConfig.events.mode,{chainId:chain.chainId,mode,policy,changed,removed,ok:true});return true},seal:()=>{job.sealed=true;paintBackupTask()}});
  if(mode==="download"&&user===current){Object.assign(job,{phase:"index",done:0,total:0,detail:{}});record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:"index"});queueBackupPaint(true);await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));repoUI?.clear();page("home");await repoUI?.load(root,owner)}

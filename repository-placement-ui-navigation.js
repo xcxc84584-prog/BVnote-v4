@@ -1,8 +1,8 @@
 /* Logical UI navigation model: stable IDs, no physical directory assumptions.
  * Pure state transitions can be shared by table and card navigation.
  */
-import {validatePlacementIndex} from "./repository-placement.js?v=0156";
-import {logicalBreadcrumb} from "./repository-placement-navigation.js?v=0156";
+import {validatePlacementIndex} from "./repository-placement.js?v=0157";
+import {logicalBreadcrumb} from "./repository-placement-navigation.js?v=0157";
 const fail=code=>{throw Error(code)};
 export function logicalNavigation(index,currentId=null){
  const byId=validatePlacementIndex(index);

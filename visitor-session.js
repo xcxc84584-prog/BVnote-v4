@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0156";
+import {CORE} from "./linkcore.js?v=0157";
 const C=CORE.auth.visitor;
 export function validVisitor(v){return !!v&&Number.isSafeInteger(v.slot)&&v.slot>0&&typeof v.generation==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.generation)&&v.sub==="visitor:"+v.generation&&v.name==="visitor("+v.slot+")"&&typeof v.token==="string"&&v.token.length>0&&Number.isFinite(v.expiresAt)}
 export function readVisitor(storage=localStorage){try{const v=JSON.parse(storage.getItem(C.key));return validVisitor(v)?v:null}catch{return null}}

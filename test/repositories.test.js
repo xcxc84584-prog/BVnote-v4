@@ -277,3 +277,22 @@ test("interrupted physical deletion restores the verified repository snapshot on
 });
 
 test("stale deletion is idempotent only when the repository directory is physically absent",async()=>{const root=new Dir(),f=await root.getFileHandle(CORE.storage.manifest,{create:true}),w=await f.createWritable();await w.write(JSON.stringify({owner:"A",schema:CORE.schema}));await w.close();const a=await createRepository(root,"A",{name:"Missing"}),b=await createRepository(root,"A",{name:"Damaged"}),base=await root.getDirectoryHandle(CORE.repositories.directory);await base.removeEntry(a.id,{recursive:true});const missingResult=await deleteRepositories(root,"A",[a.id]);assert.deepEqual(missingResult.deleted,[a.id]);assert.deepEqual(missingResult.methods,["already_missing"]);const dir=await base.getDirectoryHandle(b.id);await dir.removeEntry(CORE.repositories.manifest);const damaged=await deleteRepositories(root,"A",[b.id]);assert.deepEqual(damaged.deleted,[]);assert.deepEqual(damaged.failed,[b.id]);assert.equal(await base.getDirectoryHandle(b.id),dir)})
+
+test("legacy repair retains an exact published index and does not scan unrelated repositories on reopen",async()=>{
+ await import("fake-indexeddb/auto");
+ const {ensureTableDirectory,repairRepositoryMoves}=await import("../repositories.js");
+ const {registerStorageRoot,storageDescriptor}=await import("../storage-provider.js?v="+CORE.version.replaceAll(".",""));
+ const cache=await import("../table-directory-index.js?v="+CORE.version.replaceAll(".",""));
+ const f=await moveRepairFixture("copying");
+ const identity=registerStorageRoot(f.root,storageDescriptor({owner:"A",provider:CORE.storageProvider.providers.local,rootId:"repair-cache-"+crypto.randomUUID()}));
+ // Simulate a ready index published before the interrupted copy began.
+ await f.target.removeEntry(f.row.id,{recursive:true});
+ await ensureTableDirectory(f.root,"A",{force:true});
+ f.target.children.set(f.row.id,f.copy);
+ const phases=[];assert.equal(await repairRepositoryMoves(f.root,"A",p=>phases.push(p)),true);
+ assert.equal(await cache.directoryReady(identity,null),true);
+ assert.equal(await ensureTableDirectory(f.root,"A"),false);
+ assert.equal((await cache.directoryPage(identity,"",0,10)).total,2);
+ assert.equal((await cache.directoryPage(identity,f.parent.id,0,10)).total,0);
+ assert.ok(phases.some(p=>p.phase==="index"&&p.done===p.total));
+});

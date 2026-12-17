@@ -1,19 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import "fake-indexeddb/auto";
 import {webcrypto} from "node:crypto";
 import {CORE} from "../linkcore.js";
 import {initializePlacement,readPlacement} from "../repository-placement-store.js";
-import {createRepository,updateRepository,deleteRepositories,listRepositories,childRepositoryScope,workspaceDirectory,moveRepositoriesByReference,saveRepositoryOrder} from "../repositories.js";
+import {ensureTableDirectory,createRepository,updateRepository,deleteRepositories,listRepositories,childRepositoryScope,workspaceDirectory,moveRepositoriesByReference,saveRepositoryOrder} from "../repositories.js";
 globalThis.crypto??=webcrypto;
 const id=n=>"repo_"+String(n).padStart(36,"0");
 const missing=()=>Object.assign(Error("missing"),{name:"NotFoundError"});
 class Directory{
- constructor(){this.kind="directory";this.items=new Map()}
+ constructor(){this.kind="directory";this.items=new Map();this.reads=new Map()}
  async getDirectoryHandle(name,{create=false}={}){
   if(!this.items.has(name)){if(!create)throw missing();this.items.set(name,new Directory())}
   const item=this.items.get(name);if(item.kind!=="directory")throw Error("wrong_kind");return item;
  }
  async getFileHandle(name,{create=false}={}){
+  this.reads.set(name,(this.reads.get(name)||0)+1);
   if(!this.items.has(name)){if(!create)throw missing();this.items.set(name,{kind:"file",data:""})}
   const item=this.items.get(name);if(item.kind!=="file")throw Error("wrong_kind");
   return {kind:"file",async getFile(){return new Blob([item.data])},async createWritable(){
@@ -96,4 +98,33 @@ test("legacy study Map moves by reference and keeps its original physical direct
  const child=await createRepository(scope,owner,{name:"Chat",icon:cfg.icons[0],description:""});
  assert.equal((await listRepositories(scope,owner,false))[0].id,child.id);
  assert.equal(await workspaceDirectory(scope,owner,child.id),await normal.getDirectoryHandle(child.id));
+});
+
+test("placement index is reused and CRUD reprojects cached metadata without rescanning unaffected repositories",async()=>{
+ const {root,owner,base}=await setup();
+ const {directoryPage,directoryReady,directoryNode,directoryIds}=await import("../table-directory-index.js?v="+CORE.version.replaceAll(".",""));
+ const unaffected=await base.getDirectoryHandle(id(1)),cfg=CORE.repositories;
+ assert.equal(await ensureTableDirectory(root,owner,{force:true}),true);
+ const initial=await directoryPage(owner,"",0,10),reads=unaffected.reads.get(cfg.manifest);
+ assert.equal(await ensureTableDirectory(root,owner),false);
+ assert.equal(unaffected.reads.get(cfg.manifest),reads);
+ await moveRepositoriesByReference(root,owner,id(2),[id(3)]);
+ assert.equal(await directoryReady(owner),true);
+ assert.equal(await ensureTableDirectory(root,owner),false);
+ assert.equal(unaffected.reads.get(cfg.manifest),reads);
+ assert.equal((await directoryPage(owner,id(1),0,10)).total,0);
+ assert.equal((await directoryPage(owner,id(2),0,10)).rows[0].id,id(3));
+ await assert.rejects(directoryIds(owner,"",initial.revision),/manageOrderChanged/);
+ const b=await childRepositoryScope(root,owner,id(2));
+ const made=await createRepository(b,owner,{name:"New",description:"",icon:cfg.icons[0]});
+ assert.equal((await directoryPage(owner,id(2),0,10)).rows[0].id,made.id);
+ await updateRepository(b,owner,made.id,{name:"Edited",description:"",icon:cfg.icons[0],keepAvatar:true});
+ assert.equal((await directoryNode(owner,made.id)).name,"Edited");
+ await saveRepositoryOrder(b,owner,[id(3),made.id],[made.id,id(3)]);
+ assert.deepEqual((await directoryPage(owner,id(2),0,10)).rows.map(r=>r.id),[id(3),made.id]);
+ const progress=[];await deleteRepositories(b,owner,[made.id],p=>progress.push(p));
+ assert.equal(await directoryNode(owner,made.id),null);
+ assert.equal((await directoryNode(owner,id(2))).childCount,1);
+ assert.ok(progress.some(p=>p.stage==="manageDelete"&&p.done===p.total));
+ assert.equal(await ensureTableDirectory(root,owner),false);
 });

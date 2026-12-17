@@ -1,8 +1,8 @@
 // Durable local deletion guard. A complete verified snapshot is written before
 // the first destructive operation. Recovery restores an interrupted deletion;
 // committed deletions only remove the retained snapshot.
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0156";
-import {CORE} from "./linkcore.js?v=0156";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0157";
+import {CORE} from "./linkcore.js?v=0157";
 const prefix=".cluster-note-delete-";
 const marker=".delete-transaction.json";
 const idPattern=/^repo_[0-9a-f-]{36}$/;

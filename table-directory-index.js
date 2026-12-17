@@ -1,4 +1,4 @@
-import {CORE} from "./linkcore.js?v=0156";
+import {CORE} from "./linkcore.js?v=0157";
 const C=CORE.repositories.tableDirectory;
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 const range=(owner,path)=>IDBKeyRange.bound([owner,path,0],[owner,path,Number.MAX_SAFE_INTEGER]);
@@ -46,7 +46,7 @@ export async function directoryRootMatches(owner,ids){if(memory(owner)){const s=
  const s=t.objectStore(C.rows),key=physical(owner,state.active),actual=await request(s.getAll(range(key,"")));
  return actual.length===ids.size&&actual.every(row=>ids.has(row.id));
 })}catch{return false}}
-export async function directoryReady(owner){if(memory(owner))return memory(owner).ready;return tx(all,"readonly",async t=>{const s=await stateOf(t,owner);if(!s?.ready||typeof s.active!=="string"||!s.active)return false;const key=physical(owner,s.active),b=await branch(t.objectStore(C.branches),key,"");if(!Number.isSafeInteger(b?.count)||b.count<0)return false;const rows=t.objectStore(C.rows);if(await request(rows.count(range(key,"")))!==b.count)return false;if(b.count){try{if(!decode(await request(rows.get([key,"",0])))||!decode(await request(rows.get([key,"",b.count-1]))))return false}catch(e){if(e.message==="index_corrupt_row")return false;throw e}}return true})}
+export async function directoryReady(owner,sourceToken){if(memory(owner)){const m=memory(owner);return m.ready&&(sourceToken===undefined||m.sourceToken===sourceToken)}return tx(all,"readonly",async t=>{const s=await stateOf(t,owner);if(!s?.ready||(sourceToken!==undefined&&(s.sourceToken??null)!==sourceToken)||typeof s.active!=="string"||!s.active)return false;const key=physical(owner,s.active),b=await branch(t.objectStore(C.branches),key,"");if(!Number.isSafeInteger(b?.count)||b.count<0)return false;const rows=t.objectStore(C.rows);if(await request(rows.count(range(key,"")))!==b.count)return false;if(b.count){try{if(!decode(await request(rows.get([key,"",0])))||!decode(await request(rows.get([key,"",b.count-1]))))return false}catch(e){if(e.message==="index_corrupt_row")return false;throw e}}return true})}
 // Physical generation keys are arrays, distinct from legacy string account keys.
 const physical=(owner,generation)=>generation?[owner,generation]:owner;
 const stateOf=(t,owner)=>request(t.objectStore(C.state).get(owner));
@@ -58,9 +58,9 @@ export async function startDirectoryBuild(owner){const m=memory(owner);if(m){con
  if(s.build)await eraseGeneration(t,owner,s.build.id);for(const retired of s.retired||[])if((s.active??null)!==retired)await eraseGeneration(t,owner,retired);delete s.retired;
  const id=crypto.randomUUID();s.mutation??=crypto.randomUUID();s.build={id,base:s.mutation};t.objectStore(C.state).put(s);return id
 })}
-export async function finishDirectoryBuild(owner,generation){const m=memory(owner);if(m){if(!m.build||(generation&&m.build.id!==generation)||m.build.base!==m.mutation)throw Error("index_build_changed");m.active=m.build.rows;m.build=null;m.ready=true;m.revision=crypto.randomUUID();notify(owner,false,true);return {generation:null}}const retired=await tx(all,"readwrite",async t=>{
+export async function finishDirectoryBuild(owner,generation,sourceToken=null){const m=memory(owner);if(m){if(!m.build||(generation&&m.build.id!==generation)||m.build.base!==m.mutation)throw Error("index_build_changed");m.active=m.build.rows;m.build=null;m.ready=true;m.sourceToken=sourceToken;m.revision=crypto.randomUUID();notify(owner,false,true);return {generation:null}}const retired=await tx(all,"readwrite",async t=>{
  const s=await stateOf(t,owner),build=s?.build;if(!build||generation&&build.id!==generation||build.base!==s.mutation)throw Error("index_build_changed");
- const previous=s.active??null;s.retired=[...new Set([...(s.retired||[]),previous])];s.active=build.id;s.ready=true;s.revision=crypto.randomUUID();delete s.build;t.objectStore(C.state).put(s);return {generation:previous}
+ const previous=s.active??null;s.retired=[...new Set([...(s.retired||[]),previous])];s.active=build.id;s.ready=true;s.sourceToken=sourceToken;s.revision=crypto.randomUUID();delete s.build;t.objectStore(C.state).put(s);return {generation:previous}
 });notify(owner);return retired}
 export async function discardDirectoryBuild(owner,generation){const m=memory(owner);if(m){if(m.build?.id===generation)m.build=null;return}await tx(all,"readwrite",async t=>{const s=await stateOf(t,owner);if(s?.build?.id!==generation)return;await eraseGeneration(t,owner,generation);delete s.build;t.objectStore(C.state).put(s)})}
 export async function reclaimDirectoryGeneration(owner,generation){if(memory(owner))return;await tx(all,"readwrite",async t=>{const s=await stateOf(t,owner);if((s?.active??null)===generation||s?.build?.id===generation)return;await eraseGeneration(t,owner,generation);if(s?.retired?.includes(generation)){s.retired=s.retired.filter(x=>x!==generation);t.objectStore(C.state).put(s)}})}
@@ -82,4 +82,62 @@ export async function purgeVisitorDirectory(owner){
  const belongs=k=>{if(k===owner)return true;try{return JSON.parse(k)[0]===owner}catch{return false}};
  for(const k of volatile.keys())if(belongs(k))volatile.delete(k);
  return tx(all,"readwrite",async t=>{const states=t.objectStore(C.state);for(const s of await request(states.getAll()))if(belongs(s.owner)){for(const g of new Set([null,s.active,s.build?.id,...(s.retired||[])]))await eraseGeneration(t,s.owner,g);await request(states.delete(s.owner))}});
+}
+
+// Reproject known, verified row metadata after a placement-only mutation.
+// The complete source token binds the data to the old placement snapshot.
+export async function applyPlacementProjection(owner,previousToken,nextToken,layout,overrides=[]){
+ const build=(oldRows)=>{
+  const rows=new Map();for(const row of oldRows){if(rows.has(row.id))throw Error("index_duplicate_node");rows.set(row.id,row)}
+  for(const row of overrides)rows.set(row.id,row);
+  const projected=new Map();
+  for(const {path,ids} of layout){
+   projected.set(path,ids.map(id=>{const row=rows.get(id);if(!row)throw Error("index_missing_node");return {...row,childCount:0}}));
+  }
+  for(const [path,rows] of projected)for(const row of rows)row.childCount=projected.get(childPath(path,row.id))?.length||0;
+  return projected;
+ };
+ try{
+  const m=memory(owner);
+  if(m){
+   if(!m.ready||m.sourceToken!==previousToken)return false;
+   m.active=build([...m.active.values()].flat());m.sourceToken=nextToken;m.revision=crypto.randomUUID();m.mutation=crypto.randomUUID();notify(owner,false,true);return true;
+  }
+  const changed=await tx(all,"readwrite",async t=>{
+   const state=await stateOf(t,owner);if(!state?.ready||state.sourceToken!==previousToken)return false;
+   const key=physical(owner,state.active),s=t.objectStore(C.rows),b=t.objectStore(C.branches),bounds=IDBKeyRange.bound([key],[key,[]]);
+   const stored=await request(s.getAll(bounds)),oldBranches=await request(b.getAll(bounds)),projected=build(stored.map(decode)),prior=new Map();
+   for(const row of stored){if(!prior.has(row.path))prior.set(row.path,[]);prior.get(row.path).push(row)}
+   const changedPaths=new Set(),oldCounts=new Map(oldBranches.map(x=>[x.path,x.count]));
+   for(const old of oldBranches)if(!projected.has(old.path))changedPaths.add(old.path);
+   for(const [path,rows] of projected){
+    const before=prior.get(path)||[],after=rows.map((row,i)=>safeRow(key,path,i,row,row.childCount));
+    if(before.length!==after.length||oldCounts.get(path)!==rows.length||before.some((r,i)=>r.rank!==i||r.json!==after[i].json))changedPaths.add(path);
+   }
+   // Delete old path keys before publishing replacements. All changes and the
+   // new revision are committed together; the authoritative index is untouched.
+   for(const path of changedPaths){await deleteRange(s,range(key,path));await request(b.delete(branchKey(key,path)))}
+   for(const path of changedPaths){const rows=projected.get(path);if(!rows)continue;for(let i=0;i<rows.length;i++)s.put(safeRow(key,path,i,rows[i],rows[i].childCount));setBranch(b,key,path,rows.length)}
+   state.sourceToken=nextToken;state.revision=crypto.randomUUID();state.mutation=crypto.randomUUID();t.objectStore(C.state).put(state);return true;
+  });
+  if(changed)notify(owner);return changed;
+ }catch(e){await invalidateDirectory(owner).catch(()=>{});return false}
+}
+
+// Legacy rollback restores the original locations and verified contents.
+// Reuse a published cache only if both affected branches still match exactly;
+// fence concurrent staging builds even on a successful quick recovery.
+export async function verifyRecoveredDirectory(owner,branches){
+ const matches=(before,rows)=>before.length===rows.length&&before.every((r,i)=>safeRow("compare","",i,r).json===safeRow("compare","",i,rows[i]).json);
+ try{
+  const m=memory(owner);
+  if(m){if(!m.ready||m.sourceToken!=null||branches.some(b=>!matches(memoryRows(m,b.path),b.rows)))return false;m.mutation=crypto.randomUUID();m.revision=crypto.randomUUID();notify(owner,false,true);return true}
+  const ok=await tx(all,"readwrite",async t=>{
+   const state=await stateOf(t,owner);if(!state?.ready||state.sourceToken!=null)return false;
+   const key=physical(owner,state.active),s=t.objectStore(C.rows),branchesStore=t.objectStore(C.branches);
+   for(const b of branches){const prior=await request(s.getAll(range(key,b.path))),count=(await branch(branchesStore,key,b.path))?.count??0;if(count!==b.rows.length||!matches(prior.map(decode),b.rows))return false;if(b.path){const parent=await byId(s,key,b.path.split("/").at(-1),parentPath(b.path));if(!parent||decode(parent).childCount!==b.rows.length)return false}}
+   state.mutation=crypto.randomUUID();state.revision=crypto.randomUUID();t.objectStore(C.state).put(state);return true;
+  });
+  if(ok)notify(owner);return ok;
+ }catch{return false}
 }

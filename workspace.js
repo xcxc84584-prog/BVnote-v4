@@ -1,35 +1,36 @@
-import {createBrandLogo,setBrandProgress} from "./brand-logo.js?v=0156";
-import {downloadFilename} from "./download-filename.js?v=0156";
-import {levelForAgent} from "./aci.js?v=0156";
-import {createChatFileDialog} from "./chat-file-dialog.js?v=0156";
-import {lazyViewer} from "./document-viewer-core.js?v=0156";
-import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0156";
-import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0156";
-import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0156";
-import {readAgentPdf} from "./agent-pdf-read.js?v=0156";
-import {agentError,safeAgentCode} from "./agent-channel.js?v=0156";
-import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0156";
-import {aiFailureLabel} from "./agent-diagnostics.js?v=0156";
-import {createChatAgentAPI} from "./chat-agent-tools.js?v=0156";
-import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0156";
-import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0156";
-import {performanceController} from "./performance-controller.js?v=0156";
-import {perf} from "./performance-monitor.js?v=0156";
-import {createTextViewer} from "./text-viewer.js?v=0156";
-import {isTextFile} from "./text-index.js?v=0156";
-import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0156";
-import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0156";
-import {transferEntries} from "./workspace-transfer.js?v=0156";
-import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0156";
-import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0156";
-import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0156";
-import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0156";
-import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0156";
-import {CORE} from "./linkcore.js?v=0156";
-import {sameValue} from "./sync-conflicts.js?v=0156";
-import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0156";
-import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity,repositoryPhysicalContainer} from "./repositories.js?v=0156";
-import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0156";
+import {createFrozenProgress} from "./repository-move-ui.js?v=0157";
+import {createBrandLogo,setBrandProgress} from "./brand-logo.js?v=0157";
+import {downloadFilename} from "./download-filename.js?v=0157";
+import {levelForAgent} from "./aci.js?v=0157";
+import {createChatFileDialog} from "./chat-file-dialog.js?v=0157";
+import {lazyViewer} from "./document-viewer-core.js?v=0157";
+import {editableTextName,markdownFilename,convertedMarkdown} from "./text-piece-document.js?v=0157";
+import {beginInteraction as beginFileInteraction,finishInteraction as finishFileInteraction} from "./foreground-performance.js?v=0157";
+import {scrollY,scrollTo,scrollBy,scrollHeight,viewportHeight,viewportTop,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0157";
+import {readAgentPdf} from "./agent-pdf-read.js?v=0157";
+import {agentError,safeAgentCode} from "./agent-channel.js?v=0157";
+import {autonomyPolicy,readAutonomy,saveAutonomy,resourceLimits,readResourceScale,saveResourceScale} from "./agent-autonomy.js?v=0157";
+import {aiFailureLabel} from "./agent-diagnostics.js?v=0157";
+import {createChatAgentAPI} from "./chat-agent-tools.js?v=0157";
+import {readRateKBps,frameSlice,effectiveRenderLevel,observeFrame,beginInteraction,finishInteraction} from "./foreground-performance.js?v=0157";
+import {WorkspaceImageCache} from "./workspace-image-cache.js?v=0157";
+import {performanceController} from "./performance-controller.js?v=0157";
+import {perf} from "./performance-monitor.js?v=0157";
+import {createTextViewer} from "./text-viewer.js?v=0157";
+import {isTextFile} from "./text-index.js?v=0157";
+import {createMarkdownViewer,isMarkdown,canReadText} from "./markdown-viewer.js?v=0157";
+import {createPdfViewer,isPdf,paletteMatrix,paletteRGB} from "./pdf-viewer.js?v=0157";
+import {transferEntries} from "./workspace-transfer.js?v=0157";
+import {resizeComposer,initComposerActions,bindComposerEnter} from "./workspace-composer.js?v=0157";
+import {positionKey,readPosition,writePosition,shouldFollowLatest} from "./workspace-position.js?v=0157";
+import {decodeImage,ImageDecodeQueue,decodedImageKB,fitImageSize} from "./workspace-image.js?v=0157";
+import {HeightTree,visibleOffsets,rangeChanged,planReads,usePsFlowLayout} from "./workspace-height.js?v=0157";
+import {readIndex,markDirty,commitDelta,compareEntries} from "./workspace-index.js?v=0157";
+import {CORE} from "./linkcore.js?v=0157";
+import {sameValue} from "./sync-conflicts.js?v=0157";
+import {readWorkspaceAttachment} from "./workspace-attachment-read.js?v=0157";
+import {workspaceDirectory,childRepositoryScope,listRepositories,repositoryStorageIdentity,repositoryPhysicalContainer} from "./repositories.js?v=0157";
+import {isMessageRole,messageRole,messageRoles} from "./message-role.js?v=0157";
 // Resolve new module URLs from the generated central release identity.
 const viewerTag=CORE.version.replaceAll(".","");
 const [{createPptViewer,isPptx},{createDocumentColorSwitch},{createPsLogViewer,isPsLogRecord}]=await Promise.all([
@@ -355,7 +356,7 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
   notice.textContent=t("ws_downloadChatPreparing");
   try{
    if(!dir||!files||!indexWritable)throw Error("incomplete_chat");
-   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0156");
+   const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0157");
    if(!valid())return;
    const exportRows=rows.filter(r=>!isPsLogRecord(r)).sort(compareEntries);
    const attachmentCount=exportRows.filter(row=>row.kind===K.file).length;
@@ -453,8 +454,8 @@ export function initWorkspace({t,record,aiConfig,installBoard,mapCommand,mapAvai
  function evictImage(id){imageCache.remove(id)}
  function removed(r){removedIds.add(r.id);changes.set(r.id,null);evictImage(r.id)}
  function batchResult(ok,failed){return tr("batchResult").replace("{ok}",ok).replace("{failed}",failed)}
- async function confirmBatch(){if(busy||mirrorPush||packChoosing||!batchIds.size||localWorkspace&&!localWorkspace.writable)return;const chosen=rows.filter(r=>batchIds.has(r.id)).sort(compareEntries),prior=capturePosition();if(!chosen.length){batchIds.clear();render();return}if(prior)prior.followLatest=false;if(batchMode==="delete"){if(!window.confirm(tr("deleteConfirm")+" ("+chosen.length+")"))return;const chain=beginInteraction(record,C.batch.events.delete),token=generation;batchMode="";batchIds.clear();let completed=false;try{const outcome=await run("delete",async()=>{let ok=0,failed=0;for(const r of chosen){try{if(localWorkspace)await localWorkspace.remove(r);else await dir.removeEntry(r.id+".json");removed(r);ok++;if(!localWorkspace&&r.kind===K.file)try{await files.removeEntry(r.id)}catch{record("error","workspace_batch_cleanup")}}catch{failed++}}completed=!failed;record("storage",C.batch.events.delete,{chainId:chain.chainId,ok:completed,count:chosen.length,succeeded:ok,failed,durationMs:Math.round(performance.now()-chain.start)});return batchResult(ok,failed)},prior);completed=completed&&outcome.ok}finally{finishInteraction(record,chain,completed?"complete":"error");observeFrame(record,chain,()=>generation===token&&!!repo)}return}
- if(!canEnterChildren())return;const token=generation;let scope;packChoosing=true;batchApply.disabled=true;try{scope=await childRepositoryScope(workspaceRoot,positionOwner,repo.id);const destinations=await listRepositories(scope,positionOwner,false);if(token!==generation||batchMode!=="pack")return;openPackSheet(scope,destinations,chosen,prior,token)}catch{notice.textContent=t("failed");record("error","workspace_pack_destinations")}finally{packChoosing=false;paintBatch()}}
+ async function confirmBatch(){if(busy||mirrorPush||packChoosing||!batchIds.size||localWorkspace&&!localWorkspace.writable)return;const chosen=rows.filter(r=>batchIds.has(r.id)).sort(compareEntries),prior=capturePosition();if(!chosen.length){batchIds.clear();render();return}if(prior)prior.followLatest=false;if(batchMode==="delete"){if(!window.confirm(tr("deleteConfirm")+" ("+chosen.length+")"))return;const chain=beginInteraction(record,C.batch.events.delete),token=generation;batchMode="";batchIds.clear();let completed=false;const progress=createFrozenProgress(t,{title:"manageDelete"});try{const outcome=await run("delete",async()=>{let ok=0,failed=0;progress.update({stage:"manageDelete",done:0,total:chosen.length});for(const r of chosen){try{if(localWorkspace)await localWorkspace.remove(r);else await dir.removeEntry(r.id+".json");removed(r);ok++;if(!localWorkspace&&r.kind===K.file)try{await files.removeEntry(r.id)}catch{record("error","workspace_batch_cleanup")}}catch{failed++}progress.update({stage:"manageDelete",done:ok+failed,total:chosen.length})}progress.update({stage:"operationIndex"});completed=!failed;record("storage",C.batch.events.delete,{chainId:chain.chainId,ok:completed,count:chosen.length,succeeded:ok,failed,durationMs:Math.round(performance.now()-chain.start)});return batchResult(ok,failed)},prior);completed=completed&&outcome.ok}finally{progress.close();finishInteraction(record,chain,completed?"complete":"error");observeFrame(record,chain,()=>generation===token&&!!repo)}return}
+ if(!canEnterChildren())return;const token=generation;let scope;packChoosing=true;batchApply.disabled=true;const progress=createFrozenProgress(t,{title:"moveProgress"});try{scope=await childRepositoryScope(workspaceRoot,positionOwner,repo.id);const destinations=await listRepositories(scope,positionOwner,false);if(token!==generation||batchMode!=="pack")return;progress.close();openPackSheet(scope,destinations,chosen,prior,token)}catch{notice.textContent=t("failed");record("error","workspace_pack_destinations")}finally{progress.close();packChoosing=false;paintBatch()}}
  function showPackProgress(existing,target,total){const d=existing||el("dialog","wsPackSheet");d.classList.add("wsPackProgress");const heading=el("h2","",tr("packProgress")),dest=el("div","wsPackProgressTarget",target),numbers=el("div","wsPackProgressNumbers"),percent=el("span","wsPackProgressPercent","0%"),count=el("span","","0 / "+total),bar=el("progress","wsPackProgressBar"),phase=el("div","",tr("packPreparing")),file=el("div","wsPackProgressFile"),lock=el("p","wsPackProgressLock",tr("packLocked")),finish=button("packFinish",tr("packFinish"),()=>d.close());let done=false,shown=0;bar.max=C.batch.progressComplete;bar.value=0;bar.setAttribute("aria-label",tr("packProgress"));phase.setAttribute("role","status");finish.disabled=true;numbers.append(percent,count);d.replaceChildren(heading,dest,numbers,bar,phase,file,lock,finish);d.addEventListener("cancel",e=>{if(!done)e.preventDefault()});if(!existing){d.style.setProperty("--ws-sheet-ratio",C.packSheet.maxViewportRatio);d.style.setProperty("--ws-sheet-ms",C.packSheet.animationMs+"ms");d.addEventListener("close",()=>d.remove(),{once:true});document.body.append(d);d.showModal()}function paint(p){shown=Math.max(shown,p);bar.value=shown;percent.textContent=shown+"%"}return {update(p){paint(p.percent);count.textContent=p.processed+" / "+total;phase.textContent=tr(p.phase);file.textContent=p.name},finish(result,outcome){done=true;finish.disabled=false;const complete=!!result&&outcome?.ok&&(localWorkspace||outcome.indexUpdated)&&result.indexUpdated;const failed=result?result.failed.length+result.cleanup.length:total;heading.textContent=complete&&!failed?tr("packDone"):tr("packPartial");if(complete)paint(C.batch.progressComplete);count.textContent=(result?result.moved.length:0)+" / "+total;phase.textContent=batchResult(result?.moved.length||0,failed);file.textContent=complete?"":tr("packIndexFailed");lock.hidden=true;record("ui","workspace_pack_progress_complete",{ok:complete&&!failed})}}}
  function openPackSheet(scope,destinations,chosen,prior,token){const sheet=el("dialog","wsPackSheet"),grip=el("div","wsPackGrip"),head=el("div","wsPackHead"),title=el("strong","",tr("packDestination")),cancel=button("cancel","×",()=>sheet.close()),create=button("packNew",tr("packNew"),()=>choose("new")),scroll=el("div","wsPackList"),move=button("packMove",tr("packMove")+" ("+chosen.length+")",async()=>{if(!target||busy||mirrorPush||token!==generation)return;const picked=target;move.disabled=true;let id=picked,destinationName=destinations.find(r=>r.id===id)?.name||"";if(picked==="new"){if(localWorkspace)return;sheet.close();const r=await onPackCreate?.(scope,repo.name+" /");if(!r||token!==generation)return;id=r.id;destinationName=r.name}if(token!==generation||!canEnterChildren())return;const progress=showPackProgress(picked==="new"?null:sheet,repo.name+" / "+destinationName,chosen.length);batchMode="";batchIds.clear();let result;const outcome=await run("pack",async()=>{if(localWorkspace){const destination=await repositoryPhysicalContainer(scope,positionOwner,id);if(!destination)throw Error("invalid_workspace_path");result={moved:[],failed:[],cleanup:[],indexUpdated:true};for(const r of chosen){try{await localWorkspace.move(r,destination);removed(r);result.moved.push(r)}catch{result.failed.push(r)}const processed=result.moved.length+result.failed.length;progress.update({percent:Math.round(processed/chosen.length*C.batch.progressComplete),processed,phase:"packPreparing",name:""})}}else{const destination=await workspaceDirectory(scope,positionOwner,id);result=await transferEntries({source:baseDir,sourceEntries:dir,sourceFiles:files,destination,rows:chosen,onRemoved:removed,onProgress:progress.update})}record("storage","workspace_batch_pack",{ok:!result.failed.length&&!result.cleanup.length&&result.indexUpdated,count:chosen.length,succeeded:result.moved.length,failed:result.failed.length+result.cleanup.length});return batchResult(result.moved.length,result.failed.length+result.cleanup.length)},prior);progress.finish(result,outcome)});cancel.className="wsBatchClose";sheet.style.setProperty("--ws-batch-button",C.batch.actionButtonSizePx+"px");
  let target="",startY=null;const choices=[];function choose(id){target=id;for(const [key,b] of choices)b.setAttribute("aria-pressed",String(key===id));move.disabled=false}create.hidden=!!localWorkspace;if(!localWorkspace)choices.push(["new",create]);for(const r of destinations){const b=button("packExisting",r.name,()=>choose(r.id));choices.push([r.id,b]);scroll.append(b)}move.disabled=true;head.append(title,cancel);sheet.append(grip,head,create,el("p","",tr("packExisting")),scroll,move);sheet.style.setProperty("--ws-sheet-ratio",C.packSheet.maxViewportRatio);sheet.style.setProperty("--ws-sheet-ms",C.packSheet.animationMs+"ms");grip.onpointerdown=e=>{startY=e.clientY;grip.setPointerCapture(e.pointerId)};grip.onpointerup=e=>{if(!sheet.classList.contains("wsPackProgress")&&startY!==null&&e.clientY-startY>=C.packSheet.dismissDragPx)sheet.close();startY=null};grip.onpointercancel=()=>startY=null;sheet.addEventListener("click",e=>{if(e.target===sheet&&!sheet.classList.contains("wsPackProgress")){const b=sheet.getBoundingClientRect();if(e.clientY<b.top||e.clientX<b.left||e.clientX>b.right)sheet.close()}});sheet.addEventListener("close",()=>sheet.remove(),{once:true});document.body.append(sheet);sheet.showModal();record("ui","workspace_pack_sheet")}

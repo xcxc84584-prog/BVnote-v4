@@ -29,3 +29,21 @@ export function createRepositoryMoveDialog(t){
   }catch(e){state=e.message==="cloudManualRestricted"?"blocked":e.message==="moveRollbackFailed"?"rollbackFailed":controller.signal.aborted&&e.name==="AbortError"?"cancelled":"error"}finally{controller=null;paint()}}});
  }};
 }
+
+// Shared status-only modal: same palette, sizing and progress styles as the
+// repository move dialog. Unknown work remains indeterminate, never fake %.
+export function createFrozenProgress(t,{title,stage="storageVerifying"}={}){
+ const el=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
+ const dialog=el("dialog","repoFrozenProgress"),head=el("h2"),body=el("div","repoRelocateBody"),label=el("p"),bar=el("progress"),stats=el("div","repoRelocateStats"),count=el("span"),percent=el("strong"),hint=el("small");
+ const id="repo-operation-"+crypto.randomUUID();head.id=id;dialog.setAttribute("aria-labelledby",id);bar.setAttribute("aria-labelledby",id);label.setAttribute("role","status");
+ stats.append(count,percent);body.append(label,bar,stats,hint);dialog.append(head,body);
+ let state={stage},closed=false;
+ const paint=()=>{head.textContent=t(title);label.textContent=t(state.stage||"storageVerifying");hint.textContent=t("operationLocked");
+  if(Number.isFinite(state.total)&&state.total>0&&Number.isFinite(state.done)){
+   const done=Math.min(state.total,Math.max(0,state.done));bar.max=state.total;bar.value=done;count.textContent=done+" / "+state.total;percent.textContent=Math.floor(done/state.total*100)+"%";
+  }else{bar.removeAttribute("value");count.textContent=Number.isFinite(state.done)?String(state.done):"";percent.textContent="—"}
+ };
+ const update=value=>{if(closed)return;state=value;paint()};
+ dialog.addEventListener("cancel",e=>e.preventDefault());document.addEventListener("localechange",paint);paint();document.body.append(dialog);dialog.showModal();
+ return {update,close(){if(closed)return;closed=true;document.removeEventListener("localechange",paint);if(dialog.open)dialog.close();dialog.remove()}};
+}
