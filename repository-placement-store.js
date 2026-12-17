@@ -3,7 +3,7 @@
  * interrupted writes. No legacy repository directories are changed.
  */
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
-import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0155";
 import {structuralLock} from "./task-scheduler.js?v=0155";
 const HEAD=".cluster-note-placement-head.json";
 const SLOT=n=>".cluster-note-placement-"+n+".json";
