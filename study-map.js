@@ -340,12 +340,13 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   input.addEventListener("change",()=>{selectedFile();progress.reset()});
   document.addEventListener("localechange",selectedFile);d.addEventListener("close",()=>document.removeEventListener("localechange",selectedFile),{once:true});
   cancel.type="button";submit.type="submit";submit.disabled=true;foot.append(cancel,submit);picker.append(choose,filename,input);form.append(hint,picker,progress.panel,foot);d.append(form);
-  cancel.onclick=()=>{if(!d.dataset.pending)d.close()};
+  let cancelRequested=false;
+   cancel.onclick=()=>{if(d.dataset.pending){cancelRequested=true;cancel.disabled=true;return}d.close()};
   form.onsubmit=async e=>{
    e.preventDefault();const file=input.files?.[0];if(!file||busy||!active()||d.dataset.pending||submit.hidden)return;
-   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=choose.disabled=submit.disabled=cancel.disabled=true;
+   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=choose.disabled=submit.disabled=true;cancel.disabled=false;cancelRequested=false;
    hint.hidden=picker.hidden=submit.hidden=true;localize(cancel,"close");progress.start();
-   const valid=()=>active()&&!disposed&&d.open;let ok=false;
+   const valid=()=>active()&&!disposed&&d.open&&!cancelRequested;let ok=false;
    const chain=beginInteraction(record,"learning.map.archive.import");
    try{
     const result=await store.importArchive(file,{valid,progress:(done,total)=>{if(valid())progress.update(done,total)}});
@@ -359,15 +360,15 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   if(!toolEnabled("studyMapExport"))return;
   if(typeof store.exportArchive!=="function"){notice("studyMapUpdateRequired");return}
   const {d}=modal("studyMapExport"),progress=archiveProgress(d),foot=element("div","studyArchiveFooter"),downloadLink=localize(element("a","studyArchiveDownload"),"studyMapDownloadZip"),done=localize(element("button"),"close");
-  d.classList.add("studyArchiveDialog");downloadLink.hidden=true;done.disabled=true;done.onclick=()=>d.close();foot.append(done,downloadLink);d.append(progress.panel,foot);progress.start();d.dataset.pending="true";d.showModal();
-  refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
+  d.classList.add("studyArchiveDialog");downloadLink.hidden=true;done.disabled=false;let exportCancelled=false;done.onclick=()=>{if(d.dataset.pending){exportCancelled=true;done.disabled=true;return}d.close()};foot.append(done,downloadLink);d.append(progress.panel,foot);progress.start();d.dataset.pending="true";d.showModal();
+  refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open&&!exportCancelled;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
   try{
    const zip=await store.exportArchive({valid,progress:(n,total)=>{if(valid())progress.update(n,total)}});
    if(!valid())return;
    const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip);downloadLink.href=url;downloadLink.download=downloadFilename(title+"-map.zip");downloadLink.hidden=false;d.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs),{once:true});downloadLink.click();
    ok=true;progress.complete("studyMapExportReady");
   }catch(e){if(valid())progress.fail(archiveError(e))}
-  finally{busy=false;delete d.dataset.pending;done.disabled=false;if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+  finally{busy=false;delete d.dataset.pending;done.disabled=false;if(exportCancelled&&d.open)d.close();if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
  }
  function fileRow(ref){const row=element("div","studyAttachmentPreview"),info=element("span","wsFileInfo"),name=element("span","wsFileName"),size=element("small","studyAttachmentSize");name.textContent=ref.name;name.title=ref.name;size.textContent=sizeLabel(ref.size);info.append(name,size);row.append(fileIcon(ref.name),info);return row}
  async function readFile(n,ref,parentChainId){const started=performance.now(),chain=beginInteraction(record,C.attachmentEvents.read);let ok=false;try{const file=await store.readAttachment(n.id,ref.id);ok=true;return file}finally{const durationMs=performance.now()-started;trace(C.attachmentEvents.read,{chainId:chain.chainId,parentChainId,nodeId:n.id,bytes:ref.size,ok,durationMs});finishInteraction(record,chain,ok?"complete":"error")}}
