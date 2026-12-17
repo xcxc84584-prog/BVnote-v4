@@ -81,6 +81,23 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
   if(latest.manifest.schema!==cfg.schema||latest.manifest.repositoryType==="Map")throw Error("repoInvalid");
  });
 }
+// Read-only logical explorer: stable IDs and logical parent are independent
+// of physical ancestry. Callers must not pass this scope to legacy mutators.
+export async function readLogicalRepositoryBranch(root,owner,id,{signal}={}){
+ return structuralReadLock(async()=>{
+  if(scopes.has(root))throw Error("placement_root_scope_required");
+  await ownerCheck(root,owner);
+  signal?.throwIfAborted();
+  const index=await readPlacement(root,owner);
+  if(!index)throw Error("placement_not_initialized");
+  const {logicalRepositoryScope}=await import("./repository-placement-navigation.js?v=0155");
+  const target=await logicalRepositoryScope(root,owner,index,id);
+  signal?.throwIfAborted();
+  const rows=await listLogicalRepositories(root,owner,index,id,{signal});
+  return {id,revision:index.revision,rows,breadcrumb:target.breadcrumb,
+   directory:target.directory,manifest:target.manifest};
+ });
+}
 export const refreshBranchIndex=(owner,root)=>structuralLock(()=>clearBranchIndex(root?repositoryStorageIdentity(root,owner):owner));
 // A scoped handle exposes only its own repository directory; ownership is checked on the real root and every ancestor.
 export async function childRepositoryScope(root,owner,id){const depth=scopes.get(root)?.depth||0;if(depth&&!cfg.allowNestedSubRepositories)throw Error('repoInvalid');const {dir,m}=await ownRepository(root,owner,id);const scope={getDirectoryHandle:(name,options)=>{if(name!==cfg.directory)throw Error('repoInvalid');return dir.getDirectoryHandle(name,options)},queryPermission:options=>dir.queryPermission?dir.queryPermission(options):Promise.resolve('granted'),requestPermission:options=>dir.requestPermission?dir.requestPermission(options):Promise.resolve('granted')};scopes.set(scope,{root,owner,id,depth:depth+1,dir,manifest:m});return scope}
@@ -322,6 +339,8 @@ export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,on
  return structuralLock(async()=>{
   const check=()=>signal?.throwIfAborted(),publish=(phase,done,total,name="",detail)=>{try{onProgress({phase,done,total,name,detail})}catch{}};
   check();await ownerCheck(root,owner);
+  // Never let the legacy physical relocation desynchronize an active logical index.
+  if(await readPlacement(repositoryRoot(root),owner))throw Error("placement_physical_move_disabled");
   const disk=repositoryRoot(root);await recoverMoveUnlocked(disk,owner);
   const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root);
   if(revision!==undefined){const expected=await directoryIds(identity,path,revision);if(!expected.includes(parentId)||ids.some(id=>!expected.includes(id)))throw Error("manageOrderChanged")}
