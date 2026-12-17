@@ -1,10 +1,10 @@
-import {CORE} from "./linkcore.js?v=0150";
-import {limits as C,isAttachment,attachmentFiles} from "./study-model.js?v=0150";
-import {makeZip,zipBlobEntry} from "./agent-artifacts.js?v=0150";
-import {readStoredZip} from "./workspace-chat-zip.js?v=0150";
-import {messageRole,messageRoles,isMessageRole} from "./message-role.js?v=0150";
-import {readIndex} from "./workspace-index.js?v=0150";
-import {writeStorageFile} from "./storage-json.js?v=0150";
+import {CORE} from "./linkcore.js?v=0151";
+import {limits as C,isAttachment,attachmentFiles} from "./study-model.js?v=0151";
+import {makeZip,zipBlobEntry} from "./agent-artifacts.js?v=0151";
+import {readStoredZip} from "./workspace-chat-zip.js?v=0151";
+import {messageRole,messageRoles,isMessageRole} from "./message-role.js?v=0151";
+import {readIndex} from "./workspace-index.js?v=0151";
+import {writeStorageFile} from "./storage-json.js?v=0151";
 const R=CORE.repositories,W=CORE.workspace,B=CORE.storage.backup;
 export const mapZipLimits=Object.freeze({maxBytes:B.maxBytes,maxEntries:B.maxEntries,maxFileBytes:B.maxFileBytes,maxManifestBytes:16*1024*1024,maxNodes:1000,maxCoordinate:1e8});
 const L=mapZipLimits,invalid=()=>{throw Error("invalid_map_zip")},limit=()=>{throw Error("archive_limit")};
