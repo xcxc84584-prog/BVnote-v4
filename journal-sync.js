@@ -1,9 +1,9 @@
-import {PerformanceQueue} from "./performance-queue.js?v=0151";
-import {perf} from "./performance-monitor.js?v=0151";
-import {CORE} from "./linkcore.js?v=0151";
-import {encodeStudyEvent,encodeAgentJournalEvent,encodeStorageJournalEvent,encodeAutonomyEvent,encodeBackupJournalEvent} from "./agent-journal-event.js?v=0151";
-import {acceptedIds} from "./journal-ack.js?v=0151";
-import {pendingEvents,acknowledgeEvents} from "./journal.js?v=0151";
+import {PerformanceQueue} from "./performance-queue.js?v=0152";
+import {perf} from "./performance-monitor.js?v=0152";
+import {CORE} from "./linkcore.js?v=0152";
+import {encodeStudyEvent,encodeAgentJournalEvent,encodeStorageJournalEvent,encodeAutonomyEvent,encodeBackupJournalEvent} from "./agent-journal-event.js?v=0152";
+import {acceptedIds} from "./journal-ack.js?v=0152";
+import {pendingEvents,acknowledgeEvents} from "./journal.js?v=0152";
 const P=CORE.performance;
 const legacyKey=CORE.agentStorage.legacyLoginKey,api=CORE.apiOrigin;let sessionProvider=()=>null,invalidator=()=>{};export function configureRemoteSession(provider,invalidate){sessionProvider=provider;invalidator=invalidate}
 let session=null,owner=null,timer=null,pending=null,epoch=0,clearing=false,logAbort=null;
@@ -14,8 +14,8 @@ export function setRemoteEnabled(sub,enabled){if(enabled)localStorage.removeItem
 export function remoteConnected(sub){return session?.sub===sub&&!!sessionProvider(sub)}
 let retryAt=0;let perfTimer=null,perfSubmitTimer=null,perfPending=null,perfRetryAt=0,perfAbort=null;
 const perfQueue=new PerformanceQueue();
-function samplePerf(){if(clearing||!owner||!remoteEnabled(owner)||document.visibilityState!=="visible")return;const r=perf.snapshot();if(Object.keys(r.metrics).length)perfQueue.push({...r,id:crypto.randomUUID()})}
-async function flushPerf(){if(perfPending||clearing||!owner||!remoteEnabled(owner)||!remoteConnected(owner)||Date.now()<perfRetryAt)return;const batch=perfQueue.batch();if(!batch.length)return;const generation=epoch,credential=sessionProvider(owner)?.token;const controller=new AbortController();perfAbort=controller;perfPending=(async()=>{try{const r=await request("/user/performance","POST",{reports:batch},credential,controller.signal);if(epoch===generation){perfQueue.accept(r.accepted);perfRetryAt=0}}catch(e){if(epoch===generation){perfRetryAt=Date.now()+P.retryMs;console.warn("PERF upload failed",e?.name||"Error")}}})();try{await perfPending}finally{perfPending=null;if(perfAbort===controller)perfAbort=null}}
+function samplePerf(){if(clearing||!owner||owner.startsWith("visitor:")||!remoteEnabled(owner)||document.visibilityState!=="visible")return;const r=perf.snapshot();if(Object.keys(r.metrics).length)perfQueue.push({...r,id:crypto.randomUUID()})}
+async function flushPerf(){if(perfPending||clearing||!owner||owner.startsWith("visitor:")||!remoteEnabled(owner)||!remoteConnected(owner)||Date.now()<perfRetryAt)return;const batch=perfQueue.batch();if(!batch.length)return;const generation=epoch,credential=sessionProvider(owner)?.token;const controller=new AbortController();perfAbort=controller;perfPending=(async()=>{try{const r=await request("/user/performance","POST",{reports:batch},credential,controller.signal);if(epoch===generation){perfQueue.accept(r.accepted);perfRetryAt=0}}catch(e){if(epoch===generation){perfRetryAt=Date.now()+P.retryMs;console.warn("PERF upload failed",e?.name||"Error")}}})();try{await perfPending}finally{perfPending=null;if(perfAbort===controller)perfAbort=null}}
 
 async function request(path,method,data,credential,signal){const r=await fetch(api+path,{method,signal,headers:{"Content-Type":"application/json",...(credential?{Authorization:"Bearer "+credential}:{})},...(data?{body:JSON.stringify(data)}:{})});if(!r.ok){if(r.status===401&&credential)invalidator(credential);throw Error("remote_"+r.status)}return r.json()}
 export async function connectRemote(sub,credential){if(!remoteEnabled(sub))return;const generation=++epoch;session=null;let since=Date.now();try{const old=Number(localStorage.getItem(consentKey(sub)));if(old>0&&old<=since)since=old;localStorage.setItem(consentKey(sub),String(since))}catch{}try{const v=await credential;if(epoch!==generation||v?.sub!==sub||!remoteEnabled(sub))return;session={sub,since};void flush()}catch{}}

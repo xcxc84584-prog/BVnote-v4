@@ -1,6 +1,7 @@
 // Shared menu contract for fullscreen and the workspace dock. Data mutations
 // remain in study-map / study-store, never in this navigation model.
 export const nodeType=n=>!n?null:n.kind==="attachment"?"attachment":n.parent?"chat":"root";
+export const multiPages=new Set(["multi","multiActions","multiMove"]);
 export const selectionPages=new Set(["pick","single","node","create","manage","structure","nodeFiles","multi","multiActions","multiMove"]);
 export function mapTools(page,type){
  switch(page){

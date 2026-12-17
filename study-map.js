@@ -1,11 +1,12 @@
-import {downloadFilename} from "./download-filename.js?v=0151";
-import {CORE} from "./linkcore.js?v=0151";
-import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0151";
-import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0151";
-import {selectDescendants} from "./study-selection.js?v=0151";
-import {fileIcon} from "./workspace.js?v=0151";
-import {editableTextName} from "./text-piece-document.js?v=0151";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0151";
+import {perf} from "./performance-monitor.js?v=0152";
+import {downloadFilename} from "./download-filename.js?v=0152";
+import {CORE} from "./linkcore.js?v=0152";
+import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0152";
+import {mapTools,nodeType,selectionPages,multiPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0152";
+import {selectDescendants} from "./study-selection.js?v=0152";
+import {fileIcon} from "./workspace.js?v=0152";
+import {editableTextName} from "./text-piece-document.js?v=0152";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0152";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -97,16 +98,19 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  const localize=(el,key)=>{if(Object.hasOwn(words,key)){delete el.dataset.t;el.dataset.studyT=key}else{delete el.dataset.studyT;el.dataset.t=key}el.textContent=t(key);return el};
  function draw(){
   frame=0;if(disposed||host.hidden||!w||!h)return;
+  const drawStarted=performance.now();
   const {nodes,links}=preview?.graph||store.graph;
   const index=new Map(),visible=new Set(),s=v.s;
   layer.style.transform="translate("+v.x+"px,"+v.y+"px) scale("+s+")";
   ctx.clearRect(0,0,w,h);ctx.strokeStyle=ink;ctx.lineWidth=1.5;
   board.classList.toggle("grid",v.grid);
-  if(menuNode&&!store.graph.nodes.some(n=>n.id===menuNode)){menuNode=null;toolbarPage="pick";armed=null;}
+  if(menuNode&&!byId(menuNode))setToolbar("main",null,"removed");
+  for(const id of multiSelected)if(!byId(id))multiSelected.delete(id);
   paintTools();
-  scale.textContent=percent();
+  const zoomLabel=percent();if(scale.textContent!==zoomLabel)scale.textContent=zoomLabel;
   const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
-   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+   const infoLabel=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+  if(info.textContent!==infoLabel)info.textContent=infoLabel;
   for(const n of nodes){
    const pos=movePreview?.positions?.get(n.id)||(movePreview?.id===n.id?movePreview:n);
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
@@ -130,7 +134,10 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    }
    const pressed=String(menuNode===n.id||multiSelected.has(n.id));if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
    const pending=preview?.pendingId===n.id||preview?.removedId===n.id;
-   b.classList.toggle("studyNodePending",pending);b.classList.toggle("studyNodeCreating",pending&&!!preview.creating);b.disabled=pending;
+   if(b.disabled!==pending)b.disabled=pending;
+   const creating=pending&&!!preview?.creating;
+   if(b.classList.contains("studyNodePending")!==pending)b.classList.toggle("studyNodePending",pending);
+   if(b.classList.contains("studyNodeCreating")!==creating)b.classList.toggle("studyNodeCreating",creating);
    const name=byId(n.id).name,signature=n.kind==="attachment"?JSON.stringify([name,n.size,n.files?.length??1,n.files?.[0]?.name,document.documentElement.lang]):name;
    if(b.nodeSignature!==signature){b.nodeSignature=signature;
     b.title=name;
@@ -153,13 +160,14 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   }
   ctx.setLineDash([]);ctx.beginPath();for(const n of nodes)if(n.parent)line(n.parent,n.id);ctx.stroke();
   ctx.setLineDash([5,5]);ctx.beginPath();for(const [a,b] of links)line(a,b);ctx.stroke();
+  perf.observe("mapRenderMs",performance.now()-drawStarted);
   if(gesture){
    const now=performance.now();
    if(gesture.last&&gesture.samples.length<C.samples)gesture.samples.push(now-gesture.last);
    gesture.last=now;
   }
  }
- function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+ function queue(){if(!disposed&&!host.hidden&&!frame)frame=requestAnimationFrame(draw)}
  function center(fit){
   if(!w||!h)return;
   const {nodes}=preview?.graph||store.graph;
@@ -184,7 +192,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   // A stored desktop camera is not valid for the narrow sidebar. Fit exactly
   // once when entering a new presentation, after its actual bounds exist.
   if(changed||first&&(dock||!restored)){const began=performance.now();center(true);trace("learning.map.initial_fit",{dock,width:Math.round(w),height:Math.round(h),durationMs:performance.now()-began})}
-  const d=Math.min(devicePixelRatio,2);
+  const d=Math.min(devicePixelRatio,CORE.performance.foreground.mapCanvasDprMax);
   if(canvas.width!==Math.floor(w*d)||canvas.height!==Math.floor(h*d)){
    canvas.width=w*d;canvas.height=h*d;
    canvas.style.width=w+"px";canvas.style.height=h+"px";
@@ -194,17 +202,26 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  }
  let unlockTimer,refreshId=0,menuNode=null,toolbarPage="main",readyAt=0,toolSignature="";
  const multiSelected=new Set();
- const close=()=>{multiSelected.clear();clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
- function setToolbar(page,id=menuNode){
-  if(id!==menuNode){clearTimeout(unlockTimer);readyAt=0}
-  toolbarPage=page;menuNode=id;armed=null;paintTools();queue();
+ const close=()=>setToolbar("main",null,"exit");
+ function selectionTrace(from,before,reason,started){
+  if(from===toolbarPage&&before===multiSelected.size)return;
+  trace("learning.selection.transition",{from,to:toolbarPage,reason,selectionCountBefore:before,selectionCountAfter:multiSelected.size,durationMs:performance.now()-started});
+ }
+ function setToolbar(page,id=menuNode,reason="menu"){
+  const from=toolbarPage,before=multiSelected.size,started=performance.now();
+  if(!multiPages.has(page)||!multiPages.has(from))multiSelected.clear();
+  if(multiPages.has(page))id=null;
+  if(id!==menuNode||page==="main"){clearTimeout(unlockTimer);readyAt=0}
+  toolbarPage=page;menuNode=id;armed=null;
+  if(!disposed){paintTools();queue()}
+  selectionTrace(from,before,reason,started);
  }
  function backToolbar(){const previous=toolbarBack(toolbarPage);if(!previous)return false;
   setToolbar(previous,previous==="main"||previous==="pick"?null:menuNode);return true;
  }
  function chooseNode(id){
   if(busy||verifying||!active()||!store.graph.nodes.some(n=>n.id===id))return;
-  clearTimeout(unlockTimer);toolbarPage="node";menuNode=id;armed=null;
+  setToolbar("node",id,"single");clearTimeout(unlockTimer);
   readyAt=performance.now()+CORE.workspace.contextActivationDelayMs;
   paintTools();queue();
   function unlock(){const remaining=readyAt-performance.now();if(remaining>0){unlockTimer=setTimeout(unlock,Math.ceil(remaining));return}paintTools()}
@@ -255,6 +272,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  function select(id,actions=false){
   if(busy||verifying||!active())return;
   const n=store.graph.nodes.find(n=>n.id===id),row=byId(id);if(!n||!row)return;
+  if(actions){chooseNode(id);return}
   if(armed?.link){
    const a=armed.link;setToolbar("structure");
    if(a!==id)void change("link",g=>{
@@ -263,8 +281,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    });
    return;
   }
-  if(actions){chooseNode(id);return}
-   if(["multi","multiActions","multiMove"].includes(toolbarPage)){if(multiSelected.has(id))multiSelected.delete(id);else multiSelected.add(id);paintTools();queue();return}
+   if(multiPages.has(toolbarPage)){const before=multiSelected.size,started=performance.now();if(multiSelected.has(id))multiSelected.delete(id);else multiSelected.add(id);paintTools();queue();selectionTrace(toolbarPage,before,"toggle",started);return}
    if(selectionPages.has(toolbarPage)||toolbarPage==="move"){chooseNode(id);return}
   if(isAttachment(n)){attachmentDirectory(n);return}
   trace("learning.chat.open",{nodeId:id});chat(row,chainId);
@@ -560,7 +577,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
     try{
      if(refs.length===1){const file=await readFile(n,refs[0],chain.chainId);if(!valid())throw Error("archive_cancelled");deliver(file,refs[0].name)}
      else{
-      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0151");
+      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0152");
       if(bytes>classicZipLimits.maxBytes||refs.length>classicZipLimits.maxEntries)throw Error("artifact_size_limit");
       const entries=[],used=new Set();
       for(const ref of refs){if(!valid())throw Error("archive_cancelled");let name;try{name=safeFilename(ref.name)}catch{name="attachment-"+ref.id.slice(4)}
@@ -702,6 +719,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    save();const a=g.samples.sort((x,y)=>x-y),ms=a.reduce((x,y)=>x+y,0);
    trace("learning.map.gesture.end",{durationMs:performance.now()-g.start,totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,frameSampleCount:a.length,fps:ms?1000*a.length/ms:undefined,frameIntervalP95Ms:a[Math.ceil(a.length*.95)-1]});
   }else if(!cancel&&g.id&&!g.node)select(g.id);
+  else if(!cancel&&!g.id&&!g.wheel&&!g.node)close();
   queue();
  }
  const point=e=>[e.clientX-rect.left,e.clientY-rect.top];
@@ -719,10 +737,10 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   if(!gesture){
    const id=busy||verifying?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&(id===armed?.move||armed?.batchMove&&multiSelected.has(id))?store.graph.nodes.find(n=>n.id===id):null;
    gesture={...begin(),id,node,batch:!!(node&&armed?.batchMove),origins:armed?.batchMove?[...multiSelected].map(id=>{const n=store.graph.nodes.find(n=>n.id===id);return [id,{x:n.x,y:n.y}]}):null,origin:node&&{x:node.x,y:node.y},first:p};
-   if(id&&!node&&!armed){
+   if(id&&!node){
     const g=gesture;
     g.hold=setTimeout(()=>{
-     if(g!==gesture||g.drag||points.size!==1)return;
+     if(g!==gesture||disposed||host.hidden||!active()||g.drag||points.size!==1||!byId(id))return;
      g.held=true;select(id,true,buttons.get(id)?.getBoundingClientRect());
     },CORE.workspace.holdMs);
    }
@@ -747,6 +765,9 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  board.onpointerup=e=>{
   if(!points.has(e.pointerId))return;
   const g=gesture;
+  if(g&&!g.held&&points.size===1&&!g.drag&&!g.node){
+   if(Math.hypot(...point(e).map((v,i)=>v-g.first[i]))>=C.tap)g.drag=true;
+  }
   if(g?.node&&!g.held&&points.size===1){
    const p=point(e);
    if(g.drag||Math.hypot(p[0]-g.first[0],p[1]-g.first[1])>=C.tap){
@@ -763,6 +784,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>finish(),C.wheelDelay);
  };
  let resizeFrame,appearance;
+ const cancelGesture=()=>finish(true);
+ window.addEventListener("blur",cancelGesture);
  const observer=new ResizeObserver(()=>{
   if(host.hidden||disposed)return;
   if(surface===inDock()&&rect&&board.clientWidth===Math.round(w)&&board.clientHeight===Math.round(h)&&Math.abs(board.getBoundingClientRect().top-rect.top)<1&&Math.abs(board.getBoundingClientRect().left-rect.left)<1)return;
@@ -801,7 +824,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    reconcileVisible(onRefreshed);
   },
   back(){if(!backToolbar()&&!busy)list()},destroy(){
-  disposed=true;document.removeEventListener("localechange",refreshLabels);for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
+  disposed=true;window.removeEventListener("blur",cancelGesture);document.removeEventListener("localechange",refreshLabels);for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
  }};
  function reconcileVisible(onRefreshed=()=>{}){
    const ticket=++refreshId;verifying=true;host.dataset.verifying="true";paintTools();queue();
