@@ -1,7 +1,7 @@
 // Provider-neutral relocation; cloud folders retain their provider IDs.
 // On local storage the complete verified destination is retained until the
 // source is removed. Rollback never deletes the only verified copy.
-import {writeStorageFile} from "./storage-json.js?v=0146";
+import {writeStorageFile} from "./storage-json.js?v=0147";
 const optional=async(base,name)=>{try{return await base.getDirectoryHandle(name)}catch(e){if(e.name!=="NotFoundError")throw e;return null}};
 async function equalFiles(a,b,check){
  if(a.size!==b.size)return false;

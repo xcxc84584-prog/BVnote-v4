@@ -101,7 +101,7 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 /* File details use the existing modal and palette; the catalog remains scrollable. */
 .studyAttachmentDetails{display:grid;gap:.35rem;margin:0;min-width:0}.studyAttachmentDetails dt{color:var(--muted);font-size:.85rem}.studyAttachmentDetails dd{margin:0 0 .4rem;overflow-wrap:anywhere;min-width:0}.studyAttachmentFile{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
 
-/* Attachment catalog: five normal actions; batch mode keeps four and header select-all. */
+/* Attachment catalog: four normal/batch actions; long-press opens the file toolbar. */
 .studyAttachmentDirectoryActions{grid-template-columns:repeat(5,minmax(0,1fr))}.studyAttachmentDirectory .dialogHead{align-items:center;flex:none}.studyAttachmentAll{flex:none;min-width:0;max-width:45%;font-size:.8rem;white-space:normal;overflow-wrap:anywhere;padding:.35em .55em}.studyAttachmentDirectoryActions .studyAttachmentActive{background:var(--hover)}.studyAttachmentDirectory .wsFileName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.studyAttachmentMenuClose{margin-top:var(--study-attachment-action-gap)}
 
 /* Same measured toolbar height for every menu level and locale. The colors
@@ -118,7 +118,59 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 .studyFileToolbar button svg{height:20px;width:20px;flex:none}
 .studyAttachmentDirectoryActions button{overflow-wrap:anywhere}
 .studyAttachmentDirectory .studyAttachmentActions[hidden]{display:none!important}
-.studyAttachmentDirectoryActions:has(>button[hidden]){grid-template-columns:repeat(4,minmax(0,1fr))}
 .studyAttachmentDialog input[type=file]:not([hidden]){max-width:100%;min-width:0;color:var(--text);font:inherit}
 .studyAttachmentDialog progress{width:100%;accent-color:var(--text)}
-@media(max-width:380px){.studyAttachmentDirectory .studyFileToolbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* A toolbar never wraps. Wide translated labels can scroll horizontally without clipping. */
+#studyMap .studyTools.wsComposerActionMenu{
+ display:flex;flex-wrap:nowrap;align-items:stretch;box-sizing:border-box;width:100%;
+ min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+ min-height:calc(var(--ws-action-icon) + var(--ws-panel-gap) + 2.4 * var(--ws-panel-label) + 2 * var(--ws-panel-padding));
+ touch-action:pan-x;overscroll-behavior-inline:contain
+}
+#studyMap .studyTools > .wsComposerActionRow{
+ flex:1 0 auto;width:auto;min-width:44px;padding:4px 3px;
+ min-height:var(--ws-panel-touch);gap:4px;box-sizing:border-box
+}
+#studyMap .studyTools > .wsComposerActionRow > span:last-child,
+#studyMap .studyTools > .studyToolHint > span{
+ display:block;white-space:nowrap;overflow:visible;word-break:normal;overflow-wrap:normal;
+ -webkit-line-clamp:unset;font-size:clamp(10px,var(--ws-panel-label),12px);line-height:1.25
+}
+#studyMap .studyTools > .studyToolHint{flex:2 0 auto;padding:0 4px;white-space:nowrap}
+#studyMap .studyTools > :is(button,div)>svg{display:block;width:20px;height:20px;max-width:20px;max-height:20px;flex:0 0 20px}
+.studyAttachmentDirectory .studyAttachmentList{
+ display:flex;flex-direction:column;align-items:stretch;flex:0 1 auto;min-height:0;
+ overflow-y:auto;overflow-x:hidden;box-sizing:border-box
+}
+.studyAttachmentDirectory .studyAttachmentList > *{flex:0 0 auto;box-sizing:border-box;min-height:max-content;max-width:100%}
+.studyAttachmentDirectory .studyAttachmentList:empty{display:none}
+.studyAttachmentDirectory .studyAttachmentFile{height:auto;min-height:max-content;max-height:none}
+.studyAttachmentDirectory .studyAttachmentPreview{
+ box-sizing:border-box;min-height:0;height:auto;max-height:none;width:100%;min-width:0
+}
+.studyAttachmentDirectory .wsFileInfo{min-width:0;overflow:hidden;flex:1 1 0}
+.studyAttachmentDirectory .wsFileName{
+ display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ word-break:normal;overflow-wrap:normal;-webkit-line-clamp:unset
+}
+.studyAttachmentDirectory .studyAttachmentSize{display:block;white-space:nowrap}
+.studyAttachmentDirectory .studyAttachmentHint{min-width:0}
+.studyAttachmentDirectory .studyFileSelectionStatus{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;flex:none}
+.studyAttachmentDirectory .studyAttachmentActions.studyAttachmentDirectoryActions{
+ display:flex;flex-wrap:nowrap;align-items:stretch;box-sizing:border-box;min-width:0;
+ max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+ touch-action:pan-x;overscroll-behavior-inline:contain;flex:none;margin-top:.25rem
+}
+.studyAttachmentDirectory .studyAttachmentDirectoryActions > button{
+ flex:1 0 auto;width:auto;min-width:44px;min-height:44px;max-height:none;
+ padding:6px 4px;box-sizing:border-box;white-space:nowrap;overflow-wrap:normal;
+ word-break:normal;font-size:clamp(11px,3vw,13px);line-height:1.25;text-align:center
+}
+.studyAttachmentDirectory .studyFileToolbar > button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px
+}
+.studyAttachmentDirectory .studyFileToolbar > button > svg{
+ display:block;width:18px;height:18px;max-width:18px;max-height:18px;flex:0 0 18px
+}
+.studyAttachmentDirectory .studyFileToolbar > button > span{display:block;white-space:nowrap;line-height:1.25}
+.studyArchiveDownload{display:block;text-align:center;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--hover);color:var(--text);overflow-wrap:anywhere}

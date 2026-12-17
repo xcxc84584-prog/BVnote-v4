@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0146";
-import {registeredStorageDescriptor,registerStorageRoot} from "./storage-provider.js?v=0146";
-import {limits} from "./study-model.js?v=0146";
-import {studyRoot} from "./study-store.js?v=0146";
+import {CORE} from "./linkcore.js?v=0147";
+import {registeredStorageDescriptor,registerStorageRoot} from "./storage-provider.js?v=0147";
+import {limits} from "./study-model.js?v=0147";
+import {studyRoot} from "./study-store.js?v=0147";
 const folder=CORE.repositories.directory;
 async function optional(dir,key){
  try{return await dir.getDirectoryHandle(key)}
