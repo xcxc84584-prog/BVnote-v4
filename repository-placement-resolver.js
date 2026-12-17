@@ -1,7 +1,7 @@
 /* Read-only resolver for stable logical repository IDs.
  * Legacy physical paths remain authoritative until explicit migration.
  */
-import {validatePlacementIndex} from "./repository-placement.js?v=0157";
+import {validatePlacementIndex} from "./repository-placement.js?v=0158";
 const ID=/^repo_[0-9a-f-]{36}$/;
 const fail=code=>{throw Error(code)};
 export function placementEntry(index,id){

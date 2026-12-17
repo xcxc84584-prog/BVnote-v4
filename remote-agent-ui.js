@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0157";
-import {REMOTE_AGENT as C} from "./remote-agent-protocol.js?v=0157";
-import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0157";
-import {perf} from "./performance-monitor.js?v=0157";
+import {CORE} from "./linkcore.js?v=0158";
+import {REMOTE_AGENT as C} from "./remote-agent-protocol.js?v=0158";
+import {beginInteraction,observeFrame,finishInteraction,readRateKBps} from "./foreground-performance.js?v=0158";
+import {perf} from "./performance-monitor.js?v=0158";
 const words={
  "zh-TW":["遠端裝置","重新整理","連線此裝置","撤銷","有效分鐘","直到取消","允許此裝置連上遠端服務？不會自動開啟 PowerShell 執行權限。","在線","離線","已撤銷","操作失敗","執行狀態","撤銷此裝置的遠端授權？","處理中","尚無裝置","憑證已到期"],
  en:["Remote devices","Refresh","Connect this device","Revoke","Valid minutes","Until revoked","Allow this device to connect remotely? This does not enable PowerShell execution.","Online","Offline","Revoked","Operation failed","Execution status","Revoke remote access for this device?","Working","No devices","Expired"],
@@ -151,6 +151,6 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   }
   if(notice||busy){const status=el("small",busy?tr(13):notice.startsWith("error")?tr(10)+(notice.includes(":")?" · "+notice.split(":")[1]:""):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
  }
- function poll(){clearTimeout(refreshTimer);refreshTimer=null;if(!container?.isConnected||!active())return;if(!busy)void run(refresh);refreshTimer=setTimeout(poll,C.recoveryHeartbeatMs)}
+ function poll(){clearTimeout(refreshTimer);refreshTimer=null;if(!container?.isConnected||!active())return;if(!busy&&document.visibilityState==="visible")void run(refresh);refreshTimer=setTimeout(poll,expanded.size?C.recoveryHeartbeatMs:CORE.storage.backup.pollMs)}
  return {render(){container=el("section",undefined,"remoteAgentPanel");paint();clearTimeout(refreshTimer);refreshTimer=setTimeout(poll,0);return container},clear(){clearTimeout(refreshTimer);refreshTimer=null;epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
 }

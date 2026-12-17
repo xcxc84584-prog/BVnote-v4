@@ -6,6 +6,14 @@ export async function accountAccess(sql,owner){
  const [r]=await sql`SELECT (to_jsonb(u)->>'member_since') IS NOT NULL AS member,(to_jsonb(u)->>'developer_since') IS NOT NULL AS developer,(to_jsonb(u)->>'blacklisted_at') IS NOT NULL AS blocked FROM cn_users u WHERE id=${owner}`;
  return {member:r?.member===true,developer:r?.developer===true,blocked:r?.blocked===true};
 }
+// Memoize only within a single request; no stale authorization across requests.
+export function requestAccountAccess(sql){
+ const reads=new Map();
+ return owner=>{
+  if(!reads.has(owner))reads.set(owner,accountAccess(sql,owner));
+  return reads.get(owner);
+ };
+}
 export async function accountLists(req,sql){
  const p=new URL(req.url),method=req.method;
  if(method==="GET"){

@@ -90,7 +90,7 @@ export const performance = Object.freeze({
   preloadRadius: 1,
   batchSize: 30,
   sampleMs: 15000,
-  submitMs: 60000,
+  submitMs: 120000,
   reportBatch: 100,
   queueMax: 1000,
   queueBytes: 1048576,

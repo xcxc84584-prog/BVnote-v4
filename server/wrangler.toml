@@ -8,7 +8,8 @@ compatibility_flags = ["enable_request_signal", "fetch_redirect_error"]
 APP_ORIGIN = "https://xcxc84584-prog.github.io"
 GOOGLE_CLIENT_ID = "578636361277-8rula6n3onslc02tjvkd1rghge6b0jli.apps.googleusercontent.com"
 [triggers]
-crons = ["*/15 * * * *"]
+# Expiry checks remain enforced by protected operations; hourly cron reclaims expired rows.
+crons = ["0 * * * *"]
 
 # Trigger initial Workers Builds deployment after Git integration (2026-12-03).
 

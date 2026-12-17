@@ -3,7 +3,7 @@ export const journal = Object.freeze({
   dbVersion: 2,
   syncBatchLimit: 4,
   retryMs: 30000,
-  submitMs: 30000,
+  submitMs: 120000,
   reportBatch: 100,
   maxAgeMs: 2592000000,
   db: "cluster-note-journal",

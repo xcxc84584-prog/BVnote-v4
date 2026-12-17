@@ -1,11 +1,11 @@
 /* Explicit migration preflight. Read-only until the caller confirms
  * that the inventory is complete and invokes initializePlacement.
  */
-import {inventoryLegacyRepositories} from "./repository-placement-inventory.js?v=0157";
-import {readPlacement,initializePlacement} from "./repository-placement-store.js?v=0157";
-import {resolvePhysicalRepository} from "./repository-placement-resolver.js?v=0157";
-import {readJsonFile} from "./storage-json.js?v=0157";
-import {CORE} from "./linkcore.js?v=0157";
+import {inventoryLegacyRepositories} from "./repository-placement-inventory.js?v=0158";
+import {readPlacement,initializePlacement} from "./repository-placement-store.js?v=0158";
+import {resolvePhysicalRepository} from "./repository-placement-resolver.js?v=0158";
+import {readJsonFile} from "./storage-json.js?v=0158";
+import {CORE} from "./linkcore.js?v=0158";
 const fail=code=>{throw Error(code)};
 export async function preflightPlacementMigration(root,owner,{signal,onProgress}={}){
  const rootManifest=await readJsonFile(await root.getFileHandle(CORE.storage.manifest));
