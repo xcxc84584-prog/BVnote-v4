@@ -16,5 +16,15 @@ test("root, chat and attachment menus contain only supported operations",()=>{
  assert.ok(!mapTools("create","attachment").includes("studyPeer"));assert.ok(!mapTools("manage","attachment").includes("studyCopy"));
  assert.ok(mapTools("node","attachment").includes("studyFileGroup"));assert.ok(!mapTools("node","chat").includes("studyFileGroup"));
  assert.ok(fileTools(true).includes("ws_edit"));assert.ok(!fileTools(false).includes("ws_edit"));
- for(const page of ["main","canvas","files","pick","node","create","manage","structure","nodeFiles","move","link"])for(const type of ["root","chat","attachment"])for(const key of mapTools(page,type))if(key.startsWith("study"))assert.ok(words[key]?.length===CORE.languages.length&&words[key].every(Boolean),key);
+ for(const page of ["main","canvas","files","pick","single","multi","multiActions","multiMove","node","create","manage","structure","nodeFiles","move","link"])for(const type of ["root","chat","attachment"])for(const key of mapTools(page,type))if(key.startsWith("study"))assert.ok(words[key]?.length===CORE.languages.length&&words[key].every(Boolean),key);
+});
+
+test("three-stage selection modes preserve toolbar back navigation",()=>{
+ assert.deepEqual(mapTools("pick"),["studyToolbarBack","studySingleSelect","studyMultiSelect"]);
+ assert.deepEqual(mapTools("single"),["studyToolbarBack","studyPickNode"]);
+ assert.deepEqual(mapTools("multi"),["studyToolbarBack","studySelectAll","studySelectDescendants","studyMultiActions"]);
+ assert.equal(toolbarBack("single"),"pick");
+ assert.equal(toolbarBack("multi"),"pick");
+ assert.equal(toolbarBack("multiActions"),"multi");
+ assert.equal(toolbarBack("multiMove"),"multiActions");
 });
