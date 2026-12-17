@@ -671,8 +671,12 @@ try{
   }
   return reports;
  });
- assert.ok(report.length>=2&&report.every(r=>r.fps>0));
  console.log("MAP",report);
+ // A resize may cancel an initial wheel gesture before two frames are rendered.
+ // Require a real positive FPS sample for BOTH graph sizes, and ensure
+ // unsampled gestures never claim a measured frame rate.
+ for(const count of [100,1000])assert.ok(report.some(r=>r.totalNodeCount===count&&r.frameSampleCount>0&&Number.isFinite(r.fps)&&r.fps>0),"missing measured FPS for "+count);
+ assert.ok(report.every(r=>r.frameSampleCount===0?r.fps===undefined:r.fps>0));
  await page.close();
  page=await browser.newPage({viewport:{width:360,height:740}});
  page.setDefaultTimeout(4500);

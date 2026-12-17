@@ -94,7 +94,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(menuNode&&!store.graph.nodes.some(n=>n.id===menuNode)){menuNode=null;toolbarPage="pick";armed=null;}
   paintTools();
   scale.textContent=percent();
-  const selectedNode=store.graph.nodes.find(n=>n.id===menuNode);
+  const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
    info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"?t("studyPickNode"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
   for(const n of nodes){
    const pos=movePreview?.id===n.id?movePreview:n;
@@ -117,7 +117,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     };
     layer.append(b);buttons.set(n.id,b);
    }
-   b.setAttribute("aria-pressed",String(menuNode===n.id));
+   const pressed=String(menuNode===n.id);if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
    const pending=preview?.pendingId===n.id||preview?.removedId===n.id;
    b.classList.toggle("studyNodePending",pending);b.classList.toggle("studyNodeCreating",pending&&!!preview.creating);b.disabled=pending;
    const name=byId(n.id).name,signature=n.kind==="attachment"?JSON.stringify([name,n.size,n.files?.length??1,n.files?.[0]?.name,document.documentElement.lang]):name;
@@ -551,11 +551,11 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   nodeAction(key);
  }
  function paintTools(){
-  const type=nodeType(store.graph.nodes.find(n=>n.id===menuNode)),keys=mapTools(toolbarPage,type);
+  const type=nodeType(menuNode?store.graph.nodes.find(n=>n.id===menuNode):null),keys=mapTools(toolbarPage,type);
   const signature=keys.join("|")+"|"+document.documentElement.lang;
-  bar.dataset.level=toolbarPage;
-  bar.setAttribute("aria-label",t(toolbarPage==="main"?"study":toolbarPage==="canvas"?"studyCanvasSettings":toolbarPage==="files"?"studyMapFiles":"studyNodeActions"));
   if(toolSignature!==signature){
+   bar.dataset.level=toolbarPage;
+   bar.setAttribute("aria-label",t(toolbarPage==="main"?"study":toolbarPage==="canvas"?"studyCanvasSettings":toolbarPage==="files"?"studyMapFiles":"studyNodeActions"));
    toolSignature=signature;bar.replaceChildren();
    bar.style.setProperty("--ws-panel-columns",String(keys.reduce((count,key)=>count+(hints.has(key)?2:1),0)));
    for(const key of keys){
@@ -571,8 +571,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     b.title=b.lastElementChild.textContent=label;
     b.setAttribute("aria-label",label);
    }
-   if(!hints.has(key))b.disabled=!toolEnabled(key);
-   if(key==="studyGrid"||key==="studyCurve")b.setAttribute("aria-pressed",String(key==="studyGrid"?v.grid:v.curve));
+   if(!hints.has(key)){const disabled=!toolEnabled(key);if(b.disabled!==disabled)b.disabled=disabled}
+   if(key==="studyGrid"||key==="studyCurve"){const pressed=String(key==="studyGrid"?v.grid:v.curve);if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed)}
   }
  }
  board.oncontextmenu=e=>{
@@ -600,7 +600,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }
   if(g.drag){
    save();const a=g.samples.sort((x,y)=>x-y),ms=a.reduce((x,y)=>x+y,0);
-   trace("learning.map.gesture.end",{durationMs:performance.now()-g.start,totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,fps:ms?1000*a.length/ms:undefined,frameIntervalP95Ms:a[Math.ceil(a.length*.95)-1]});
+   trace("learning.map.gesture.end",{durationMs:performance.now()-g.start,totalNodeCount:store.graph.nodes.length,visibleNodeCount:buttons.size,frameSampleCount:a.length,fps:ms?1000*a.length/ms:undefined,frameIntervalP95Ms:a[Math.ceil(a.length*.95)-1]});
   }else if(!cancel&&g.id&&!g.node)select(g.id);
   queue();
  }
