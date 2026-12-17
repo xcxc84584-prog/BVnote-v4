@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import {initializePlacement,movePlacement} from "../repository-placement-store.js";
 import test from "node:test";import assert from "node:assert/strict";
 import {CORE} from "../linkcore.js";import {createLocalStore} from "../local-store.js";import {storageDescriptor} from "../storage-provider.js";import {rememberMirrorBinding,mirrorPath,stageMirrorPush,importMirrorPull,createLocalMirrorSession} from "../local-mirror.js";
 const owner="u",id="repo_12345678-1234-1234-1234-123456789abc",R=CORE.repositories,W=CORE.workspace,C=CORE.storageProvider;
@@ -19,3 +20,20 @@ test("prepare publishes real per-file counters before staging finishes",async()=
 test("expired app login blocks and releases mirror instead of starting consent",async()=>{let released=0;const session=createLocalMirrorSession({connect:async()=>{throw Error("mirror_login_required")},getWorkspace:()=>({descriptor:localD,valid:()=>true,release:async()=>{released++}}),getToken:async()=>null});assert.equal((await session.push()).reason,"mirror_login_required");assert.equal(released,1)});
 
 test("background push passes captured mode to workspace and releases guard after failure",async()=>{let mode,released=0;const session=createLocalMirrorSession({connect:async()=>{throw Error("mirror_login_required")},getWorkspace:m=>{mode=m;return {descriptor:localD,valid:()=>true,release:async()=>{released++}}},getToken:async()=>null});assert.equal((await session.push()).reason,"mirror_login_required");assert.equal(mode,"push");assert.equal(released,1);assert.equal((await session.pull()).reason,"mirror_login_required");assert.equal(mode,"pull");assert.equal(released,2)});
+test("mirror follows logical routes without creating duplicate physical directories",async()=>{
+ const {localRoot,remoteRoot}=await setup();
+ const destination="repo_87654321-1234-1234-1234-123456789abc";
+ for(const root of [localRoot,remoteRoot]){
+  const base=await root.getDirectoryHandle(R.directory);
+  const dir=await base.getDirectoryHandle(destination,{create:true});
+  await put(dir,R.manifest,JSON.stringify({id:destination,owner,schema:R.schema,name:"destination",description:"",icon:"folder"}));
+  await initializePlacement(root,owner,{entries:[
+   {id,parentId:null,storagePath:[id],revision:0},
+   {id:destination,parentId:null,storagePath:[destination],revision:0}
+  ]});
+  await movePlacement(root,owner,[id],destination);
+ }
+ const dirs=await mirrorPath({localRoot,remoteRoot,owner,container:destination+"/"+id,create:true,ctx});
+ assert.equal(dirs.remote,await (await remoteRoot.getDirectoryHandle(R.directory)).getDirectoryHandle(id));
+ await assert.rejects((await remoteRoot.getDirectoryHandle(R.directory)).getDirectoryHandle(destination).then(d=>d.getDirectoryHandle(R.directory)),{name:"NotFoundError"});
+});

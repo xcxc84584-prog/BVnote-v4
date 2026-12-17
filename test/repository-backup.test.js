@@ -45,3 +45,20 @@ test("zero-network download stage failure retains verified files and retries saf
 test("backup journal encodes bounded diagnostics without arbitrary messages",async()=>{const {encodeBackupJournalEvent}=await import("../agent-journal-event.js");const chainId=crypto.randomUUID();const event=encodeBackupJournalEvent({event:"repository_backup_download",chainId,stage:"stage",operation:"original",code:"NotReadableError",item:129,fileId:"01234567"});assert.ok(event.length<=100);assert.ok(event.includes("NotReadableError"));assert.ok(event.includes("i3l"));assert.ok(!encodeBackupJournalEvent({event:"repository_backup_download",chainId,code:"private path C:/secret"}).includes("secret"))});
 
 test("331 staged items with failure at 129 preserve original tree and resume verified files",async()=>{const a=await makeRoot(),b=await makeRoot(),c=cloud();for(let i=0;i<203;i++)await write(a.dir,"new-"+String(i).padStart(3,"0"),"same");for(let i=0;i<128;i++)await write(b.dir,"old-"+String(i).padStart(3,"0"),"same");await run(a.root,"upload",c);let count=0,failed=false;const getRoot=b.root.getDirectoryHandle.bind(b.root);b.root.getDirectoryHandle=async(name,opts)=>{const d=await getRoot(name,opts);if(name.startsWith(B.backupPrefix+"stage-")&&!failed){const get=d.getDirectoryHandle.bind(d);d.getDirectoryHandle=async(n,o)=>{const sub=await get(n,o);if(n==="incoming"&&!failed){const file=sub.getFileHandle.bind(sub);sub.getFileHandle=async(k,o2)=>{if(o2?.create&&!failed&&++count===129){failed=true;throw new DOMException("injected disk error","NotReadableError")}return file(k,o2)}}return sub}}return d};const stages=[];c.ops.length=0;await assert.rejects(run(b.root,"download",c,{progress:(phase,done,total)=>{if(phase==="stage")stages.push([done,total])}}),e=>e.backupItem===129&&e.code==="NotReadableError");assert.deepEqual(stages.at(-1),[128,331]);assert.equal(b.dir.children.size,128);const stage=[...b.root.children.values()].find(e=>e.name.startsWith(B.backupPrefix+"stage-")),saved=[...stage.children.get("incoming").children.values()];assert.equal(saved.length,128);await run(b.root,"download",c);assert.ok(saved.every(f=>f.writes===1));assert.equal(b.dir.children.size,203);assert.equal(c.ops.filter(p=>p.op==="read").length,0)});
+test("placement backup preserves index and old Map storage; rejects partial and legacy replacement",async()=>{
+ const a=await makeRoot(),b=await makeRoot(),legacy=await makeRoot(),c=cloud(),old=cloud();
+ const head=".cluster-note-placement-head.json",slot=".cluster-note-placement-0.json";
+ await write(a.root,head,"index-head");await write(a.root,slot,"index-slot");
+ await write(a.dir,"repo-data","chat");
+ const maps=await a.root.getDirectoryHandle("cluster-study",{create:true});
+ await write(maps,"map-data","map");
+ await run(a.root,"upload",c);
+ await run(b.root,"download",c);
+ assert.equal(await (await b.root.getFileHandle(head)).data.text(),"index-head");
+ assert.equal(await (await b.root.getFileHandle(slot)).data.text(),"index-slot");
+ assert.equal(await (await (await b.root.getDirectoryHandle("cluster-study")).getFileHandle("map-data")).data.text(),"map");
+ await run(legacy.root,"upload",old);
+ await assert.rejects(run(b.root,"download",old),/placement_backup_mismatch/);
+ await assert.rejects(run(b.root,"upload",c,{policy:"incremental"}),/placement_backup_mismatch/);
+ await assert.rejects(run(legacy.root,"upload",c),/placement_backup_mismatch/);
+});

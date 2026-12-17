@@ -1,25 +1,28 @@
-import {directoryView} from "./unified-directory.js?v=0155";
+import {readPlacement} from "./repository-placement-store.js?v=0156";
+import {readLogicalRepositoryView,repositoryPhysicalContainer} from "./repositories.js?v=0156";
+import {prepareLogicalMove,commitLogicalMove} from "./repository-placement-ui-move.js?v=0156";
+import {directoryView} from "./unified-directory.js?v=0156";
 export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
  for(const node of [back,root,agent,add,settings])header.append(node);
 }
-import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0155";
-import {readNavigation,writeNavigation} from "./navigation-state.js?v=0155";
-import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0155";
-import {performanceController} from "./performance-controller.js?v=0155";
-import {perf} from "./performance-monitor.js?v=0155";
-import {PriorityScheduler} from "./priority-scheduler.js?v=0155";
-import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0155";
-import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0155";
-import {registeredStorageDescriptor} from "./storage-provider.js?v=0155";
-import {CORE} from "./linkcore.js?v=0155";
-import {workspaceDirectory,listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex,recoverRepositoryMoves} from "./repositories.js?v=0155";
-import {errorCode} from "./task-scheduler.js?v=0155";
-import {initTableDirectory} from "./table-directory-ui.js?v=0155";
-import {directoryNode,directoryPage,invalidateDirectory,directoryRootMatches,directorySelectionIds} from "./table-directory-index.js?v=0155";
-import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories,moveRepositoriesInto} from "./repositories.js?v=0155";
-import {createRepositoryMoveDialog} from "./repository-move-ui.js?v=0155";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0155";
+import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0156";
+import {readNavigation,writeNavigation} from "./navigation-state.js?v=0156";
+import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0156";
+import {performanceController} from "./performance-controller.js?v=0156";
+import {perf} from "./performance-monitor.js?v=0156";
+import {PriorityScheduler} from "./priority-scheduler.js?v=0156";
+import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0156";
+import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0156";
+import {registeredStorageDescriptor} from "./storage-provider.js?v=0156";
+import {CORE} from "./linkcore.js?v=0156";
+import {workspaceDirectory,listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex,recoverRepositoryMoves} from "./repositories.js?v=0156";
+import {errorCode} from "./task-scheduler.js?v=0156";
+import {initTableDirectory} from "./table-directory-ui.js?v=0156";
+import {directoryNode,directoryPage,invalidateDirectory,directoryRootMatches,directorySelectionIds} from "./table-directory-index.js?v=0156";
+import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories,moveRepositoriesInto} from "./repositories.js?v=0156";
+import {createRepositoryMoveDialog} from "./repository-move-ui.js?v=0156";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0156";
 export function initRepositories({t,page,record,context:baseContext,authorizeStudy,status,repoAttention,agentStorage,getLocalWorkspace=()=>null,protectCloudDelete=()=>false,authorizeRelocation=async()=>!protectCloudDelete(),onRecoveryRequired=()=>{}}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false,moveCompletion=null;
@@ -70,28 +73,38 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function moveInto(root,user,parent,picked,revision,chainId,pathRows){
   const token=generation,base=baseContext().root,valid=()=>token===generation&&baseContext().root===base&&baseContext().user===user;
   if(!await authorizeRelocation())throw Error("cloudManualRestricted");
-  const siblings=await listRepositories(root,user.sub,false,{readOnly:true});
+  const disk=repositoryRoot(root),sourceParentId=pathRows.at(-1)?.id??null;
   const ids=revision===undefined?picked:await directorySelectionIds(repositoryStorageIdentity(root,user.sub),pathRows.map(r=>r.id).join("/"),picked,revision);
-  const selectedRows=siblings.filter(r=>ids.includes(r.id));if(!valid()||selectedRows.length!==ids.length||!selectedRows.length||ids.includes(parent.id)||mapRow(parent))throw Error("manageOrderChanged");
-  const {selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v=0155");
-  const account={...baseContext(),localRoot:registeredStorageDescriptor(base)?.provider===CORE.storageProvider.providers.local?base:null},binding=selectedAgentRepo(account);
-  let recoveryError=null;
+  const siblings=await listRepositories(root,user.sub,false,{readOnly:true});
+  const selectedRows=siblings.filter(row=>ids.includes(row.id));
+  if(!valid()||!ids.length||selectedRows.length!==ids.length||mapRow(parent))throw Error("manageOrderChanged");
+  let index=await readPlacement(disk,user.sub),inventory=null,prepared=null;
+  if(index)prepared=await prepareLogicalMove(disk,user.sub,sourceParentId,parent.id,ids);
+  else{
+   const {preflightPlacementMigration}=await import("./repository-placement-migration.js?v=0156");
+   const {planPreparedLogicalMove}=await import("./repository-placement-ui-move.js?v=0156");
+   inventory=await preflightPlacementMigration(disk,user.sub);
+   planPreparedLogicalMove(inventory,sourceParentId,parent.id,ids);
+  }
+  if(!valid())throw Error("mismatch");
   const result=await moveDialog.show({path:[t("tableRoot"),...pathRows.map(r=>r.name),parent.name].join(" / "),rows:selectedRows},async(signal,onProgress)=>{
    if(!valid()||!await authorizeRelocation())throw Error("cloudManualRestricted");
-   if(root.queryPermission&&await root.queryPermission({mode:"readwrite"})!=="granted"&&await root.requestPermission({mode:"readwrite"})!=="granted")throw new DOMException("Denied","NotAllowedError");
-   if(!valid()||!await authorizeRelocation())throw Error("cloudManualRestricted");
-   try{await moveRepositoriesInto(root,user.sub,parent.id,ids,{revision,signal,onProgress})}catch(e){if(e.message==="moveRollbackFailed"||String(e.message).startsWith("moveRecovery")){recoveryPending=true;recoveryError=e}throw e}
-
-   // Update an existing local repository binding by ID, not by name. No
-   // permission rules are granted or expanded by the relocation.
-   if(binding&&valid()&&account.localRoot&&base===account.localRoot&&pathRows.every((r,i)=>binding.ids[i]===r.id)&&ids.includes(binding.ids[pathRows.length])&&selectedAgentRepo(account)?.ids.join("/")===binding.ids.join("/")){
-    const n=pathRows.length;
-    try{bindAgentRepository(account,[...binding.ids.slice(0,n),parent.id,...binding.ids.slice(n)],[...binding.names.slice(0,n),parent.name,...binding.names.slice(n)])}catch{record("error","repository_move_binding",{ok:false})}
+   if(disk.queryPermission&&await disk.queryPermission({mode:"readwrite"})!=="granted"&&await disk.requestPermission({mode:"readwrite"})!=="granted")throw new DOMException("Denied","NotAllowedError");
+   signal?.throwIfAborted();
+   onProgress({phase:"verify",done:0,total:1,detail:{stage:"verify"}});
+   if(inventory){
+    const {initializeFromLegacyInventory}=await import("./repository-placement-migration.js?v=0156");
+    await initializeFromLegacyInventory(disk,user.sub,inventory,{confirmed:true});
+    signal?.throwIfAborted();
+    prepared=await prepareLogicalMove(disk,user.sub,sourceParentId,parent.id,ids,{signal});
    }
-   if(view?.maps)await invalidateDirectory(repositoryStorageIdentity(view.maps,user.sub)).catch(()=>{});
-   workspace.invalidate();resetBranches();record("storage","repository_reparent",{chainId,ok:true,count:ids.length});
+   await commitLogicalMove(disk,user.sub,prepared,{signal});
+   onProgress({phase:"verify",done:1,total:1,detail:{stage:"verify"}});
+   if(!valid())return;
+   workspace.invalidate();resetBranches();
+   record("storage","repository_reference_reparent",{chainId,ok:true,count:ids.length,revision:prepared.revision+1});
   });
-  if(recoveryError&&valid())onRecoveryRequired(base,user,recoveryError.message);
+  
   return result;
  }
  async function moveTableInto(parent,picks,revision,chainId){const token=generation,{root,user}=context(),target=await tableScope();if(token!==generation||!tableMode||table.management!=="move"||context().root!==root||context().user!==user)throw Error("mismatch");return moveInto(target.current,user,parent,picks,revision,chainId,target.frames.map(f=>f.row))}
@@ -138,7 +151,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   const target=map||parkedMap,root=study,owner=baseContext().user?.sub,current=parkedMap?selected:null;
   const live=()=>valid()&&!!target&&target===(map||parkedMap)&&study===root&&baseContext().mapAllowed&&(parkedMap?selected:null)===current;
   if(!live()||target.busy||protectCloudDelete()&&name==="map_delete_node")throw Error("unavailable");
-  const {mapCommand}=await import("./map-agent.js?v=0155");
+  const {mapCommand}=await import("./map-agent.js?v=0156");
   return target.external(async store=>{
    const started=performance.now();await store.refresh(live);
    record("storage","learning.map.agent_refresh",{operation:name,ok:live(),durationMs:Math.round(performance.now()-started)});
@@ -199,10 +212,11 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   navigating=true;const progress=operationProgress(t,record,"studyList",["studyStageVerifyRepo","studyStageRepo","studyStageView"]);let ok=false;
   try{
    if(!await authorizeStudy(user.sub)||token!==generation)return;
-   const {studyRoot}=await import("./study-store.js?v=0155");
+   if(await readPlacement(root,user.sub)){await load(root,user.sub);ok=loaded;return}
+   const {studyRoot}=await import("./study-store.js?v=0156");
    progress.update(1);const next=await studyRoot(root,user.sub);
    if(token!==generation||baseContext().root!==root||!baseContext().mapAllowed)return;
-   study=next;void import("./study-map.js?v=0155").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
+   study=next;void import("./study-map.js?v=0156").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
    progress.update(2);await load(study,user.sub);ok=loaded;
    record("ui","learning.repo.list",{chainId:crypto.randomUUID(),ok:loaded});
   }catch{status("failed");record("error","learning.repo.list",{ok:false})}
@@ -217,7 +231,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   const valid=()=>token===generation&&baseContext().root===root&&baseContext().user===user&&baseContext().mapAllowed&&document.body.dataset.page==="home";
   try{
    if(!await authorizeStudy(user.sub)||!valid()||!mapRow(row))return;
-   if(view?.ids.has(row.id)){study=view.maps;nestedMap=false;studyAncestors=[]}
+   if(view?.ids.has(row.id)&&!await readPlacement(view.root,user.sub)){study=view.maps;nestedMap=false;studyAncestors=[]}
    else{const target=verifiedTarget||(tableMode?await tableScope():null);if(!valid())return;study=target?.current||row.explorerScope||scopedContext().root;nestedMap=true;studyAncestors=target?target.frames.map(f=>f.row):[...parents.map(f=>f.row),...(row.explorerPath||[]).map(id=>flatRows.find(r=>r.id===id)||{id,name:id})]}
    if(!valid()){study=null;return}
    ready=true;
@@ -254,7 +268,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   navigating=true;
   try{
    const began=performance.now(),preload=view?.maps===root?boundedIndexRead(directoryPage(repositoryStorageIdentity(view.root,user.sub),row.id,0,cfg.explorer.indexMaxRows)).then(p=>p&&p.total===p.rows.length?p.rows:null):Promise.resolve(null);
-   const [{studyStore},{mountMap},cachedChildren]=await Promise.all([import("./study-store.js?v=0155"),import("./study-map.js?v=0155"),preload]);
+   const [{studyStore},{mountMap},cachedChildren]=await Promise.all([import("./study-store.js?v=0156"),import("./study-map.js?v=0156"),preload]);
    progress.update(1);
    const store=await studyStore(root,user.sub,row,active,progress.update,cachedChildren);
    record("storage","learning.map.directory_preload",{cacheHit:!!cachedChildren,count:cachedChildren?.length||0,durationMs:Math.round(performance.now()-began)});
@@ -384,7 +398,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function resetBranches(){for(const chain of contentChains.values())finishInteraction(record,chain,'cancelled');contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;const oldEpoch=explorerEpoch;for(const key of branches.keys())branchScheduler.cancel(oldEpoch+":"+key);cancelPrefetch();prefetchRows=[];prefetchFailures.clear();explorerEpoch++;branches.clear();flatRows=[];flatIndex.clear();filterKey=null}
  function getView(){return filtered||tree} function flatView(visible){flatRows=visible;flatIndex=new Map(visible.map((r,i)=>[r.id,i]));return {get length(){return flatRows.length},get(id){const i=flatIndex.get(id);return i===undefined?undefined:flatRows[i]},range(lo=0,hi=flatRows.length){return flatRows.slice(lo,hi)}}}
  function explorerRows(){if(!expanded.size)return rows;const out=[],stack=[...rows].reverse();while(stack.length){const r=stack.pop(),key=branchKey(r),branch=branches.get(key);out.push(r);if(expanded.has(key)){if(branch?.rows){for(let i=branch.rows.length-1;i>=0;i--)stack.push(branch.rows[i])}else if(!branch)void fetchBranch(r)}}return out}
- async function fetchBranch(r,prefetch=false){const key=branchKey(r);if(branches.has(key))return;const token=explorerEpoch,{root,user}=scopedContext();if(!root||!user)return;const started=performance.now();const state={loading:true,prefetch,requestedAt:prefetch?null:started};branches.set(key,state);const disk=repositoryRoot(root),path=[...(r.explorerPath||[]),r.id];const decorate=(children,target)=>children.map(child=>({...child,explorerScope:target,explorerPath:path,explorerKey:key+"/"+child.id}));try{const {rows:children,timing}=await branchScheduler.submit(token+":"+key,prefetch?CORE.performance.priority.preload:CORE.performance.priority.foreground,signal=>{if(signal.aborted)throw new DOMException('Cancelled','AbortError');return listChildRepositories(r.explorerScope||root,user.sub,r.id,signal,async target=>{const cacheStarted=performance.now(),cached=await boundedIndexRead(readBranchIndex(disk,repositoryStorageIdentity(disk,user.sub),key));if(token!==explorerEpoch||signal.aborted)return;perf.observe(cached?'cacheHits':'cacheMisses',1);record('storage','repository_branch_index',{cache:cached?'hit':'miss',durationMs:Math.round(performance.now()-cacheStarted),count:cached?.length||0});if(!cached)return;state.rows=decorate(cached,target);state.provisional=true;if(expanded.has(key)){if(state.requestedAt!==null){perf.observe('repositoryExpandMs',performance.now()-state.requestedAt);state.requestedAt=null}filterKey=null;queueFilter()}},(target,children)=>{if(token!==explorerEpoch||signal.aborted)return;const unchanged=state.provisional&&sameBranchRows(state.rows,children);if(!unchanged)state.rows=decorate(children,target);else perf.observe('repositoryReconcileSkipCount',1);state.provisional=false;state.loading=false;if(state.requestedAt!==null&&expanded.has(key)){perf.observe('repositoryExpandMs',performance.now()-state.requestedAt);state.requestedAt=null}if(expanded.has(key)&&!unchanged){filterKey=null;queueFilter()}})});if(token!==explorerEpoch)return;perf.observe('branchIndexWriteMs',timing.cacheWriteMs);record("storage","repository_expand",{ok:true,count:children.length,prefetch:state.prefetch,schedulerMs:Math.max(0,Math.round(performance.now()-started-timing.totalMs)),...timing})}catch(e){if(token!==explorerEpoch)return;finishInteraction(record,contentChains.get(key),'error');contentChains.delete(key);state.loading=false;state.failed=true;state.rows=null;state.provisional=false;filterKey=null;queueFilter();if(state.prefetch&&!expanded.has(key)){branches.delete(key);prefetchFailures.add(key);return}record("storage","repository_expansion_protected",{ok:false});record("storage","repository_expand",{ok:false,code:errorCode(e)});status("failed")}finally{if(token===explorerEpoch){const n=nodes.get(r.id);if(n)updateExpander(n,key,branches.get(key));schedulePrefetch(prefetchRows)}}}
+ async function fetchBranch(r,prefetch=false){const key=branchKey(r);if(branches.has(key))return;const token=explorerEpoch,{root,user}=scopedContext();if(!root||!user)return;const started=performance.now();const state={loading:true,prefetch,requestedAt:prefetch?null:started};branches.set(key,state);const disk=repositoryRoot(root),path=[...(r.explorerPath||[]),r.id];const decorate=(children,target)=>children.map(child=>({...child,explorerScope:target,explorerPath:path,explorerKey:key+"/"+child.id}));try{const {rows:children,timing}=await branchScheduler.submit(token+":"+key,prefetch?CORE.performance.priority.preload:CORE.performance.priority.foreground,signal=>{if(signal.aborted)throw new DOMException('Cancelled','AbortError');return listChildRepositories(r.explorerScope||root,user.sub,r.id,signal,async target=>{const cacheStarted=performance.now(),cached=await readPlacement(disk,user.sub)?null:await boundedIndexRead(readBranchIndex(disk,repositoryStorageIdentity(disk,user.sub),key));if(token!==explorerEpoch||signal.aborted)return;perf.observe(cached?'cacheHits':'cacheMisses',1);record('storage','repository_branch_index',{cache:cached?'hit':'miss',durationMs:Math.round(performance.now()-cacheStarted),count:cached?.length||0});if(!cached)return;state.rows=decorate(cached,target);state.provisional=true;if(expanded.has(key)){if(state.requestedAt!==null){perf.observe('repositoryExpandMs',performance.now()-state.requestedAt);state.requestedAt=null}filterKey=null;queueFilter()}},(target,children)=>{if(token!==explorerEpoch||signal.aborted)return;const unchanged=state.provisional&&sameBranchRows(state.rows,children);if(!unchanged)state.rows=decorate(children,target);else perf.observe('repositoryReconcileSkipCount',1);state.provisional=false;state.loading=false;if(state.requestedAt!==null&&expanded.has(key)){perf.observe('repositoryExpandMs',performance.now()-state.requestedAt);state.requestedAt=null}if(expanded.has(key)&&!unchanged){filterKey=null;queueFilter()}})});if(token!==explorerEpoch)return;perf.observe('branchIndexWriteMs',timing.cacheWriteMs);record("storage","repository_expand",{ok:true,count:children.length,prefetch:state.prefetch,schedulerMs:Math.max(0,Math.round(performance.now()-started-timing.totalMs)),...timing})}catch(e){if(token!==explorerEpoch)return;finishInteraction(record,contentChains.get(key),'error');contentChains.delete(key);state.loading=false;state.failed=true;state.rows=null;state.provisional=false;filterKey=null;queueFilter();if(state.prefetch&&!expanded.has(key)){branches.delete(key);prefetchFailures.add(key);return}record("storage","repository_expansion_protected",{ok:false});record("storage","repository_expand",{ok:false,code:errorCode(e)});status("failed")}finally{if(token===explorerEpoch){const n=nodes.get(r.id);if(n)updateExpander(n,key,branches.get(key));schedulePrefetch(prefetchRows)}}}
  const contentChains=new Map();let avatarResumeTimer=0;let refreshing=false,prefetchTimer=0,prefetchIdle=0,prefetchRows=[],prefetchActive=false;function cancelPrefetch(){clearTimeout(prefetchTimer);prefetchTimer=0;if(prefetchIdle&&globalThis.cancelIdleCallback)cancelIdleCallback(prefetchIdle);prefetchIdle=0} function schedulePrefetch(shown){if(tableMode){cancelPrefetch();return}prefetchRows=shown;if(mode||!loaded||refreshing||document.body.dataset.page!=="home"||document.visibilityState==="hidden"){cancelPrefetch();return}if(prefetchTimer||prefetchIdle||prefetchActive)return;const token=explorerEpoch;const run=()=>{prefetchIdle=0;if(token!==explorerEpoch||mode||refreshing||document.body.dataset.page!=="home"||document.visibilityState==="hidden")return;if(navBusy()||foregroundGuard.remaining()>0){prefetchTimer=setTimeout(()=>{prefetchTimer=0;schedulePrefetch(prefetchRows)},Math.max(cfg.explorer.busyRetryMs,foregroundGuard.remaining()));return}if([...branches.values()].some(b=>b.loading))return;const speculative=[...branches.values()].filter(b=>b.prefetch).length;if(speculative>=prefetchLimit(effectiveRenderLevel(performanceController.config.level),cfg.explorer.prefetchMaxBranches))return;const next=prefetchRows.find(r=>!branches.has(branchKey(r))&&!prefetchFailures.has(branchKey(r)));if(next){prefetchActive=true;void fetchBranch(next,true).finally(()=>{prefetchActive=false;schedulePrefetch(prefetchRows)})}};prefetchTimer=setTimeout(()=>{prefetchTimer=0;if(globalThis.requestIdleCallback)prefetchIdle=requestIdleCallback(run,{timeout:cfg.explorer.idleTimeoutMs});else run()},Math.max(cfg.explorer.prefetchDelayMs,foregroundGuard.remaining()))} const prefetchFailures=new Set(); function toggleBranch(r){if(navBusy()||mode)return;const started=performance.now();cancelPrefetch();const key=branchKey(r),opening=!expanded.has(key),chain=beginInteraction(record,opening?'repository_expand':'repository_collapse'),epoch=explorerEpoch;if(opening){contentChains.set(key,chain);expanded.add(key);prefetchFailures.delete(key);const cached=branches.get(key);const n=nodes.get(r.id);if(n)updateExpander(n,key,cached);record("ui","repository_expand",{cache:cached?.rows?"hit":cached?.loading?"inflight":"miss"});if(cached?.failed)branches.delete(key);else if(cached){cached.prefetch=false;if(cached.loading&&!cached.rows)cached.requestedAt=started;branchScheduler.promote(explorerEpoch+":"+key,CORE.performance.priority.foreground);if(cached.rows)perf.observe("repositoryExpandMs",performance.now()-started);}if(!branches.has(key))void fetchBranch(r)}else{finishInteraction(record,contentChains.get(key),'cancelled');contentChains.delete(key);expanded.delete(key);const pending=branches.get(key);if(pending?.loading)pending.requestedAt=null;record("ui","repository_collapse");perf.observe("repositoryCollapseMs",performance.now()-started)}persistExpanded();const n=nodes.get(r.id);if(n)updateExpander(n,key,branches.get(key));filterKey=null;queueFilter();observeFrame(record,chain,()=>epoch===explorerEpoch&&document.body.dataset.page==='home')}
  async function openExplorer(r){if(navBusy())return;const {root,user}=scopedContext();if(!root||!user)return;const token=generation;navigating=true;const loading=workspace.prepareOpening(beginInteraction(record,"repository_open"));let outcome="error";try{const state={scope,parents:[...parents],rows,branches:new Map([...branches].filter(([,b])=>b.rows&&!b.loading)),search:$("repoSearch").value,y:scrollY()};let current=root,currentRows=rows;const nextParents=[...parents];for(const id of r.explorerPath){const parent=currentRows.find(x=>x.id===id);if(!parent)throw Error("repoInvalid");nextParents.push({scope:current===context().root?null:current,row:parent,rows:currentRows.slice(),search:nextParents.length===parents.length?state.search:"",y:nextParents.length===parents.length?state.y:0});const cached=branches.get((parents.length?parents.map(p=>p.row.id).join("/")+"/":"")+r.explorerPath.slice(0,nextParents.length-parents.length).join("/"));if(cached?.rows&&cached.rows.length&&!cached.provisional){current=cached.rows[0].explorerScope;currentRows=cached.rows.map(({explorerScope,explorerPath,explorerKey,...child})=>child)}else{current=await childRepositoryScope(current,user.sub,id);currentRows=await listRepositories(current,user.sub,false)}}if(token!==generation||!currentRows.some(x=>x.id===r.id))return;explorerReturn=state;scope=current;parents=nextParents;rows=currentRows;selected=r.id;generation++;avatarCache.clear();avatarPending.clear();resetBranches();rebuildTree();record("ui","repository_open");page("workspace");outcome="complete"}catch(e){record("error","repository_open",{code:errorCode(e)});status("failed")}finally{loading.release(outcome);navigating=false}}
 
@@ -396,7 +410,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function syncTableAttention(){if(!tableMode)return;repoAttention.update({loaded:loaded&&table.ready,empty:table.empty,visible:document.body.dataset.page==="home",available:!table.management&&!saving&&!refreshing&&!table.busy&&!context().busy})}
  function render(){if(map)return;list.hidden=tableMode;if(tableMode){$("repoEmpty").hidden=true;$("repoNoMatches").hidden=true;$("repoClearSearch").hidden=!$("repoSearch").value;$("repoManageTools").hidden=true;$("repoSearchBox").hidden=!!table.management;$("repoAdd").hidden=!!table.management||document.body.dataset.page!=="home";agentStorage.button.hidden=$("repoAdd").hidden;$("repoAdd").disabled=!loaded||saving||refreshing||table.busy;syncTableAttention();syncMenuState();if(document.body.dataset.page==="home"){table.show();table.updateManage()}else table.hide();if(dialog.open)preview();$("repoCreateStatus").textContent=createError?t(createError):"";return}table.hide();if(treeRows!==rows||treeLength!==rows.length)rebuildTree();$("repoEmpty").hidden=!loaded||rows.length!==0||!!mode;repoAttention.update({loaded,empty:rows.length===0,visible:document.body.dataset.page==="home",available:!mode&&!saving});$("repoAdd").disabled=!loaded||saving||refreshing||!!mode;toolbar();filterCards();if(dialog.open)preview();$("repoCreateStatus").textContent=createError?t(createError):""}
  window.addEventListener("scroll",queueWindow,{passive:true,capture:true});window.addEventListener("resize",queueWindow);window.visualViewport?.addEventListener("resize",queueWindow);window.visualViewport?.addEventListener("scroll",queueWindow);if(globalThis.ResizeObserver)new ResizeObserver(queueWindow).observe($("repoToolbar"));
- function beforeRoute(id){if(!(studyRow&&(map||parkedMap)&&(id==="home"||id==="workspace")))agentStorage.clearChatMatch?.();agentStorage.closeMenu("route");if(document.body.dataset.page==="workspace")workspace.close(id==="home"||id==="workspace")} function route(id){if(study&&id!=="home"&&id!=="workspace")resetStudy();if(tableMode&&id!=="home")table.hide();if(!tableMode&&loaded&&id==="home"&&!navigating)saveNavigation(id);if(id==="workspace"){const {root,user}=scopedContext();const row=rows.find(r=>r.id===selected);if(row&&root&&user){const token=generation;void workspace.open(root,user.sub,row,study?null:getLocalWorkspace([...parents.map(p=>p.row.id),row.id].join("/")),!!study).then(ok=>{if(ok&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){if(!tableMode)saveNavigation(id);agentStorage.watchChatMatch?.(studyRow?[...studyAncestors,studyRow]:[...parents.map(p=>p.row),row],(matched,label)=>workspace.setAgentMatch(matched,label))}else if(!ok&&tableMode&&!study&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){void workspaceDirectory(root,user.sub,row.id).catch(e=>{if(e.name==="NotFoundError"&&token===generation&&selected===row.id)void reconcileMissingRepository(context().root,user,token).catch(()=>status("failed"))})}})}}else if(!map){agentStorage.clearChatMatch?.();workspace.close(id==="home");}if(id!=="home"){contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;cancelPrefetch();prefetchRows=[];repoAttention.update({loaded:false,empty:false,visible:false,available:false});mode="";picks.clear();if(id!=="workspace"){for(const n of nodes.values()){releasePicture(n.av);n.wrap.remove()}nodes.clear();topSpace.style.height=bottomSpace.style.height="0px"}}$("repoAdd").hidden=id!=="home";$("repoBack").hidden=id!=="home"||!parents.length;brandHome.disabled=id!=="home"&&id!=="workspace";rootButton.hidden=id!=="home"||!parents.length;orderRepositoryHeader($("settings"),$("repoAdd"),agentStorage.button,rootButton,$("repoBack"));agentStorage.button.hidden=id!=="home"||!!mode;navLabels();if(id==="home"&&!map)render();studyHeader()}
+ function beforeRoute(id){if(!(studyRow&&(map||parkedMap)&&(id==="home"||id==="workspace")))agentStorage.clearChatMatch?.();agentStorage.closeMenu("route");if(document.body.dataset.page==="workspace")workspace.close(id==="home"||id==="workspace")} function route(id){if(study&&id!=="home"&&id!=="workspace")resetStudy();if(tableMode&&id!=="home")table.hide();if(!tableMode&&loaded&&id==="home"&&!navigating)saveNavigation(id);if(id==="workspace"){const {root,user}=scopedContext();const row=rows.find(r=>r.id===selected);if(row&&root&&user){const token=generation;void (async()=>{const container=study?null:await repositoryPhysicalContainer(root,user.sub,row.id);if(token!==generation||selected!==row.id||document.body.dataset.page!=="workspace")return false;return workspace.open(root,user.sub,row,container?getLocalWorkspace(container):null,!!study)})().catch(e=>{record("error","repository_open",{code:errorCode(e)});return false}).then(ok=>{if(ok&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){if(!tableMode)saveNavigation(id);agentStorage.watchChatMatch?.(studyRow?[...studyAncestors,studyRow]:[...parents.map(p=>p.row),row],(matched,label)=>workspace.setAgentMatch(matched,label))}else if(!ok&&tableMode&&!study&&token===generation&&selected===row.id&&document.body.dataset.page==="workspace"){void workspaceDirectory(root,user.sub,row.id).catch(e=>{if(e.name==="NotFoundError"&&token===generation&&selected===row.id)void reconcileMissingRepository(context().root,user,token).catch(()=>status("failed"))})}})}}else if(!map){agentStorage.clearChatMatch?.();workspace.close(id==="home");}if(id!=="home"){contentChains.clear();clearTimeout(avatarResumeTimer);avatarResumeTimer=0;cancelPrefetch();prefetchRows=[];repoAttention.update({loaded:false,empty:false,visible:false,available:false});mode="";picks.clear();if(id!=="workspace"){for(const n of nodes.values()){releasePicture(n.av);n.wrap.remove()}nodes.clear();topSpace.style.height=bottomSpace.style.height="0px"}}$("repoAdd").hidden=id!=="home";$("repoBack").hidden=id!=="home"||!parents.length;brandHome.disabled=id!=="home"&&id!=="workspace";rootButton.hidden=id!=="home"||!parents.length;orderRepositoryHeader($("settings"),$("repoAdd"),agentStorage.button,rootButton,$("repoBack"));agentStorage.button.hidden=id!=="home"||!!mode;navLabels();if(id==="home"&&!map)render();studyHeader()}
  let recoveryPending=false;
  window.addEventListener("online",()=>{if(!recoveryPending||moveDialog.active||document.body.dataset.page!=="home")return;const {root,user}=baseContext();if(root&&user)void load(root,user.sub).catch(()=>{})});
  async function load(root,owner){
@@ -406,7 +420,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    view=null;
    try{if(await recoverRepositoryMoves(root,owner))record("storage","repository_move_recovered",{ok:true});recoveryPending=false}catch(e){recoveryPending=true;record("error","repository_move_recovery",{ok:false,code:errorCode(e)});loadFailure={stage:"repository_move_recovery",reason:["moveRecoveryJournal","moveRecoveryMissing","moveRecoveryOwnership","moveRecoveryBackupFailed"].includes(e.message)?e.message:"moveRollbackFailed"};loaded=false;render();return}
    if(ticket!==generation)return;
-   if(baseContext().mapAllowed){
+   if(baseContext().mapAllowed&&!await readPlacement(root,owner)){
     const combined=await directoryView(root,owner);
     if(ticket!==generation||root!==baseContext().root||!baseContext().mapAllowed)return;
     view=combined;
@@ -448,8 +462,8 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  if(!wasEditing&&!type.hidden&&typeValue===T.map){
   if(!baseContext().mapAllowed||study||!await authorizeStudy(user.sub)||token!==generation)throw Error("mismatch");
   if(!baseContext().mapAllowed)throw Error("mismatch");
-  if(scope||parents.length){progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);const r=await createRepository(root,user.sub,{...input,repositoryType:"Map"},progress.update);if(token!==generation)return;workspace.invalidate();if(!tableMode)rows.push(r);formOutcome="complete";dialog.close();render();return}
-  const {studyRoot}=await import("./study-store.js?v=0155"),base=baseContext().root;
+  if(scope||parents.length||await readPlacement(repositoryRoot(root),user.sub)){progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);const r=await createRepository(root,user.sub,{...input,repositoryType:"Map"},progress.update);if(token!==generation)return;workspace.invalidate();if(!tableMode)rows.push(r);formOutcome="complete";dialog.close();render();return}
+  const {studyRoot}=await import("./study-store.js?v=0156"),base=baseContext().root;
   const target=await studyRoot(base,user.sub);
   if(token!==generation||baseContext().root!==base||!baseContext().mapAllowed)throw Error("mismatch");
   progress=operationProgress(t,record,"studyMapOpening",["studyStageVerifyRepo","studyStageRepo","studyStageMapData","studyStageView"]);
