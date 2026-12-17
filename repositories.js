@@ -68,11 +68,8 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
  const index=await readPlacement(disk,owner);
  if(!index)throw Error("placement_not_initialized");
  if(index.owner!==owner)throw Error("placement_owner_or_revision");
- const parent=await (async()=>{
-  // Resolve parent by stable ID regardless of its current logical location.
-  const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0155");
-  return resolvePhysicalRepository(disk,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
- });
+ const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0155");
+ const parent=await resolvePhysicalRepository(disk,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
  if(parent.manifest.schema!==cfg.schema||parent.manifest.repositoryType==="Map")throw Error("repoInvalid");
  signal?.throwIfAborted();
  return movePlacement(disk,owner,ids,parentId,expectedRevisions);
