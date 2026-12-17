@@ -56,6 +56,12 @@ async function commitPlacementUnlocked(root,owner,expectedRevision,next){
   // The head is the commit point. Callers must serialize writes using
   // the existing structural lock; this function alone is not a CAS.
   await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:target,revision:proposed.revision,digest:snapshotDigest(proposed)}));
+  // Confirm the commit point still resolves to our exact generation.
+  // Another client can race outside the local Web Lock; never report success
+  // if its head overwrote ours during the commit.
+  const committed=await readPlacement(root,owner);
+  if(committed.revision!==proposed.revision || snapshotDigest(committed)!==snapshotDigest(proposed))
+    invalid("placement_commit_conflict");
   return proposed;
 }
 async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={},verify){
