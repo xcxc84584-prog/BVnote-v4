@@ -6,7 +6,7 @@ import {CORE} from "./linkcore.js?v=0155";
 import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0155";
 import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0155";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
-import {readPlacement} from "./repository-placement-store.js?v=0155";
+import {readPlacement,movePlacement} from "./repository-placement-store.js?v=0155";
 import {listLogicalRepositories,logicalBreadcrumb} from "./repository-placement-navigation.js?v=0155";
 import {directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory,activateVolatileDirectory,isVolatileDirectory} from "./table-directory-index.js?v=0155";
 const cfg=CORE.repositories;
@@ -58,6 +58,24 @@ export async function readLogicalRepositoryView(root,owner,parentId=null,{signal
   const rows=await listLogicalRepositories(disk,owner,index,parentId,{signal});
   return {revision:index.revision,parentId,rows,breadcrumb:logicalBreadcrumb(index,parentId)};
  });
+}
+// Explicit logical-only move API. Never relocates or copies physical directories.
+// Callers must use logical listing and logical scope after this operation.
+export async function moveRepositoriesByReference(root,owner,parentId,ids,{expectedRevisions={},signal}={}){
+ signal?.throwIfAborted();
+ const disk=repositoryRoot(root);
+ await ownerCheck(disk,owner);
+ const index=await readPlacement(disk,owner);
+ if(!index)throw Error("placement_not_initialized");
+ if(index.owner!==owner)throw Error("placement_owner_or_revision");
+ const parent=await (async()=>{
+  // Resolve parent by stable ID regardless of its current logical location.
+  const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0155");
+  return resolvePhysicalRepository(disk,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
+ });
+ if(parent.manifest.schema!==cfg.schema||parent.manifest.repositoryType==="Map")throw Error("repoInvalid");
+ signal?.throwIfAborted();
+ return movePlacement(disk,owner,ids,parentId,expectedRevisions);
 }
 export const refreshBranchIndex=(owner,root)=>structuralLock(()=>clearBranchIndex(root?repositoryStorageIdentity(root,owner):owner));
 // A scoped handle exposes only its own repository directory; ownership is checked on the real root and every ancestor.
