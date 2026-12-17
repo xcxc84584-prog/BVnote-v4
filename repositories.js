@@ -1,16 +1,16 @@
-import {guardedDelete,recoverInterruptedDeletes} from "./repository-delete-safe.js?v=0157";
-import {recoveryStep} from "./repository-relocate.js?v=0157";
-import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0157";
-import {rootStorageIdentity} from "./storage-provider.js?v=0157";
-import {CORE} from "./linkcore.js?v=0157";
-import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0157";
-import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0157";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0157";
-import {readPlacement,movePlacement,commitPlacementLocked} from "./repository-placement-store.js?v=0157";
-import {listLogicalRepositories,logicalBreadcrumb} from "./repository-placement-navigation.js?v=0157";
-import {resolvePhysicalRepository,resolvePhysicalEntry} from "./repository-placement-resolver.js?v=0157";
-import {validatePlacementIndex} from "./repository-placement.js?v=0157";
-import {verifyRecoveredDirectory,applyPlacementProjection,directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory,activateVolatileDirectory,isVolatileDirectory} from "./table-directory-index.js?v=0157";
+import {guardedDelete,recoverInterruptedDeletes} from "./repository-delete-safe.js?v=0158";
+import {recoveryStep} from "./repository-relocate.js?v=0158";
+import {invalidateBranchIndex,clearBranchIndex,writeBranchIndex} from "./repository-branch-index.js?v=0158";
+import {rootStorageIdentity} from "./storage-provider.js?v=0158";
+import {CORE} from "./linkcore.js?v=0158";
+import {pool,structuralLock,structuralReadLock,repositoryLock,errorCode} from "./task-scheduler.js?v=0158";
+import {readOrderState,checkpointOrder,commitMove,applyMove} from "./repository-order.js?v=0158";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0158";
+import {readPlacement,movePlacement,commitPlacementLocked} from "./repository-placement-store.js?v=0158";
+import {listLogicalRepositories,logicalBreadcrumb} from "./repository-placement-navigation.js?v=0158";
+import {resolvePhysicalRepository,resolvePhysicalEntry} from "./repository-placement-resolver.js?v=0158";
+import {validatePlacementIndex} from "./repository-placement.js?v=0158";
+import {verifyRecoveredDirectory,applyPlacementProjection,directoryReady,startDirectoryBuild,finishDirectoryBuild,discardDirectoryBuild,reclaimDirectoryGeneration,writeDirectoryBuildBatch,applyDirectoryChange,directoryIds,directorySelectionIds,invalidateDirectory,activateVolatileDirectory,isVolatileDirectory} from "./table-directory-index.js?v=0158";
 const cfg=CORE.repositories;
 // Include order, immutable addresses, owner and generation in the cache key.
 // A restore that reuses a numeric revision must not reuse unrelated metadata.
@@ -146,7 +146,7 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
  const index=await readPlacement(root,owner);
  if(!index)throw Error("placement_not_initialized");
  if(index.owner!==owner)throw Error("placement_owner_or_revision");
- const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0157");
+ const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0158");
  const parent=await resolvePhysicalRepository(root,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
  if(parent.manifest.schema!==cfg.schema||parent.manifest.repositoryType==="Map")throw Error("repoInvalid");
  signal?.throwIfAborted();
@@ -178,8 +178,8 @@ export async function readLogicalRepositoryRoute(root,owner,path,{signal}={}){
   signal?.throwIfAborted();
   const index=await readPlacement(root,owner);
   if(!index)throw Error("placement_not_initialized");
-  const {restoreLogicalNavigation}=await import("./repository-placement-ui-navigation.js?v=0157");
-  const {logicalRepositoryScope}=await import("./repository-placement-navigation.js?v=0157");
+  const {restoreLogicalNavigation}=await import("./repository-placement-ui-navigation.js?v=0158");
+  const {logicalRepositoryScope}=await import("./repository-placement-navigation.js?v=0158");
   const route=restoreLogicalNavigation(index,path);
   const frames=[];
   for(const id of route.path){
@@ -200,7 +200,7 @@ export async function readLogicalRepositoryBranch(root,owner,id,{signal}={}){
   signal?.throwIfAborted();
   const index=await readPlacement(root,owner);
   if(!index)throw Error("placement_not_initialized");
-  const {logicalRepositoryScope}=await import("./repository-placement-navigation.js?v=0157");
+  const {logicalRepositoryScope}=await import("./repository-placement-navigation.js?v=0158");
   const target=await logicalRepositoryScope(root,owner,index,id);
   signal?.throwIfAborted();
   const rows=await listLogicalRepositories(root,owner,index,id,{signal});
@@ -410,7 +410,7 @@ export async function logicalWorkspaceDirectory(root,owner,id,{signal}={}){
   signal?.throwIfAborted();
   const index=await readPlacement(root,owner);
   if(!index)throw Error("placement_not_initialized");
-  const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0157");
+  const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0158");
   const result=await resolvePhysicalRepository(root,index,id,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
   if(result.manifest.schema!==cfg.schema)throw Error("placement_schema_mismatch");
   signal?.throwIfAborted();
@@ -461,7 +461,7 @@ async function readMoveJournal(root){
 }
 async function saveMoveJournal(root,j){await write(root,moveJournal,JSON.stringify(j))}
 async function repairDirectoryCache(base,owner,j,onProgress=()=>{},allowReuse=true){
- const {registeredStorageDescriptor,storageIdentity}=await import("./storage-provider.js?v=0157");
+ const {registeredStorageDescriptor,storageIdentity}=await import("./storage-provider.js?v=0158");
  const descriptor=registeredStorageDescriptor(base),primary=repositoryStorageIdentity(base,owner);
  const combined=descriptor?storageIdentity({...descriptor,rootId:JSON.stringify(["combined",descriptor.rootId])}):null;
  const identities=[primary,...(combined?[combined]:[])];
@@ -470,7 +470,7 @@ async function repairDirectoryCache(base,owner,j,onProgress=()=>{},allowReuse=tr
   await clearBranchIndex(identity);
   let retained=false;
   if(allowReuse)try{
-   const view=identity===primary?base:(await (await import("./unified-directory.js?v=0157")).directoryView(base,owner))?.root;
+   const view=identity===primary?base:(await (await import("./unified-directory.js?v=0158")).directoryView(base,owner))?.root;
    if(view&&await directoryReady(identity,null)){
     let source=view;for(const part of j.path.split("/").filter(Boolean))source=await childRepositoryScope(source,owner,part);
     const target=await childRepositoryScope(source,owner,j.parentId);
@@ -520,7 +520,7 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
   const inspectSource=async(row)=>{
    if(row.legacy&&j.path)throw Error("moveRecoveryJournal");
    let physical=source;
-   if(row.legacy){const {studyRoot}=await import("./study-store.js?v=0157");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
+   if(row.legacy){const {studyRoot}=await import("./study-store.js?v=0158");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
    const dir=await physical.getDirectoryHandle(row.id);
    const manifest=await readJsonFile(await dir.getFileHandle(cfg.manifest));
    if(manifest.id!==row.id||manifest.owner!==owner||manifest.schema!==cfg.schema)throw Error("moveRecoveryOwnership");
@@ -539,7 +539,7 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
   await recoveryStep("finish_journal",()=>saveMoveJournal(base,j));
   return true;
  }
- const {recoverDirectory,repairDirectory,preserveRecoveryCopy,matchingSubset}=await import("./repository-relocate.js?v=0157");
+ const {recoverDirectory,repairDirectory,preserveRecoveryCopy,matchingSubset}=await import("./repository-relocate.js?v=0158");
  const remaining=()=>j.items.filter(x=>!["pending","restored"].includes(x.phase)).length;
  const publish=()=>{try{onProgress({phase:"rollback",done:remaining(),total:j.items.length})}catch{}};
  const inspect=async(dir,id)=>{
@@ -552,7 +552,7 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
  const plan=[];
  for(const row of [...j.items].reverse()){
   let physical=source;
-  if(row.legacy){if(j.path)throw Error("moveRecoveryJournal");const {studyRoot}=await import("./study-store.js?v=0157");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
+  if(row.legacy){if(j.path)throw Error("moveRecoveryJournal");const {studyRoot}=await import("./study-store.js?v=0158");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
   if(row.phase==="cloud"&&typeof physical.moveRepository!=="function")throw Error("moveRecoveryJournal");
   const a=await recoveryStep("inspect_source",()=>inspect(physical,row.id)),b=await recoveryStep("inspect_destination",()=>inspect(target,row.id));
   if(["pending","restored"].includes(row.phase)){
@@ -655,7 +655,7 @@ export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,on
   if(targetRows.some(r=>chosen.has(r.id)))throw Error("manageOrderChanged");
   const source=await root.getDirectoryHandle(cfg.directory),target=await targetScope.getDirectoryHandle(cfg.directory,{create:true});
   const sourceState=await readOrderState(source,owner),targetState=await readOrderState(target,owner);
-  const {relocateDirectory}=await import("./repository-relocate.js?v=0157"),undo=[];
+  const {relocateDirectory}=await import("./repository-relocate.js?v=0158"),undo=[];
   const journal={schema:1,owner,taskId:crypto.randomUUID(),status:"active",path,parentId,sourceOrder:sourceState.order,targetOrder:targetState.order,items:selected.map(row=>({id:row.id,legacy:source.repositoryKind?.(row.id)==="Map",phase:"pending"}))};
   await saveMoveJournal(disk,journal);
   let done=0,ordersTouched=false;
