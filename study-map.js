@@ -620,7 +620,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  function toolEnabled(key){
   if(!menuAccessible()||gesture)return false;
   if(key==="studyToolbarBack")return true;
-  if(key==="studyBatchDelete")return !multiSelected.size||!allowDelete();
+  if(key==="studyBatchDelete")return multiSelected.size>0&&allowDelete();
   if(key==="studyBatchMove"&&!multiSelected.size)return false;
   if(["studyMultiActions","studySelectDescendants","studyClearSelection"].includes(key)&&!multiSelected.size)return false;
   if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
