@@ -88,6 +88,29 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
   }
  });
 }
+// Resolve an entire logical UI route without trusting the saved physical path.
+// This read-only adapter is safe for card/table breadcrumbs and recovery.
+// Mutating callers must still use the dedicated placement-aware CRUD API.
+export async function readLogicalRepositoryRoute(root,owner,path,{signal}={}){
+ return structuralReadLock(async()=>{
+  if(scopes.has(root))throw Error("placement_root_scope_required");
+  await ownerCheck(root,owner);
+  signal?.throwIfAborted();
+  const index=await readPlacement(root,owner);
+  if(!index)throw Error("placement_not_initialized");
+  const {restoreLogicalNavigation}=await import("./repository-placement-ui-navigation.js?v=0155");
+  const {logicalRepositoryScope}=await import("./repository-placement-navigation.js?v=0155");
+  const route=restoreLogicalNavigation(index,path);
+  const frames=[];
+  for(const id of route.path){
+   signal?.throwIfAborted();
+   const target=await logicalRepositoryScope(root,owner,index,id);
+   frames.push({id,manifest:target.manifest,directory:target.directory});
+  }
+  const rows=await listLogicalRepositories(root,owner,index,route.currentId,{signal});
+  return {revision:index.revision,currentId:route.currentId,path:route.path,frames,rows};
+ });
+}
 // Read-only logical explorer: stable IDs and logical parent are independent
 // of physical ancestry. Callers must not pass this scope to legacy mutators.
 export async function readLogicalRepositoryBranch(root,owner,id,{signal}={}){
