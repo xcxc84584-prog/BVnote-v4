@@ -1,5 +1,5 @@
 import {readPlacement} from "./repository-placement-store.js?v=0155";
-import {readLogicalRepositoryView} from "./repositories.js?v=0155";
+import {readLogicalRepositoryView,logicalWorkspaceDirectory} from "./repositories.js?v=0155";
 import {directoryView} from "./unified-directory.js?v=0155";
 export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
@@ -122,7 +122,8 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   const valid=()=>token===generation&&tableMode&&context().root===root&&context().user===user&&document.body.dataset.page==="home";
   try{
    const target=await tableScope();
-   await workspaceDirectory(target.current,user.sub,row.id);
+   if(!study&&await readPlacement(repositoryRoot(root),user.sub))await logicalWorkspaceDirectory(repositoryRoot(root),user.sub,row.id);
+   else await workspaceDirectory(target.current,user.sub,row.id);
    if(!valid()){outcome="cancelled";return}
    record("ui","repository_open_verified",{chainId:chain.chainId,repositoryType:isMap?"Map":"Chat",durationMs:Math.round(performance.now()-chain.start)});
    if(isMap){handedOff=true;navigating=false;return await enterMap(row,progress,target)}
