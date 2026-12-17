@@ -326,6 +326,39 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    phase(processed===total?"finalizing":"processing",processed===total?"studyMapArchiveFinalizing":"studyMapArchivePreparing");
   },complete(key){processed=total;phase("complete",key)},fail(key){phase("failed",key)},reset(){state="idle";panel.hidden=true;processed=total=0;paint()}};
  }
+ // Batch deletion is a sequence of individually committed, recoverable removals.
+ // Cancellation stops before the next item, never in the middle of a filesystem write.
+ function batchDeleteSelected(){
+  if(busy||verifying||!allowDelete()||!multiSelected.size)return;
+  const graph=store.graph,ids=new Set([...multiSelected].filter(id=>graph.nodes.some(n=>n.id===id&&n.parent)));
+  if(!ids.size){notice("studyBatchDeleteRoot");return}
+  const depth=id=>{let count=0,current=graph.nodes.find(n=>n.id===id),seen=new Set();while(current?.parent&&!seen.has(current.id)&&count<=graph.nodes.length){seen.add(current.id);count++;current=graph.nodes.find(n=>n.id===current.parent)}return count};
+  const order=[...ids].sort((a,b)=>depth(b)-depth(a));
+  const {d}=modal("studyBatchDelete"),body=element("p"),meter=element("progress"),counter=element("p"),foot=element("div","studyArchiveFooter"),cancel=localize(element("button"),"repoCancel"),confirm=localize(element("button"),"studyBatchDelete");
+  body.textContent=t("studyBatchDelete")+" · "+order.length;
+  meter.max=order.length;meter.value=0;meter.hidden=true;cancel.type=confirm.type="button";foot.append(cancel,confirm);d.append(body,counter,meter,foot);
+  let cancelling=false,running=false,completed=0;
+  cancel.onclick=()=>{if(!running){d.close();return}cancelling=true;cancel.disabled=true;counter.textContent=t("studyBatchCancelling")};
+  confirm.onclick=async()=>{
+   if(running||busy||!active())return;
+   running=true;busy=true;confirm.disabled=true;meter.hidden=false;d.dataset.pending="true";paintTools();
+   let failed=false;
+   try{
+    for(const id of order){
+     if(cancelling||!active()||disposed)break;
+     if(!store.graph.nodes.some(n=>n.id===id))continue;
+     counter.textContent=t("studyBatchDelete")+" · "+completed+" / "+order.length;
+     try{await store.remove(id)}catch(e){failed=true;trace("learning.node.batch.delete",{ok:false,nodeId:id});break}
+     completed++;meter.value=completed;multiSelected.delete(id);queue();
+    }
+   }finally{
+    running=false;busy=false;delete d.dataset.pending;cancel.disabled=false;confirm.hidden=true;
+    counter.textContent=(failed?t("studyBatchFailed"):cancelling?t("studyBatchCancelled"):t("studyBatchComplete"))+" · "+completed+" / "+order.length;
+    localize(cancel,"close");if(!disposed){paintTools();queue()}
+   }
+  };
+  d.showModal();
+ }
  function importMapZip(){
   if(!toolEnabled("studyMapImport"))return;
   if(typeof store.importArchive!=="function"){notice("studyMapUpdateRequired");return}
@@ -587,7 +620,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  function toolEnabled(key){
   if(!menuAccessible()||gesture)return false;
   if(key==="studyToolbarBack")return true;
-  if(key==="studyBatchDelete")return false; // Requires durable deletion recovery journal.
+  if(key==="studyBatchDelete")return !multiSelected.size||!allowDelete();
   if(key==="studyBatchMove"&&!multiSelected.size)return false;
   if(["studyMultiActions","studySelectDescendants","studyClearSelection"].includes(key)&&!multiSelected.size)return false;
   if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
@@ -603,7 +636,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    if(key==="studySelectDescendants"){const result=selectDescendants(store.graph.nodes,multiSelected);multiSelected.clear();for(const id of result)multiSelected.add(id);queue();return}
    if(key==="studyClearSelection"){multiSelected.clear();setToolbar("multi",null);return}
    if(key==="studyBatchMove"){if(!multiSelected.size)return;setToolbar("multiMove",null);armed={batchMove:true};queue();return}
-   if(key==="studyBatchDelete")return;
+   if(key==="studyBatchDelete"){void batchDeleteSelected();return}
    if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
   if(actions[key]){void actions[key]();return}
   if(key==="studyMapImport"){importMapZip();return}
