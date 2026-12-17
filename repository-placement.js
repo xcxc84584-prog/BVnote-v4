@@ -9,11 +9,18 @@ const fail = code => { throw new Error(code); };
 export function validatePlacementIndex(index) {
   if (!index || index.schema !== 1 || !Array.isArray(index.entries)) fail("placement_invalid_schema");
   const byId = new Map();
+  const physicalPaths = new Set();
   for (const entry of index.entries) {
     if (!entry || !validId(entry.id) || (entry.parentId !== null && !validId(entry.parentId)) ||
-        !Array.isArray(entry.storagePath) || entry.storagePath.some(part => typeof part !== "string" || !validId(part)) ||
+        !Array.isArray(entry.storagePath) || entry.storagePath.length === 0 ||
+        entry.storagePath.at(-1) !== entry.id ||
+        entry.storagePath.some(part => !validId(part)) ||
+        new Set(entry.storagePath).size !== entry.storagePath.length ||
         !Number.isSafeInteger(entry.revision) || entry.revision < 0 || byId.has(entry.id))
       fail("placement_invalid_entry");
+    const pathKey = JSON.stringify(entry.storagePath);
+    if (physicalPaths.has(pathKey)) fail("placement_duplicate_storage_path");
+    physicalPaths.add(pathKey);
     byId.set(entry.id, entry);
   }
   for (const entry of byId.values()) {
