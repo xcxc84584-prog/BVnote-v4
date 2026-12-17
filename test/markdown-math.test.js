@@ -7,7 +7,7 @@ test("only line jump is exposed",()=>{const s=readFileSync(new URL("../markdown-
 
 test("double-escaped standalone display delimiters render as math instead of literal text",()=>{
  const input=String.raw`\\[
-\\frac{3.44}{5.44}\\approx 63.2\\%
+\frac{3.44}{5.44}\approx 63.2\%
 \\]`;
  const p=protectMath(input);
  assert.equal(p.tokens.length,1);
