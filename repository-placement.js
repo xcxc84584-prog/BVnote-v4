@@ -18,10 +18,20 @@ export function validatePlacementIndex(index) {
         new Set(entry.storagePath).size !== entry.storagePath.length ||
         !Number.isSafeInteger(entry.revision) || entry.revision < 0 || byId.has(entry.id))
       fail("placement_invalid_entry");
-    const pathKey = JSON.stringify(entry.storagePath);
+    if(entry.storageOrigin!==undefined&&entry.storageOrigin!=="study")fail("placement_invalid_storage_origin");
+    const pathKey = JSON.stringify([entry.storageOrigin??null,entry.storagePath]);
     if (physicalPaths.has(pathKey)) fail("placement_duplicate_storage_path");
     physicalPaths.add(pathKey);
     byId.set(entry.id, entry);
+  }
+  const retiredIds=new Set();
+  if(index.retired!==undefined&&!Array.isArray(index.retired))fail("placement_invalid_retired");
+  for(const entry of index.retired||[]){
+    if(!entry||!validId(entry.id)||byId.has(entry.id)||retiredIds.has(entry.id)||
+      !Array.isArray(entry.storagePath)||!entry.storagePath.length||entry.storagePath.at(-1)!==entry.id||
+      entry.storagePath.some(part=>!validId(part))||new Set(entry.storagePath).size!==entry.storagePath.length||
+      (entry.storageOrigin!==undefined&&entry.storageOrigin!=="study"))fail("placement_invalid_retired");
+    retiredIds.add(entry.id);
   }
   for (const entry of byId.values()) {
     if (entry.parentId !== null && !byId.has(entry.parentId)) fail("placement_missing_parent");

@@ -24,7 +24,7 @@ export async function directoryView(base,owner){
  if(!ids.size)return null;
  const normal=await optional(base,folder),rootIds=new Set(ids);
  if(normal)for await(const [id,dir] of normal.entries())if(dir.kind==="directory"&&/^repo_[0-9a-f-]{36}$/.test(id)){if(ids.has(id))throw Error("repoInvalid");rootIds.add(id)}
- const root=overlay(base,{async getDirectoryHandle(name,options){
+ const root=overlay(base,{placementPhysicalRoot:base,async getDirectoryHandle(name,options){
   if(name!==folder)return base.getDirectoryHandle(name,options);
   const main=await base.getDirectoryHandle(folder,{create:true});
   return overlay(main,{

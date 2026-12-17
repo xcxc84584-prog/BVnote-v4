@@ -74,3 +74,26 @@ test("create, edit and reorder use logical scopes after a move",async()=>{
  assert.equal(rows.find(r=>r.id===made.id).name,"Edited");
  await assert.rejects(listRepositories(a,"other",false));
 });
+test("legacy study Map moves by reference and keeps its original physical directory",async()=>{
+ const root=new Directory(),owner="alice",cfg=CORE.repositories;
+ await write(root,CORE.storage.manifest,{owner,schema:CORE.schema});
+ const normal=await root.getDirectoryHandle(cfg.directory,{create:true});
+ const study=await root.getDirectoryHandle("cluster-study",{create:true});
+ const maps=await study.getDirectoryHandle(cfg.directory,{create:true});
+ const destination=await normal.getDirectoryHandle(id(2),{create:true});
+ const map=await maps.getDirectoryHandle(id(1),{create:true});
+ for(const [d,n] of [[destination,2],[map,1]])await write(d,cfg.manifest,{id:id(n),owner,schema:cfg.schema,name:"Repo "+n,description:"",icon:cfg.icons[0],createdAt:"1",updatedAt:"1"});
+ const {preflightPlacementMigration,initializeFromLegacyInventory}=await import("../repository-placement-migration.js");
+ const inventory=await preflightPlacementMigration(root,owner);
+ assert.equal(inventory.entries.find(e=>e.id===id(1)).storageOrigin,"study");
+ await initializeFromLegacyInventory(root,owner,inventory,{confirmed:true});
+ await moveRepositoriesByReference(root,owner,id(2),[id(1)]);
+ const parent=await childRepositoryScope(root,owner,id(2));
+ const rows=await listRepositories(parent,owner,false);assert.equal(rows[0].repositoryType,"Map");
+ assert.equal(await workspaceDirectory(parent,owner,id(1)),map);
+ assert.equal(await maps.getDirectoryHandle(id(1)),map);
+ const scope=await childRepositoryScope(parent,owner,id(1));
+ const child=await createRepository(scope,owner,{name:"Chat",icon:cfg.icons[0],description:""});
+ assert.equal((await listRepositories(scope,owner,false))[0].id,child.id);
+ assert.equal(await workspaceDirectory(scope,owner,child.id),await normal.getDirectoryHandle(child.id));
+});

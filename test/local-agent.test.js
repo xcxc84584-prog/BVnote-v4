@@ -75,3 +75,14 @@ test("local read endpoint accepts declared read tools and denies write tools eve
  assert.equal((await call("delete_attachment",{path:id,id:entry})).status,403);
  assert.equal((await call("unknown",{})).status,403);
 });
+test("local MCP resolves a moved repository by logical ancestry, not its old path",async t=>{
+ const {root,api}=await fixture(t),destination="repo_44444444-4444-4444-8444-444444444444";
+ const container=path.join(root,"repositories",destination);await mkdir(container);
+ await writeFile(path.join(container,"repository.json"),JSON.stringify({owner,id:destination,schema:1,name:"Destination"}));
+ const index={schema:1,owner,revision:1,entries:[{id:destination,parentId:null,storagePath:[destination],revision:0},{id,parentId:destination,storagePath:[id],revision:1}]};
+ await writeFile(path.join(root,".cluster-note-placement-head.json"),JSON.stringify({format:"snapshot",index}));
+ assert.deepEqual((await api.call("list_repositories",{path:""})).items.map(r=>r.id),[destination]);
+ assert.equal((await api.call("list_repositories",{path:destination})).items[0].path,destination+"/"+id);
+ assert.equal((await api.call("read_entry",{path:destination+"/"+id,id:entry})).text,"Private note");
+ await assert.rejects(api.call("read_entry",{path:id,id:entry}),/invalid_path/);
+});

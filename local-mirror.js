@@ -32,6 +32,7 @@ export async function mirrorPath({localRoot,remoteRoot,owner,container,create,ct
  let rm=await json(remote,CORE.storage.manifest);if(!rm){if(!create)throw missing();if(!await empty(remote))throw conflict();check(ctx);await exclusiveJson(remote,CORE.storage.manifest,{owner,schema:CORE.schema});rm=await json(remote,CORE.storage.manifest)}
  if(rm?.owner!==owner||rm.schema!==CORE.schema)throw conflict();
  const localPlacement=await readPlacement(localRoot,owner),remotePlacement=await readPlacement(remoteRoot,owner);
+ if(!!localPlacement!==!!remotePlacement)throw conflict();
  let localScope=localRoot,remoteScope=remoteRoot,depth=0;for(const id of ids){check(ctx);
   if(localPlacement){local=await workspaceDirectory(localScope,owner,id);localScope=await childRepositoryScope(localScope,owner,id)}
   else local=await (await local.getDirectoryHandle(R.directory)).getDirectoryHandle(id);
@@ -48,7 +49,10 @@ export async function mirrorPath({localRoot,remoteRoot,owner,container,create,ct
   const target=await json(remote,R.manifest);if(!target){if(!create)throw missing();if(!await empty(remote))throw conflict();check(ctx);const {avatar,...copy}=source;await exclusiveJson(remote,R.manifest,copy)}else if(target.owner!==owner||target.id!==id||target.schema!==R.schema)throw conflict();phase(ctx,"path",++depth,ids.length)
  }
  const get=async(base,name,make)=>{const d=await optional(()=>base.getDirectoryHandle(name));return d|| (make?await base.getDirectoryHandle(name,{create:true}):null)};
- return {local,remote,localEntries:await get(local,W.entries,false),localFiles:await get(local,R.files,false),remoteEntries:await get(remote,W.entries,create),remoteFiles:await get(remote,R.files,create)}
+ const entry=remotePlacement?.entries.find(e=>e.id===ids.at(-1));
+ if(entry?.storageOrigin==="study")throw conflict();
+ const remoteContainer=entry?entry.storagePath.join("/"):container;
+ return {local,remote,remoteContainer,localEntries:await get(local,W.entries,false),localFiles:await get(local,R.files,false),remoteEntries:await get(remote,W.entries,create),remoteFiles:await get(remote,R.files,create)}
 }
 function phase(ctx,key,done=null,total=null){ctx.phase?.(key,done,total);ctx.onProgress?.({detail:{key,done,total}})}
 async function rows(dir,ctx,side){
@@ -101,9 +105,9 @@ export function createLocalMirrorSession({connect,getWorkspace,getToken,record=(
   controller=new AbortController();const signal=controller.signal,chainId=options.chainId??crypto.randomUUID(),emit=(kind,event,detail={})=>{if(w.valid()&&!disposed)try{record(kind,event,{...detail,chainId})}catch{}},ctx={signal,chainId,valid:()=>!disposed&&w.valid(),shouldStop:options.shouldStop,onProgress:options.onProgress,record:emit};let v=null,session=null,store=null,dirs=null,staged=null,dirty=false,lastPhase=null,phaseStart=performance.now();const finishPhase=ok=>{if(lastPhase)emit("storage",M.events.phase,{operation:lastPhase,ok,durationMs:Math.round(performance.now()-phaseStart)})};ctx.phase=key=>{if(key!==lastPhase){finishPhase(true);lastPhase=key;phaseStart=performance.now()}};
   state={running:true,blocked:false,reason:null};active=Promise.resolve().then(async()=>{try{
    options.onProgress?.({stage:"prepare",completed:0,total:mode==="pull"?3:4});check(ctx);phase(ctx,"connect");const started=performance.now();v=await connect(w.descriptor.owner,{signal,chainId});check(ctx);if(!v)throw Error("reauthorize");const target=v.descriptor;emit("storage",M.events.connect,{ok:true,durationMs:Math.round(performance.now()-started)});store=createStore();phase(ctx,"capability");
-   session=createSession({descriptor:target,store,record:emit,getToken,automatic:()=>false,streams:()=>[syncStream("messages",w.container)],prepare:async ({mode:direction})=>{try{
+   session=createSession({descriptor:target,store,record:emit,getToken,automatic:()=>false,streams:()=>[syncStream("messages",dirs?.remoteContainer??w.container)],prepare:async ({mode:direction})=>{try{
     check(ctx);rememberMirrorBinding(w.descriptor,target,storage);descriptor=target;v.root.ctx?.invalidateCaches?.();const t=performance.now();phase(ctx,"path",0,w.container.split("/").length);dirs=await mirrorPath({localRoot:w.root,remoteRoot:v.root,owner:target.owner,container:w.container,create:direction!=="pull",ctx});
-    if(direction!=="pull"){staged=await stageMirrorPush({store,descriptor:target,container:w.container,dirs,ctx})}
+    if(direction!=="pull"){staged=await stageMirrorPush({store,descriptor:target,container:dirs.remoteContainer,dirs,ctx})}
     emit("storage",M.events.prepare,{ok:true,count:staged?.staged??0,durationMs:Math.round(performance.now()-t)});return {}
    }catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}},finish:async ({mode:direction})=>{try{if(direction==="pull"||direction==="sync"){dirty=true;v.root.ctx?.invalidateCaches?.();return {...await importMirrorPull({dirs,ctx}),partial:!!staged?.left,unstaged:staged?.left??0}}return {partial:!!staged?.left,unstaged:staged?.left??0}}catch(e){if(e.mirrorBlocked)return {blocked:true,reason:e.message};throw e}}});
    const result=await session[mode]({...options,shouldStop:()=>signal.aborted||!!options.shouldStop?.()});finishPhase(!result.blocked&&!result.cancelled&&!result.skipped);lastPhase=null;state={running:false,blocked:!!result.blocked,reason:result.reason??null};return result

@@ -22,8 +22,25 @@ export function ensureTableDirectory(root,owner,{force=false,onProgress=()=>{},s
  const check=()=>signal?.throwIfAborted(),progress={done:0,discovered:1,manifests:0,nodes:0};
  const publish=stage=>{try{onProgress({...progress,stage})}catch{}};
  check();publish("verify");await ownerCheck(root,owner);check();
- if(!force&&attempt===0&&await cache(()=>directoryReady(identity))){publish("cached");return false}
+ const placement=await readPlacement(repositoryRoot(root),owner);
+ if(!placement&&!force&&attempt===0&&await cache(()=>directoryReady(identity))){publish("cached");return false}
  generation=await structuralLock(()=>{check();return cache(()=>startDirectoryBuild(identity))});check();publish("scan");
+ if(placement){
+  // Materialize logical branches in the same cache format used by the table.
+  // Commit only if the source placement is still the same generation.
+  await structuralReadLock(async()=>{
+   const disk=repositoryRoot(root),latest=await readPlacement(disk,owner);
+   if(!latest||latest.revision!==placement.revision)throw Error("index_build_changed");
+   const queue=[{id:null,path:""}];
+   for(let head=0;head<queue.length;head++){
+    check();
+    const item=queue[head],rows=await listLogicalRepositories(disk,owner,latest,item.id,{signal});
+    for(const row of rows)queue.push({id:row.id,path:item.path?item.path+"/"+row.id:row.id});
+    await cache(()=>writeDirectoryBuildBatch(identity,[{path:item.path,rows}],generation));
+    progress.done++;progress.discovered=queue.length;progress.nodes+=rows.length;progress.manifests+=rows.length;publish("scan");
+   }
+  });
+ }else{
  // Each child handle is obtained from its already validated parent enumeration. No recursive owner re-read.
  const queue=[{dir:root,path:""}];let head=0;
  while(head<queue.length){check();const batch=queue.slice(head,head+cfg.tableDirectory.buildParallel);head+=batch.length;
@@ -38,7 +55,8 @@ export function ensureTableDirectory(root,owner,{force=false,onProgress=()=>{},s
   for(let i=head-batch.length;i<head;i++)queue[i]=null;
   if(head===queue.length){queue.length=0;head=0}else if(head>=cfg.tableDirectory.buildQueueCompactAt&&head*2>=queue.length){queue.splice(0,head);head=0}
  }
- check();publish("commit");const retired=await structuralLock(()=>{check();return cache(()=>finishDirectoryBuild(identity,generation))});await reclaimDirectoryGeneration(identity,retired.generation).catch(()=>{});publish("done");return true
+ }
+ check();publish("commit");const retired=await structuralLock(async()=>{check();if(placement){const current=await readPlacement(repositoryRoot(root),owner);if(!current||current.revision!==placement.revision)throw Error("index_build_changed")}return cache(()=>finishDirectoryBuild(identity,generation))});await reclaimDirectoryGeneration(identity,retired.generation).catch(()=>{});publish("done");return true
  }catch(e){if(generation)await discardDirectoryBuild(identity,generation).catch(()=>{});if(e.message==="index_cache_failure"&&!isVolatileDirectory(identity)&&!signal?.aborted){activateVolatileDirectory(identity);continue}if(e.message!=="index_build_changed"||signal?.aborted||attempt>=cfg.tableDirectory.buildRetries)throw e}
  }
 })}
@@ -100,7 +118,7 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
  signal?.throwIfAborted();
  // Recheck the destination inside the same structural write lock that
  // commits the index. This prevents local concurrent parent deletion/type changes.
- return movePlacement(root,owner,ids,parentId,expectedRevisions,async fresh=>{
+ const moved=await movePlacement(root,owner,ids,parentId,expectedRevisions,async fresh=>{
   signal?.throwIfAborted();
   const latest=await resolvePhysicalRepository(root,fresh,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
   if(latest.manifest.schema!==cfg.schema||latest.manifest.repositoryType==="Map")throw Error("repoInvalid");
@@ -112,6 +130,8 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
    if(source.manifest.schema!==cfg.schema)throw Error("placement_schema_mismatch");
   }
  });
+ await invalidateDirectory(repositoryStorageIdentity(root,owner)).catch(()=>{});
+ return moved;
 }
 // Resolve an entire logical UI route without trusting the saved physical path.
 // This read-only adapter is safe for card/table breadcrumbs and recovery.
@@ -237,7 +257,7 @@ async function createLogical(location,owner,input,onProgress){
  if(input.avatar&&(!(input.avatar instanceof Blob)||input.avatar.type!=="image/png"||input.avatar.size>cfg.imageMax))throw Error("repoImageInvalid");
  if(parentId!==null){
   const parent=await resolvePhysicalRepository(disk,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
-  if(parent.manifest.repositoryType==="Map")throw Error("repoInvalid");
+  if(parent.manifest.repositoryType==="Map"&&input.repositoryType==="Map")throw Error("repoInvalid");
  }
  onProgress?.(1);
  // New directories are independent of logical ancestry.
@@ -281,7 +301,7 @@ async function deleteLogical(location,owner,ids){
  }
  // Verify each affected repository before publishing its removal.
  for(const id of removed)await resolvePhysicalRepository(disk,index,id,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
- const retired=[...(index.retired||[]),...index.entries.filter(e=>removed.has(e.id)).map(e=>({id:e.id,storagePath:e.storagePath}))];
+ const retired=[...(index.retired||[]),...index.entries.filter(e=>removed.has(e.id)).map(e=>({id:e.id,storagePath:e.storagePath,...(e.storageOrigin?{storageOrigin:e.storageOrigin}:{})}))];
  const entries=index.entries.filter(e=>!removed.has(e.id));
  await commitPlacementLocked(disk,owner,index.revision,nextPlacement(index,{entries,retired}));
  // Physical cleanup is best effort. Live references below a removed physical
@@ -295,9 +315,10 @@ async function cleanupRetiredLocked(disk,owner){
  for(const entry of retired){
   const path=entry.storagePath;
   if(!Array.isArray(path)||!path.length||path.at(-1)!==entry.id||path.some(id=>!/^repo_[0-9a-f-]{36}$/.test(id)))throw Error("placement_invalid_storage_path");
-  if(index.entries.some(live=>pathContains(path,live.storagePath))){pending.push(entry);continue}
+  if(index.entries.some(live=>live.storageOrigin===entry.storageOrigin&&pathContains(path,live.storagePath))){pending.push(entry);continue}
   try{
-   let parent=disk;
+   let parent=disk.placementPhysicalRoot??disk;
+   if(entry.storageOrigin==="study")parent=await parent.getDirectoryHandle("cluster-study");
    for(const id of path.slice(0,-1))parent=await (await parent.getDirectoryHandle(cfg.directory)).getDirectoryHandle(id);
    const base=await parent.getDirectoryHandle(cfg.directory),dir=await base.getDirectoryHandle(entry.id);
    const m=await readJsonFile(await dir.getFileHandle(cfg.manifest));
@@ -311,24 +332,24 @@ async function cleanupRetiredLocked(disk,owner){
 export const createRepository=(...args)=>structuralLock(async()=>{
  const [root,owner,input,progress]=args;await ownerCheck(root,owner);
  const logical=await placementLocation(root,owner);
- if(logical)return createLogical(logical,owner,input,progress);
+ if(logical){const result=await createLogical(logical,owner,input,progress);await invalidateDirectory(repositoryStorageIdentity(root,owner)).catch(()=>{});return result}
  await invalidateBranchIndex(repositoryStorageIdentity(root,owner),repositoryPath(root));const result=await createUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(root,owner),repositoryPath(root),"create",result);return result
 });
 export const updateRepository=(...args)=>structuralLock(()=>repositoryLock(args[1],args[2],async()=>{
  const [root,owner]=args;await ownerCheck(root,owner);
- if(await placementLocation(root,owner))return updateUnlocked(...args);
+ if(await placementLocation(root,owner)){const result=await updateUnlocked(...args);await invalidateDirectory(repositoryStorageIdentity(root,owner)).catch(()=>{});return result}
  await invalidateBranchIndex(repositoryStorageIdentity(root,owner),repositoryPath(root));const result=await updateUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(root,owner),repositoryPath(root),"update",result);return result
 }));
 export const saveRepositoryOrder=(...args)=>structuralLock(async()=>{
  const [root,owner,order,expected,op]=args;await ownerCheck(root,owner);
  const logical=await placementLocation(root,owner);
- if(logical)return reorderLogical(logical,owner,order,expected,op);
+ if(logical){const result=await reorderLogical(logical,owner,order,expected,op);await invalidateDirectory(repositoryStorageIdentity(root,owner)).catch(()=>{});return result}
  await invalidateBranchIndex(repositoryStorageIdentity(root,owner),repositoryPath(root));const result=await saveOrderUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(root,owner),repositoryPath(root),"order",order);return result
 });
 export const deleteRepositories=(...args)=>structuralLock(async()=>{
  const [root,owner,ids]=args;await ownerCheck(root,owner);
  const logical=await placementLocation(root,owner);
- if(logical)return deleteLogical(logical,owner,ids);
+ if(logical){const result=await deleteLogical(logical,owner,ids);await invalidateDirectory(repositoryStorageIdentity(root,owner)).catch(()=>{});return result}
  await invalidateBranchIndex(repositoryStorageIdentity(root,owner),repositoryPath(root),Array.isArray(ids)?ids:[]);const result=await deleteUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(root,owner),repositoryPath(root),"delete",result.deleted);return result
 });
 
@@ -349,20 +370,30 @@ export async function logicalWorkspaceDirectory(root,owner,id,{signal}={}){
  });
 }
 export async function workspaceDirectory(root,owner,id){const {dir}=await ownRepository(root,owner,id);return dir;}
+// TSAC stores message/attachment operations by physical container. Keep that
+// key stable when the logical parent changes. Study-root data uses its own API.
+export async function repositoryPhysicalContainer(root,owner,id){
+ const {entry}=await ownRepository(root,owner,id);
+ if(entry?.storageOrigin==="study")return null;
+ return entry?entry.storagePath.join("/"):[repositoryPath(root),id].filter(Boolean).join("/");
+}
+
 
 // Table management uses its captured index revision and the existing structural/ownership gates.
 export function deleteTableRepositories(root,owner,selection,revision){return structuralLock(async()=>{
- await ownerCheck(root,owner);await requireLegacyStructure(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),targets=await directorySelectionIds(identity,path,selection,revision);
+ await ownerCheck(root,owner);const logical=await placementLocation(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),targets=await directorySelectionIds(identity,path,selection,revision);
  if(!targets.length)throw Error("repoInvalid");
+ if(logical){const result=await deleteLogical(logical,owner,targets);await invalidateDirectory(identity).catch(()=>{});return result}
  await invalidateBranchIndex(identity,path,targets);
  const result=await deleteUnlocked(root,owner,targets);
  await applyDirectoryChange(identity,path,"delete",result.deleted);
  return result;
 })}
 export function moveTableRepositories(root,owner,selected,op,revision){return structuralLock(async()=>{
- await ownerCheck(root,owner);await requireLegacyStructure(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),expected=await directoryIds(identity,path,revision);
+ await ownerCheck(root,owner);const logical=await placementLocation(root,owner);const identity=repositoryStorageIdentity(root,owner),path=repositoryPath(root),expected=await directoryIds(identity,path,revision);
  if(selected.length!==op.count||selected.some((id,i)=>id!==expected[op.from+i]))throw Error("manageOrderChanged");
  const order=applyMove(expected,op);
+ if(logical){await reorderLogical(logical,owner,order,expected,op);await invalidateDirectory(identity).catch(()=>{});return true}
  await invalidateBranchIndex(identity,path);
  await saveOrderUnlocked(root,owner,order,expected,op);
  await applyDirectoryChange(identity,path,"move",op);
@@ -523,7 +554,7 @@ export function quarantineRepositoryMove(root,owner,{confirm=false,reason="desti
   return {status:"quarantined",archive:name,dataRestored:false};
  });
 }
-export function recoverRepositoryMoves(root,owner,onProgress){return structuralLock(()=>recoverMoveUnlocked(repositoryRoot(root),owner,onProgress))}
+export function recoverRepositoryMoves(root,owner,onProgress){return structuralLock(async()=>{const disk=repositoryRoot(root),recovered=await recoverMoveUnlocked(disk,owner,onProgress);const placement=await readPlacement(disk,owner);if(placement?.retired?.length)await cleanupRetiredLocked(disk,owner).catch(()=>{});return recovered})}
 export function repairRepositoryMoves(root,owner,onProgress){return structuralLock(()=>recoveryStep("validate_transaction",()=>recoverMoveUnlocked(repositoryRoot(root),owner,onProgress,true)))}
 export function moveRepositoriesInto(root,owner,parentId,ids,{revision,signal,onProgress=()=>{}}={}){
  return structuralLock(async()=>{

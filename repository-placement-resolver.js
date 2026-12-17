@@ -15,7 +15,8 @@ export async function resolvePhysicalRepository(root,index,id,{directoryName="re
  if(!Array.isArray(entry.storagePath)||!entry.storagePath.length||entry.storagePath.at(-1)!==id)
    fail("placement_invalid_storage_path");
  if(typeof readManifest!=="function")fail("placement_manifest_reader_required");
- let scope=root;
+ let scope=root.placementPhysicalRoot??root;
+ if(entry.storageOrigin==="study")scope=await scope.getDirectoryHandle("cluster-study");
  for(const part of entry.storagePath){
    if(!ID.test(part))fail("placement_invalid_storage_path");
    const base=await scope.getDirectoryHandle(directoryName);
@@ -24,7 +25,7 @@ export async function resolvePhysicalRepository(root,index,id,{directoryName="re
  const manifest=await readManifest(await scope.getFileHandle(manifestName));
  if(!manifest||manifest.id!==id||manifest.owner!==owner)
    fail("placement_physical_identity_mismatch");
- return {directory:scope,manifest,entry};
+ return {directory:scope,manifest:entry.storageOrigin==="study"&&entry.storagePath.length===1?{...manifest,repositoryType:"Map"}:manifest,entry};
 }
 export function physicalChildrenPath(parentPath,id){
  if(!Array.isArray(parentPath)||parentPath.some(part=>!ID.test(part))||!ID.test(id))

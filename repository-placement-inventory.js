@@ -6,13 +6,18 @@ import {readJsonFile} from "./storage-json.js?v=0156";
 import {readOrderState} from "./repository-order.js?v=0156";
 const REPO=/^repo_[0-9a-f-]{36}$/;
 const fail=code=>{throw Error(code)};
-export async function inventoryLegacyRepositories(root,owner,{directoryName="repositories",manifestName="repository.json",signal,onProgress=()=>{},maxRepositories=100000,readOrder=readOrderState}={}){
+export async function inventoryLegacyRepositories(root,owner,{directoryName="repositories",manifestName="repository.json",signal,onProgress=()=>{},maxRepositories=100000,readOrder=readOrderState,includeStudy=false}={}){
  if(typeof owner!=="string"||!owner)fail("placement_owner_required");
- const entries=[],seen=new Set(),queue=[{scope:root,parentId:null,path:[]}];
+ const disk=root.placementPhysicalRoot??root;
+ const entries=[],seen=new Set(),queue=[{scope:disk,parentId:null,path:[]}];
+ if(includeStudy){
+  try{queue.push({scope:await disk.getDirectoryHandle("cluster-study"),parentId:null,path:[],storageOrigin:"study"})}
+  catch(e){if(e.name!=="NotFoundError")throw e}
+ }
  let visited=0;
  while(queue.length){
   signal?.throwIfAborted();
-  const {scope,parentId,path}=queue.shift();
+  const {scope,parentId,path,storageOrigin}=queue.shift();
   let base;
   try{base=await scope.getDirectoryHandle(directoryName)}
   catch(e){if(e.name==="NotFoundError")continue;throw e}
@@ -42,8 +47,8 @@ export async function inventoryLegacyRepositories(root,owner,{directoryName="rep
    String(b.manifest.updatedAt||"").localeCompare(String(a.manifest.updatedAt||""))||a.id.localeCompare(b.id));
   for(const {id,handle} of records){
    const storagePath=[...path,id];
-   entries.push({id,parentId,storagePath,revision:0});
-   queue.push({scope:handle,parentId:id,path:storagePath});
+   entries.push({id,parentId,storagePath,revision:0,...(storageOrigin?{storageOrigin}:{})});
+   queue.push({scope:handle,parentId:id,path:storagePath,storageOrigin});
    onProgress({visited,id});
   }
  }

@@ -90,3 +90,16 @@ test("head points to exact committed snapshot after move",async()=>{
  assert.equal(head.digest,JSON.stringify(snapshot));
  assert.equal(snapshot.entries[0].parentId,id(2));
 });
+test("cloud placement uses one conditional snapshot and preserves old state on failed publication",async()=>{
+ const root=fakeRoot(),head=".cluster-note-placement-head.json";
+ root.createExclusiveFile=async(name,value)=>{if(root.files.has(name))throw Error("exists");root.files.set(name,value)};
+ await initializePlacement(root,"owner",initial());
+ assert.equal(JSON.parse(root.files.get(head)).format,"snapshot");
+ assert.equal(root.files.size,1);
+ root.failNextHead();
+ await assert.rejects(movePlacement(root,"owner",[id(1)],id(2)),/interrupted/);
+ assert.equal((await readPlacement(root,"owner")).revision,0);
+ await movePlacement(root,"owner",[id(1)],id(2));
+ assert.equal((await readPlacement(root,"owner")).entries[0].parentId,id(2));
+ assert.equal(root.files.size,1);
+});
