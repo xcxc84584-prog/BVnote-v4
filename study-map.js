@@ -2,6 +2,7 @@ import {downloadFilename} from "./download-filename.js?v=0151";
 import {CORE} from "./linkcore.js?v=0151";
 import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0151";
 import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0151";
+import {selectDescendants} from "./study-selection.js?v=0151";
 import {fileIcon} from "./workspace.js?v=0151";
 import {editableTextName} from "./text-piece-document.js?v=0151";
 import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0151";
@@ -39,6 +40,14 @@ const toolIcons={
  studyMapImport:'<path d="M3 7V5h6l3 3h9v12H3zM7 14h10m-4-4 4 4-4 4"/>',
  studyMapExport:'<path d="M3 7V5h6l3 3h9v12H3zM17 14H7m4-4-4 4 4 4"/>',
  studyPickNode:'<path d="M4 3l15 10-7 1-3 7z"/>',
+ studySingleSelect:'<path d="M4 3l15 10-7 1-3 7z"/>',
+ studyMultiSelect:'<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><path d="m4 17 3 3 5-6"/>',
+ studySelectAll:'<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="m4 7 2 2 4-5m4 13 2 2 4-5"/>',
+ studySelectDescendants:'<rect x="9" y="2" width="6" height="6" rx="1"/><path d="M12 8v5M5 13h14M5 13v4M19 13v4"/><path d="m2 20 2 2 4-5"/>',
+ studyMultiActions:'<path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4"/>',
+ studyBatchMove:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
+ studyBatchDelete:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
+ studyClearSelection:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 7 10 10M17 7 7 17"/>',
  studyDragNode:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3"/>',
  studyTarget:'<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>' 
 };
@@ -97,9 +106,9 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   paintTools();
   scale.textContent=percent();
   const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
-   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"?t("studyPickNode"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
   for(const n of nodes){
-   const pos=movePreview?.id===n.id?movePreview:n;
+   const pos=movePreview?.positions?.get(n.id)||(movePreview?.id===n.id?movePreview:n);
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
    index.set(n.id,[x,y]);
    const [nw,nh]=dims(n);
@@ -119,7 +128,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
     };
     layer.append(b);buttons.set(n.id,b);
    }
-   const pressed=String(menuNode===n.id);if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
+   const pressed=String(menuNode===n.id||multiSelected.has(n.id));if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
    const pending=preview?.pendingId===n.id||preview?.removedId===n.id;
    b.classList.toggle("studyNodePending",pending);b.classList.toggle("studyNodeCreating",pending&&!!preview.creating);b.disabled=pending;
    const name=byId(n.id).name,signature=n.kind==="attachment"?JSON.stringify([name,n.size,n.files?.length??1,n.files?.[0]?.name,document.documentElement.lang]):name;
@@ -184,7 +193,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();
  }
  let unlockTimer,refreshId=0,menuNode=null,toolbarPage="main",readyAt=0,toolSignature="";
- const close=()=>{clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
+ const multiSelected=new Set();
+ const close=()=>{multiSelected.clear();clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
  function setToolbar(page,id=menuNode){
   if(id!==menuNode){clearTimeout(unlockTimer);readyAt=0}
   toolbarPage=page;menuNode=id;armed=null;paintTools();queue();
@@ -253,7 +263,9 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    });
    return;
   }
-  if(actions||selectionPages.has(toolbarPage)||toolbarPage==="move"){chooseNode(id);return}
+  if(actions){chooseNode(id);return}
+   if(["multi","multiActions","multiMove"].includes(toolbarPage)){if(multiSelected.has(id))multiSelected.delete(id);else multiSelected.add(id);paintTools();queue();return}
+   if(selectionPages.has(toolbarPage)||toolbarPage==="move"){chooseNode(id);return}
   if(isAttachment(n)){attachmentDirectory(n);return}
   trace("learning.chat.open",{nodeId:id});chat(row,chainId);
  }
@@ -314,6 +326,45 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    phase(processed===total?"finalizing":"processing",processed===total?"studyMapArchiveFinalizing":"studyMapArchivePreparing");
   },complete(key){processed=total;phase("complete",key)},fail(key){phase("failed",key)},reset(){state="idle";panel.hidden=true;processed=total=0;paint()}};
  }
+ // Batch deletion is a sequence of individually committed, recoverable removals.
+ // Cancellation stops before the next item, never in the middle of a filesystem write.
+ function batchDeleteSelected(){
+  if(busy||verifying||!allowDelete()||!multiSelected.size)return;
+  const graph=store.graph,ids=new Set([...multiSelected].filter(id=>graph.nodes.some(n=>n.id===id&&n.parent)));
+  if(!ids.size){notice("studyBatchDeleteRoot");return}
+  const depth=id=>{let count=0,current=graph.nodes.find(n=>n.id===id),seen=new Set();while(current?.parent&&!seen.has(current.id)&&count<=graph.nodes.length){seen.add(current.id);count++;current=graph.nodes.find(n=>n.id===current.parent)}return count};
+  const order=[...ids].sort((a,b)=>depth(b)-depth(a));
+  const {d}=modal("studyBatchDelete"),body=element("p"),meter=element("progress"),counter=element("p"),foot=element("div","studyArchiveFooter"),cancel=localize(element("button"),"repoCancel"),confirm=localize(element("button"),"studyBatchDelete");
+  body.textContent=t("studyBatchDelete")+" · "+order.length;
+  meter.max=order.length;meter.value=0;meter.hidden=true;cancel.type=confirm.type="button";foot.append(cancel,confirm);d.append(body,counter,meter,foot);
+  let cancelling=false,running=false,completed=0;
+  cancel.onclick=()=>{if(!running){d.close();return}cancelling=true;cancel.disabled=true;counter.textContent=t("studyBatchCancelling")};
+  confirm.onclick=async()=>{
+   if(running||busy||!active())return;
+   running=true;busy=true;confirm.disabled=true;meter.hidden=false;d.dataset.pending="true";paintTools();
+   let failed=false;
+   try{
+    for(const id of order){
+     if(cancelling||!active()||disposed)break;
+     if(!store.graph.nodes.some(n=>n.id===id))continue;
+     counter.textContent=t("studyBatchDelete")+" · "+completed+" / "+order.length;
+     try{await store.remove(id)}catch(e){
+      // A post-commit index failure can reject after physical deletion. Inspect
+      // the authoritative graph before classifying this item as incomplete.
+      const stillPresent=store.graph.nodes.some(n=>n.id===id);
+      if(!stillPresent){completed++;meter.value=completed;multiSelected.delete(id)}
+      failed=true;trace("learning.node.batch.delete",{ok:false,nodeId:id,stillPresent});break;
+     }
+     completed++;meter.value=completed;multiSelected.delete(id);queue();
+    }
+   }finally{
+    running=false;busy=false;delete d.dataset.pending;cancel.disabled=false;confirm.hidden=true;
+    counter.textContent=(failed?t("studyBatchFailed"):cancelling?t("studyBatchCancelled"):t("studyBatchComplete"))+" · "+completed+" / "+order.length;
+    localize(cancel,"close");if(!disposed){paintTools();queue()}
+   }
+  };
+  d.showModal();
+ }
  function importMapZip(){
   if(!toolEnabled("studyMapImport"))return;
   if(typeof store.importArchive!=="function"){notice("studyMapUpdateRequired");return}
@@ -329,18 +380,19 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   input.addEventListener("change",()=>{selectedFile();progress.reset()});
   document.addEventListener("localechange",selectedFile);d.addEventListener("close",()=>document.removeEventListener("localechange",selectedFile),{once:true});
   cancel.type="button";submit.type="submit";submit.disabled=true;foot.append(cancel,submit);picker.append(choose,filename,input);form.append(hint,picker,progress.panel,foot);d.append(form);
-  cancel.onclick=()=>{if(!d.dataset.pending)d.close()};
+  let cancelRequested=false;
+   cancel.onclick=()=>{if(d.dataset.pending){cancelRequested=true;cancel.disabled=true;return}d.close()};
   form.onsubmit=async e=>{
    e.preventDefault();const file=input.files?.[0];if(!file||busy||!active()||d.dataset.pending||submit.hidden)return;
-   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=choose.disabled=submit.disabled=cancel.disabled=true;
+   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=choose.disabled=submit.disabled=true;cancel.disabled=false;cancelRequested=false;
    hint.hidden=picker.hidden=submit.hidden=true;localize(cancel,"close");progress.start();
-   const valid=()=>active()&&!disposed&&d.open;let ok=false;
+   const valid=()=>active()&&!disposed&&d.open&&!cancelRequested;let ok=false;
    const chain=beginInteraction(record,"learning.map.archive.import");
    try{
     const result=await store.importArchive(file,{valid,progress:(done,total)=>{if(valid())progress.update(done,total)}});
     ok=true;undo=null;if(valid()){setToolbar("files",null);const n=store.graph.nodes.find(n=>n.id===result.id);if(n)revealNode(n);progress.complete("studyMapImportReady")}
    }catch(e){if(valid()){progress.fail(archiveError(e));hint.hidden=picker.hidden=submit.hidden=false;localize(cancel,"repoCancel")}}
-   finally{delete d.dataset.pending;input.disabled=choose.disabled=cancel.disabled=false;submit.disabled=ok||!input.files?.length;busy=false;host.removeAttribute("aria-busy");if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+   finally{delete d.dataset.pending;input.disabled=choose.disabled=cancel.disabled=false;submit.disabled=ok||!input.files?.length;busy=false;host.removeAttribute("aria-busy");if(cancelRequested&&d.open)d.close();if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
   };
   d.showModal();
  }
@@ -348,15 +400,15 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   if(!toolEnabled("studyMapExport"))return;
   if(typeof store.exportArchive!=="function"){notice("studyMapUpdateRequired");return}
   const {d}=modal("studyMapExport"),progress=archiveProgress(d),foot=element("div","studyArchiveFooter"),downloadLink=localize(element("a","studyArchiveDownload"),"studyMapDownloadZip"),done=localize(element("button"),"close");
-  d.classList.add("studyArchiveDialog");downloadLink.hidden=true;done.disabled=true;done.onclick=()=>d.close();foot.append(done,downloadLink);d.append(progress.panel,foot);progress.start();d.dataset.pending="true";d.showModal();
-  refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
+  d.classList.add("studyArchiveDialog");downloadLink.hidden=true;done.disabled=false;let exportCancelled=false;done.onclick=()=>{if(d.dataset.pending){exportCancelled=true;done.disabled=true;return}d.close()};foot.append(done,downloadLink);d.append(progress.panel,foot);progress.start();d.dataset.pending="true";d.showModal();
+  refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open&&!exportCancelled;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
   try{
    const zip=await store.exportArchive({valid,progress:(n,total)=>{if(valid())progress.update(n,total)}});
    if(!valid())return;
    const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip);downloadLink.href=url;downloadLink.download=downloadFilename(title+"-map.zip");downloadLink.hidden=false;d.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs),{once:true});downloadLink.click();
    ok=true;progress.complete("studyMapExportReady");
   }catch(e){if(valid())progress.fail(archiveError(e))}
-  finally{busy=false;delete d.dataset.pending;done.disabled=false;if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+  finally{busy=false;delete d.dataset.pending;done.disabled=false;if(exportCancelled&&d.open)d.close();if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
  }
  function fileRow(ref){const row=element("div","studyAttachmentPreview"),info=element("span","wsFileInfo"),name=element("span","wsFileName"),size=element("small","studyAttachmentSize");name.textContent=ref.name;name.title=ref.name;size.textContent=sizeLabel(ref.size);info.append(name,size);row.append(fileIcon(ref.name),info);return row}
  async function readFile(n,ref,parentChainId){const started=performance.now(),chain=beginInteraction(record,C.attachmentEvents.read);let ok=false;try{const file=await store.readAttachment(n.id,ref.id);ok=true;return file}finally{const durationMs=performance.now()-started;trace(C.attachmentEvents.read,{chainId:chain.chainId,parentChainId,nodeId:n.id,bytes:ref.size,ok,durationMs});finishInteraction(record,chain,ok?"complete":"error")}}
@@ -567,13 +619,16 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  }
  bar.style.setProperty("--ws-action-icon",config.iconPx+"px");
  bar.style.setProperty("--ws-action-radius",config.menuRadiusPx+"px");
- const routes={studyCanvasSettings:"canvas",studyNodeActions:"pick",studyMapFiles:"files",studyCreateGroup:"create",studyManageGroup:"manage",studyStructureGroup:"structure",studyFileGroup:"nodeFiles"};
+ const routes={studyCanvasSettings:"canvas",studyNodeActions:"pick",studyMapFiles:"files",studyMultiSelect:"multi",studyMultiActions:"multiActions",studyCreateGroup:"create",studyManageGroup:"manage",studyStructureGroup:"structure",studyFileGroup:"nodeFiles"};
  const hints=new Set(["studyPickNode","studyDragNode","studyTarget"]);
  const canvasTools=new Set(Object.keys(actions));
  const menuAccessible=()=>!disposed&&!host.hidden&&active();
  function toolEnabled(key){
   if(!menuAccessible()||gesture)return false;
   if(key==="studyToolbarBack")return true;
+  if(key==="studyBatchDelete")return multiSelected.size>0&&allowDelete();
+  if(key==="studyBatchMove"&&!multiSelected.size)return false;
+  if(["studyMultiActions","studySelectDescendants","studyClearSelection"].includes(key)&&!multiSelected.size)return false;
   if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
   if(key==="studyCanvasSettings")return !busy||miniActive;
   return !busy&&!verifying&&performance.now()>=readyAt;
@@ -581,7 +636,14 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  function dispatchTool(key){
   if(!toolEnabled(key))return;
   if(key==="studyToolbarBack"){backToolbar();return}
-  if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
+  if(key==="studySingleSelect"){setToolbar("single",null);return}
+   if(key==="studyMultiSelect"){multiSelected.clear();setToolbar("multi",null);return}
+   if(key==="studySelectAll"){for(const n of store.graph.nodes)multiSelected.add(n.id);queue();return}
+   if(key==="studySelectDescendants"){const result=selectDescendants(store.graph.nodes,multiSelected);multiSelected.clear();for(const id of result)multiSelected.add(id);queue();return}
+   if(key==="studyClearSelection"){multiSelected.clear();setToolbar("multi",null);return}
+   if(key==="studyBatchMove"){if(!multiSelected.size)return;setToolbar("multiMove",null);armed={batchMove:true};queue();return}
+   if(key==="studyBatchDelete"){void batchDeleteSelected();return}
+   if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
   if(actions[key]){void actions[key]();return}
   if(key==="studyMapImport"){importMapZip();return}
   if(key==="studyMapExport"){void exportMapZip();return}
@@ -626,13 +688,14 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    armed=null;
    const pending=movePreview;
    if(!cancel&&g.drag&&pending){
+    if(g.batch){const positions=pending.positions;movePreview=null;setToolbar("multi");void change("move",graph=>{for(const n of graph.nodes){const pos=positions.get(n.id);if(pos){n.x=pos.x;n.y=pos.y}}});queue();return}
     setToolbar("structure");
     // The same transient position drives nodes and edges until storage commits.
     // Never mutate the authoritative graph or restore its old position mid-save.
     void change("move",graph=>Object.assign(graph.nodes.find(n=>n.id===g.id),{x:pending.x,y:pending.y})).finally(()=>{
      if(movePreview===pending){movePreview=null;if(!disposed)queue()}
     });
-   }else{movePreview=null;setToolbar("structure")}
+   }else{movePreview=null;setToolbar(g.batch?"multi":"structure")}
    queue();
   }
   if(g.drag){
@@ -643,7 +706,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  }
  const point=e=>[e.clientX-rect.left,e.clientY-rect.top];
  function previewMove(g,p){
-  movePreview={id:g.id,x:g.origin.x+(p[0]-g.first[0])/v.s,y:g.origin.y+(p[1]-g.first[1])/v.s};
+  const dx=(p[0]-g.first[0])/v.s,dy=(p[1]-g.first[1])/v.s;
+   movePreview=g.batch?{positions:new Map(g.origins.map(([id,pos])=>[id,{x:pos.x+dx,y:pos.y+dy}]))}:{id:g.id,x:g.origin.x+dx,y:g.origin.y+dy};
  }
  const begin=()=>({samples:[],start:performance.now()});
  board.onpointerdown=e=>{
@@ -653,8 +717,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   board.setPointerCapture(e.pointerId);
   const p=point(e);points.set(e.pointerId,p);
   if(!gesture){
-   const id=busy||verifying?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
-   gesture={...begin(),id,node,origin:node&&{x:node.x,y:node.y},first:p};
+   const id=busy||verifying?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&(id===armed?.move||armed?.batchMove&&multiSelected.has(id))?store.graph.nodes.find(n=>n.id===id):null;
+   gesture={...begin(),id,node,batch:!!(node&&armed?.batchMove),origins:armed?.batchMove?[...multiSelected].map(id=>{const n=store.graph.nodes.find(n=>n.id===id);return [id,{x:n.x,y:n.y}]}):null,origin:node&&{x:node.x,y:node.y},first:p};
    if(id&&!node&&!armed){
     const g=gesture;
     g.hold=setTimeout(()=>{

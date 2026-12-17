@@ -722,7 +722,7 @@ try{
    const verify=(ok,msg)=>{if(!ok)throw Error(msg)};
    document.querySelector('[data-tool="studyMapFiles"]').click();document.querySelector('[data-tool="studyMapExport"]').click();
    const dialog=document.querySelector(".studyArchiveDialog[open]"),panel=dialog.querySelector(".studyArchiveProgress"),bar=panel.querySelector("progress"),close=dialog.querySelector("button");
-   verify(!bar.hasAttribute("value")&&close.disabled,"unknown stage must be indeterminate and close disabled");
+   verify(!bar.hasAttribute("value")&&!close.disabled,"unknown stage must be indeterminate and cancellation available");
    emitProgress(1,3);verify(panel.dataset.state==="processing"&&bar.value===1&&bar.max===3,"node progress reflects actual work");
    emitProgress(3,3);verify(panel.dataset.state==="finalizing"&&!bar.hasAttribute("value"),"last node is not archive completion");
    rejectExport(Error("fixture failure"));await new Promise(r=>setTimeout(r,0));verify(panel.dataset.state==="failed"&&!close.disabled&&panel.querySelector(".studyArchiveTrack").hidden,"failed archive must show error and permit close");
