@@ -48,3 +48,15 @@ test("reject stale move and owner mismatch",async()=>{
  await assert.rejects(movePlacement(root,"other",[id(1)],id(2)),/placement_owner_or_revision|placement_head_invalid/);
  await assert.rejects(movePlacement(root,"owner",[id(1)],id(2),{[id(1)]:2}),/placement_revision_conflict/);
 });
+
+test("precommit verification failure leaves logical index unchanged",async()=>{
+ const root=fakeRoot(),owner="owner";
+ await initializePlacement(root,owner,initial());
+ await assert.rejects(
+  movePlacement(root,owner,[id(1)],id(2),{},async()=>{throw Error("destination_invalid")}),
+  /destination_invalid/
+ );
+ const index=await readPlacement(root,owner);
+ assert.equal(index.revision,0);
+ assert.equal(index.entries[0].parentId,null);
+});
