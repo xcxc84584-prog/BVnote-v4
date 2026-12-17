@@ -144,6 +144,10 @@ export async function relocateDirectory(from,to,id,check=()=>{},{checkpoint=asyn
    if(!current||!source.isSameEntry||!await source.isSameEntry(current)||await optional(from,id))throw e;
    }catch(cause){throw Object.assign(Error("moveRollbackFailed"),{cause})}
   }
+  // A resolved cloud API call is not sufficient evidence that the source
+  // disappeared. Keep the journal recoverable until both locations agree.
+  const cloudTarget=await optional(to,id),cloudSource=await optional(from,id);
+  if(!cloudTarget||cloudSource||!source.isSameEntry||!await source.isSameEntry(cloudTarget))throw Error("moveRollbackFailed");
   try{await checkpoint("moved")}catch(cause){throw Object.assign(Error("moveRollbackFailed"),{cause})}
   return async()=>{
    const current=await optional(to,id);
