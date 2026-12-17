@@ -39,3 +39,6 @@ try{
  expired=true;await page.reload();await page.locator("#visitorSignin").click();await page.locator("#visitorConfirm").click();await page.locator('body[data-page="home"]').waitFor();
  const state=await page.evaluate(async()=>{const {readVisitor}=await import("/visitor-session.js?v=0154");const p=await (await navigator.storage.getDirectory()).getDirectoryHandle("cluster-note-visitors");const names=[];for await(const n of p.keys())names.push(n);return {names,sub:readVisitor().sub,repository:document.getElementById("repository").hidden}});assert.deepEqual(state.names,[gen(2)]);assert.equal(state.sub,"visitor:"+gen(2));assert.equal(state.repository,true);assert.deepEqual(errors,[]);console.log("visitor mobile browser smoke passed");
 }finally{await browser.close();await new Promise(r=>server.close(r))}
+
+// Run the repository navigation regression under the existing browser CI job.
+await import("./repository-opening-browser-smoke.mjs");
