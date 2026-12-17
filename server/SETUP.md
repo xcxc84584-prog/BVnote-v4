@@ -15,7 +15,7 @@ Remote telemetry is enabled by default at Google sign-in; users can disable it i
 Admin tokens last one hour and are held in memory. User tokens are stored only when the user chooses remember-device. Worker deploy and real Neon tests require the operator's Cloudflare account; GitHub CI alone does not verify either.
 
 ## Feedback upgrade
-Run schema.sql in Neon before deploying the Worker. Feedback requires explicit submission and Google authentication, independently of journal synchronization. Verify repeated submissions, administrator access and feedback retention before production use.
+Run schema.sql in Neon before deploying the Worker. Feedback requires explicit submission and either Google authentication or a valid visitor lease, independently of journal synchronization. Visitor feedback is attributed to visitor(slot), with generation-scoped request IDs and log snapshots; submitted messages follow the existing administrator mailbox retention policy. Verify repeated submissions, administrator access and feedback retention before production use.
 
 ## v0.0.61 mailbox migration
 Run the complete idempotent schema.sql before deploying. Existing mail starts unread. Latest ratings survive mail deletion; read mail expires 24 hours after transition (cron cleanup cadence 15 minutes). Snapshots cover only synchronized records in the preceding 24 hours; receipts prevent duplicates even after deletion. Remote log clearing removes snapshots. Review privacy disclosure before production use. Test on a staging Neon database before production.

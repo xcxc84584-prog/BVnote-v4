@@ -1,41 +1,41 @@
-import {purgeVisitorBranches} from "./repository-branch-index.js?v=0154";
-import {loginVisitor,visitorRoot,purgeVisitor,readVisitor,cleanupExpiredVisitor} from "./visitor-session.js?v=0154";
-import {downloadFilename} from "./download-filename.js?v=0154";
-import {perf as routePerf} from "./performance-monitor.js?v=0154";
-import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0154";
-import {createWorkspaceLocal} from "./workspace-local.js?v=0154";
-import {createSyncSession} from "./sync-session.js?v=0154";
-import {createLocalMirrorSession} from "./local-mirror.js?v=0154";
-import {registeredStorageDescriptor,storageDescriptor} from "./storage-provider.js?v=0154";
-import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0154";
-import {initCloudProgress} from "./cloud-progress-ui.js?v=0154";
-import {createLocalStore} from "./local-store.js?v=0154";
-import {syncStream} from "./sync-snapshot.js?v=0154";
-import {initPerformanceSettings} from "./performance-settings.js?v=0154";
-import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0154";
-import {createRepoAttention} from "./repo-attention.js?v=0154";
-import {createAttention} from "./attention.js?v=0154";
-import {CORE} from "./linkcore.js?v=0154";
-import {initLanguage,t} from "./language.js?v=0154";
-import {revealLogin} from "./login-bootstrap.js?v=0154";
-import {initPaletteDialog} from "./palette.js?v=0154";
-import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0154";
-import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0154";
-import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection,purgeVisitorStorageMetadata} from "./storage.js?v=0154";
-import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,purgeVisitorEvents,loggedFetch} from "./journal.js?v=0154";
-import {createCloudTask} from "./cloud-task.js?v=0154";
-import {installNativeBack} from "./native-back.js?v=0154";
-import {createSessionManager} from "./session-manager.js?v=0154";
-import {featureDenial} from "./feature-access.js?v=0154";
-import {showFeatureRestriction} from "./feature-access-ui.js?v=0154";
-import {initAgentStorage} from "./agent-storage-ui.js?v=0154";
-import {createCloudSelection} from "./cloud-storage-selection.js?v=0154";
-import {createStorageProgress} from "./storage-progress.js?v=0154";
-import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0154";
-import {initRepositories} from "./repository-ui.js?v=0154";
-import {repositoryStorageIdentity,refreshBranchIndex,repairRepositoryMoves} from "./repositories.js?v=0154";
-import {invalidateDirectory,purgeVisitorDirectory} from "./table-directory-index.js?v=0154";
-import {initFaq} from "./faq-ui.js?v=0154";
+import {purgeVisitorBranches} from "./repository-branch-index.js?v=0155";
+import {loginVisitor,visitorRoot,purgeVisitor,readVisitor,cleanupExpiredVisitor} from "./visitor-session.js?v=0155";
+import {downloadFilename} from "./download-filename.js?v=0155";
+import {perf as routePerf} from "./performance-monitor.js?v=0155";
+import {beginInteraction,observeFrame,finishInteraction} from "./foreground-performance.js?v=0155";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0155";
+import {createSyncSession} from "./sync-session.js?v=0155";
+import {createLocalMirrorSession} from "./local-mirror.js?v=0155";
+import {registeredStorageDescriptor,storageDescriptor} from "./storage-provider.js?v=0155";
+import {manualTransferEnabled,manualTransferSupported,chatTransferEnabled} from "./sync-policy.js?v=0155";
+import {initCloudProgress} from "./cloud-progress-ui.js?v=0155";
+import {createLocalStore} from "./local-store.js?v=0155";
+import {syncStream} from "./sync-snapshot.js?v=0155";
+import {initPerformanceSettings} from "./performance-settings.js?v=0155";
+import {configureRemoteSession,connectRemote,restoreRemote,beginRemote,endRemote,revokeRemote,clearRemote,remoteEnabled,setRemoteEnabled,remoteConnected} from "./journal-sync.js?v=0155";
+import {createRepoAttention} from "./repo-attention.js?v=0155";
+import {createAttention} from "./attention.js?v=0155";
+import {CORE} from "./linkcore.js?v=0155";
+import {initLanguage,t} from "./language.js?v=0155";
+import {revealLogin} from "./login-bootstrap.js?v=0155";
+import {initPaletteDialog} from "./palette.js?v=0155";
+import {storageChromeRecommended,currentBrowser,externalBrowserUrl,chromeIntentUrl,hasExternalAttempt,compatibilityEvent,takeCompatibilityEvents} from "./browser-compat.js?v=0155";
+import {prepareGoogle,googleReady,signIn,rememberLocalSession,forgetLocalSession,restoreLocalSession} from "./auth.js?v=0155";
+import {savedStorageBinding,bindRoot,chooseRoot,pendingRoot,savePendingRoot,clearPendingRoot,cloudManagementProbe,localManagementProbe,prepareStorageSelection,rememberStorageSelection,purgeVisitorStorageMetadata} from "./storage.js?v=0155";
+import {startJournal,stopJournal,record,ownSummary,clearOwnEvents,purgeVisitorEvents,loggedFetch} from "./journal.js?v=0155";
+import {createCloudTask} from "./cloud-task.js?v=0155";
+import {installNativeBack} from "./native-back.js?v=0155";
+import {createSessionManager} from "./session-manager.js?v=0155";
+import {featureDenial} from "./feature-access.js?v=0155";
+import {showFeatureRestriction} from "./feature-access-ui.js?v=0155";
+import {initAgentStorage} from "./agent-storage-ui.js?v=0155";
+import {createCloudSelection} from "./cloud-storage-selection.js?v=0155";
+import {createStorageProgress} from "./storage-progress.js?v=0155";
+import {storageChain,storageStage,endStorageChain} from "./storage-telemetry.js?v=0155";
+import {initRepositories} from "./repository-ui.js?v=0155";
+import {repositoryStorageIdentity,refreshBranchIndex,repairRepositoryMoves} from "./repositories.js?v=0155";
+import {invalidateDirectory,purgeVisitorDirectory} from "./table-directory-index.js?v=0155";
+import {initFaq} from "./faq-ui.js?v=0155";
 const $=id=>document.getElementById(id);
 // Sticky toolbars must sit below the actual responsive header height.
 const appHeader=document.querySelector("header");
@@ -95,7 +95,7 @@ function setRepairCandidate(handle,owner,reason){
 }
 function clearStorageRepair(){repairCandidate=null;repairState="";repairCount=null;repairDiagnostic="";paintStorageRepair()}
 document.addEventListener("localechange",()=>{status(message,statusDetail);refreshRepository();paintStorageRepair()});
-function page(id){if(![CORE.routes.home,CORE.routes.workspace].includes(id))repoUI?.workspaceClose?.();const from=document.body.dataset.page,measured=from&&from!==id&&[CORE.routes.home,CORE.routes.workspace].includes(id)&&[CORE.routes.home,CORE.routes.workspace].includes(from),chain=measured?beginInteraction(record,'route_switch',CORE.performance.foreground.navigationGuardMs):null,started=chain?performance.now():0;repoUI?.beforeRoute?.(id);cloudMenu(false,"route");menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("performanceSettings").hidden=!user;$("feedback").hidden=!user||!!user?.visitor;$("repository").hidden=!!user?.visitor;$("journalClear").hidden=!!user?.visitor;$("remoteSync").disabled=!!user?.visitor;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id);$("wsCloud").hidden=!chatTransferEnabled()||id!==CORE.routes.workspace;cloudProgress.availability();$("repoBack").before($("wsCloud"));repoUI?.workspaceRoute?.();if(chain){const elapsed=performance.now()-started;routePerf.observe('routeSyncMs',elapsed);record('ui','mobile_perf_route',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(elapsed)});observeFrame(record,chain,()=>document.body.dataset.page===id)}}
+function page(id){if(![CORE.routes.home,CORE.routes.workspace].includes(id))repoUI?.workspaceClose?.();const from=document.body.dataset.page,measured=from&&from!==id&&[CORE.routes.home,CORE.routes.workspace].includes(id)&&[CORE.routes.home,CORE.routes.workspace].includes(from),chain=measured?beginInteraction(record,'route_switch',CORE.performance.foreground.navigationGuardMs):null,started=chain?performance.now():0;repoUI?.beforeRoute?.(id);cloudMenu(false,"route");menu(false);repoMenu(false);if(id==="login")attention.enterLogin();document.body.dataset.page=id;refreshLoginAttention();$("menuLogout").hidden=!user;$("logoutSeparator").hidden=!user;$("journal").hidden=!user;$("performanceSettings").hidden=!user;$("feedback").hidden=!user;$("repository").hidden=!!user?.visitor;$("journalClear").hidden=!!user?.visitor;$("remoteSync").disabled=!!user?.visitor;record("ui","route:"+id);for(const n of Object.values(CORE.routes))$(n).hidden=n!==id;status();if(repoUI)repoUI.route(id);$("wsCloud").hidden=!chatTransferEnabled()||id!==CORE.routes.workspace;cloudProgress.availability();$("repoBack").before($("wsCloud"));repoUI?.workspaceRoute?.();if(chain){const elapsed=performance.now()-started;routePerf.observe('routeSyncMs',elapsed);record('ui','mobile_perf_route',{chainId:chain.chainId,operation:chain.event,durationMs:Math.round(elapsed)});observeFrame(record,chain,()=>document.body.dataset.page===id)}}
 function menu(open){if(open){cloudMenu(false,"other_menu");repoUI?.closeAgentMenu?.("other_menu");repoMenu(false)}$("menu").hidden=!open;$("settings").setAttribute("aria-expanded",String(open))}
 function repoMenu(open){if(open){cloudMenu(false,"other_menu");if($("repoAdd").hidden||$("repoAdd").disabled)return;repoUI?.closeAgentMenu?.("other_menu");repoUI?.syncMenuState();menu(false)}$("repoMenu").hidden=!open;$("repoAdd").setAttribute("aria-expanded",String(open))}
 function cloudMenu(open,reason="toggle"){
@@ -139,7 +139,7 @@ async function warmGoogle(){if(sdkLoading||googleReady())return;sdkLoading=true;
 $("signin").onclick=()=>{if(browserEnvironment.reason){paintCompatibility();return}if(!googleReady()){void warmGoogle();return}return exclusive(async()=>{authDiagnostic("signin_requested");accountEpoch++;clearLoginAccountError();const profile=await signIn();authDiagnostic("signin_success");const credential=await userSessions.establish(profile,true);if(blockedAccount)return;if(!credential){loginAccountError();return}if(remoteEnabled(profile.sub))void connectRemote(profile.sub,credential);else revokeRemote(profile.sub);delete profile.accessToken;try{rememberLocalSession(profile)}catch{status("sessionSaveFailed")}await enterSession(profile)},e=>{authDiagnostic(errorKey(e));fail(e)})};
 async function purgeGuest(profile){await purgeVisitor(profile);await purgeVisitorEvents(profile.sub);await purgeVisitorStorageMetadata(profile.sub,profile.generation);await purgeVisitorDirectory(profile.sub);await purgeVisitorBranches(profile.sub);for(const key of Object.keys(localStorage))if(key.startsWith("cluster-note")&&key.includes(profile.generation))localStorage.removeItem(key)}
 async function openVisitorStorage(profile){const h=await visitorRoot(profile);await bindRoot(h,profile.sub,true,{persist:false});const d=await prepareStorageSelection(h,profile.sub,storageDescriptor({provider:CORE.storageProvider.providers.local,owner:profile.sub,rootId:profile.generation}));await ready(h,d)}
-function expireVisitor(){if(!user?.visitor)return;clearInterval(accountTimer);accountEpoch++;suspended=true;showAccountScreen(false);$("accountBlockedMessage").dataset.t="visitorExpired";$("accountBlockedMessage").textContent=t("visitorExpired");stopJournal();endRemote();agentStorage.clear();repoUI?.clear();root=null;user=null;accountSnapshot=null}
+function expireVisitor(){if(!user?.visitor)return;feedbackEpoch++;feedbackRequestId=null;feedbackRating=0;$("feedbackDialog").close();$("feedbackForm").reset();clearInterval(accountTimer);accountEpoch++;suspended=true;showAccountScreen(false);$("accountBlockedMessage").dataset.t="visitorExpired";$("accountBlockedMessage").textContent=t("visitorExpired");stopJournal();endRemote();agentStorage.clear();repoUI?.clear();root=null;user=null;accountSnapshot=null}
 $("visitorSignin").onclick=()=>{if(!browserEnvironment.reason&&!busy)$("visitorDialog").showModal()};
 $("visitorCancel").onclick=()=>$("visitorDialog").close();
 $("visitorConfirm").onclick=()=>{$("visitorDialog").close();return exclusive(async()=>{clearLoginAccountError();const profile=await loginVisitor({purge:purgeGuest});accountEpoch++;user=profile;accountSnapshot={sub:profile.sub,visitor:true,member:false,developer:false,blocked:false};lastAccountVerified=Date.now();startJournal(profile.sub);setRemoteEnabled(profile.sub,true);await connectRemote(profile.sub,profile);beginRemote(profile.sub);record("session","visitor.login");$("account").textContent=profile.name;page("setup");status("storageVerifying");watchAccount();await openVisitorStorage(profile)},e=>{status("visitorUnavailable");record("error","visitor.login_failed")})};
@@ -218,10 +218,10 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 async function runBackup(mode,policy,backgroundAllowed=true,learning=backupType.value==="Map"){if(!backupConfig.modes.includes(policy)||!canBackup())return;return exclusive(async()=>{let h=activeRoot();const current=user,owner=current.sub,event=backupConfig.events[mode],chain=beginInteraction(record,event),job={mode,policy,learning,backgroundAllowed,backgrounded:false,chainId:chain.chainId,controller:new AbortController(),done:0,total:0,phase:"manifest",sealed:false,finished:false,retries:0,detail:null,network:null,retryable:false};backupJob=job;paintBackupTask();let outcome="error",result="backupFailed",diagnose=e=>e?.name||"unknown_error";const signal=job.controller.signal;
  try{const access=await checkAccount(owner,signal);if(featureDenial("repositoryBackup",access)){result="backupMemberOnly";showFeatureRestriction({t,record,reason:"member_required",feature:"repositoryBackup"});return}if(learning){
   if(featureDenial("study",access)||current!==user)throw Error("mismatch");
-  const {studyRoot}=await import("./study-store.js?v=0154");
+  const {studyRoot}=await import("./study-store.js?v=0155");
   h=await studyRoot(root,owner);
  }
- const {syncRepositoryBackup,backupErrorCode}=await import("./repository-backup.js?v=0154");diagnose=backupErrorCode;
+ const {syncRepositoryBackup,backupErrorCode}=await import("./repository-backup.js?v=0155");diagnose=backupErrorCode;
  const call=async(payload,requestSignal)=>{const response=await loggedFetch(backupConfig.events.http,CORE.apiOrigin+(learning?backupConfig.studyPath:backupConfig.path),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+access.credential.token},body:JSON.stringify(payload),signal:requestSignal,cache:"no-store"},{chainId:chain.chainId,operation:payload.op});const v=await response.json().catch(()=>null);if(!response.ok){if(v?.error==="account_blocked")blockAccount();const after=response.headers.get("Retry-After"),retryAfterMs=after?(Number.isFinite(Number(after))?Number(after)*1000:Math.max(0,Date.parse(after)-Date.now())):0;throw Object.assign(Error(v?.error||"backup_failed"),{status:response.status,retryAfterMs})}if(!v)throw Object.assign(Error("backup_network"),{code:"backup_network"});return v};
  await syncRepositoryBackup({root:h,owner,mode,policy,call,signal,progress:(phase,done,total,detail={})=>{const changed=job.phase!==phase;if(changed){record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:phase});if(job.network&&job.phase==="transfer")job.network.ended=performance.now()}if(phase==="transfer"&&detail.network){if(!job.network)job.network={started:performance.now()};Object.assign(job.network,detail)}job.retry=null;Object.assign(job,{phase,done,total,detail});queueBackupPaint(changed)},onRetry:retry=>{job.retries++;job.retry=retry;record("ui",backupConfig.events.retry,{chainId:chain.chainId,operation:retry.op,attempt:retry.attempt,delayMs:retry.delay});queueBackupPaint(true)},confirm:({changed,removed})=>{record("storage",backupConfig.events.mode,{chainId:chain.chainId,mode,policy,changed,removed,ok:true});return true},seal:()=>{job.sealed=true;paintBackupTask()}});
  if(mode==="download"&&user===current){Object.assign(job,{phase:"index",done:0,total:0,detail:{}});record("ui",backupConfig.events.stage,{chainId:chain.chainId,operation:mode,stage:"index"});queueBackupPaint(true);await refreshBranchIndex(owner,h);await invalidateDirectory(repositoryStorageIdentity(h,owner));repoUI?.clear();page("home");await repoUI?.load(root,owner)}
@@ -312,7 +312,7 @@ $("feedback").onclick=()=>{if(!user||feedbackBusy)return;menu(false);feedbackSta
 $("feedbackCancel").onclick=()=>$("feedbackDialog").close();
 $("feedbackDialog").addEventListener("cancel",e=>{if(feedbackBusy)e.preventDefault()});
 document.addEventListener("localechange",()=>{paintFeedback();feedbackStatus(feedbackMessage)});
-$("feedbackForm").onsubmit=async e=>{e.preventDefault();if(!user||feedbackBusy)return;const current=user,epoch=feedbackEpoch,subject=$("feedbackSubject").value.trim(),content=$("feedbackContent").value.trim();if(!subject||!content||feedbackRating<feedbackConfig.ratingMin){feedbackStatus("feedbackFailed");return}feedbackBusy=true;for(const b of $("feedbackForm").querySelectorAll("button,input,textarea"))b.disabled=true;try{let credential=await userSessions.get(current.sub);if(!credential)credential=await recoverUserSession(current.sub);if(epoch!==feedbackEpoch||user!==current)return;if(!credential)throw Error("feedbackReauth");feedbackRequestId??=crypto.randomUUID();const response=await loggedFetch("feedback.submit",CORE.apiOrigin+"/user/feedback",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},body:JSON.stringify({id:feedbackRequestId,rating:feedbackRating,subject,content})});if(epoch!==feedbackEpoch||user!==current)return;if(response.status===401){userSessions.invalidate(credential.token);throw Error("feedbackReauth")}if(!response.ok)throw Error("feedbackFailed");$("feedbackForm").reset();feedbackRating=0;feedbackRequestId=null;paintFeedback();$("feedbackDialog").close();status("feedbackSent")}catch(error){if(epoch===feedbackEpoch)feedbackStatus(error.message==="feedbackReauth"?"feedbackReauth":"feedbackFailed")}finally{feedbackBusy=false;for(const b of $("feedbackForm").querySelectorAll("button,input,textarea"))b.disabled=false}};
+$("feedbackForm").onsubmit=async e=>{e.preventDefault();if(!user||feedbackBusy)return;const current=user,epoch=feedbackEpoch,subject=$("feedbackSubject").value.trim(),content=$("feedbackContent").value.trim();if(!subject||!content||feedbackRating<feedbackConfig.ratingMin){feedbackStatus("feedbackFailed");return}feedbackBusy=true;for(const b of $("feedbackForm").querySelectorAll("button,input,textarea"))b.disabled=true;try{let credential;if(current.visitor){const latest=readVisitor();if(latest?.sub===current.sub&&latest.expiresAt>current.expiresAt)Object.assign(current,latest);credential=current}else{credential=await userSessions.get(current.sub);if(!credential)credential=await recoverUserSession(current.sub)}if(epoch!==feedbackEpoch||user!==current)return;if(!credential?.token)throw Error("feedbackReauth");feedbackRequestId??=crypto.randomUUID();const response=await loggedFetch("feedback.submit",CORE.apiOrigin+"/user/feedback",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+credential.token},body:JSON.stringify({id:feedbackRequestId,rating:feedbackRating,subject,content})});if(epoch!==feedbackEpoch||user!==current)return;if(response.status===401){if(current.visitor){expireVisitor();return}userSessions.invalidate(credential.token);throw Error("feedbackReauth")}if(response.status===429)throw Error("feedbackRateLimit");if(!response.ok)throw Error("feedbackFailed");$("feedbackForm").reset();feedbackRating=0;feedbackRequestId=null;paintFeedback();$("feedbackDialog").close();status("feedbackSent")}catch(error){if(epoch===feedbackEpoch)feedbackStatus(["feedbackReauth","feedbackRateLimit"].includes(error.message)?error.message:"feedbackFailed")}finally{feedbackBusy=false;for(const b of $("feedbackForm").querySelectorAll("button,input,textarea"))b.disabled=false}};
 
 initPerformanceSettings({record,openMenu:menu,getSyncContext:()=>{const d=cloudContext?.descriptor??tsacSession?.descriptor;return user&&d?.owner===user.sub?d:null},getSyncSession:()=>tsacSession});
 

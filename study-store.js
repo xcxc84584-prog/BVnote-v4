@@ -1,10 +1,10 @@
-import {bindRoot} from "./storage.js?v=0154";
-import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0154";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0154";
-import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity,loadRepositoryAvatar} from "./repositories.js?v=0154";
-import {editableTextName} from "./text-piece-document.js?v=0154";
-import {applyDirectoryChange} from "./table-directory-index.js?v=0154";
-import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,attachmentFiles,attachmentBlobId,nodePosition} from "./study-model.js?v=0154";
+import {bindRoot} from "./storage.js?v=0155";
+import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0155";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
+import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity,loadRepositoryAvatar} from "./repositories.js?v=0155";
+import {editableTextName} from "./text-piece-document.js?v=0155";
+import {applyDirectoryChange} from "./table-directory-index.js?v=0155";
+import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,attachmentFiles,attachmentBlobId,nodePosition} from "./study-model.js?v=0155";
 
 export async function studyRoot(base,owner){
  const descriptor=registeredStorageDescriptor(base);
@@ -190,7 +190,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
  }
  // Import is an additive transaction of the currently open Map, not a new repository.
  async function exportArchive({valid=active,progress=()=>{}}={}){
-  const {exportMapZip}=await import("./study-map-zip.js?v=0154");
+  const {exportMapZip}=await import("./study-map-zip.js?v=0155");
   return serialized(key,async()=>{
    const snapshot=structuredClone(graph),isValid=()=>active()&&valid();
    const initial=await metadata(await workspaceDirectory(root,owner,row.id),row.id);
@@ -205,7 +205,7 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   });
  }
  async function importArchive(blob,{valid=active,progress=()=>{}}={}){
-  const {readMapZip,subtreePlacement,writeImportedChat}=await import("./study-map-zip.js?v=0154");
+  const {readMapZip,subtreePlacement,writeImportedChat}=await import("./study-map-zip.js?v=0155");
   const isValid=()=>active()&&valid(),assertValid=()=>{if(!isValid())throw Error("archive_cancelled")};
   const archive=await readMapZip(blob,{valid:isValid});assertValid();
   const next=structuredClone(graph),positions=subtreePlacement(next,archive),created=[],refs=[],ids=new Map(),addedRows=[];

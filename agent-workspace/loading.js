@@ -1,4 +1,4 @@
-import {setBrandProgress} from "../brand-logo.js?v=0154";
+import {setBrandProgress} from "../brand-logo.js?v=0155";
 // Explicitly hide closed dialogs even if a browser or author stylesheet overrides native display.
 export function createWorkspaceLoadingScreen(dialog,progress,onCancel,logo){
  dialog.hidden=true;
