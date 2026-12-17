@@ -8,6 +8,7 @@ import {structuralLock} from "./task-scheduler.js?v=0155";
 const HEAD=".cluster-note-placement-head.json";
 const SLOT=n=>".cluster-note-placement-"+n+".json";
 const invalid=code=>{throw Error(code)};
+const snapshotDigest=index=>JSON.stringify(index);
 async function optionalJson(dir,name){
   try{return await readJsonFile(await dir.getFileHandle(name))}
   catch(e){if(e.name==="NotFoundError")return null;throw e}
@@ -28,6 +29,7 @@ export async function readPlacement(root,owner){
   if(!index)invalid("placement_snapshot_missing");
   checked(index,owner);
   if(index.revision!==head.revision)invalid("placement_revision_mismatch");
+  if(head.digest!==undefined && head.digest!==snapshotDigest(index))invalid("placement_snapshot_integrity");
   return index;
 }
 async function initializePlacementUnlocked(root,owner,index,verify){
@@ -36,7 +38,7 @@ async function initializePlacementUnlocked(root,owner,index,verify){
   if(await optionalJson(root,HEAD))invalid("placement_already_initialized");
   const first=checked({...index,owner,schema:1,revision:0},owner);
   await writeStorageFile(root,SLOT(0),JSON.stringify(first));
-  await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:0,revision:0}));
+  await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:0,revision:0,digest:snapshotDigest(first)}));
   return first;
 }
 async function commitPlacementUnlocked(root,owner,expectedRevision,next){
@@ -53,7 +55,7 @@ async function commitPlacementUnlocked(root,owner,expectedRevision,next){
     invalid("placement_write_verification_failed");
   // The head is the commit point. Callers must serialize writes using
   // the existing structural lock; this function alone is not a CAS.
-  await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:target,revision:proposed.revision}));
+  await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:target,revision:proposed.revision,digest:snapshotDigest(proposed)}));
   return proposed;
 }
 async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={},verify){
