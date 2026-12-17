@@ -2,7 +2,7 @@ import {downloadFilename} from "./download-filename.js?v=0151";
 import {CORE} from "./linkcore.js?v=0151";
 import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0151";
 import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0151";
-import {selectDescendants} from "./study-selection.js";
+import {selectDescendants} from "./study-selection.js?v=0151";
 import {fileIcon} from "./workspace.js?v=0151";
 import {editableTextName} from "./text-piece-document.js?v=0151";
 import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0151";
