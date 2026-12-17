@@ -159,7 +159,12 @@ export async function relocateDirectory(from,to,id,check=()=>{},{checkpoint=asyn
  let verified=false;
  try{
   await copy(source,target,check,n=>{files++;bytes+=n;onProgress({stage:"copy",files,bytes,totalFiles:totals.files,totalBytes:totals.bytes})});onProgress({stage:"verify",files,bytes,totalFiles:totals.files,totalBytes:totals.bytes});if(!await verifyTree(source,target,check))throw Error("moveVerificationFailed");check();await checkpoint("verified");verified=true;
-  await removeVerified(from,id,target,"cleanup_source");await checkpoint("moved");
+  await removeVerified(from,id,target,"cleanup_source");
+  // Never report success while both physical locations still contain the repository.
+  // Retain the verified destination and the recovery journal if the source persists.
+  if(await optional(from,id))throw Error("moveRollbackFailed");
+  if(!await optional(to,id))throw Error("moveRecoveryMissing");
+  await checkpoint("moved");
  }catch(e){
   try{
    if(verified){const current=await optional(from,id);if(current&&!await matchingSubset(current,target))throw Error("moveRollbackFailed");const restored=current||await from.getDirectoryHandle(id,{create:true});await copy(target,restored,()=>{});if(!await verifyTree(target,restored,()=>{}))throw Error("moveRollbackFailed")}
