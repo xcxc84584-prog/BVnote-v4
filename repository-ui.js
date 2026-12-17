@@ -1,25 +1,25 @@
-import {directoryView} from "./unified-directory.js?v=0153";
+import {directoryView} from "./unified-directory.js?v=0154";
 export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
  for(const node of [back,root,agent,add,settings])header.append(node);
 }
-import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0153";
-import {readNavigation,writeNavigation} from "./navigation-state.js?v=0153";
-import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0153";
-import {performanceController} from "./performance-controller.js?v=0153";
-import {perf} from "./performance-monitor.js?v=0153";
-import {PriorityScheduler} from "./priority-scheduler.js?v=0153";
-import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0153";
-import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0153";
-import {registeredStorageDescriptor} from "./storage-provider.js?v=0153";
-import {CORE} from "./linkcore.js?v=0153";
-import {workspaceDirectory,listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex,recoverRepositoryMoves} from "./repositories.js?v=0153";
-import {errorCode} from "./task-scheduler.js?v=0153";
-import {initTableDirectory} from "./table-directory-ui.js?v=0153";
-import {directoryNode,directoryPage,invalidateDirectory,directoryRootMatches,directorySelectionIds} from "./table-directory-index.js?v=0153";
-import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories,moveRepositoriesInto} from "./repositories.js?v=0153";
-import {createRepositoryMoveDialog} from "./repository-move-ui.js?v=0153";
-import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0153";
+import {foregroundGuard,beginInteraction,observeFrame,prefetchLimit,sameBranchRows,effectiveRenderLevel,finishInteraction} from "./foreground-performance.js?v=0154";
+import {readNavigation,writeNavigation} from "./navigation-state.js?v=0154";
+import {readBranchIndex,boundedIndexRead} from "./repository-branch-index.js?v=0154";
+import {performanceController} from "./performance-controller.js?v=0154";
+import {perf} from "./performance-monitor.js?v=0154";
+import {PriorityScheduler} from "./priority-scheduler.js?v=0154";
+import {initWorkspace,operationProgress,createAppLoadingScreen} from "./workspace.js?v=0154";
+import {scrollY,scrollTo,viewportBottom,dockScrollHost} from "./agent-workspace/dock-scroll.js?v=0154";
+import {registeredStorageDescriptor} from "./storage-provider.js?v=0154";
+import {CORE} from "./linkcore.js?v=0154";
+import {workspaceDirectory,listRepositories,createRepository,updateRepository,deleteRepositories,saveRepositoryOrder,loadRepositoryAvatar,childRepositoryScope,listChildRepositories,repositoryRoot,repositoryStorageIdentity,refreshBranchIndex,recoverRepositoryMoves} from "./repositories.js?v=0154";
+import {errorCode} from "./task-scheduler.js?v=0154";
+import {initTableDirectory} from "./table-directory-ui.js?v=0154";
+import {directoryNode,directoryPage,invalidateDirectory,directoryRootMatches,directorySelectionIds} from "./table-directory-index.js?v=0154";
+import {ensureTableDirectory,deleteTableRepositories,moveTableRepositories,moveRepositoriesInto} from "./repositories.js?v=0154";
+import {createRepositoryMoveDialog} from "./repository-move-ui.js?v=0154";
+import {RepositoryTree,viewportRange} from "./repository-tree.js?v=0154";
 export function initRepositories({t,page,record,context:baseContext,authorizeStudy,status,repoAttention,agentStorage,getLocalWorkspace=()=>null,protectCloudDelete=()=>false,authorizeRelocation=async()=>!protectCloudDelete(),onRecoveryRequired=()=>{}}){
  const $=id=>document.getElementById(id),cfg=CORE.repositories;
  let rows=[],loaded=false,generation=0,selected=null,icon=cfg.icons[0],avatar=null,urls=[],saving=false,img=null,zoom=1,dx=0,dy=0,drag=null,createError="",mode="",picks=new Set(),editing=null,notice="",hold=null,dragging=false,drop=null,details="",nodes=new Map(),pictureCache=new WeakMap(),dateLocale="",dateFormatter=null,tree=new RepositoryTree(),filtered=null,frame=0,avatarPending=new Map(),avatarCache=new Map(),keepAvatar=false,movePending=null,moveTimer=null,moveFirst=0,moveWriting=false,moveCompletion=null;
@@ -43,16 +43,16 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  typeMenu.onkeydown=e=>{const i=options.indexOf(document.activeElement);if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeType(true)}else if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)){e.preventDefault();options[e.key==="Home"?0:e.key==="End"?options.length-1:(i+(e.key==="ArrowDown"?1:-1)+options.length)%options.length].focus()}else if(e.key==="Tab")closeType()};
  document.addEventListener("pointerdown",e=>{if(!type.contains(e.target))closeType()});paintType();
  let study=null,map=null,studyRow=null,parkedMap=null,mapLoading=null;
- function mapProgress(cached){
+ function mapProgress(cached,chain=beginInteraction(record,"repository_map_open")){
   mapLoading?.close();
-  const started=performance.now(),chainId=crypto.randomUUID(),dock=dockScrollHost(),screen=createAppLoadingScreen(t,"studyLoading",{dockScoped:true}),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
+  const started=chain.start,chainId=chain.chainId,dock=dockScrollHost(),screen=createAppLoadingScreen(t,"studyLoading",{dockScoped:true}),keys=["studyMapOpening","studyStageVerifyRepo","studyStageMapData","studyStageView"];
   let frame,closed=false,stage=0;
-  const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frame);screen.destroy();if(mapLoading===progress)mapLoading=null};
-  const progress={close,update(i){if(closed||i<stage)return;stage=i;screen.update(i*25,keys[Math.min(i,keys.length-1)])},ready(cacheHit,nodeId){
+  const close=(outcome="cancelled")=>{if(closed)return;closed=true;cancelAnimationFrame(frame);screen.destroy();if(mapLoading===progress)mapLoading=null;finishInteraction(record,chain,outcome)};
+  const progress={close,update(i){if(closed||i<=stage)return;stage=i;screen.update(i*25,keys[Math.min(i,keys.length-1)]);record("ui","repository_open_stage",{chainId,stage:i,durationMs:Math.round(performance.now()-started),repositoryType:"Map"})},ready(cacheHit,nodeId){
    if(closed)return;progress.update(4);
-   frame=requestAnimationFrame(()=>{close();record("ui","learning.map.ready",{chainId,nodeId,cacheHit,dock:!!dock,durationMs:Math.round(performance.now()-started)})});
+   frame=requestAnimationFrame(()=>{close("complete");record("ui","learning.map.ready",{chainId,nodeId,cacheHit,dock:!!dock,durationMs:Math.round(performance.now()-started)})});
   }};
-  screen.update(0,keys[0]);screen.show();mapLoading=progress;
+  screen.update(0,keys[0]);screen.show();mapLoading=progress;observeFrame(record,chain,()=>!closed&&screen.dialog.open);
   return progress;
  }
  const context=()=>{const c=baseContext();return study?{...c,root:study}:view?.base===c.root&&c.mapAllowed?{...c,root:view.root}:c};
@@ -73,7 +73,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   const siblings=await listRepositories(root,user.sub,false,{readOnly:true});
   const ids=revision===undefined?picked:await directorySelectionIds(repositoryStorageIdentity(root,user.sub),pathRows.map(r=>r.id).join("/"),picked,revision);
   const selectedRows=siblings.filter(r=>ids.includes(r.id));if(!valid()||selectedRows.length!==ids.length||!selectedRows.length||ids.includes(parent.id)||mapRow(parent))throw Error("manageOrderChanged");
-  const {selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v=0153");
+  const {selectedAgentRepo,bindAgentRepository}=await import("./plugin-repository-picker.js?v=0154");
   const account={...baseContext(),localRoot:registeredStorageDescriptor(base)?.provider===CORE.storageProvider.providers.local?base:null},binding=selectedAgentRepo(account);
   let recoveryError=null;
   const result=await moveDialog.show({path:[t("tableRoot"),...pathRows.map(r=>r.name),parent.name].join(" / "),rows:selectedRows},async(signal,onProgress)=>{
@@ -110,20 +110,27 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function openTableChat(row){
   if(study)return mapRow(row)?enterMap(row):openMap(row);
   if(navBusy()||table.busy||table.management||!tableMode)return;
-  const chain=beginInteraction(record,tableCfg.events.open),token=generation,{root,user}=context();
-  let outcome="error",mapTarget=false;navigating=true;
-  const loading=createAppLoadingScreen(t);loading.update(0,"studyStageVerify");loading.show();
+  const chain=beginInteraction(record,tableCfg.events.open),token=generation,{root,user}=context(),isMap=mapRow(row);
+  let outcome="error",handedOff=false;navigating=true;
+  // One loader spans physical verification, authorization and destination rendering.
+  const progress=isMap?mapProgress(false,chain):workspace.prepareOpening(chain);
+  const valid=()=>token===generation&&tableMode&&context().root===root&&context().user===user&&document.body.dataset.page==="home";
   try{
    const target=await tableScope();
    await workspaceDirectory(target.current,user.sub,row.id);
-   if(token!==generation||!tableMode||context().root!==root||context().user!==user)return;
-   if(mapRow(row)){mapTarget=true;outcome="complete"}
-   else{scope=target.frames.length?target.current:null;parents=target.frames;rows=[row];selected=row.id;record("ui",tableCfg.events.open,{chainId:chain.chainId,depth:parents.length});loading.destroy();page("workspace");outcome="complete"}
+   if(!valid()){outcome="cancelled";return}
+   record("ui","repository_open_verified",{chainId:chain.chainId,repositoryType:isMap?"Map":"Chat",durationMs:Math.round(performance.now()-chain.start)});
+   if(isMap){handedOff=true;navigating=false;return await enterMap(row,progress,target)}
+   scope=target.frames.length?target.current:null;parents=target.frames;rows=[row];selected=row.id;
+   record("ui",tableCfg.events.open,{chainId:chain.chainId,depth:parents.length});
+   page("workspace");outcome="complete";
   }catch(e){
    record("error",tableCfg.events.open,{chainId:chain.chainId,code:errorCode(e)});
-   if(e.name==="NotFoundError"){try{await reconcileMissingRepository(root,user,token)}catch{status("failed")}}else status("failed")
-  }finally{loading.destroy();navigating=false;finishInteraction(record,chain,outcome)}
-  if(mapTarget&&token===generation&&context().root===root&&context().user===user)return enterMap(row);
+   if(valid()){if(e.name==="NotFoundError"){try{await reconcileMissingRepository(root,user,token)}catch{status("failed")}}else status("failed")}
+  }finally{
+   if(!handedOff){if(isMap)progress.close(outcome);else progress.release(outcome)}
+   if(token===generation)navigating=false;
+  }
  }
  async function toggleDirectory(target=!tableMode){if(study)return;if(navBusy()||table.busy||table.management||!loaded||mode||document.body.dataset.page!=="home"||target===tableMode)return false;const {root,user}=context();if(!root||!user)return false;const identity=repositoryStorageIdentity(root,user.sub),chain=beginInteraction(record,tableCfg.events.toggle);let outcome="error";navigating=true;try{if(target){const savedPath=parents.map(p=>({id:p.row.id,name:p.row.name}));tableMode=true;clearCardDirectory();scope=null;parents=[];selected=null;$("repoSearch").value="";render();if(!await table.bind(identity,savedPath)){tableMode=false;table.reset();await loadScope(root,user.sub);return false}}else{const path=table.path;tableMode=false;table.reset();restoreExpanded(identity);scope=null;parents=[];selected=null;let current=root;for(const part of path){const siblings=await listRepositories(current,user.sub,false,{readOnly:true}),row=siblings.find(x=>x.id===part.id);if(!row)break;const next=await childRepositoryScope(current,user.sub,row.id);parents.push({scope:parents.length?current:null,row,rows:siblings,search:"",y:0});current=next}scope=parents.length?current:null;await loadScope(current,user.sub)}saveTablePreference(identity);outcome="complete";record("ui",tableCfg.events.toggle,{chainId:chain.chainId,mode:tableMode?"table":"card"});return true}catch(e){record("error",tableCfg.events.toggle,{chainId:chain.chainId,code:errorCode(e)});status("failed");return false}finally{navigating=false;render();finishInteraction(record,chain,outcome)}}
  let packCreate=null;
@@ -131,7 +138,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   const target=map||parkedMap,root=study,owner=baseContext().user?.sub,current=parkedMap?selected:null;
   const live=()=>valid()&&!!target&&target===(map||parkedMap)&&study===root&&baseContext().mapAllowed&&(parkedMap?selected:null)===current;
   if(!live()||target.busy||protectCloudDelete()&&name==="map_delete_node")throw Error("unavailable");
-  const {mapCommand}=await import("./map-agent.js?v=0153");
+  const {mapCommand}=await import("./map-agent.js?v=0154");
   return target.external(async store=>{
    const started=performance.now();await store.refresh(live);
    record("storage","learning.map.agent_refresh",{operation:name,ok:live(),durationMs:Math.round(performance.now()-started)});
@@ -192,27 +199,31 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   navigating=true;const progress=operationProgress(t,record,"studyList",["studyStageVerifyRepo","studyStageRepo","studyStageView"]);let ok=false;
   try{
    if(!await authorizeStudy(user.sub)||token!==generation)return;
-   const {studyRoot}=await import("./study-store.js?v=0153");
+   const {studyRoot}=await import("./study-store.js?v=0154");
    progress.update(1);const next=await studyRoot(root,user.sub);
    if(token!==generation||baseContext().root!==root||!baseContext().mapAllowed)return;
-   study=next;void import("./study-map.js?v=0153").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
+   study=next;void import("./study-map.js?v=0154").catch(()=>{});table.reset();$("repoSearch").value="";studyHeader();
    progress.update(2);await load(study,user.sub);ok=loaded;
    record("ui","learning.repo.list",{chainId:crypto.randomUUID(),ok:loaded});
   }catch{status("failed");record("error","learning.repo.list",{ok:false})}
   finally{progress.finish(ok);navigating=false;syncMenuState()}
  }
- async function enterMap(row){
-  if(!mapRow(row)||navBusy()||table.management||study)return;
-  if(!baseContext().mapAllowed){status("featureUnavailableTitle");return}
-  const token=generation,{user}=baseContext();navigating=true;
+ async function enterMap(row,progress=null,verifiedTarget=null){
+  if(!mapRow(row)||navBusy()||table.management||study){progress?.close();return}
+  if(!baseContext().mapAllowed){progress?.close("error");status("featureUnavailableTitle");return}
+  const token=generation,{user,root}=baseContext();navigating=true;
+  progress??=mapProgress(false);
+  let ready=false,outcome="cancelled";
+  const valid=()=>token===generation&&baseContext().root===root&&baseContext().user===user&&baseContext().mapAllowed&&document.body.dataset.page==="home";
   try{
-   if(!await authorizeStudy(user.sub)||token!==generation||!mapRow(row))return;
+   if(!await authorizeStudy(user.sub)||!valid()||!mapRow(row))return;
    if(view?.ids.has(row.id)){study=view.maps;nestedMap=false;studyAncestors=[]}
-   else{const target=tableMode?await tableScope():null;study=target?.current||row.explorerScope||scopedContext().root;nestedMap=true;studyAncestors=target?target.frames.map(f=>f.row):[...parents.map(f=>f.row),...(row.explorerPath||[]).map(id=>flatRows.find(r=>r.id===id)||{id,name:id})]}
-   if(token!==generation){study=null;return}
-  }catch{study=null;status("failed");return}
-  finally{navigating=false}
-  return openMap(row);
+   else{const target=verifiedTarget||(tableMode?await tableScope():null);if(!valid())return;study=target?.current||row.explorerScope||scopedContext().root;nestedMap=true;studyAncestors=target?target.frames.map(f=>f.row):[...parents.map(f=>f.row),...(row.explorerPath||[]).map(id=>flatRows.find(r=>r.id===id)||{id,name:id})]}
+   if(!valid()){study=null;return}
+   ready=true;
+  }catch(e){outcome="error";if(token===generation){study=null;status("failed");record("error","repository_map_authorize",{ok:false,code:errorCode(e)})}}
+  finally{if(token===generation)navigating=false;if(!ready)progress.close(outcome)}
+  if(ready)return openMap(row,progress);
  }
  function listStudy(){
   if(study&&(view?.maps===study||nestedMap)){void exitStudy(true);return}
@@ -220,8 +231,8 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   parkedMap?.destroy();parkedMap=null;map?.destroy();map=studyRow=null;agentStorage.clearChatMatch?.();scope=selected=null;parents=[];rows=[];
   page("home");studyHeader();
  }
- async function openMap(row){
-  if(navBusy()||parkedMap?.busy||table.management||!study||map)return;
+ async function openMap(row,progress=null){
+  if(navBusy()||parkedMap?.busy||table.management||!study||map){progress?.close();return}
   const cached=!!parkedMap&&studyRow?.id===row.id&&baseContext().mapAllowed;
   if(cached){
    const started=performance.now(),nodeId=selected;
@@ -237,13 +248,13 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    record("ui","learning.chat.return_map",{chainId:crypto.randomUUID(),nodeId,cacheHit:true,durationMs:Math.round(performance.now()-started)});
    return;
   }
-  const progress=mapProgress(false);
+  progress??=mapProgress(false);
   const token=generation,root=study,{user}=context();
   const active=()=>generation===token&&root===study&&baseContext().mapAllowed&&baseContext().user===user;
   navigating=true;
   try{
    const began=performance.now(),preload=view?.maps===root?boundedIndexRead(directoryPage(repositoryStorageIdentity(view.root,user.sub),row.id,0,cfg.explorer.indexMaxRows)).then(p=>p&&p.total===p.rows.length?p.rows:null):Promise.resolve(null);
-   const [{studyStore},{mountMap},cachedChildren]=await Promise.all([import("./study-store.js?v=0153"),import("./study-map.js?v=0153"),preload]);
+   const [{studyStore},{mountMap},cachedChildren]=await Promise.all([import("./study-store.js?v=0154"),import("./study-map.js?v=0154"),preload]);
    progress.update(1);
    const store=await studyStore(root,user.sub,row,active,progress.update,cachedChildren);
    record("storage","learning.map.directory_preload",{cacheHit:!!cachedChildren,count:cachedChildren?.length||0,durationMs:Math.round(performance.now()-began)});
@@ -265,7 +276,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
      page("workspace");
     }});
    agentStorage.watchChatMatch?.([...studyAncestors,studyRow],()=>{},false);studyHeader();agentStorage.workspaceRoute?.();map.initializeViewport();progress.ready(false,row.id);
-  }catch{progress.close();if(active()){listStudy();status("failed");record("error","learning.map.open",{ok:false})}}
+  }catch{progress.close("error");if(active()){listStudy();status("failed");record("error","learning.map.open",{ok:false})}}
   finally{navigating=false;syncMenuState()}
  }
  const brandHome=$("repoBrandHome"),manageExit=$("manageExit"),navigation=cfg.navigation;
@@ -375,7 +386,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  function explorerRows(){if(!expanded.size)return rows;const out=[],stack=[...rows].reverse();while(stack.length){const r=stack.pop(),key=branchKey(r),branch=branches.get(key);out.push(r);if(expanded.has(key)){if(branch?.rows){for(let i=branch.rows.length-1;i>=0;i--)stack.push(branch.rows[i])}else if(!branch)void fetchBranch(r)}}return out}
  async function fetchBranch(r,prefetch=false){const key=branchKey(r);if(branches.has(key))return;const token=explorerEpoch,{root,user}=scopedContext();if(!root||!user)return;const started=performance.now();const state={loading:true,prefetch,requestedAt:prefetch?null:started};branches.set(key,state);const disk=repositoryRoot(root),path=[...(r.explorerPath||[]),r.id];const decorate=(children,target)=>children.map(child=>({...child,explorerScope:target,explorerPath:path,explorerKey:key+"/"+child.id}));try{const {rows:children,timing}=await branchScheduler.submit(token+":"+key,prefetch?CORE.performance.priority.preload:CORE.performance.priority.foreground,signal=>{if(signal.aborted)throw new DOMException('Cancelled','AbortError');return listChildRepositories(r.explorerScope||root,user.sub,r.id,signal,async target=>{const cacheStarted=performance.now(),cached=await boundedIndexRead(readBranchIndex(disk,repositoryStorageIdentity(disk,user.sub),key));if(token!==explorerEpoch||signal.aborted)return;perf.observe(cached?'cacheHits':'cacheMisses',1);record('storage','repository_branch_index',{cache:cached?'hit':'miss',durationMs:Math.round(performance.now()-cacheStarted),count:cached?.length||0});if(!cached)return;state.rows=decorate(cached,target);state.provisional=true;if(expanded.has(key)){if(state.requestedAt!==null){perf.observe('repositoryExpandMs',performance.now()-state.requestedAt);state.requestedAt=null}filterKey=null;queueFilter()}},(target,children)=>{if(token!==explorerEpoch||signal.aborted)return;const unchanged=state.provisional&&sameBranchRows(state.rows,children);if(!unchanged)state.rows=decorate(children,target);else perf.observe('repositoryReconcileSkipCount',1);state.provisional=false;state.loading=false;if(state.requestedAt!==null&&expanded.has(key)){perf.observe('repositoryExpandMs',performance.now()-state.requestedAt);state.requestedAt=null}if(expanded.has(key)&&!unchanged){filterKey=null;queueFilter()}})});if(token!==explorerEpoch)return;perf.observe('branchIndexWriteMs',timing.cacheWriteMs);record("storage","repository_expand",{ok:true,count:children.length,prefetch:state.prefetch,schedulerMs:Math.max(0,Math.round(performance.now()-started-timing.totalMs)),...timing})}catch(e){if(token!==explorerEpoch)return;finishInteraction(record,contentChains.get(key),'error');contentChains.delete(key);state.loading=false;state.failed=true;state.rows=null;state.provisional=false;filterKey=null;queueFilter();if(state.prefetch&&!expanded.has(key)){branches.delete(key);prefetchFailures.add(key);return}record("storage","repository_expansion_protected",{ok:false});record("storage","repository_expand",{ok:false,code:errorCode(e)});status("failed")}finally{if(token===explorerEpoch){const n=nodes.get(r.id);if(n)updateExpander(n,key,branches.get(key));schedulePrefetch(prefetchRows)}}}
  const contentChains=new Map();let avatarResumeTimer=0;let refreshing=false,prefetchTimer=0,prefetchIdle=0,prefetchRows=[],prefetchActive=false;function cancelPrefetch(){clearTimeout(prefetchTimer);prefetchTimer=0;if(prefetchIdle&&globalThis.cancelIdleCallback)cancelIdleCallback(prefetchIdle);prefetchIdle=0} function schedulePrefetch(shown){if(tableMode){cancelPrefetch();return}prefetchRows=shown;if(mode||!loaded||refreshing||document.body.dataset.page!=="home"||document.visibilityState==="hidden"){cancelPrefetch();return}if(prefetchTimer||prefetchIdle||prefetchActive)return;const token=explorerEpoch;const run=()=>{prefetchIdle=0;if(token!==explorerEpoch||mode||refreshing||document.body.dataset.page!=="home"||document.visibilityState==="hidden")return;if(navBusy()||foregroundGuard.remaining()>0){prefetchTimer=setTimeout(()=>{prefetchTimer=0;schedulePrefetch(prefetchRows)},Math.max(cfg.explorer.busyRetryMs,foregroundGuard.remaining()));return}if([...branches.values()].some(b=>b.loading))return;const speculative=[...branches.values()].filter(b=>b.prefetch).length;if(speculative>=prefetchLimit(effectiveRenderLevel(performanceController.config.level),cfg.explorer.prefetchMaxBranches))return;const next=prefetchRows.find(r=>!branches.has(branchKey(r))&&!prefetchFailures.has(branchKey(r)));if(next){prefetchActive=true;void fetchBranch(next,true).finally(()=>{prefetchActive=false;schedulePrefetch(prefetchRows)})}};prefetchTimer=setTimeout(()=>{prefetchTimer=0;if(globalThis.requestIdleCallback)prefetchIdle=requestIdleCallback(run,{timeout:cfg.explorer.idleTimeoutMs});else run()},Math.max(cfg.explorer.prefetchDelayMs,foregroundGuard.remaining()))} const prefetchFailures=new Set(); function toggleBranch(r){if(navBusy()||mode)return;const started=performance.now();cancelPrefetch();const key=branchKey(r),opening=!expanded.has(key),chain=beginInteraction(record,opening?'repository_expand':'repository_collapse'),epoch=explorerEpoch;if(opening){contentChains.set(key,chain);expanded.add(key);prefetchFailures.delete(key);const cached=branches.get(key);const n=nodes.get(r.id);if(n)updateExpander(n,key,cached);record("ui","repository_expand",{cache:cached?.rows?"hit":cached?.loading?"inflight":"miss"});if(cached?.failed)branches.delete(key);else if(cached){cached.prefetch=false;if(cached.loading&&!cached.rows)cached.requestedAt=started;branchScheduler.promote(explorerEpoch+":"+key,CORE.performance.priority.foreground);if(cached.rows)perf.observe("repositoryExpandMs",performance.now()-started);}if(!branches.has(key))void fetchBranch(r)}else{finishInteraction(record,contentChains.get(key),'cancelled');contentChains.delete(key);expanded.delete(key);const pending=branches.get(key);if(pending?.loading)pending.requestedAt=null;record("ui","repository_collapse");perf.observe("repositoryCollapseMs",performance.now()-started)}persistExpanded();const n=nodes.get(r.id);if(n)updateExpander(n,key,branches.get(key));filterKey=null;queueFilter();observeFrame(record,chain,()=>epoch===explorerEpoch&&document.body.dataset.page==='home')}
- async function openExplorer(r){if(navBusy())return;const {root,user}=scopedContext();if(!root||!user)return;const token=generation;navigating=true;const loading=createAppLoadingScreen(t);loading.update(0,"studyStageVerify");loading.show();try{const state={scope,parents:[...parents],rows,branches:new Map([...branches].filter(([,b])=>b.rows&&!b.loading)),search:$("repoSearch").value,y:scrollY()};let current=root,currentRows=rows;const nextParents=[...parents];for(const id of r.explorerPath){const parent=currentRows.find(x=>x.id===id);if(!parent)throw Error("repoInvalid");nextParents.push({scope:current===context().root?null:current,row:parent,rows:currentRows.slice(),search:nextParents.length===parents.length?state.search:"",y:nextParents.length===parents.length?state.y:0});const cached=branches.get((parents.length?parents.map(p=>p.row.id).join("/")+"/":"")+r.explorerPath.slice(0,nextParents.length-parents.length).join("/"));if(cached?.rows&&cached.rows.length&&!cached.provisional){current=cached.rows[0].explorerScope;currentRows=cached.rows.map(({explorerScope,explorerPath,explorerKey,...child})=>child)}else{current=await childRepositoryScope(current,user.sub,id);currentRows=await listRepositories(current,user.sub,false)}}if(token!==generation||!currentRows.some(x=>x.id===r.id))return;explorerReturn=state;scope=current;parents=nextParents;rows=currentRows;selected=r.id;generation++;avatarCache.clear();avatarPending.clear();resetBranches();rebuildTree();record("ui","repository_open");loading.destroy();page("workspace")}catch(e){record("error","repository_open",{code:errorCode(e)});status("failed")}finally{loading.destroy();navigating=false}}
+ async function openExplorer(r){if(navBusy())return;const {root,user}=scopedContext();if(!root||!user)return;const token=generation;navigating=true;const loading=workspace.prepareOpening(beginInteraction(record,"repository_open"));let outcome="error";try{const state={scope,parents:[...parents],rows,branches:new Map([...branches].filter(([,b])=>b.rows&&!b.loading)),search:$("repoSearch").value,y:scrollY()};let current=root,currentRows=rows;const nextParents=[...parents];for(const id of r.explorerPath){const parent=currentRows.find(x=>x.id===id);if(!parent)throw Error("repoInvalid");nextParents.push({scope:current===context().root?null:current,row:parent,rows:currentRows.slice(),search:nextParents.length===parents.length?state.search:"",y:nextParents.length===parents.length?state.y:0});const cached=branches.get((parents.length?parents.map(p=>p.row.id).join("/")+"/":"")+r.explorerPath.slice(0,nextParents.length-parents.length).join("/"));if(cached?.rows&&cached.rows.length&&!cached.provisional){current=cached.rows[0].explorerScope;currentRows=cached.rows.map(({explorerScope,explorerPath,explorerKey,...child})=>child)}else{current=await childRepositoryScope(current,user.sub,id);currentRows=await listRepositories(current,user.sub,false)}}if(token!==generation||!currentRows.some(x=>x.id===r.id))return;explorerReturn=state;scope=current;parents=nextParents;rows=currentRows;selected=r.id;generation++;avatarCache.clear();avatarPending.clear();resetBranches();rebuildTree();record("ui","repository_open");page("workspace");outcome="complete"}catch(e){record("error","repository_open",{code:errorCode(e)});status("failed")}finally{loading.release(outcome);navigating=false}}
 
  function filterCards(){if(tableMode)return;const q=$("repoSearch").value.trim().toLocaleLowerCase();const key=mode?"manage:"+mode:q;if(filterKey!==key){const started=performance.now();filterKey=key;const visible=mode?rows:explorerRows();if(key&&!mode){const matches=new Set();for(const r of visible)if((r.name+" "+r.description).toLocaleLowerCase().includes(key)){matches.add(r.id);for(const id of r.explorerPath||[])matches.add(id)}filtered=flatView(visible.filter(r=>matches.has(r.id)))}else filtered=mode||visible===rows?null:flatView(visible);perf.observe('repositoryFilterMs',performance.now()-started);}$("repoNoMatches").hidden=!rows.length||getView().length!==0;$("repoClearSearch").hidden=!$("repoSearch").value;renderWindow()}
  let filterFrame=0;function queueFilter(){if(filterFrame)return;if(frame){cancelAnimationFrame(frame);frame=0}filterFrame=requestAnimationFrame(()=>{filterFrame=0;if(document.body.dataset.page==='home')filterCards()})}
@@ -438,7 +449,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   if(!baseContext().mapAllowed||study||!await authorizeStudy(user.sub)||token!==generation)throw Error("mismatch");
   if(!baseContext().mapAllowed)throw Error("mismatch");
   if(scope||parents.length){progress=operationProgress(t,record,"studyCreating",["studyStageVerify","studyStageCreate","studyStageRepo","studyStageView"]);const r=await createRepository(root,user.sub,{...input,repositoryType:"Map"},progress.update);if(token!==generation)return;workspace.invalidate();if(!tableMode)rows.push(r);formOutcome="complete";dialog.close();render();return}
-  const {studyRoot}=await import("./study-store.js?v=0153"),base=baseContext().root;
+  const {studyRoot}=await import("./study-store.js?v=0154"),base=baseContext().root;
   const target=await studyRoot(base,user.sub);
   if(token!==generation||baseContext().root!==base||!baseContext().mapAllowed)throw Error("mismatch");
   progress=operationProgress(t,record,"studyMapOpening",["studyStageVerifyRepo","studyStageRepo","studyStageMapData","studyStageView"]);
