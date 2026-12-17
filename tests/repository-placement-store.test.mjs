@@ -60,3 +60,22 @@ test("precommit verification failure leaves logical index unchanged",async()=>{
  assert.equal(index.revision,0);
  assert.equal(index.entries[0].parentId,null);
 });
+
+test("tampered active snapshot fails closed",async()=>{
+ const root=fakeRoot(),owner="owner";
+ await initializePlacement(root,owner,initial());
+ const slot=".cluster-note-placement-0.json";
+ const original=JSON.parse(root.files.get(slot));
+ original.entries[0].parentId=id(2);
+ root.files.set(slot,JSON.stringify(original));
+ await assert.rejects(readPlacement(root,owner),/placement_snapshot_integrity/);
+});
+test("legacy head without digest remains readable",async()=>{
+ const root=fakeRoot(),owner="owner";
+ await initializePlacement(root,owner,initial());
+ const key=".cluster-note-placement-head.json";
+ const head=JSON.parse(root.files.get(key));
+ delete head.digest;
+ root.files.set(key,JSON.stringify(head));
+ assert.equal((await readPlacement(root,owner)).revision,0);
+});
