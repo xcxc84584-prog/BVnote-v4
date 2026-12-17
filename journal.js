@@ -36,3 +36,5 @@ export async function loggedFetch(label,input,options,meta={}){
   throw error
  }
 }
+
+export async function purgeVisitorEvents(owner){if(!/^visitor:[0-9a-f-]{36}$/i.test(owner)||identity===owner)throw Error("visitor_purge_owner");await queue;const db=await store();try{await new Promise((resolve,reject)=>{const t=db.transaction("events","readwrite"),r=t.objectStore("events").index("owner").openCursor(IDBKeyRange.only(owner));r.onsuccess=()=>{const c=r.result;if(c){c.delete();c.continue()}};t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}finally{db.close()}}

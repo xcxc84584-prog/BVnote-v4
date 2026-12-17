@@ -1,5 +1,6 @@
 // Internal configuration domain; import CORE from linkcore.js in application code.
 export const auth = Object.freeze({
+  visitor:Object.freeze({ttlMs:7*24*60*60*1000,rateWindowMs:300000,rateMax:20,maxSlots:10000,loginPath:"/auth/visitor",statusPath:"/visitor/status",key:"cluster-note.visitor-session",directory:"cluster-note-visitors",buttonHeightPx:48,buttonRadiusPx:10,buttonGapPx:10}),
   sdkUrl: "https://accounts.google.com/gsi/client",
   sdkTimeoutMs: 15000,
   sdkRetryDelayMs: 500,

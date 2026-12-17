@@ -23,7 +23,7 @@ export async function accountLists(req,sql){
  UPDATE cn_users SET member_since=CASE WHEN ${b.list}='members' THEN CASE WHEN ${b.enabled} THEN coalesce(member_since,clock_timestamp()) ELSE NULL END ELSE member_since END,
  developer_since=CASE WHEN ${b.list}='developers' THEN CASE WHEN ${b.enabled} THEN coalesce(developer_since,clock_timestamp()) ELSE NULL END ELSE developer_since END,
  blacklisted_at=CASE WHEN ${b.list}='blocked' THEN CASE WHEN ${b.enabled} THEN coalesce(blacklisted_at,clock_timestamp()) ELSE NULL END ELSE blacklisted_at END
- WHERE id=${b.id} RETURNING id,name,registered_at,registration_source,member_since,developer_since,blacklisted_at
+ WHERE id=${b.id} AND registration_source<>'visitor' RETURNING id,name,registered_at,registration_source,member_since,developer_since,blacklisted_at
  ), audit AS (INSERT INTO cn_account_list_audit(owner,list,enabled) SELECT id,${b.list},${b.enabled} FROM changed RETURNING owner)
  SELECT changed.* FROM changed JOIN audit ON audit.owner=changed.id`;
  return rows.length?json({ok:true,row:rows[0]}):fail("not_found",404);

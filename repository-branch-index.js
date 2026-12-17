@@ -21,3 +21,7 @@ export async function clearBranchIndex(owner){try{await transaction("readwrite",
 export async function boundedIndexRead(promise){let timer;try{return await Promise.race([promise,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),C.indexReadBudgetMs)})])}catch{return null}finally{clearTimeout(timer)}}
 export function invalidatedPath(path,parent,removed=[]){return path===parent||removed.some(id=>{const prefix=parent?parent+"/"+id:id;return path===prefix||path.startsWith(prefix+"/")})}
 export async function invalidateBranchIndex(owner,parent,removed=[]){try{await transaction("readwrite",s=>{const r=s.index("owner").openCursor(IDBKeyRange.only(owner));r.onsuccess=()=>{const c=r.result;if(c){if(invalidatedPath(c.value.path,parent,removed))c.delete();c.continue()}}});return true}catch{return false}}
+export async function purgeVisitorBranches(owner){
+ if(!/^visitor:[0-9a-f-]{36}$/i.test(owner))throw Error("visitor_purge_owner");
+ return transaction("readwrite",s=>{const r=s.openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return;let match=c.value.owner===owner;try{match||=JSON.parse(c.value.owner)[0]===owner}catch{}if(match)c.delete();c.continue()}});
+}

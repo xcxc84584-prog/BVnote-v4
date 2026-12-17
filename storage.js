@@ -47,3 +47,5 @@ export async function localManagementProbe(handle,descriptor,{record=()=>{},forc
  if(validLocalProbeMemory(saved,identity,clock())){record("storage","storage_local_probe_memory",{ok:true,cache:"hit"});return {...saved.result,errors:[]}}
  const result=await probeManagement(handle);try{await transaction("readwrite",s=>managementComplete(result)?s.put({identity,schema:S.cache.probeSchema,checkedAt:clock(),result},key):s.delete(key))}catch{}record("storage","storage_local_probe_memory",{ok:managementComplete(result),cache:"miss"});return result
 }
+
+export async function purgeVisitorStorageMetadata(owner,rootId){if(owner!=="visitor:"+rootId||!/^[a-f0-9-]{36}$/i.test(rootId))throw Error("visitor_purge_owner");const identity=storageIdentity(storageDescriptor({provider:S.providers.local,owner,rootId}));await transaction("readwrite",s=>s.delete(JSON.stringify([CORE.storage.store,"local-management-probe",identity])))}

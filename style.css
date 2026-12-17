@@ -789,3 +789,5 @@ body[data-page="setup"] #status{display:none}
 @keyframes storageCenter{0%,32%,70%,100%{transform:none}44%,56%{transform:translateY(-12px)}}
 @keyframes storageFlap{0%,6%,91%,100%{transform:none}20%,77%{transform:scaleY(.7)}}
 @media(prefers-reduced-motion:reduce){.storageSetupMark .stack,.storageSetupMark .left,.storageSetupMark .right,.storageSetupMark .center,.storageSetupMark .flap{animation:none}.repoTableLink{transition:none}}
+
+#login .loginNormal{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--visitor-button-gap);align-items:stretch}#login .loginNormal button{width:100%;min-width:0;min-height:var(--visitor-button-height);border-radius:var(--visitor-button-radius);margin:0;padding:6px;display:flex;align-items:center;justify-content:center;gap:6px;line-height:1.2;overflow-wrap:anywhere}#visitorDialog p{line-height:1.6;color:var(--text)}
