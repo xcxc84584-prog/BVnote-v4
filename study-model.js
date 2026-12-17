@@ -1,5 +1,14 @@
 export const limits=Object.freeze({loadingDelayMs:100,contextGapPx:8,contextInsetPx:6,nodeNoticeSuccessMs:1100,nodeNoticeFailureMs:2200,min:.15,max:5,step:.01,tap:6,width:132,height:46,gapX:158,gapY:100,margin:32,wheelDelay:180,wheelFactor:.002,samples:600,folder:"cluster-study",file:"study-map.json",attachments:"study-attachments",attachmentWidth:208,attachmentHeight:72,version:3,previousVersion:2,legacyVersion:1,attachmentCleanupFile:"study-attachment-cleanup.json",attachmentActivationMs:200,attachmentInputHeightPx:44,attachmentInputRadiusPx:12,attachmentRemoveSizePx:44,attachmentSelectionSizePx:28,attachmentSelectionRadiusPx:6,attachmentActionGapPx:6,attachmentMenuRowPx:44,attachmentMenuWidthPx:340,attachmentMenuIconPx:18,attachmentMenuTitleLines:2,attachmentPageSize:20,attachmentTitleMax:120,attachmentFileMax:1000,attachmentFilenameMax:255,attachmentListHeightVh:45,attachmentDialogWidthPx:420,attachmentStackWidthPx:32,attachmentStackHeightPx:38,downloadRevokeMs:1000,attachmentEvents:Object.freeze({directory:"learning.attachment.directory",append:"learning.attachment.append",remove:"learning.attachment.remove",batchDownload:"learning.attachment.batch.download",batchSelect:"learning.attachment.batch.select",guard:"learning.attachment.guard",menu:"learning.attachment.file.menu",rename:"learning.attachment.file.rename",details:"learning.attachment.file.details",edit:"learning.attachment.file.edit",read:"learning.attachment.read",cleanup:"learning.attachment.cleanup"})});
 export const words={
+ studySingleSelect:["單選","Single select","Sélection simple","単一選択","Selección única","एकल चयन"],
+ studyMultiSelect:["多選","Multi select","Sélection multiple","複数選択","Selección múltiple","बहु चयन"],
+ studySelectAll:["全選","Select all","Tout sélectionner","すべて選択","Seleccionar todo","सभी चुनें"],
+ studySelectDescendants:["連鎖","Select descendants","Sélectionner les descendants","子孫を選択","Seleccionar descendientes","संतति चुनें"],
+ studyMultiActions:["操作","Actions","Actions","操作","Acciones","क्रियाएँ"],
+ studyBatchMove:["同步移動","Move together","Déplacer ensemble","一括移動","Mover juntos","साथ ले जाएँ"],
+ studyBatchDelete:["批量刪除","Batch delete","Suppression groupée","一括削除","Eliminar en lote","समूह हटाएँ"],
+ studyClearSelection:["清除選取","Clear selection","Effacer la sélection","選択解除","Borrar selección","चयन हटाएँ"],
+
  studyMapUpdateRequired:["目前載入舊版 Map 模組，請重新整理頁面後再試。","An older Map module is loaded. Refresh the page and try again.","Un ancien module Map est chargé. Actualisez la page.","古い Map モジュールです。ページを再読み込みしてください。","Se cargó un módulo Map antiguo. Actualiza la página.","पुराना Map मॉड्यूल लोड है। पृष्ठ रीफ़्रेश करें।"],
  studyMapDownloadZip:["下載 ZIP","Download ZIP","Télécharger ZIP","ZIP をダウンロード","Descargar ZIP","ZIP डाउनलोड करें"],
  studyCanvasSettings:["畫布設定","Canvas settings","Réglages du canevas","キャンバス設定","Ajustes del lienzo","कैनवास सेटिंग"],
