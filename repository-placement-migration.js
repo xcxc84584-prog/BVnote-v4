@@ -1,9 +1,9 @@
 /* Explicit migration preflight. Read-only until the caller confirms
  * that the inventory is complete and invokes initializePlacement.
  */
-import {inventoryLegacyRepositories} from "./repository-placement-inventory.js";
-import {readPlacement,initializePlacement} from "./repository-placement-store.js";
-import {resolvePhysicalRepository} from "./repository-placement-resolver.js";
+import {inventoryLegacyRepositories} from "./repository-placement-inventory.js?v=0155";
+import {readPlacement,initializePlacement} from "./repository-placement-store.js?v=0155";
+import {resolvePhysicalRepository} from "./repository-placement-resolver.js?v=0155";
 import {readJsonFile} from "./storage-json.js?v=0155";
 import {CORE} from "./linkcore.js?v=0155";
 const fail=code=>{throw Error(code)};
