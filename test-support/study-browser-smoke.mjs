@@ -437,12 +437,13 @@ try{
  const noteRow=directory.locator(".studyAttachmentFile").filter({hasText:"notes.md"}),fileMenu=directory.locator(".studyFileToolbar:visible");
  const noteBounds=await noteRow.boundingBox();await page.mouse.move(noteBounds.x+noteBounds.width/2,noteBounds.y+noteBounds.height/2);await page.mouse.down();await fileMenu.waitFor();await page.mouse.up();
  assert.equal(await fileMenu.getByRole("button",{name:"Edit",exact:true}).count(),1);
+ assert.ok(await directory.evaluate(d=>{const buttons=[...d.querySelectorAll(".studyFileToolbar button")],rows=[...d.querySelectorAll(".studyAttachmentFile")].map(x=>x.getBoundingClientRect()),top=buttons[0].getBoundingClientRect().top;return buttons.every(b=>Math.abs(b.getBoundingClientRect().top-top)<1&&b.querySelector("svg").getBoundingClientRect().width<=20)&&rows.every((r,i)=>!i||r.top>=rows[i-1].bottom-1)}),"single-file toolbar must be one row, file rows must not overlap");
  await fileMenu.getByRole("button",{name:"Details",exact:true}).click();const details=page.locator(".studyAttachmentDialog[open]:has(.studyAttachmentDetails)");await details.waitFor();assert.ok((await details.innerText()).includes("notes.md"));await details.getByRole("button",{name:"Close",exact:true}).click();
  await noteRow.click({button:"right"});await fileMenu.getByRole("button",{name:"Rename",exact:true}).click();const renameFileDialog=page.locator(".studyAttachmentDialog[open]:has(input.studyAttachmentNameInput)");await renameFileDialog.locator("input").fill("updated-notes.md");await renameFileDialog.getByRole("button",{name:"Save",exact:true}).click();const updatedNote=directory.locator(".studyAttachmentFile").filter({hasText:"updated-notes.md"});await updatedNote.waitFor();
  await updatedNote.click({button:"right"});await fileMenu.getByRole("button",{name:"Edit",exact:true}).click();const editViewer=page.locator(".textViewer[open]");await editViewer.locator(".fileEditorBlock").first().waitFor();await editViewer.locator(".fileEditorBlock").first().fill("# edited attachment notes");await editViewer.locator(".fileEditorAction").click();await page.waitForFunction(()=>document.querySelector(".textViewer[open] .fileEditorAction")?.textContent==="Edit");await editViewer.locator(".mdHead button").first().click();await editViewer.waitFor({state:"hidden"});
  await updatedNote.click({button:"right"});await fileMenu.getByRole("button",{name:"Edit",exact:true}).click();await editViewer.locator(".fileEditorBlock").first().waitFor();assert.ok((await editViewer.locator(".fileEditorBlock").first().inputValue()).includes("edited attachment notes"));await editViewer.locator(".mdHead button").first().click();await editViewer.locator(".mdHead button").first().click();await editViewer.waitFor({state:"hidden"});
 
- await fileMenu.getByRole("button",{name:"Back",exact:true}).click();await fileMenu.getByRole("button",{name:"Back",exact:true}).click();
+ await fileMenu.getByRole("button",{name:"Back",exact:true}).click();await fileMenu.waitFor({state:"hidden"});
  assert.equal(await directory.getByRole("button",{name:"Add child",exact:true}).count(),0);
  await directory.locator(".studyAttachmentFile").first().click();
  const gallery=page.locator("dialog:has(.wsStage)[open]");await gallery.waitFor();
@@ -456,13 +457,25 @@ try{
  // Node click opens catalog; the same immediate event must not enter a viewer.
  await mainTools();const guard=await attachment.evaluate(b=>{b.click();const d=document.querySelector(".studyAttachmentDirectory[open]");if(!d)return false;const row=d.querySelector(".studyAttachmentFile");row.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return d.dataset.activationGuard==="true"&&row.disabled&&!document.querySelector("dialog:has(.wsStage)[open]")});assert.ok(guard,"200ms activation guard");
  await page.waitForSelector(".studyAttachmentDirectory:not([data-activation-guard])");
- assert.equal(await directory.locator(".dialogHead button:visible").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions:not([hidden]) button:visible").allTextContents(),["Add","Download","Remove","File actions","Close"]);
+ assert.equal(await directory.locator(".dialogHead button:visible").count(),0);assert.deepEqual(await directory.locator(".studyAttachmentActions:not([hidden]) button:visible").allTextContents(),["Add","Download","Remove","Close"]);
  await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.equal(await directory.getByRole("checkbox",{checked:true}).count(),3);
  const batchDownload=page.waitForEvent("download");await directory.getByRole("button",{name:"Confirm download (3)",exact:true}).click();const archive=await batchDownload;assert.ok(archive.suggestedFilename().endsWith("（FromClusterNote）.zip"));const zip=await readFile(await archive.path());assert.equal(zip.readUInt32LE(0),0x04034b50);assert.ok(zip.includes(Buffer.from("updated-notes.md")));await directory.getByRole("button",{name:"Download",exact:true}).waitFor();
  await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();await directory.getByRole("button",{name:"Cancel",exact:true}).click();assert.equal(await directory.getByRole("checkbox").count(),0);
  await directory.getByRole("button",{name:"Remove",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.ok(await directory.getByRole("button",{name:"Confirm removal (3)",exact:true}).isDisabled());await directory.getByRole("button",{name:"Clear selection",exact:true}).click();await directory.getByRole("checkbox").filter({hasText:"updated-notes.md"}).click();assert.ok(await directory.getByRole("checkbox").first().locator(".studyAttachmentSelect").evaluate(e=>{const b=e.getBoundingClientRect();return Math.abs(b.width-b.height)<1&&b.width<=28.5&&e===e.parentElement.lastElementChild}));
  await directory.getByRole("button",{name:"Confirm removal (1)",exact:true}).click();await directory.getByRole("checkbox").first().waitFor({state:"detached"});assert.equal(await directory.locator(".studyAttachmentFile").count(),2);
- await directory.locator("input[type=file]").setInputFiles(Array.from({length:20},(_,i)=>({name:"extra-"+i+".txt",mimeType:"text/plain",buffer:Buffer.from("extra")})));await directory.locator(".studyAttachmentMore").waitFor();await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.ok(await directory.getByRole("button",{name:"Confirm download (22)",exact:true}).isEnabled());await directory.getByRole("button",{name:"Cancel",exact:true}).click();
+ await directory.locator("input[type=file]").setInputFiles(Array.from({length:20},(_,i)=>({name:"extra-"+i+".txt",mimeType:"text/plain",buffer:Buffer.from("extra")})));await directory.locator(".studyAttachmentMore").waitFor();
+ await page.setViewportSize({width:320,height:740});
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
+ const footer=directory.locator(".studyAttachmentDirectoryActions:visible");
+ assert.deepEqual(await footer.locator("button").allTextContents(),["新增","下載","移除","關閉"]);
+ assert.ok(await footer.evaluate(f=>[...f.children].every(b=>Math.abs(b.offsetTop-f.firstElementChild.offsetTop)<1)));
+ await directory.locator(".studyAttachmentFile").first().click({button:"right"});
+ await fileMenu.waitFor();assert.deepEqual(await fileMenu.locator("button").allTextContents(),["返回","檢視","重新命名","詳細內容","下載"]);
+ assert.ok(await directory.evaluate(d=>{const buttons=[...d.querySelectorAll(".studyFileToolbar button")],rows=[...d.querySelectorAll(".studyAttachmentFile")].map(x=>x.getBoundingClientRect());return buttons.every(b=>b.offsetTop===buttons[0].offsetTop&&b.querySelector("svg").getBoundingClientRect().width<=20)&&rows.every((r,i)=>!i||r.top>=rows[i-1].bottom-1)}),"mobile Chinese directory must not wrap or overlap");
+ await fileMenu.getByRole("button",{name:"返回",exact:true}).click();await fileMenu.waitFor({state:"hidden"});
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
+ await page.setViewportSize({width:390,height:844});
+ await directory.getByRole("button",{name:"Download",exact:true}).click();await directory.getByRole("button",{name:"Select all",exact:true}).click();assert.ok(await directory.getByRole("button",{name:"Confirm download (22)",exact:true}).isEnabled());await directory.getByRole("button",{name:"Cancel",exact:true}).click();
  await directory.locator(".studyAttachmentActions:not([hidden]) button:visible").last().click();await directory.waitFor({state:"detached"});
  await page.waitForSelector(".studyAttachmentStack");
  await holdNode("sample.png");
@@ -554,7 +567,14 @@ try{
  await row.click();
  await page.waitForSelector("#studyMap:not([data-verifying])");
  await mainTools();await tool("studyMapFiles").click();
- const mapDownload=page.waitForEvent("download");await tool("studyMapExport").click();const mapZip=await mapDownload;
+ for(const [locale,expected] of [["zh-TW",["返回","導入","導出"]],["en",["Back","Import","Export"]],["fr",null],["ja",null],["es",null],["hi",null]]){
+  await page.evaluate(l=>document.querySelector('#languages button[data-locale="'+l+'"]').click(),locale);
+  await page.waitForFunction(()=>[...document.querySelectorAll(".studyTools button")].every(b=>b.textContent&&!b.textContent.startsWith("study")));
+  if(expected)assert.deepEqual(await page.locator(".studyTools button span").allTextContents(),expected);
+  assert.ok(await page.locator(".studyTools").evaluate(bar=>{const b=[...bar.querySelectorAll("button")];return b.every(x=>Math.abs(x.offsetTop-b[0].offsetTop)<1&&!x.disabled)}));
+ }
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
+ const mapDownload=page.waitForEvent("download");await tool("studyMapExport").click();const mapZip=await mapDownload;await page.getByRole("link",{name:"Download ZIP",exact:true}).waitFor();
  assert.ok(mapZip.suggestedFilename().endsWith("（FromClusterNote）.zip"));
  const mapBytes=await readFile(await mapZip.path());
  await page.locator(".studyAttachmentDialog[open]").getByRole("button",{name:"Close",exact:true}).click();

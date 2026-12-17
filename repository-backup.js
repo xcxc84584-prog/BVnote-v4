@@ -1,9 +1,9 @@
-import {retryTransport,transient,groups,parallel,adaptiveParallel,batch} from "./backup-transport.js?v=0146";
-import {createHashWorkers} from "./backup-hash.js?v=0146";
-import {CORE} from "./linkcore.js?v=0146";
-import {B,hashBytes,encodeBytes,decodeBytes,validateManifest,updatePlan,sameEntry,pathOK} from "./backup-contract.js?v=0146";
-import {structuralLock} from "./task-scheduler.js?v=0146";
-import {readJsonFile} from "./storage-json.js?v=0146";
+import {retryTransport,transient,groups,parallel,adaptiveParallel,batch} from "./backup-transport.js?v=0147";
+import {createHashWorkers} from "./backup-hash.js?v=0147";
+import {CORE} from "./linkcore.js?v=0147";
+import {B,hashBytes,encodeBytes,decodeBytes,validateManifest,updatePlan,sameEntry,pathOK} from "./backup-contract.js?v=0147";
+import {structuralLock} from "./task-scheduler.js?v=0147";
+import {readJsonFile} from "./storage-json.js?v=0147";
 const R=CORE.repositories;
 const check=s=>s?.throwIfAborted();
 const depth=r=>r.path.split("/").length;

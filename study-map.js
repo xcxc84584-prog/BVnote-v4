@@ -1,10 +1,10 @@
-import {downloadFilename} from "./download-filename.js?v=0146";
-import {CORE} from "./linkcore.js?v=0146";
-import {limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0146";
-import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0146";
-import {fileIcon} from "./workspace.js?v=0146";
-import {editableTextName} from "./text-piece-document.js?v=0146";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0146";
+import {downloadFilename} from "./download-filename.js?v=0147";
+import {CORE} from "./linkcore.js?v=0147";
+import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0147";
+import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0147";
+import {fileIcon} from "./workspace.js?v=0147";
+import {editableTextName} from "./text-piece-document.js?v=0147";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0147";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -42,7 +42,9 @@ const toolIcons={
  studyDragNode:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3"/>',
  studyTarget:'<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>' 
 };
-export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,active,allowDelete,viewAttachment,mountTarget=()=>document.querySelector(".awChatScroll[data-mounted]")||document.body}){
+export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list,chat,active,allowDelete,viewAttachment,mountTarget=()=>document.querySelector(".awChatScroll[data-mounted]")||document.body}){
+ // Study labels come from the same release as the toolbar, even if a cached host translator lacks the key.
+ const t=key=>Object.hasOwn(words,key)?(words[key][CORE.languages.indexOf(document.documentElement.lang)]??words[key][CORE.languages.indexOf(CORE.fallback)]):translate(key);
  const start=performance.now(),chainId=crypto.randomUUID(),key="study.view."+store.key;
  const host=element("section"),board=element("div","studyBoard"),canvas=element("canvas"),layer=element("div","studyLayer"),info=element("div","studyInfo"),scale=element("div","studyScale");
  host.id="studyMap";const bar=element("div","studyTools wsComposerActionMenu");
@@ -70,7 +72,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function nodeProgress(op,name,keys){
   clearTimeout(miniTimer);miniActive=true;mini.hidden=false;mini.dataset.state="working";miniBar.hidden=false;miniName.textContent=name;let step=-1;const deleting=op==="remove",title=deleting?"studyNodeDeleting":"studyNodeCreating";localize(miniTitle,title);miniBar.dataset.label=title;miniBar.setAttribute("aria-label",t(title));
   const update=i=>{if(disposed||i<step)return;step=i;miniBar.value=Math.round(100*Math.min(i,keys.length)/keys.length);miniValue.textContent=new Intl.NumberFormat(document.documentElement.lang,{style:"percent"}).format(miniBar.value/100);localize(miniStage,keys[Math.min(i,keys.length-1)]);trace(events[op],{phase:"progress",stage:i,progress:miniBar.value})};update(0);
-  return {update,finish(ok){miniActive=false;if(disposed)return;if(ok)update(keys.length);mini.dataset.state=ok?"complete":"failed";localize(miniTitle,ok?(deleting?"studyNodeDeleted":"studyNodeCreated"):(deleting?"studyNodeDeleteFailed":"studyNodeCreateFailed"));miniValue.textContent=ok?"✓":"!";miniStage.textContent="";delete miniStage.dataset.t;miniBar.hidden=true;miniTimer=setTimeout(()=>{mini.hidden=true},ok?C.nodeNoticeSuccessMs:C.nodeNoticeFailureMs)}};
+  return {update,finish(ok){miniActive=false;if(disposed)return;if(ok)update(keys.length);mini.dataset.state=ok?"complete":"failed";localize(miniTitle,ok?(deleting?"studyNodeDeleted":"studyNodeCreated"):(deleting?"studyNodeDeleteFailed":"studyNodeCreateFailed"));miniValue.textContent=ok?"✓":"!";miniStage.textContent="";delete miniStage.dataset.t;delete miniStage.dataset.studyT;miniBar.hidden=true;miniTimer=setTimeout(()=>{mini.hidden=true},ok?C.nodeNoticeSuccessMs:C.nodeNoticeFailureMs)}};
  }
  function createNode(op,input,parent,files=null){
   const id=files?"att_"+crypto.randomUUID():"pending_"+crypto.randomUUID(),name=input.name.trim();
@@ -83,7 +85,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  const sizeLabel=n=>{formats();return sizeFormatter.format(n>=1048576?n/1048576:n/1024)+(n>=1048576?" MB":" KB")};
  const sizeFormatterText=n=>{formats();return sizeFormatter.format(n)};
  function stackIcon(){const e=element("span","studyAttachmentStack");e.style.setProperty("--study-stack-width",C.attachmentStackWidthPx+"px");e.style.setProperty("--study-stack-height",C.attachmentStackHeightPx+"px");e.innerHTML='<svg viewBox="0 0 35 40" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="2" width="23" height="30" rx="3" fill="var(--hover)"/><rect x="5" y="6" width="23" height="30" rx="3" fill="var(--surface)"/><rect x="1" y="10" width="23" height="28" rx="3" fill="var(--surface)"/><path d="M7 18h11M7 23h11M7 28h8"/></svg>';return e}
- const localize=(el,key)=>{el.dataset.t=key;el.textContent=t(key);return el};
+ const localize=(el,key)=>{if(Object.hasOwn(words,key)){delete el.dataset.t;el.dataset.studyT=key}else{delete el.dataset.studyT;el.dataset.t=key}el.textContent=t(key);return el};
  function draw(){
   frame=0;if(disposed||host.hidden||!w||!h)return;
   const {nodes,links}=preview?.graph||store.graph;
@@ -279,6 +281,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   }
  }
  const attachmentDialogs=new Set();
+ function refreshLabels(){for(const root of [host,...attachmentDialogs])for(const el of root.querySelectorAll("[data-study-t]"))el.textContent=t(el.dataset.studyT);if(!disposed)paintTools()}
+ document.addEventListener("localechange",refreshLabels);
  async function writeAttachment(files,write){const chain=beginInteraction(record,events.attachment),bytes=files.reduce((n,f)=>n+f.size,0);let ok=false;try{const result=await write();ok=true;return result}finally{const durationMs=performance.now()-chain.start;trace(events.attachment,{chainId:chain.chainId,count:files.length,bytes,KBps:ok?readRateKBps(bytes,durationMs):undefined,ok,durationMs});observeFrame(record,chain,()=>active()&&!disposed);finishInteraction(record,chain,ok?"complete":"error")}}
  function modal(title,rawTitle=false){
   const d=element("dialog","studyAttachmentDialog"),head=element("div","dialogHead"),h=element("h2");
@@ -289,7 +293,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function notice(message){const {d}=modal(message);const b=localize(element("button"),"close");b.onclick=()=>d.close();d.append(b);d.showModal()}
  function archiveError(e){return e.message==="map_archive_cleanup"?"studyMapArchiveCleanup":["archive_limit","artifact_size_limit"].includes(e.code||e.message)?"studyMapArchiveLimit":"studyMapArchiveFailed"}
  function importMapZip(){
-  if(!toolEnabled("studyMapImport")||!store.importArchive)return;
+  if(!toolEnabled("studyMapImport"))return;
+  if(typeof store.importArchive!=="function"){notice("studyMapUpdateRequired");return}
   const {d}=modal("studyMapImport"),hint=localize(element("p"),"studyMapImportConfirm"),form=element("form"),input=element("input"),status=element("p","studyAttachmentHint"),progress=element("progress"),foot=element("div","repoActions studyAttachmentActions"),cancel=localize(element("button"),"repoCancel"),submit=localize(element("button"),"studyMapImport");
   input.type="file";input.accept=".zip,application/zip";input.required=true;input.setAttribute("aria-label",t("studyChooseFile"));cancel.type="button";submit.type="submit";progress.hidden=true;status.setAttribute("role","status");status.setAttribute("aria-live","polite");foot.append(cancel,submit);form.append(hint,input,status,progress,foot);d.append(form);
   cancel.onclick=()=>{if(!d.dataset.pending)d.close()};
@@ -307,13 +312,14 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   d.showModal();
  }
  async function exportMapZip(){
-  if(!toolEnabled("studyMapExport")||!store.exportArchive)return;
-  const {d}=modal("studyMapExport"),status=localize(element("p"),"studyMapArchivePreparing"),progress=element("progress"),done=localize(element("button"),"close");done.disabled=true;done.onclick=()=>d.close();status.setAttribute("role","status");status.setAttribute("aria-live","polite");d.append(status,progress,done);d.dataset.pending="true";d.showModal();
+  if(!toolEnabled("studyMapExport"))return;
+  if(typeof store.exportArchive!=="function"){notice("studyMapUpdateRequired");return}
+  const {d}=modal("studyMapExport"),status=localize(element("p"),"studyMapArchivePreparing"),progress=element("progress"),downloadLink=localize(element("a","studyArchiveDownload"),"studyMapDownloadZip"),done=localize(element("button"),"close");downloadLink.hidden=true;done.disabled=true;done.onclick=()=>d.close();status.setAttribute("role","status");status.setAttribute("aria-live","polite");d.append(status,progress,downloadLink,done);d.dataset.pending="true";d.showModal();
   refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
   try{
    const zip=await store.exportArchive({valid,progress:(n,total)=>{if(valid()){progress.max=total;progress.value=n;status.textContent=t("studyMapArchivePreparing")+" "+n+"/"+total}}});
    if(!valid())return;
-   const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip),a=element("a");a.href=url;a.download=downloadFilename(title+"-map.zip");try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs)}
+   const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip);downloadLink.href=url;downloadLink.download=downloadFilename(title+"-map.zip");downloadLink.hidden=false;d.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs),{once:true});downloadLink.click()
    ok=true;localize(status,"studyMapExportReady");
   }catch(e){if(valid())localize(status,archiveError(e))}
   finally{busy=false;delete d.dataset.pending;progress.hidden=true;done.disabled=false;if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
@@ -332,8 +338,8 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
  function attachmentDirectory(n,pickNow=false,download=false){
   if(busy||!active()||[...attachmentDialogs].some(d=>d.open))return;
   const chain=beginInteraction(record,C.attachmentEvents.directory);
-  const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyDirectoryAdd"),downloadButton=localize(element("button"),"ws_download"),remove=localize(element("button"),"studyDirectoryRemove"),done=localize(element("button"),"close"),fileOp=localize(element("button"),"studyFileActions"),fileBar=element("div","studyAttachmentActions studyAttachmentDirectoryActions studyFileToolbar"),fileStatus=element("p","studyAttachmentHint"),all=localize(element("button","studyAttachmentAll"),"studySelectAll"),picker=element("input"),error=element("p"),status=element("p","studyAttachmentHint");
-  d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;status.hidden=true;status.setAttribute("role","status");all.hidden=true;h.parentElement.append(all);foot.append(add,downloadButton,remove,fileOp,done);fileBar.hidden=true;fileStatus.hidden=true;fileStatus.setAttribute("role","status");d.append(summary,hint,list,error,status,fileStatus,picker,foot,fileBar);
+  const {d,h}=modal(n.name,true),summary=element("p","studyAttachmentSummary"),hint=localize(element("p","studyAttachmentHint"),"studyRemoveFilesHint"),list=element("div","studyAttachmentList"),foot=element("div","studyAttachmentActions studyAttachmentDirectoryActions"),add=localize(element("button"),"studyDirectoryAdd"),downloadButton=localize(element("button"),"ws_download"),remove=localize(element("button"),"studyDirectoryRemove"),done=localize(element("button"),"close"),fileBar=element("div","studyAttachmentActions studyAttachmentDirectoryActions studyFileToolbar"),fileStatus=element("p","studyAttachmentHint studyFileSelectionStatus"),all=localize(element("button","studyAttachmentAll"),"studySelectAll"),picker=element("input"),error=element("p"),status=element("p","studyAttachmentHint");
+  d.classList.add("studyAttachmentDirectory");picker.type="file";picker.multiple=true;picker.hidden=true;error.setAttribute("role","alert");error.hidden=true;hint.hidden=true;status.hidden=true;status.setAttribute("role","status");all.hidden=true;h.parentElement.append(all);foot.append(add,downloadButton,remove,done);fileBar.hidden=true;fileStatus.hidden=true;fileStatus.setAttribute("role","status");d.append(summary,hint,list,error,status,fileStatus,picker,foot,fileBar);
   let limit=C.attachmentPageSize,painted=0,mode=download?"download":"view",selected=new Set(),readyAt=Infinity,guardTimer=0,pickerRequested=false,fileMode=false,fileId=null,fileReadyAt=0,fileTimer=0;
   const guarded=()=>performance.now()<readyAt;
   const blocked=()=>guarded()||busy||!d.open||!active();
@@ -343,7 +349,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   d.addEventListener("cancel",e=>{guardEvent(e);if(!e.defaultPrevented&&(selecting()||fileMode)){e.preventDefault();if(!blocked()){if(fileMode)leaveFileMode();else setMode("view")}}});
   function controls(){
    const disabled=guarded()||busy,refs=attachmentFiles(n),count=selected.size,total=refs.length,full=count===total&&total>0,choosing=selecting();
-   add.disabled=disabled||choosing;done.disabled=disabled;fileOp.disabled=disabled||choosing;fileOp.hidden=choosing;foot.hidden=fileMode;fileBar.hidden=!fileMode;fileStatus.hidden=!fileMode;
+   add.disabled=disabled||choosing;done.disabled=disabled;foot.hidden=fileMode;fileBar.hidden=!fileMode;fileStatus.hidden=!fileMode;
    downloadButton.disabled=disabled||mode==="remove"||mode==="download"&&!count;
    remove.disabled=disabled||mode==="download"||mode==="remove"&&(!count||full)||mode==="view"&&(total<2||!allowDelete());
    localize(downloadButton,mode==="download"?"studyDownloadConfirm":"ws_download");
@@ -357,23 +363,21 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    if(fileMode)paintFileTools();
   }
   function setMode(next){fileMode=false;fileId=null;mode=next;selected.clear();error.hidden=true;status.hidden=true;paint()}
-  function enterFileMode(){if(blocked()||selecting())return;fileMode=true;fileId=null;controls()}
-  function leaveFileMode(){clearTimeout(fileTimer);fileMode=false;fileId=null;fileReadyAt=0;controls();if(!fileOp.disabled)fileOp.focus({preventScroll:true})}
-  fileOp.onclick=enterFileMode;
+  function leaveFileMode(){const row=[...list.querySelectorAll("[data-file-id]")].find(b=>b.dataset.fileId===fileId);clearTimeout(fileTimer);fileMode=false;fileId=null;fileReadyAt=0;controls();if(row&&!row.disabled)row.focus({preventScroll:true})}
   function paintFileTools(){
    const ref=attachmentFiles(n).find(f=>f.id===fileId);
-   if(!ref)fileId=null;
-   const keys=ref?fileTools(editableTextName(ref.name)):["studyToolbarBack"];
+   if(!ref){leaveFileMode();return}
+   const keys=fileTools(editableTextName(ref.name));
    const signature=keys.join("|")+"|"+document.documentElement.lang+"|"+(fileId||"");
-   fileStatus.textContent=ref?ref.name+" · "+sizeLabel(ref.size):t("studyPickFile");
+   fileStatus.textContent=ref.name+" · "+sizeLabel(ref.size);fileStatus.title=fileStatus.textContent;
    if(fileBar.signature!==signature){
-    fileBar.signature=signature;fileBar.replaceChildren();fileBar.style.setProperty("--study-file-columns",String(keys.length));
+    fileBar.signature=signature;fileBar.scrollLeft=0;fileBar.replaceChildren();fileBar.style.setProperty("--study-file-columns",String(keys.length));
     for(const key of keys){
      const b=element("button");b.type="button";b.dataset.fileTool=key;b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+toolIcons[key]+'</svg>';
      b.append(localize(element("span"),key));b.title=t(key);
      b.onclick=()=>{
       if(blocked()||!fileMode||performance.now()<fileReadyAt)return;
-      if(key==="studyToolbarBack"){if(fileId){fileId=null;controls()}else leaveFileMode();return}
+      if(key==="studyToolbarBack"){leaveFileMode();return}
       const current=attachmentFiles(n).find(f=>f.id===fileId);if(!current||!fileTools(editableTextName(current.name)).includes(key))return;
       if(key==="ws_view")openFile(current);
       else if(key==="ws_edit")openFile(current,true);
@@ -440,10 +444,10 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   function appendPage(){
    const refs=attachmentFiles(n);list.querySelector(".studyAttachmentMore")?.remove();
    for(const ref of refs.slice(painted,limit)){
-    const b=element("button","studyAttachmentFile");b.type="button";b.dataset.fileId=ref.id;const row=fileRow(ref);
+    const b=element("button","studyAttachmentFile");b.type="button";b.dataset.fileId=ref.id;b.setAttribute("aria-label",ref.name);const row=fileRow(ref);
     if(selecting()){const mark=element("span","studyAttachmentSelect");mark.setAttribute("aria-hidden","true");mark.textContent=selected.has(ref.id)?(mode==="remove"?"×":"✓"):"";row.append(mark);b.setAttribute("role","checkbox");b.setAttribute("aria-checked",String(selected.has(ref.id)))}
     b.append(row);b.disabled=guarded()||busy;const suppressClick=bindFileHold(b,ref);
-    b.onclick=()=>{if(suppressClick()||blocked())return;if(!selecting()){if(fileMode)fileMenu(ref,b);else openFile(ref);return}
+    b.onclick=()=>{if(suppressClick()||blocked())return;if(!selecting()){openFile(ref);return}
      if(selected.has(ref.id))selected.delete(ref.id);else selected.add(ref.id);
      error.hidden=true;controls();
     };list.append(b);
@@ -470,7 +474,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
     try{
      if(refs.length===1){const file=await readFile(n,refs[0],chain.chainId);if(!valid())throw Error("archive_cancelled");deliver(file,refs[0].name)}
      else{
-      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0146");
+      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0147");
       if(bytes>classicZipLimits.maxBytes||refs.length>classicZipLimits.maxEntries)throw Error("artifact_size_limit");
       const entries=[],used=new Set();
       for(const ref of refs){if(!valid())throw Error("archive_cancelled");let name;try{name=safeFilename(ref.name)}catch{name="attachment-"+ref.id.slice(4)}
@@ -538,7 +542,6 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(key==="studyToolbarBack")return true;
   if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
   if(key==="studyCanvasSettings")return !busy||miniActive;
-  if((key==="studyMapImport"&&!store.importArchive)||(key==="studyMapExport"&&!store.exportArchive))return false;
   return !busy&&!verifying&&performance.now()>=readyAt;
  }
  function dispatchTool(key){
@@ -556,7 +559,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   if(toolSignature!==signature){
    bar.dataset.level=toolbarPage;
    bar.setAttribute("aria-label",t(toolbarPage==="main"?"study":toolbarPage==="canvas"?"studyCanvasSettings":toolbarPage==="files"?"studyMapFiles":"studyNodeActions"));
-   toolSignature=signature;bar.replaceChildren();
+   toolSignature=signature;bar.scrollLeft=0;bar.replaceChildren();
    bar.style.setProperty("--ws-panel-columns",String(keys.reduce((count,key)=>count+(hints.has(key)?2:1),0)));
    for(const key of keys){
     const hint=hints.has(key),b=element(hint?"div":"button",hint?"studyToolHint":"wsComposerActionRow");b.dataset.tool=key;
@@ -700,7 +703,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
    reconcileVisible(onRefreshed);
   },
   back(){if(!backToolbar()&&!busy)list()},destroy(){
-  disposed=true;for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
+  disposed=true;document.removeEventListener("localechange",refreshLabels);for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
  }};
  function reconcileVisible(onRefreshed=()=>{}){
    const ticket=++refreshId;verifying=true;host.dataset.verifying="true";paintTools();queue();
