@@ -189,6 +189,22 @@ export const updateRepository=(...args)=>structuralLock(()=>repositoryLock(args[
 export const saveRepositoryOrder=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]));const result=await saveOrderUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),"order",args[2]);return result});
 export const deleteRepositories=(...args)=>structuralLock(async()=>{await ownerCheck(args[0],args[1]);await requireLegacyStructure(args[0],args[1]);await invalidateBranchIndex(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),Array.isArray(args[2])?args[2]:[]);const result=await deleteUnlocked(...args);await applyDirectoryChange(repositoryStorageIdentity(args[0],args[1]),repositoryPath(args[0]),"delete",result.deleted);return result});
 
+// Resolve a Chat/Map workspace by its logical ID, even after a reference move.
+// This does not grant write permission; callers must still use authorized APIs.
+export async function logicalWorkspaceDirectory(root,owner,id,{signal}={}){
+ return structuralReadLock(async()=>{
+  if(scopes.has(root))throw Error("placement_root_scope_required");
+  await ownerCheck(root,owner);
+  signal?.throwIfAborted();
+  const index=await readPlacement(root,owner);
+  if(!index)throw Error("placement_not_initialized");
+  const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0155");
+  const result=await resolvePhysicalRepository(root,index,id,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
+  if(result.manifest.schema!==cfg.schema)throw Error("placement_schema_mismatch");
+  signal?.throwIfAborted();
+  return {directory:result.directory,manifest:result.manifest,revision:index.revision};
+ });
+}
 export async function workspaceDirectory(root,owner,id){const {dir}=await ownRepository(root,owner,id);return dir;}
 
 // Table management uses its captured index revision and the existing structural/ownership gates.
