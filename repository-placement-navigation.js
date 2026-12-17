@@ -43,3 +43,25 @@ export async function listLogicalRepositories(root,owner,index,parentId=null,{si
  }
  return rows;
 }
+
+/* Virtual scope for existing Chat/Map readers. It exposes the verified
+ * physical repository's child directory while keeping logical ancestry
+ * in the placement index. This does not change the production scope yet.
+ */
+export async function logicalRepositoryScope(root,owner,index,id,{readManifest=readJsonFile}={}){
+ if(index.owner!==owner)fail("placement_owner_or_revision");
+ const {directory,manifest,entry}=await resolvePhysicalRepository(root,index,id,{
+  directoryName:CORE.repositories.directory,manifestName:CORE.repositories.manifest,
+  owner,readManifest
+ });
+ if(manifest.schema!==CORE.repositories.schema)fail("placement_schema_mismatch");
+ const scope={
+  getDirectoryHandle(name,options){
+   if(name!==CORE.repositories.directory)fail("placement_invalid_scope");
+   return directory.getDirectoryHandle(name,options);
+  },
+  queryPermission(options){return directory.queryPermission?.(options)??Promise.resolve("granted")},
+  requestPermission(options){return directory.requestPermission?.(options)??Promise.resolve("granted")}
+ };
+ return {scope,directory,manifest,entry,breadcrumb:logicalBreadcrumb(index,id)};
+}
