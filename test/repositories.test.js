@@ -145,7 +145,7 @@ test("rollback checkpoint survives a crash during target cleanup",async()=>{
  const {recoverRepositoryMoves,repairRepositoryMoves}=await import("../repositories.js");const f=await moveRepairFixture("verified");
  await f.write(f.original,"payload.bin","divergent bytes");
  const remove=f.target.removeEntry.bind(f.target);
- f.target.removeEntry=async(id,o)=>{await f.copy.removeEntry(CORE.repositories.manifest);throw Error("interrupted cleanup")};
+ f.target.removeEntry=async(id,o)=>{if(f.copy.children.has(CORE.repositories.manifest))await f.copy.removeEntry(CORE.repositories.manifest);throw Error("interrupted cleanup")};
  await assert.rejects(()=>recoverRepositoryMoves(f.root,"A"),/interrupted cleanup/);
  assert.equal((await f.recorded()).items[0].phase,"rollbackReady");
  f.target.removeEntry=remove;assert.equal(await repairRepositoryMoves(f.root,"A"),true);
@@ -168,4 +168,34 @@ test("older interrupted cleanup with missing target manifest only repairs matchi
  await f.write(f.copy,"payload.bin","original bytes");
  assert.equal(await repairRepositoryMoves(f.root,"A"),true);
  assert.equal(await f.read(f.original,"payload.bin"),"original bytes");
+});
+
+
+test("mobile provider without recursive deletion repairs divergent copies and moves nested repositories",async()=>{
+ const {repairRepositoryMoves,moveRepositoriesInto}=await import("../repositories.js"),f=await moveRepairFixture();
+ const nested=await f.copy.getDirectoryHandle("nested",{create:true});await f.write(nested,"mobile.txt","unique nested bytes");
+ const originalRemove=Dir.prototype.removeEntry;let recursiveCalls=0;
+ Dir.prototype.removeEntry=async function(n,o){if(o?.recursive){recursiveCalls++;throw Object.assign(Error("recursive not supported"),{name:"InvalidModificationError"})}return originalRemove.call(this,n,o)};
+ try{
+  assert.equal(await repairRepositoryMoves(f.root,"A"),true);
+  const j=await f.recorded(),backup=await (await f.root.getDirectoryHandle(".cluster-note-recovery")).getDirectoryHandle(j.recoveryCopies[0].name);
+  assert.equal(await f.read(await backup.getDirectoryHandle("nested"),"mobile.txt"),"unique nested bytes");
+  assert.equal(await f.read(f.original,"payload.bin"),"original bytes");
+  await moveRepositoriesInto(f.root,"A",f.parent.id,[f.row.id]);assert.ok(f.target.children.has(f.row.id));assert.ok(!f.source.children.has(f.row.id));
+  assert.equal(recursiveCalls,0);
+ }finally{Dir.prototype.removeEntry=originalRemove}
+});
+test("cleanup denial reports exact stage and reuses verified backup on retry",async()=>{
+ const {repairRepositoryMoves}=await import("../repositories.js"),f=await moveRepairFixture();
+ const remove=f.copy.removeEntry.bind(f.copy);
+ f.copy.removeEntry=async n=>{if(n==="payload.bin")throw Object.assign(Error("private filesystem path"),{name:"NotAllowedError"});return remove(n)};
+ await assert.rejects(()=>repairRepositoryMoves(f.root,"A"),e=>e.name==="NotAllowedError"&&e.repairStage==="cleanup_target");
+ const paused=await f.recorded();assert.equal(paused.items[0].phase,"rollbackReady");assert.equal(paused.recoveryCopies.length,1);
+ assert.equal(await f.read(f.copy,"payload.bin"),"divergent bytes");assert.equal(await f.read(f.original,"payload.bin"),"original bytes");
+ f.copy.removeEntry=remove;await repairRepositoryMoves(f.root,"A");
+ const finished=await f.recorded();assert.equal(finished.recoveryCopies.length,1);assert.equal(finished.status,"rolledBack");
+});
+test("explicit repair preserves duplicate left by pending or restored row",async()=>{
+ const {repairRepositoryMoves}=await import("../repositories.js");
+ for(const phase of ["pending","restored"]){const f=await moveRepairFixture(phase);assert.equal(await repairRepositoryMoves(f.root,"A"),true);const j=await f.recorded();assert.equal(j.recoveryCopies.length,1);assert.equal(j.status,"rolledBack");assert.equal(await f.read(f.original,"payload.bin"),"original bytes")}
 });
