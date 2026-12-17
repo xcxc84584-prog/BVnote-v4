@@ -107,9 +107,10 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   if(menuNode&&!byId(menuNode))setToolbar("main",null,"removed");
   for(const id of multiSelected)if(!byId(id))multiSelected.delete(id);
   paintTools();
-  scale.textContent=percent();
+  const zoomLabel=percent();if(scale.textContent!==zoomLabel)scale.textContent=zoomLabel;
   const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
-   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+   const infoLabel=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+  if(info.textContent!==infoLabel)info.textContent=infoLabel;
   for(const n of nodes){
    const pos=movePreview?.positions?.get(n.id)||(movePreview?.id===n.id?movePreview:n);
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
@@ -133,7 +134,10 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    }
    const pressed=String(menuNode===n.id||multiSelected.has(n.id));if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
    const pending=preview?.pendingId===n.id||preview?.removedId===n.id;
-   b.classList.toggle("studyNodePending",pending);b.classList.toggle("studyNodeCreating",pending&&!!preview.creating);b.disabled=pending;
+   if(b.disabled!==pending)b.disabled=pending;
+   const creating=pending&&!!preview?.creating;
+   if(b.classList.contains("studyNodePending")!==pending)b.classList.toggle("studyNodePending",pending);
+   if(b.classList.contains("studyNodeCreating")!==creating)b.classList.toggle("studyNodeCreating",creating);
    const name=byId(n.id).name,signature=n.kind==="attachment"?JSON.stringify([name,n.size,n.files?.length??1,n.files?.[0]?.name,document.documentElement.lang]):name;
    if(b.nodeSignature!==signature){b.nodeSignature=signature;
     b.title=name;

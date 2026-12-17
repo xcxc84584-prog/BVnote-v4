@@ -66,7 +66,7 @@ export function initTableDirectory({mapRow=()=>false,study=()=>false,t,record,en
   const b=button(r.name,e=>{if(suppressed){e.stopPropagation();suppressed=false;return}if(active()&&!management)open(r)},"repoTableLink");
   b.title=r.name;let hold=null,suppressed=false;
   const cancel=()=>{if(hold)clearTimeout(hold.timer);hold=null;b.classList.remove("repoNamePressed")};
-  const manage=()=>{if(!b.isConnected||!active()||management)return;record("ui",C.events.manage,{mode:"name_hold"});document.getElementById("repoAdd").click()};
+  const manage=()=>{if(!b.isConnected||!active()||management)return;record("ui",C.events.manage,{mode:"name_hold"});document.getElementById("repoAdd")?.click()};
   b.onpointerdown=e=>{cancel();suppressed=false;if(e.button!==0||!e.isPrimary||!active())return;const h={pid:e.pointerId,x:e.clientX,y:e.clientY,epoch};hold=h;b.classList.add("repoNamePressed");h.timer=setTimeout(()=>{if(hold!==h||h.epoch!==epoch||!b.isConnected)return;cancel();suppressed=true;manage()},CORE.repositories.holdMs)};
   b.onpointermove=e=>{if(hold&&hold.pid===e.pointerId&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>C.dragTolerancePx){suppressed=true;cancel()}};
   b.onpointerup=cancel;b.onpointerleave=cancel;b.onpointercancel=()=>{suppressed=true;cancel()};
