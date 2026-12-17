@@ -152,7 +152,7 @@ try{
  assert.ok(nodeStyles.fit&&nodeStyles.border&&nodeStyles.fitCount===1&&nodeStyles.appearance&&nodeStyles.original===9000,JSON.stringify(nodeStyles));
  const mapRoot=page.locator("#studyMap [data-root]");
  await page.locator('[data-tool="studyToolbarBack"]').click();
- await mapRoot.click({button:"right"});await page.locator('.studyTools[data-level="node"]').waitFor();
+ await mapRoot.click({button:"right"});await page.locator('.studyTools[data-level="node"]').waitFor();await page.locator('#studyMap [data-root][aria-pressed=true]').waitFor();
  const toolbarGeometry=await page.evaluate(()=>{const m=document.querySelector(".studyTools").getBoundingClientRect(),b=document.querySelector(".studyBoard").getBoundingClientRect(),d=document.querySelector(".awChatScroll").getBoundingClientRect();return {inside:m.left>=d.left-1&&m.right<=d.right+1&&m.top>=b.bottom-1&&m.bottom<=d.bottom+1,selected:document.querySelector("[data-root][data-node]").getAttribute("aria-pressed")==="true",noPopup:!document.querySelector(".studyPopup"),groups:[...document.querySelectorAll(".studyTools [data-tool]")].map(x=>x.dataset.tool)}});
  assert.ok(toolbarGeometry.inside&&toolbarGeometry.selected&&toolbarGeometry.noPopup,JSON.stringify(toolbarGeometry));
  assert.deepEqual(toolbarGeometry.groups,["studyToolbarBack","studyCreateGroup","studyManageGroup","studyStructureGroup"]);
