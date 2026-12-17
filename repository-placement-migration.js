@@ -31,5 +31,11 @@ export async function initializeFromLegacyInventory(root,owner,index,{confirmed=
  const sort=entries=>[...entries].sort((a,b)=>a.id.localeCompare(b.id));
  if(JSON.stringify(sort(fresh.entries))!==JSON.stringify(sort(index?.entries||[])))
    fail("placement_inventory_changed");
- return initializePlacement(root,owner,fresh);
+ return initializePlacement(root,owner,fresh,async()=>{
+   // Revalidation occurs while holding the structural write lock.
+   // This protects local structural operations, not remote writers.
+   const latest=await preflightPlacementMigration(root,owner);
+   if(JSON.stringify(sort(latest.entries))!==JSON.stringify(sort(fresh.entries)))
+     fail("placement_inventory_changed");
+ });
 }
