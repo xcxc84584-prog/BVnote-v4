@@ -79,6 +79,13 @@ export async function moveRepositoriesByReference(root,owner,parentId,ids,{expec
   signal?.throwIfAborted();
   const latest=await resolvePhysicalRepository(root,fresh,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
   if(latest.manifest.schema!==cfg.schema||latest.manifest.repositoryType==="Map")throw Error("repoInvalid");
+  // Verify every source still exists at its immutable physical storage path.
+  // A stale index must never be committed over missing or mismatched data.
+  for(const id of ids){
+   signal?.throwIfAborted();
+   const source=await resolvePhysicalRepository(root,fresh,id,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
+   if(source.manifest.schema!==cfg.schema)throw Error("placement_schema_mismatch");
+  }
  });
 }
 // Read-only logical explorer: stable IDs and logical parent are independent
