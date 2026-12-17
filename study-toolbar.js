@@ -8,6 +8,7 @@ export function mapTools(page,type){
  case "canvas":return ["studyToolbarBack","studyFit","studyArrange","studyGrid","studyCurve"];
  case "files":return ["studyToolbarBack","studyMapImport","studyMapExport"];
  case "pick":return ["studyToolbarBack","studySingleSelect","studyMultiSelect"]; 
+ case "single":return ["studyToolbarBack","studyPickNode"];
  case "multi":return ["studyToolbarBack","studySelectAll","studySelectDescendants","studyMultiActions"]; 
  case "multiActions":return ["studyToolbarBack","studyBatchMove","studyBatchDelete","studyClearSelection"]; 
  case "multiMove":return ["studyToolbarBack","studyDragNode"];
@@ -21,5 +22,5 @@ export function mapTools(page,type){
  default:return [];
  }
 }
-export const toolbarBack=page=>({main:null,canvas:"main",files:"main",pick:"main",multi:"pick",multiActions:"multi",multiMove:"multiActions",node:"pick",create:"node",manage:"node",structure:"node",nodeFiles:"node",move:"structure",link:"structure"})[page]??null;
+export const toolbarBack=page=>({main:null,canvas:"main",files:"main",pick:"main",single:"pick",multi:"pick",multiActions:"multi",multiMove:"multiActions",node:"pick",create:"node",manage:"node",structure:"node",nodeFiles:"node",move:"structure",link:"structure"})[page]??null;
 export const fileTools=editable=>["studyToolbarBack","ws_view",...(editable?["ws_edit"]:[]),"studyRename","studyFileDetails","ws_download"];
