@@ -550,7 +550,16 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    record("storage","repository_batch_delete",{taskId,ok:!failed.length&&orderSaved&&!deleteCancelRequested&&deleted.length===ids.length,count:ids.length,succeeded:deleted.length,failed:failed.length,cancelled:deleteCancelRequested,orderSaved,errors,durationMs:Math.round(performance.now()-started)});
   }
  }catch(e){
-  if(token===generation){notice="managePartial";details=errorCode(e);
+  if(token===generation){
+   notice="managePartial";details=errorCode(e);
+   // An error may occur after a physical delete but before the directory index
+   // is updated. Reconcile from disk instead of trusting the stale UI rows.
+   try{const actual=await listRepositories(root,user.sub,false,{readOnly:true});
+    if(token===generation){const present=new Set(actual.map(row=>row.id));
+     rows=rows.filter(row=>present.has(row.id));picks=new Set(ids.filter(id=>present.has(id)));
+     workspace.invalidate();
+    }
+   }catch(reconcileError){details+="; reconcile: "+errorCode(reconcileError)}
    record("storage","repository_batch_delete",{taskId,ok:false,count:ids.length,succeeded:deleted.length,errors:[{code:details,stage:"delete"}]});
   }
  }finally{
