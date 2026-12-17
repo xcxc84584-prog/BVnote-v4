@@ -352,7 +352,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
     const result=await store.importArchive(file,{valid,progress:(done,total)=>{if(valid())progress.update(done,total)}});
     ok=true;undo=null;if(valid()){setToolbar("files",null);const n=store.graph.nodes.find(n=>n.id===result.id);if(n)revealNode(n);progress.complete("studyMapImportReady")}
    }catch(e){if(valid()){progress.fail(archiveError(e));hint.hidden=picker.hidden=submit.hidden=false;localize(cancel,"repoCancel")}}
-   finally{delete d.dataset.pending;input.disabled=choose.disabled=cancel.disabled=false;submit.disabled=ok||!input.files?.length;busy=false;host.removeAttribute("aria-busy");if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+   finally{delete d.dataset.pending;input.disabled=choose.disabled=cancel.disabled=false;submit.disabled=ok||!input.files?.length;busy=false;host.removeAttribute("aria-busy");if(cancelRequested&&d.open)d.close();if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
   };
   d.showModal();
  }
