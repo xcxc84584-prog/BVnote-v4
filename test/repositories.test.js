@@ -232,3 +232,26 @@ test("missing destination with post-deletion phase stays blocked without fabrica
  const journal=JSON.parse(await (await (await root.getFileHandle(".cluster-note-relocation.json")).getFile()).text());
  assert.equal(journal.status,"active");
 });
+
+
+test("explicit quarantine preserves source, journal evidence and does not recreate destination",async()=>{
+ const {recoverRepositoryMoves,quarantineRepositoryMove}=await import("../repositories.js");
+ const root=new Dir(),put=async(d,n,v)=>{const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(v);await w.close()};
+ await put(root,CORE.storage.manifest,JSON.stringify({owner:"A",schema:CORE.schema}));
+ const parent=await createRepository(root,"A",{name:"Missing"}),child=await createRepository(root,"A",{name:"Keep"});
+ const base=await root.getDirectoryHandle(CORE.repositories.directory);
+ await base.removeEntry(parent.id,{recursive:true});
+ const original={schema:1,owner:"A",taskId:crypto.randomUUID(),status:"active",path:"",parentId:parent.id,sourceOrder:[parent.id,child.id],targetOrder:[],items:[{id:child.id,phase:"verified",legacy:false}]};
+ await put(root,".cluster-note-relocation.json",JSON.stringify(original));
+ await assert.rejects(()=>quarantineRepositoryMove(root,"A"),/moveRecoveryConfirmationRequired/);
+ await assert.rejects(()=>quarantineRepositoryMove(root,"B",{confirm:true}),/mismatch/);
+ const result=await quarantineRepositoryMove(root,"A",{confirm:true});
+ assert.equal(result.dataRestored,false);
+ assert.equal(await recoverRepositoryMoves(root,"A"),false);
+ assert.ok(await base.getDirectoryHandle(child.id));
+ assert.equal(base.children.has(parent.id),false);
+ const archive=await root.getDirectoryHandle(".cluster-note-recovery");
+ assert.deepEqual(JSON.parse(await (await (await archive.getFileHandle(result.archive)).getFile()).text()),original);
+ const j=JSON.parse(await (await (await root.getFileHandle(".cluster-note-relocation.json")).getFile()).text());
+ assert.equal(j.status,"quarantined");assert.equal(j.quarantine.dataRestored,false);
+});
