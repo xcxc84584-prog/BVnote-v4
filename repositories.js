@@ -145,8 +145,37 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
  // A recovery record never grants cross-owner access; every ancestor and
  // repository manifest is checked before moving or deleting a directory.
  let scope=base;for(const part of j.path.split("/").filter(Boolean))scope=await recoveryStep("resolve_ancestor",()=>childRepositoryScope(scope,owner,part));
- const source=await recoveryStep("resolve_source",()=>scope.getDirectoryHandle(cfg.directory)),targetScope=await recoveryStep("resolve_destination",()=>childRepositoryScope(scope,owner,j.parentId));
- let target;try{target=await recoveryStep("resolve_destination",()=>targetScope.getDirectoryHandle(cfg.directory))}catch(e){if(e.name!=="NotFoundError"||!repair)throw e;target=await recoveryStep("create_destination",()=>targetScope.getDirectoryHandle(cfg.directory,{create:true}))}
+ const source=await recoveryStep("resolve_source",()=>scope.getDirectoryHandle(cfg.directory));
+ // A missing destination cannot be recreated as proof of a successful rollback.
+ // Only pre-deletion phases with every original source manifest still valid may
+ // be closed automatically. Other phases retain the active journal for review.
+ let targetScope,target;
+ try{
+  targetScope=await recoveryStep("resolve_destination",()=>childRepositoryScope(scope,owner,j.parentId));
+  target=await recoveryStep("resolve_destination",()=>targetScope.getDirectoryHandle(cfg.directory));
+ }catch(e){
+  if(e.name!=="NotFoundError")throw e;
+  const inspectSource=async(row)=>{
+   if(row.legacy&&j.path)throw Error("moveRecoveryJournal");
+   let physical=source;
+   if(row.legacy){const {studyRoot}=await import("./study-store.js?v=0150");physical=await (await studyRoot(base,owner)).getDirectoryHandle(cfg.directory)}
+   const dir=await physical.getDirectoryHandle(row.id);
+   const manifest=await readJsonFile(await dir.getFileHandle(cfg.manifest));
+   if(manifest.id!==row.id||manifest.owner!==owner||manifest.schema!==cfg.schema)throw Error("moveRecoveryOwnership");
+  };
+  const safe=j.items.every(row=>["pending","copying","rollbackReady","restored"].includes(row.phase));
+  if(!safe)throw Object.assign(Error("moveRecoveryDestinationMissing"),{repairStage:"resolve_destination",cause:e});
+  try{for(const row of j.items)await recoveryStep("verify_source",()=>inspectSource(row))}
+  catch(cause){throw Object.assign(Error("moveRecoveryDestinationMissing"),{repairStage:"verify_source",cause})}
+  // Archive the original journal before changing its terminal status.
+  const archive=await base.getDirectoryHandle(".cluster-note-recovery",{create:true});
+  const archiveName="relocation-"+(j.taskId&&/^[0-9a-f-]{36}$/.test(j.taskId)?j.taskId:crypto.randomUUID())+".json";
+  try{await archive.getFileHandle(archiveName)}
+  catch(err){if(err.name!=="NotFoundError")throw err;await write(archive,archiveName,JSON.stringify(j))}
+  j.status="rolledBack";
+  await recoveryStep("finish_journal",()=>saveMoveJournal(base,j));
+  return true;
+ }
  const {recoverDirectory,repairDirectory,preserveRecoveryCopy,matchingSubset}=await import("./repository-relocate.js?v=0150");
  const remaining=()=>j.items.filter(x=>!["pending","restored"].includes(x.phase)).length;
  const publish=()=>{try{onProgress({phase:"rollback",done:remaining(),total:j.items.length})}catch{}};
