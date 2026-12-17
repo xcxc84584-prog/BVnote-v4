@@ -139,7 +139,7 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
  let j;
  try{j=await recoveryStep("read_journal",()=>readMoveJournal(base))}catch(e){if(e.code==="invalid_json"||e.name==="SyntaxError")throw Error("moveRecoveryJournal");throw e}
  if(!j)return false;
- if(j.schema!==1||j.owner!==owner||!["active","committed","rolledBack"].includes(j.status))throw Error("moveRecoveryJournal");
+ if(j.schema!==1||j.owner!==owner||!["active","committed","rolledBack","quarantined"].includes(j.status))throw Error("moveRecoveryJournal");
  if(j.status!=="active")return false;
  if(typeof j.path!=="string"||!j.path.split("/").filter(Boolean).every(journalId)||!journalId(j.parentId)||!Array.isArray(j.items)||!j.items.length||!Array.isArray(j.sourceOrder)||!Array.isArray(j.targetOrder)||!j.sourceOrder.every(journalId)||!j.targetOrder.every(journalId)||new Set(j.items.map(x=>x?.id)).size!==j.items.length||j.items.some(x=>!x||!journalId(x.id)||x.id===j.parentId||!["pending","copying","verified","cloud","moved","rollbackReady","restored"].includes(x.phase)||x.legacy!==undefined&&typeof x.legacy!=="boolean"))throw Error("moveRecoveryJournal");
  // A recovery record never grants cross-owner access; every ancestor and
@@ -249,6 +249,32 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
   await clearBranchIndex(combined);await invalidateDirectory(combined).catch(()=>{});
  }
  j.status="rolledBack";await recoveryStep("finish_journal",()=>saveMoveJournal(base,j));return true;
+}
+// Explicit owner-confirmed quarantine never changes repository contents.
+export function quarantineRepositoryMove(root,owner,{confirm=false,reason="destination_missing"}={}){
+ return structuralLock(async()=>{
+  const disk=repositoryRoot(root);
+  await recoveryStep("owner_check",()=>ownerCheck(disk,owner));
+  if(confirm!==true)throw Error("moveRecoveryConfirmationRequired");
+  const journal=await recoveryStep("read_journal",()=>readMoveJournal(disk));
+  if(!journal||journal.status!=="active"||journal.owner!==owner||journal.schema!==1)throw Error("moveRecoveryJournal");
+  if(typeof journal.path!=="string"||!journal.path.split("/").filter(Boolean).every(journalId)||!journalId(journal.parentId)||!Array.isArray(journal.items)||!journal.items.length||journal.items.some(x=>!journalId(x?.id)))throw Error("moveRecoveryJournal");
+  const archive=await disk.getDirectoryHandle(".cluster-note-recovery",{create:true});
+  const taskId=/^[0-9a-f-]{36}$/.test(journal.taskId||"")?journal.taskId:crypto.randomUUID();
+  const name="quarantine-"+taskId+".json";
+  const snapshot=JSON.stringify(journal);
+  let existing;
+  try{existing=await (await (await archive.getFileHandle(name)).getFile()).text()}
+  catch(e){if(e.name!=="NotFoundError")throw e}
+  if(existing!==undefined&&existing!==snapshot)throw Error("moveRecoveryArchiveConflict");
+  if(existing===undefined)await recoveryStep("archive_journal",()=>write(archive,name,snapshot));
+  // Never call this a rollback: source bytes may still be missing.
+  journal.status="quarantined";journal.quarantine={archive:name,reason:"manual_"+(reason==="destination_missing"?"destination_missing":"unverified"),at:new Date().toISOString(),dataRestored:false};
+  await recoveryStep("finish_journal",()=>saveMoveJournal(disk,journal));
+  const identity=repositoryStorageIdentity(disk,owner);
+  await clearBranchIndex(identity);await invalidateDirectory(identity).catch(()=>{});
+  return {status:"quarantined",archive:name,dataRestored:false};
+ });
 }
 export function recoverRepositoryMoves(root,owner,onProgress){return structuralLock(()=>recoverMoveUnlocked(repositoryRoot(root),owner,onProgress))}
 export function repairRepositoryMoves(root,owner,onProgress){return structuralLock(()=>recoveryStep("validate_transaction",()=>recoverMoveUnlocked(repositoryRoot(root),owner,onProgress,true)))}
