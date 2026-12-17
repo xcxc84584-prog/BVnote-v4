@@ -107,7 +107,6 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    return mapCommand({store,root,owner,current,valid:live,append,invalidate},name,args);
   });
  },aiConfig:agentStorage.aiConfig,workspaceContext:()=>agentStorage.workspaceContext(),onHome:returnDirectory,onRoot:returnRoot,onChildren:enterChildren,canEnterChildren:()=>!study&&(!parents.length||cfg.allowNestedSubRepositories),onPackCreate:openPackCreate});
- document.addEventListener("openglobalpslog",()=>workspace.openPsLog());
  const makeNav=(id,key,path,fn)=>{const b=document.createElement("button");b.id=id;b.type="button";b.className="iconButton";b.hidden=true;b.dataset.label=key;b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';b.onclick=fn;$("settings").before(b);return b};
  let nodeForm=null,nodeDelete=null;
  function editNode({key,row,scope:target,submit}){

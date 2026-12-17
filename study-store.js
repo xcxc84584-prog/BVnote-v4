@@ -1,7 +1,7 @@
 import {bindRoot} from "./storage.js?v=0146";
 import {registerStorageRoot,registeredStorageDescriptor,storageIdentity} from "./storage-provider.js?v=0146";
 import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0146";
-import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity} from "./repositories.js?v=0146";
+import {workspaceDirectory,readChildSnapshot,createRepository,deleteRepositories,updateRepository,repositoryStorageIdentity,loadRepositoryAvatar} from "./repositories.js?v=0146";
 import {editableTextName} from "./text-piece-document.js?v=0146";
 import {applyDirectoryChange} from "./table-directory-index.js?v=0146";
 import {limits as C,reconcile,withoutNode,isAttachment,attachmentRows,attachmentFiles,attachmentBlobId,nodePosition} from "./study-model.js?v=0146";
@@ -183,6 +183,67 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   graph=next;
   return true;
  }
+ // Import is an additive transaction of the currently open Map, not a new repository.
+ async function exportArchive({valid=active,progress=()=>{}}={}){
+  const {exportMapZip}=await import("./study-map-zip.js?v=0146");
+  return serialized(key,async()=>{
+   const snapshot=structuredClone(graph),isValid=()=>active()&&valid();
+   const initial=await metadata(await workspaceDirectory(root,owner,row.id),row.id);
+   if(!isValid()||(initial.revision||0)!==snapshot.revision)throw Error("studyConflict");
+   const fresh=await readChildSnapshot(root,owner,row.id,d=>metadata(d,row.id));
+   const sourceRows=new Map([fresh.row,...fresh.children,...attachmentRows(fresh.data)].map(r=>[r.id,r]));
+   if(sourceRows.size!==snapshot.nodes.length||snapshot.nodes.some(n=>!sourceRows.has(n.id)))throw Error("studyConflict");
+   const archive=await exportMapZip(snapshot,{rows:sourceRows,openChat:id=>workspaceDirectory(id===row.id?root:scope,owner,id),readAvatar:id=>loadRepositoryAvatar(id===row.id?root:scope,owner,id),readAttachment,valid:isValid,progress});
+   const after=await readChildSnapshot(root,owner,row.id,d=>metadata(d,row.id));
+   if(!isValid()||(after.data.revision||0)!==snapshot.revision||JSON.stringify([after.row,...after.children].map(r=>[r.id,r.updatedAt]))!==JSON.stringify([fresh.row,...fresh.children].map(r=>[r.id,r.updatedAt])))throw Error("studyConflict");
+   return archive;
+  });
+ }
+ async function importArchive(blob,{valid=active,progress=()=>{}}={}){
+  const {readMapZip,subtreePlacement,writeImportedChat}=await import("./study-map-zip.js?v=0146");
+  const isValid=()=>active()&&valid(),assertValid=()=>{if(!isValid())throw Error("archive_cancelled")};
+  const archive=await readMapZip(blob,{valid:isValid});assertValid();
+  const next=structuredClone(graph),positions=subtreePlacement(next,archive),created=[],refs=[],ids=new Map(),addedRows=[];
+  const rollback=async()=>{
+   let failed=false;
+   if(created.length){try{const result=await deleteRepositories(scope,owner,created.map(r=>r.id));if(result.deleted.length!==created.length)failed=true}catch{failed=true}}
+   if(refs.length){try{const folder=await dir.getDirectoryHandle(C.attachments);for(const ref of refs){try{await folder.removeEntry(attachmentBlobId(ref))}catch(e){if(e.name!=="NotFoundError")failed=true}}}catch(e){if(e.name!=="NotFoundError")failed=true}}
+   if(failed)throw Error("map_archive_cleanup");
+  };
+  await commit(next,async()=>{
+   try{
+    let done=0;
+    for(const n of archive.nodes){
+     assertValid();
+     if(n.type==="attachment"){
+      const id="att_"+crypto.randomUUID(),files=n.files.map(f=>({id:"att_"+crypto.randomUUID(),name:f.name,size:f.size,mime:f.mime}));
+      refs.push(...files);await markCleanup(files);
+      const folder=await dir.getDirectoryHandle(C.attachments,{create:true});
+      for(let i=0;i<files.length;i++){assertValid();await writeStorageFile(folder,files[i].id,n.files[i].file)}
+      const item={id,kind:"attachment",name:n.name,size:files.reduce((sum,f)=>sum+f.size,0),mime:files.length===1?files[0].mime:"application/octet-stream",files};
+      ids.set(n.id,id);addedRows.push(item);
+     }else{
+      // The source root is a regular Chat in this Map, with a fresh ID and local owner.
+      const item=await createRepository(scope,owner,{name:n.name,description:n.description,icon:n.icon,avatar:n.avatar});
+      created.push(item);ids.set(n.id,item.id);addedRows.push(item);
+      await writeImportedChat(await workspaceDirectory(scope,owner,item.id),n.messages,isValid);
+     }
+     progress(++done,archive.nodes.length);
+    }
+    assertValid();
+    const added=new Map(addedRows.map(r=>[r.id,r]));
+    for(const n of archive.nodes){
+     const id=ids.get(n.id),item=added.get(id);
+     next.nodes.push({id,parent:n.id===archive.root?row.id:ids.get(n.parent),...positions.get(n.id),...(n.type==="attachment"?item:{})});
+    }
+    next.links.push(...archive.links.map(([a,b])=>[ids.get(a),ids.get(b)]));
+    return rollback;
+   }catch(e){await rollback();throw e}
+  },async()=>{for(const item of addedRows)rows.set(item.id,item);try{await recoverPersisted()}catch{}});
+  // The graph is committed; directory indexes are derived caches.
+  for(const item of created)try{await patchDirectory(row.id,"create",item)}catch{}
+  return {id:ids.get(archive.root),count:archive.nodes.length};
+ }
  let cleanupFailed=0;try{cleanupFailed=await retryCleanup()}catch{cleanupFailed=1}
- return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,removeAttachments,renameAttachmentFile,replaceAttachmentFile,readAttachment};
+ return {key,scope,rows,refresh,retryCleanup,cleanupFailed,provisional:Array.isArray(cachedChildren),get graph(){return graph},commit,add,remove,rename,addAttachment,appendAttachments,removeAttachments,renameAttachmentFile,replaceAttachmentFile,readAttachment,exportArchive,importArchive};
 }
