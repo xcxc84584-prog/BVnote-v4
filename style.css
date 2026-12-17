@@ -755,3 +755,8 @@ body.pluginConsentPage main{display:grid;grid-template-columns:minmax(0,1fr);pla
 #storageRepairProgress::-webkit-progress-bar{background:var(--hover)}
 #storageRepairProgress::-webkit-progress-value{background:var(--text);border-radius:999px}
 #storageRepairProgress::-moz-progress-bar{background:var(--text);border-radius:999px}
+
+
+#storageRepairDiagnostic{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;min-width:0;font-size:.78rem;line-height:1.45}
+#storageRepairDiagnostic[hidden]{display:none}
+#storageRepairCode{white-space:normal;overflow-wrap:anywhere;user-select:text;color:var(--text)}

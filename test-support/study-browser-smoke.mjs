@@ -855,11 +855,29 @@ try{
  assert.equal(await repair.locator("h2").textContent(),"儲存庫修復");
  assert.equal(await page.locator("#status").textContent(),"");
  assert.ok(await repair.evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth));
+ // Simulate the Android provider rejecting recursive deletion and a temporary
+ // permission failure during individual cleanup. Diagnostics must be bounded.
+ await page.evaluate(()=>{
+  const original=FileSystemDirectoryHandle.prototype.removeEntry;
+  window.denyRepairFile=true;window.recursiveRepairCalls=0;
+  FileSystemDirectoryHandle.prototype.removeEntry=function(name,options){
+   if(options?.recursive){window.recursiveRepairCalls++;throw new DOMException("recursive unsupported","InvalidModificationError")}
+   if(window.denyRepairFile&&name==="payload.bin")throw new DOMException("private filename and path","NotAllowedError");
+   return original.call(this,name,options);
+  };
+ });
+ await repair.getByRole("button",{name:"開始安全修復",exact:true}).click();
+ await repair.locator("#storageRepairDiagnostic").waitFor();
+ assert.equal(await repair.locator("#storageRepairCode").textContent(),"cleanup_target / NotAllowedError");
+ assert.ok(!(await repair.innerText()).includes("private filename"));
+ await page.evaluate(()=>window.denyRepairFile=false);
  await repair.getByRole("button",{name:"開始安全修復",exact:true}).click();
  await page.waitForFunction(()=>document.body.dataset.page==="home"&&fixture.repoUI.loaded);
+ assert.equal(await page.evaluate(()=>window.recursiveRepairCalls),0);
  assert.ok(await page.evaluate(()=>window.verifyLocalRepair()));
  await repair.waitFor({state:"hidden"});
  assert.deepEqual(errors,[]);
  console.log("Study workflow passed");
 } catch(e){console.error(await page.evaluate(()=>({body:document.body.innerText.slice(0,420),page:document.body.dataset.page,study:document.body.dataset.study})));throw e}
 finally{await browser.close()}
+
