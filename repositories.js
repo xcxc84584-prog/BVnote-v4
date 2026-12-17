@@ -63,16 +63,23 @@ export async function readLogicalRepositoryView(root,owner,parentId=null,{signal
 // Callers must use logical listing and logical scope after this operation.
 export async function moveRepositoriesByReference(root,owner,parentId,ids,{expectedRevisions={},signal}={}){
  signal?.throwIfAborted();
- const disk=repositoryRoot(root);
- await ownerCheck(disk,owner);
- const index=await readPlacement(disk,owner);
+ if(scopes.has(root))throw Error("placement_root_scope_required");
+ await ownerCheck(root,owner);
+ if(parentId===null)throw Error("placement_invalid_move");
+ const index=await readPlacement(root,owner);
  if(!index)throw Error("placement_not_initialized");
  if(index.owner!==owner)throw Error("placement_owner_or_revision");
  const {resolvePhysicalRepository}=await import("./repository-placement-resolver.js?v=0155");
- const parent=await resolvePhysicalRepository(disk,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
+ const parent=await resolvePhysicalRepository(root,index,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
  if(parent.manifest.schema!==cfg.schema||parent.manifest.repositoryType==="Map")throw Error("repoInvalid");
  signal?.throwIfAborted();
- return movePlacement(disk,owner,ids,parentId,expectedRevisions);
+ // Recheck the destination inside the same structural write lock that
+ // commits the index. This prevents local concurrent parent deletion/type changes.
+ return movePlacement(root,owner,ids,parentId,expectedRevisions,async fresh=>{
+  signal?.throwIfAborted();
+  const latest=await resolvePhysicalRepository(root,fresh,parentId,{directoryName:cfg.directory,manifestName:cfg.manifest,owner,readManifest:readJsonFile});
+  if(latest.manifest.schema!==cfg.schema||latest.manifest.repositoryType==="Map")throw Error("repoInvalid");
+ });
 }
 export const refreshBranchIndex=(owner,root)=>structuralLock(()=>clearBranchIndex(root?repositoryStorageIdentity(root,owner):owner));
 // A scoped handle exposes only its own repository directory; ownership is checked on the real root and every ancestor.
