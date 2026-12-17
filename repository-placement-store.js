@@ -56,10 +56,11 @@ async function commitPlacementUnlocked(root,owner,expectedRevision,next){
   await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:target,revision:proposed.revision}));
   return proposed;
 }
-async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={}){
+async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions={},verify){
   const current=await readPlacement(root,owner);
   if(!current)invalid("placement_not_initialized");
   const next=planLogicalMove(current,ids,destinationId,expectedRevisions);
+  if(verify)await verify(current);
   return commitPlacementUnlocked(root,owner,current.revision,next);
 }
 
@@ -67,4 +68,4 @@ async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisi
 // including other tabs where Web Locks are supported. No nested lock calls.
 export const initializePlacement=(root,owner,index,verify)=>structuralLock(()=>initializePlacementUnlocked(root,owner,index,verify));
 export const commitPlacement=(root,owner,expectedRevision,next)=>structuralLock(()=>commitPlacementUnlocked(root,owner,expectedRevision,next));
-export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={})=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions));
+export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={},verify)=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions,verify));
