@@ -1,7 +1,7 @@
 /* Read-only legacy repository inventory for explicit placement migration.
  * No directory creation, renames, deletions, or manifest writes.
  */
-import {validatePlacementIndex} from "./repository-placement.js";
+import {validatePlacementIndex} from "./repository-placement.js?v=0155";
 import {readJsonFile} from "./storage-json.js?v=0155";
 const REPO=/^repo_[0-9a-f-]{36}$/;
 const fail=code=>{throw Error(code)};
