@@ -4,3 +4,14 @@ test("protects four math delimiter styles before Markdown",()=>{const p=protectM
 test("inline and fenced code remain literal",()=>{const source="`$x$`\n\n```txt\n\\[x\\]\n```\n\n\\(y\\)";const p=protectMath(source);assert.equal(p.tokens.length,1);assert.equal(p.tokens[0].tex,"y");assert.ok(p.source.includes("`$x$`"))});
 test("display blocks survive virtual chunk boundary",()=>{const source=["\\[",...Array(330).fill("x"),"\\]","# next"].join("\n");const d=indexMarkdown(source);assert.equal(d.blocks[0].end,332);assert.equal(mathBoundary("\\[",null),"\\]");assert.equal(mathBoundary("\\]","\\]"),null)});
 test("only line jump is exposed",()=>{const s=readFileSync(new URL("../markdown-viewer.js",import.meta.url),"utf8");assert.doesNotMatch(s,/percentOption|mode\.value|progress\.value/);assert.match(s,/workspace_md_line_jump/);assert.match(s,/restoreMath\(node,markup,parser.katex\)/)});
+
+test("double-escaped standalone display delimiters render as math instead of literal text",()=>{
+ const input=String.raw`\\[
+\frac{3.44}{5.44}\approx 63.2\%
+\\]`;
+ const p=protectMath(input);
+ assert.equal(p.tokens.length,1);
+ assert.equal(p.tokens[0].display,true);
+ assert.match(p.tokens[0].tex,/3\.44/);
+ assert.doesNotMatch(p.source,/\\\[/);
+});
