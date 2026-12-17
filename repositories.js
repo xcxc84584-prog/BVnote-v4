@@ -163,7 +163,7 @@ async function recoverMoveUnlocked(base,owner,onProgress=()=>{},repair=false){
    const manifest=await readJsonFile(await dir.getFileHandle(cfg.manifest));
    if(manifest.id!==row.id||manifest.owner!==owner||manifest.schema!==cfg.schema)throw Error("moveRecoveryOwnership");
   };
-  const safe=j.items.every(row=>["pending","copying","rollbackReady","restored"].includes(row.phase));
+  const safe=j.items.every(row=>["pending","copying"].includes(row.phase));
   if(!safe)throw Object.assign(Error("moveRecoveryDestinationMissing"),{repairStage:"resolve_destination",cause:e});
   try{for(const row of j.items)await recoveryStep("verify_source",()=>inspectSource(row))}
   catch(cause){throw Object.assign(Error("moveRecoveryDestinationMissing"),{repairStage:"verify_source",cause})}
