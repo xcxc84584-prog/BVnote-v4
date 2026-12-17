@@ -1,5 +1,6 @@
 import {readPlacement} from "./repository-placement-store.js?v=0155";
 import {readLogicalRepositoryView,logicalWorkspaceDirectory} from "./repositories.js?v=0155";
+import {prepareLogicalMove,commitLogicalMove} from "./repository-placement-ui-move.js?v=0155";
 import {directoryView} from "./unified-directory.js?v=0155";
 export function orderRepositoryHeader(settings,add,agent,root,back){
  const header=settings.parentNode;
@@ -72,9 +73,30 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
  async function moveInto(root,user,parent,picked,revision,chainId,pathRows){
   const token=generation,base=baseContext().root,valid=()=>token===generation&&baseContext().root===base&&baseContext().user===user;
   if(!await authorizeRelocation())throw Error("cloudManualRestricted");
-  // Prevent legacy physical moves while logical placement is active.
-  const placement=await readPlacement(repositoryRoot(root),user.sub);
-  if(placement)throw Error("placement_ui_not_ready");
+  const placementRoot=repositoryRoot(root);
+  const placement=await readPlacement(placementRoot,user.sub);
+  if(placement){
+   // Logical placement is rooted at the account storage, never a physical
+   // child scope. The selected source must belong to the current logical path.
+   const sourceParentId=pathRows.length?pathRows.at(-1).id:null;
+   const source=await readLogicalRepositoryView(placementRoot,user.sub,sourceParentId);
+   const ids=revision===undefined?picked:await directorySelectionIds(repositoryStorageIdentity(root,user.sub),pathRows.map(r=>r.id).join("/"),picked,revision);
+   const selectedRows=source.rows.filter(row=>ids.includes(row.id));
+   if(!valid()||selectedRows.length!==ids.length||!ids.length||mapRow(parent))throw Error("manageOrderChanged");
+   const prepared=await prepareLogicalMove(placementRoot,user.sub,sourceParentId,parent.id,ids);
+   const result=await moveDialog.show({path:[t("tableRoot"),...pathRows.map(r=>r.name),parent.name].join(" / "),rows:selectedRows},async(signal,onProgress)=>{
+    if(!valid()||!await authorizeRelocation())throw Error("cloudManualRestricted");
+    if(placementRoot.queryPermission&&await placementRoot.queryPermission({mode:"readwrite"})!=="granted"&&await placementRoot.requestPermission({mode:"readwrite"})!=="granted")throw new DOMException("Denied","NotAllowedError");
+    signal?.throwIfAborted();
+    onProgress({phase:"verify",done:0,total:1});
+    await commitLogicalMove(placementRoot,user.sub,prepared,{signal});
+    onProgress({phase:"verify",done:1,total:1});
+    if(!valid())return;
+    workspace.invalidate();resetBranches();
+    record("storage","repository_reference_reparent",{chainId,ok:true,count:ids.length,revision:prepared.revision+1});
+   });
+   return result;
+  }
   const siblings=await listRepositories(root,user.sub,false,{readOnly:true});
   const ids=revision===undefined?picked:await directorySelectionIds(repositoryStorageIdentity(root,user.sub),pathRows.map(r=>r.id).join("/"),picked,revision);
   const selectedRows=siblings.filter(r=>ids.includes(r.id));if(!valid()||selectedRows.length!==ids.length||!selectedRows.length||ids.includes(parent.id)||mapRow(parent))throw Error("manageOrderChanged");
