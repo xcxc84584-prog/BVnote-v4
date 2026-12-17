@@ -107,7 +107,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
    info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
   for(const n of nodes){
-   const pos=movePreview?.id===n.id?movePreview:n;
+   const pos=movePreview?.positions?.get(n.id)||(movePreview?.id===n.id?movePreview:n);
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
    index.set(n.id,[x,y]);
    const [nw,nh]=dims(n);
@@ -585,7 +585,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  function toolEnabled(key){
   if(!menuAccessible()||gesture)return false;
   if(key==="studyToolbarBack")return true;
-  if(key==="studyBatchMove"||key==="studyBatchDelete")return false; // Awaiting transactional implementation.
+  if(key==="studyBatchDelete")return false; // Requires durable deletion recovery journal.
+  if(key==="studyBatchMove"&&!multiSelected.size)return false;
   if(["studyMultiActions","studySelectDescendants","studyClearSelection"].includes(key)&&!multiSelected.size)return false;
   if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
   if(key==="studyCanvasSettings")return !busy||miniActive;
@@ -599,7 +600,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    if(key==="studySelectAll"){for(const n of store.graph.nodes)multiSelected.add(n.id);queue();return}
    if(key==="studySelectDescendants"){let changed=true;while(changed){changed=false;for(const n of store.graph.nodes)if(n.parent&&multiSelected.has(n.parent)&&!multiSelected.has(n.id)){multiSelected.add(n.id);changed=true}}queue();return}
    if(key==="studyClearSelection"){multiSelected.clear();setToolbar("multi",null);return}
-   if(key==="studyBatchMove"||key==="studyBatchDelete")return;
+   if(key==="studyBatchMove"){if(!multiSelected.size)return;setToolbar("multiMove",null);armed={batchMove:true};queue();return}
+   if(key==="studyBatchDelete")return;
    if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
   if(actions[key]){void actions[key]();return}
   if(key==="studyMapImport"){importMapZip();return}
@@ -645,13 +647,14 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    armed=null;
    const pending=movePreview;
    if(!cancel&&g.drag&&pending){
+    if(g.batch){const positions=pending.positions;movePreview=null;setToolbar("multi");void change("move",graph=>{for(const n of graph.nodes){const pos=positions.get(n.id);if(pos){n.x=pos.x;n.y=pos.y}}});queue();return}
     setToolbar("structure");
     // The same transient position drives nodes and edges until storage commits.
     // Never mutate the authoritative graph or restore its old position mid-save.
     void change("move",graph=>Object.assign(graph.nodes.find(n=>n.id===g.id),{x:pending.x,y:pending.y})).finally(()=>{
      if(movePreview===pending){movePreview=null;if(!disposed)queue()}
     });
-   }else{movePreview=null;setToolbar("structure")}
+   }else{movePreview=null;setToolbar(g.batch?"multi":"structure")}
    queue();
   }
   if(g.drag){
@@ -662,7 +665,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  }
  const point=e=>[e.clientX-rect.left,e.clientY-rect.top];
  function previewMove(g,p){
-  movePreview={id:g.id,x:g.origin.x+(p[0]-g.first[0])/v.s,y:g.origin.y+(p[1]-g.first[1])/v.s};
+  const dx=(p[0]-g.first[0])/v.s,dy=(p[1]-g.first[1])/v.s;
+   movePreview=g.batch?{positions:new Map(g.origins.map(([id,pos])=>[id,{x:pos.x+dx,y:pos.y+dy}]))}:{id:g.id,x:g.origin.x+dx,y:g.origin.y+dy};
  }
  const begin=()=>({samples:[],start:performance.now()});
  board.onpointerdown=e=>{
@@ -672,8 +676,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   board.setPointerCapture(e.pointerId);
   const p=point(e);points.set(e.pointerId,p);
   if(!gesture){
-   const id=busy||verifying?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&id===armed?.move?store.graph.nodes.find(n=>n.id===id):null;
-   gesture={...begin(),id,node,origin:node&&{x:node.x,y:node.y},first:p};
+   const id=busy||verifying?null:e.target.closest?.("[data-node]")?.dataset.node,node=id&&(id===armed?.move||armed?.batchMove&&multiSelected.has(id))?store.graph.nodes.find(n=>n.id===id):null;
+   gesture={...begin(),id,node,batch:!!(node&&armed?.batchMove),origins:armed?.batchMove?[...multiSelected].map(id=>{const n=store.graph.nodes.find(n=>n.id===id);return [id,{x:n.x,y:n.y}]}):null,origin:node&&{x:node.x,y:node.y},first:p};
    if(id&&!node&&!armed){
     const g=gesture;
     g.hold=setTimeout(()=>{
