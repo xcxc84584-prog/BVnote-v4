@@ -88,9 +88,9 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
     if(!valid()||!await authorizeRelocation())throw Error("cloudManualRestricted");
     if(placementRoot.queryPermission&&await placementRoot.queryPermission({mode:"readwrite"})!=="granted"&&await placementRoot.requestPermission({mode:"readwrite"})!=="granted")throw new DOMException("Denied","NotAllowedError");
     signal?.throwIfAborted();
-    onProgress({phase:"verify",done:0,total:1});
+    onProgress({phase:"verify",done:0,total:1,detail:{stage:"verify"}});
     await commitLogicalMove(placementRoot,user.sub,prepared,{signal});
-    onProgress({phase:"verify",done:1,total:1});
+    onProgress({phase:"verify",done:1,total:1,detail:{stage:"verify"}});
     if(!valid())return;
     workspace.invalidate();resetBranches();
     record("storage","repository_reference_reparent",{chainId,ok:true,count:ids.length,revision:prepared.revision+1});
