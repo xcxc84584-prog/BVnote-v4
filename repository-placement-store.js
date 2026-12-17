@@ -1,0 +1,62 @@
+/* Opt-in logical placement persistence.
+ * Two immutable generations + a small head pointer allow recovery after
+ * interrupted writes. No legacy repository directories are changed.
+ */
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js";
+const HEAD=".cluster-note-placement-head.json";
+const SLOT=n=>".cluster-note-placement-"+n+".json";
+const invalid=code=>{throw Error(code)};
+async function optionalJson(dir,name){
+  try{return await readJsonFile(await dir.getFileHandle(name))}
+  catch(e){if(e.name==="NotFoundError")return null;throw e}
+}
+function checked(index,owner){
+  if(index?.owner!==owner || !Number.isSafeInteger(index?.revision) || index.revision<0)
+    invalid("placement_owner_or_revision");
+  validatePlacementIndex(index);
+  return index;
+}
+export async function readPlacement(root,owner){
+  const head=await optionalJson(root,HEAD);
+  if(!head)return null;
+  if(head.schema!==1 || head.owner!==owner || ![0,1].includes(head.slot) ||
+      !Number.isSafeInteger(head.revision) || head.revision<0)
+    invalid("placement_head_invalid");
+  const index=await optionalJson(root,SLOT(head.slot));
+  if(!index)invalid("placement_snapshot_missing");
+  checked(index,owner);
+  if(index.revision!==head.revision)invalid("placement_revision_mismatch");
+  return index;
+}
+export async function initializePlacement(root,owner,index){
+  // Initialization is explicit and never guesses existing physical paths.
+  if(await optionalJson(root,HEAD))invalid("placement_already_initialized");
+  const first=checked({...index,owner,schema:1,revision:0},owner);
+  await writeStorageFile(root,SLOT(0),JSON.stringify(first));
+  await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:0,revision:0}));
+  return first;
+}
+export async function commitPlacement(root,owner,expectedRevision,next){
+  const head=await optionalJson(root,HEAD);
+  if(!head)invalid("placement_not_initialized");
+  const current=await readPlacement(root,owner);
+  if(current.revision!==expectedRevision)invalid("placement_revision_conflict");
+  const proposed=checked(next,owner);
+  if(proposed.revision!==expectedRevision+1)invalid("placement_revision_conflict");
+  const target=1-head.slot;
+  await writeStorageFile(root,SLOT(target),JSON.stringify(proposed));
+  const verified=checked(await optionalJson(root,SLOT(target)),owner);
+  if(verified.revision!==proposed.revision || JSON.stringify(verified)!==JSON.stringify(proposed))
+    invalid("placement_write_verification_failed");
+  // The head is the commit point. Callers must serialize writes using
+  // the existing structural lock; this function alone is not a CAS.
+  await writeStorageFile(root,HEAD,JSON.stringify({schema:1,owner,slot:target,revision:proposed.revision}));
+  return proposed;
+}
+export async function movePlacement(root,owner,ids,destinationId,expectedRevisions={}){
+  const current=await readPlacement(root,owner);
+  if(!current)invalid("placement_not_initialized");
+  const next=planLogicalMove(current,ids,destinationId,expectedRevisions);
+  return commitPlacement(root,owner,current.revision,next);
+}
