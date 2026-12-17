@@ -174,3 +174,58 @@ dialog.studyPending::backdrop{background:transparent;backdrop-filter:none}
 }
 .studyAttachmentDirectory .studyFileToolbar > button > span{display:block;white-space:nowrap;line-height:1.25}
 .studyArchiveDownload{display:block;text-align:center;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--hover);color:var(--text);overflow-wrap:anywhere}
+
+/* Map archive dialogs: one consistent layout for selection, progress and result. */
+.studyAttachmentDialog.studyArchiveDialog[open]{
+ display:grid;gap:20px;padding:clamp(18px,5vw,24px);align-content:start;
+ width:min(calc(100% - 32px),var(--study-attachment-dialog-width));box-sizing:border-box
+}
+.studyArchiveDialog .dialogHead{margin:0;min-width:0}
+.studyArchiveDialog .dialogHead h2{font-size:1.22rem;line-height:1.35}
+.studyArchiveDialog form.studyArchiveBody{display:grid;gap:20px;min-width:0}
+.studyArchiveDialog .studyArchiveHint{color:var(--muted);font-size:.9rem;line-height:1.65}
+.studyArchivePicker,.studyArchiveProgress{
+ display:grid;gap:12px;min-width:0;padding:14px;
+ background:var(--bg);border:1px solid var(--border);border-radius:12px;box-sizing:border-box
+}
+.studyArchiveDialog .studyArchiveChoose{
+ display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-width:0;
+ min-height:44px;box-sizing:border-box;padding:10px 12px;background:var(--hover);color:var(--text);border:1px solid var(--border);border-radius:10px;font:inherit;font-size:.9rem;line-height:1.3
+}
+.studyArchiveChoose svg{display:block;flex:0 0 20px;width:20px;height:20px}
+.studyArchiveChoose span{min-width:0;overflow-wrap:anywhere}
+.studyArchiveDialog .studyArchiveFilename{
+ color:var(--muted);font-size:.82rem;line-height:1.45;min-width:0;overflow-wrap:anywhere
+}
+.studyArchiveDialog .studyArchiveStatus{font-size:.95rem;line-height:1.5;color:var(--text)}
+.studyArchiveMetrics{
+ display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+ color:var(--muted);font-size:.8rem;line-height:1.35;font-variant-numeric:tabular-nums
+}
+.studyArchiveMetrics>span:first-child{min-width:0;overflow-wrap:anywhere}
+.studyArchiveMetrics>span:last-child{color:var(--text);white-space:nowrap;flex:none;font-weight:600}
+.studyArchiveTrack{position:relative;height:8px;min-width:0;border-radius:999px;overflow:hidden;background:var(--hover)}
+.studyArchiveDialog .studyArchiveTrack progress{
+ display:block;width:100%;height:100%;margin:0;border:0;border-radius:inherit;
+ appearance:none;-webkit-appearance:none;background:var(--hover);color:var(--text);overflow:hidden
+}
+.studyArchiveTrack progress::-webkit-progress-bar{background:var(--hover);border-radius:999px}
+.studyArchiveTrack progress::-webkit-progress-value{background:var(--text);border-radius:999px}
+.studyArchiveTrack progress::-moz-progress-bar{background:var(--text);border-radius:999px}
+.studyArchiveTrack[data-indeterminate] progress{opacity:0}
+.studyArchiveTrack[data-indeterminate]::after{
+ content:"";position:absolute;inset-block:0;left:0;width:35%;border-radius:999px;
+ background:var(--text);animation:studyArchiveIndeterminate 1.6s ease-in-out infinite alternate;pointer-events:none
+}
+@keyframes studyArchiveIndeterminate{from{transform:translateX(0)}to{transform:translateX(186%)}}
+@media(prefers-reduced-motion:reduce){.studyArchiveTrack[data-indeterminate]::after{animation:none}}
+.studyArchiveDialog .studyArchiveFooter{display:flex;flex-wrap:nowrap;align-items:stretch;gap:10px;min-width:0}
+.studyArchiveDialog .studyArchiveFooter>:is(button,a){
+ display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;min-height:44px;
+ box-sizing:border-box;padding:10px 8px;border-radius:12px;border:1px solid var(--border);
+ color:var(--text);background:var(--surface);font:inherit;font-size:.9rem;line-height:1.3;
+ text-align:center;text-decoration:none;overflow-wrap:anywhere
+}
+.studyArchiveDialog .studyArchiveFooter>:is(a,button[type=submit]){background:var(--hover)}
+.studyArchiveDialog .studyArchiveFooter>:is(button,a):focus-visible,.studyArchiveChoose:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.studyArchiveDialog .studyArchiveFooter>button:disabled{opacity:.55;cursor:default}

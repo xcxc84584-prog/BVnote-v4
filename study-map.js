@@ -1,10 +1,10 @@
-import {downloadFilename} from "./download-filename.js?v=0147";
-import {CORE} from "./linkcore.js?v=0147";
-import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0147";
-import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0147";
-import {fileIcon} from "./workspace.js?v=0147";
-import {editableTextName} from "./text-piece-document.js?v=0147";
-import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0147";
+import {downloadFilename} from "./download-filename.js?v=0148";
+import {CORE} from "./linkcore.js?v=0148";
+import {words,limits as C,zoomAt,arrange,isAttachment,attachmentFiles,nodePosition} from "./study-model.js?v=0148";
+import {mapTools,nodeType,selectionPages,toolbarBack,fileTools} from "./study-toolbar.js?v=0148";
+import {fileIcon} from "./workspace.js?v=0148";
+import {editableTextName} from "./text-piece-document.js?v=0148";
+import {beginInteraction,finishInteraction,observeFrame,readRateKBps} from "./foreground-performance.js?v=0148";
 const element=(tag,cls="")=>Object.assign(document.createElement(tag),{className:cls});
 const events={attachment:"learning.attachment.create",view:"learning.attachment.view",download:"learning.attachment.download",add:"learning.node.create",copy:"learning.node.copy",remove:"learning.node.delete",rename:"learning.node.rename",move:"learning.node.move",link:"learning.node.link",layout:"learning.map.arrange",undo:"learning.map.undo"};
 const midpoint=([a,b=a])=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -292,37 +292,71 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  }
  function notice(message){const {d}=modal(message);const b=localize(element("button"),"close");b.onclick=()=>d.close();d.append(b);d.showModal()}
  function archiveError(e){return e.message==="map_archive_cleanup"?"studyMapArchiveCleanup":["archive_limit","artifact_size_limit"].includes(e.code||e.message)?"studyMapArchiveLimit":"studyMapArchiveFailed"}
+ // Both archive operations use the same real progress states, palette and footer.
+ function archiveProgress(d){
+  const panel=element("div","studyArchiveProgress"),status=element("p","studyArchiveStatus"),metrics=element("div","studyArchiveMetrics"),count=element("span"),value=element("span"),track=element("div","studyArchiveTrack"),bar=element("progress");
+  status.id="studyArchiveStatus-"+crypto.randomUUID();status.setAttribute("role","status");status.setAttribute("aria-live","polite");bar.setAttribute("aria-labelledby",status.id);
+  metrics.append(count,value);track.append(bar);panel.append(status,metrics,track);panel.hidden=true;
+  let processed=0,total=0,state="idle";
+  function paint(){
+   const complete=state==="complete",failed=state==="failed",determinate=complete||state==="processing"&&total>0;
+   metrics.hidden=failed||!total&&!complete;track.hidden=failed;
+   count.textContent=total?t("studyMapArchiveNodes")+" "+sizeFormatterText(processed)+" / "+sizeFormatterText(total):"";
+   formats();value.textContent=determinate?formatter.format(complete?1:processed/total):"";
+   if(determinate){bar.max=complete?100:total;bar.value=complete?100:processed}else bar.removeAttribute("value");
+   track.toggleAttribute("data-indeterminate",!determinate&&!failed);panel.dataset.state=state;
+  }
+  function phase(next,key){state=next;panel.hidden=false;if(status.dataset.studyT!==key)localize(status,key);status.setAttribute("role",next==="failed"?"alert":"status");paint()}
+  document.addEventListener("localechange",paint);d.addEventListener("close",()=>document.removeEventListener("localechange",paint),{once:true});
+  return {panel,start(){processed=total=0;phase("processing","studyMapArchivePreparing")},update(n,max){
+   if(!Number.isFinite(n)||!Number.isFinite(max)||max<=0)return;
+   total=max;processed=Math.max(0,Math.min(n,max));
+   phase(processed===total?"finalizing":"processing",processed===total?"studyMapArchiveFinalizing":"studyMapArchivePreparing");
+  },complete(key){processed=total;phase("complete",key)},fail(key){phase("failed",key)},reset(){state="idle";panel.hidden=true;processed=total=0;paint()}};
+ }
  function importMapZip(){
   if(!toolEnabled("studyMapImport"))return;
   if(typeof store.importArchive!=="function"){notice("studyMapUpdateRequired");return}
-  const {d}=modal("studyMapImport"),hint=localize(element("p"),"studyMapImportConfirm"),form=element("form"),input=element("input"),status=element("p","studyAttachmentHint"),progress=element("progress"),foot=element("div","repoActions studyAttachmentActions"),cancel=localize(element("button"),"repoCancel"),submit=localize(element("button"),"studyMapImport");
-  input.type="file";input.accept=".zip,application/zip";input.required=true;input.setAttribute("aria-label",t("studyChooseFile"));cancel.type="button";submit.type="submit";progress.hidden=true;status.setAttribute("role","status");status.setAttribute("aria-live","polite");foot.append(cancel,submit);form.append(hint,input,status,progress,foot);d.append(form);
+  const {d}=modal("studyMapImport"),hint=localize(element("p","studyArchiveHint"),"studyMapImportConfirm"),form=element("form","studyArchiveBody"),input=element("input"),picker=element("div","studyArchivePicker"),choose=element("button","studyArchiveChoose"),chooseText=localize(element("span"),"studyChooseFile"),filename=localize(element("p","studyArchiveFilename"),"studyNoFile"),foot=element("div","studyArchiveFooter"),cancel=localize(element("button"),"repoCancel"),submit=localize(element("button"),"studyMapImport"),progress=archiveProgress(d);
+  d.classList.add("studyArchiveDialog");input.type="file";input.accept=".zip,application/zip";input.hidden=true;
+  choose.type="button";choose.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+toolIcons.studyMapImport+'</svg>';choose.append(chooseText);
+  filename.id="studyArchiveFile-"+crypto.randomUUID();choose.setAttribute("aria-describedby",filename.id);choose.onclick=()=>input.click();
+  function selectedFile(){
+   const file=input.files?.[0];
+   if(file){delete filename.dataset.studyT;delete filename.dataset.t;filename.textContent=file.name+" · "+sizeLabel(file.size);filename.title=file.name}else{localize(filename,"studyNoFile");filename.removeAttribute("title")}
+   submit.disabled=!!d.dataset.pending||submit.hidden||!file;
+  }
+  input.addEventListener("change",()=>{selectedFile();progress.reset()});
+  document.addEventListener("localechange",selectedFile);d.addEventListener("close",()=>document.removeEventListener("localechange",selectedFile),{once:true});
+  cancel.type="button";submit.type="submit";submit.disabled=true;foot.append(cancel,submit);picker.append(choose,filename,input);form.append(hint,picker,progress.panel,foot);d.append(form);
   cancel.onclick=()=>{if(!d.dataset.pending)d.close()};
   form.onsubmit=async e=>{
-   e.preventDefault();const file=input.files?.[0];if(!file||busy||!active()||d.dataset.pending)return;
-   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=submit.disabled=cancel.disabled=true;progress.hidden=false;localize(status,"studyMapArchivePreparing");
+   e.preventDefault();const file=input.files?.[0];if(!file||busy||!active()||d.dataset.pending||submit.hidden)return;
+   refreshId++;busy=true;paintTools();host.setAttribute("aria-busy","true");d.dataset.pending="true";input.disabled=choose.disabled=submit.disabled=cancel.disabled=true;
+   hint.hidden=picker.hidden=submit.hidden=true;localize(cancel,"close");progress.start();
    const valid=()=>active()&&!disposed&&d.open;let ok=false;
    const chain=beginInteraction(record,"learning.map.archive.import");
    try{
-    const result=await store.importArchive(file,{valid,progress:(done,total)=>{if(valid()){progress.max=total;progress.value=done;status.textContent=t("studyMapArchivePreparing")+" "+done+"/"+total}}});
-    ok=true;undo=null;if(valid()){d.close();setToolbar("files",null);const n=store.graph.nodes.find(n=>n.id===result.id);if(n)revealNode(n);notice("studyMapImportReady")}
-   }catch(e){if(valid()){localize(status,archiveError(e));status.setAttribute("role","alert")}}
-   finally{delete d.dataset.pending;input.disabled=submit.disabled=cancel.disabled=false;progress.hidden=true;busy=false;host.removeAttribute("aria-busy");if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+    const result=await store.importArchive(file,{valid,progress:(done,total)=>{if(valid())progress.update(done,total)}});
+    ok=true;undo=null;if(valid()){setToolbar("files",null);const n=store.graph.nodes.find(n=>n.id===result.id);if(n)revealNode(n);progress.complete("studyMapImportReady")}
+   }catch(e){if(valid()){progress.fail(archiveError(e));hint.hidden=picker.hidden=submit.hidden=false;localize(cancel,"repoCancel")}}
+   finally{delete d.dataset.pending;input.disabled=choose.disabled=cancel.disabled=false;submit.disabled=ok||!input.files?.length;busy=false;host.removeAttribute("aria-busy");if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
   };
   d.showModal();
  }
  async function exportMapZip(){
   if(!toolEnabled("studyMapExport"))return;
   if(typeof store.exportArchive!=="function"){notice("studyMapUpdateRequired");return}
-  const {d}=modal("studyMapExport"),status=localize(element("p"),"studyMapArchivePreparing"),progress=element("progress"),downloadLink=localize(element("a","studyArchiveDownload"),"studyMapDownloadZip"),done=localize(element("button"),"close");downloadLink.hidden=true;done.disabled=true;done.onclick=()=>d.close();status.setAttribute("role","status");status.setAttribute("aria-live","polite");d.append(status,progress,downloadLink,done);d.dataset.pending="true";d.showModal();
+  const {d}=modal("studyMapExport"),progress=archiveProgress(d),foot=element("div","studyArchiveFooter"),downloadLink=localize(element("a","studyArchiveDownload"),"studyMapDownloadZip"),done=localize(element("button"),"close");
+  d.classList.add("studyArchiveDialog");downloadLink.hidden=true;done.disabled=true;done.onclick=()=>d.close();foot.append(done,downloadLink);d.append(progress.panel,foot);progress.start();d.dataset.pending="true";d.showModal();
   refreshId++;busy=true;paintTools();const valid=()=>active()&&!disposed&&d.open;const chain=beginInteraction(record,"learning.map.archive.export");let ok=false;
   try{
-   const zip=await store.exportArchive({valid,progress:(n,total)=>{if(valid()){progress.max=total;progress.value=n;status.textContent=t("studyMapArchivePreparing")+" "+n+"/"+total}}});
+   const zip=await store.exportArchive({valid,progress:(n,total)=>{if(valid())progress.update(n,total)}});
    if(!valid())return;
-   const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip);downloadLink.href=url;downloadLink.download=downloadFilename(title+"-map.zip");downloadLink.hidden=false;d.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs),{once:true});downloadLink.click()
-   ok=true;localize(status,"studyMapExportReady");
-  }catch(e){if(valid())localize(status,archiveError(e))}
-  finally{busy=false;delete d.dataset.pending;progress.hidden=true;done.disabled=false;if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
+   const title=(store.rows.get(store.graph.nodes[0].id)?.name||"map").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,80),url=URL.createObjectURL(zip);downloadLink.href=url;downloadLink.download=downloadFilename(title+"-map.zip");downloadLink.hidden=false;d.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),C.downloadRevokeMs),{once:true});downloadLink.click();
+   ok=true;progress.complete("studyMapExportReady");
+  }catch(e){if(valid())progress.fail(archiveError(e))}
+  finally{busy=false;delete d.dataset.pending;done.disabled=false;if(!disposed)queue();finishInteraction(record,chain,ok?"complete":"error")}
  }
  function fileRow(ref){const row=element("div","studyAttachmentPreview"),info=element("span","wsFileInfo"),name=element("span","wsFileName"),size=element("small","studyAttachmentSize");name.textContent=ref.name;name.title=ref.name;size.textContent=sizeLabel(ref.size);info.append(name,size);row.append(fileIcon(ref.name),info);return row}
  async function readFile(n,ref,parentChainId){const started=performance.now(),chain=beginInteraction(record,C.attachmentEvents.read);let ok=false;try{const file=await store.readAttachment(n.id,ref.id);ok=true;return file}finally{const durationMs=performance.now()-started;trace(C.attachmentEvents.read,{chainId:chain.chainId,parentChainId,nodeId:n.id,bytes:ref.size,ok,durationMs});finishInteraction(record,chain,ok?"complete":"error")}}
@@ -474,7 +508,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
     try{
      if(refs.length===1){const file=await readFile(n,refs[0],chain.chainId);if(!valid())throw Error("archive_cancelled");deliver(file,refs[0].name)}
      else{
-      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0147");
+      const {classicZipLimits,makeZip,safeFilename,zipBlobEntry}=await import("./agent-artifacts.js?v=0148");
       if(bytes>classicZipLimits.maxBytes||refs.length>classicZipLimits.maxEntries)throw Error("artifact_size_limit");
       const entries=[],used=new Set();
       for(const ref of refs){if(!valid())throw Error("archive_cancelled");let name;try{name=safeFilename(ref.name)}catch{name="attachment-"+ref.id.slice(4)}

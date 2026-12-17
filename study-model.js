@@ -20,6 +20,8 @@ export const words={
  studyMapImport:["導入","Import","Importer","インポート","Importar","आयात"],
  studyMapExport:["導出","Export","Exporter","エクスポート","Exportar","निर्यात"],
  studyMapImportConfirm:["ZIP 的原始 Root 將成為目前 Root 的子節點；保留子樹、聊天室文件與連線，不覆寫既有節點。","The ZIP root becomes a child of the current root. Its subtree, chat files and links are restored without overwriting existing nodes.","La racine du ZIP devient un enfant de la racine actuelle. Sous-arbre, fichiers et liens sont restaurés sans écrasement.","ZIP のルートを現在のルートの子にし、既存ノードを上書きせずに子ツリー、ファイル、リンクを復元します。","La raíz del ZIP pasa a ser hija de la raíz actual. Se restauran subárbol, archivos y enlaces sin sobrescribir nodos.","ZIP का मूल वर्तमान मूल का चाइल्ड बनेगा। उपवृक्ष, फ़ाइलें और लिंक बिना ओवरराइट पुनर्स्थापित होंगे।"],
+ studyMapArchiveNodes:["節點","Nodes","Nœuds","ノード","Nodos","नोड"],
+ studyMapArchiveFinalizing:["正在完成 ZIP 作業","Finalizing ZIP operation","Finalisation du ZIP","ZIP 処理を完了中","Finalizando ZIP","ZIP प्रक्रिया पूरी हो रही है"],
  studyMapArchivePreparing:["正在驗證及處理 Map ZIP","Validating and processing Map ZIP","Validation et traitement du ZIP Map","Map ZIP を検証・処理中","Validando y procesando ZIP Map","Map ZIP की जाँच और प्रक्रिया"],
  studyMapExportReady:["Map ZIP 已交付瀏覽器下載","Map ZIP handed to browser for download","ZIP Map transmis au navigateur","Map ZIP をブラウザーに渡しました","ZIP Map enviado al navegador","Map ZIP ब्राउज़र को सौंपा गया"],
  studyMapImportReady:["已將 ZIP 還原為目前 Root 的子樹。","ZIP restored as a subtree of the current root.","ZIP restauré en sous-arbre de la racine actuelle.","ZIP を現在のルートの子ツリーとして復元しました。","ZIP restaurado como subárbol de la raíz actual.","ZIP वर्तमान मूल के उपवृक्ष के रूप में बहाल हुआ।"],
