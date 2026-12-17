@@ -39,6 +39,14 @@ const toolIcons={
  studyMapImport:'<path d="M3 7V5h6l3 3h9v12H3zM7 14h10m-4-4 4 4-4 4"/>',
  studyMapExport:'<path d="M3 7V5h6l3 3h9v12H3zM17 14H7m4-4-4 4 4 4"/>',
  studyPickNode:'<path d="M4 3l15 10-7 1-3 7z"/>',
+ studySingleSelect:'<path d="M4 3l15 10-7 1-3 7z"/>',
+ studyMultiSelect:'<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><path d="m4 17 3 3 5-6"/>',
+ studySelectAll:'<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="m4 7 2 2 4-5m4 13 2 2 4-5"/>',
+ studySelectDescendants:'<rect x="9" y="2" width="6" height="6" rx="1"/><path d="M12 8v5M5 13h14M5 13v4M19 13v4"/><path d="m2 20 2 2 4-5"/>',
+ studyMultiActions:'<path d="M4 7h16M4 12h16M4 17h16M8 5v4M15 10v4M10 15v4"/>',
+ studyBatchMove:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',
+ studyBatchDelete:'<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
+ studyClearSelection:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 7 10 10M17 7 7 17"/>',
  studyDragNode:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3"/>',
  studyTarget:'<circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>' 
 };
@@ -97,7 +105,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   paintTools();
   scale.textContent=percent();
   const selectedNode=menuNode?store.graph.nodes.find(n=>n.id===menuNode):null;
-   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"?t("studyPickNode"):byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
+   info.textContent=armed?t(armed.link?"studyTarget":"studyDragNode")+"\n"+(byId(menuNode)?.name??""):selectedNode?(byId(menuNode)?.name??"")+"\n"+t({root:"studyRootType",chat:"studyChatType",attachment:"studyAttachmentType"}[nodeType(selectedNode)]):toolbarPage==="pick"||toolbarPage==="single"?t("studyPickNode"):toolbarPage.startsWith("multi")?t("studyMultiSelect")+" · "+multiSelected.size:byId(nodes[0].id).name+"\n"+t("studyNodes")+" · "+nodes.length+(verifying?"\n"+t("studyStageVerifyRepo"):"");
   for(const n of nodes){
    const pos=movePreview?.id===n.id?movePreview:n;
    const x=pos.x*s+v.x,y=pos.y*s+v.y;
@@ -119,7 +127,7 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
     };
     layer.append(b);buttons.set(n.id,b);
    }
-   const pressed=String(menuNode===n.id);if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
+   const pressed=String(menuNode===n.id||multiSelected.has(n.id));if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
    const pending=preview?.pendingId===n.id||preview?.removedId===n.id;
    b.classList.toggle("studyNodePending",pending);b.classList.toggle("studyNodeCreating",pending&&!!preview.creating);b.disabled=pending;
    const name=byId(n.id).name,signature=n.kind==="attachment"?JSON.stringify([name,n.size,n.files?.length??1,n.files?.[0]?.name,document.documentElement.lang]):name;
@@ -184,7 +192,8 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
   ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();
  }
  let unlockTimer,refreshId=0,menuNode=null,toolbarPage="main",readyAt=0,toolSignature="";
- const close=()=>{clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
+ const multiSelected=new Set();
+ const close=()=>{multiSelected.clear();clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
  function setToolbar(page,id=menuNode){
   if(id!==menuNode){clearTimeout(unlockTimer);readyAt=0}
   toolbarPage=page;menuNode=id;armed=null;paintTools();queue();
@@ -253,7 +262,9 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
    });
    return;
   }
-  if(actions||selectionPages.has(toolbarPage)||toolbarPage==="move"){chooseNode(id);return}
+  if(actions){chooseNode(id);return}
+   if(["multi","multiActions","multiMove"].includes(toolbarPage)){if(multiSelected.has(id))multiSelected.delete(id);else multiSelected.add(id);paintTools();queue();return}
+   if(selectionPages.has(toolbarPage)||toolbarPage==="move"){chooseNode(id);return}
   if(isAttachment(n)){attachmentDirectory(n);return}
   trace("learning.chat.open",{nodeId:id});chat(row,chainId);
  }
@@ -567,13 +578,15 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  }
  bar.style.setProperty("--ws-action-icon",config.iconPx+"px");
  bar.style.setProperty("--ws-action-radius",config.menuRadiusPx+"px");
- const routes={studyCanvasSettings:"canvas",studyNodeActions:"pick",studyMapFiles:"files",studyCreateGroup:"create",studyManageGroup:"manage",studyStructureGroup:"structure",studyFileGroup:"nodeFiles"};
+ const routes={studyCanvasSettings:"canvas",studyNodeActions:"pick",studyMapFiles:"files",studyMultiSelect:"multi",studyMultiActions:"multiActions",studyCreateGroup:"create",studyManageGroup:"manage",studyStructureGroup:"structure",studyFileGroup:"nodeFiles"};
  const hints=new Set(["studyPickNode","studyDragNode","studyTarget"]);
  const canvasTools=new Set(Object.keys(actions));
  const menuAccessible=()=>!disposed&&!host.hidden&&active();
  function toolEnabled(key){
   if(!menuAccessible()||gesture)return false;
   if(key==="studyToolbarBack")return true;
+  if(key==="studyBatchMove"||key==="studyBatchDelete")return false; // Awaiting transactional implementation.
+  if(["studyMultiActions","studySelectDescendants","studyClearSelection"].includes(key)&&!multiSelected.size)return false;
   if(canvasTools.has(key))return (!busy||miniActive&&key!=="studyArrange")&&(!verifying||key!=="studyArrange");
   if(key==="studyCanvasSettings")return !busy||miniActive;
   return !busy&&!verifying&&performance.now()>=readyAt;
@@ -581,7 +594,13 @@ export function mountMap({store,t:translate,record,editNode,deleteNode,fail,list
  function dispatchTool(key){
   if(!toolEnabled(key))return;
   if(key==="studyToolbarBack"){backToolbar();return}
-  if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
+  if(key==="studySingleSelect"){setToolbar("single",null);return}
+   if(key==="studyMultiSelect"){multiSelected.clear();setToolbar("multi",null);return}
+   if(key==="studySelectAll"){for(const n of store.graph.nodes)multiSelected.add(n.id);queue();return}
+   if(key==="studySelectDescendants"){let changed=true;while(changed){changed=false;for(const n of store.graph.nodes)if(n.parent&&multiSelected.has(n.parent)&&!multiSelected.has(n.id)){multiSelected.add(n.id);changed=true}}queue();return}
+   if(key==="studyClearSelection"){multiSelected.clear();setToolbar("multi",null);return}
+   if(key==="studyBatchMove"||key==="studyBatchDelete")return;
+   if(routes[key]){setToolbar(routes[key],routes[key]==="pick"||routes[key]==="canvas"||routes[key]==="files"?null:menuNode);return}
   if(actions[key]){void actions[key]();return}
   if(key==="studyMapImport"){importMapZip();return}
   if(key==="studyMapExport"){void exportMapZip();return}
