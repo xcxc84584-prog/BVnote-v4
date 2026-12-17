@@ -2,9 +2,9 @@
  * The prepare phase is a read-only snapshot; commit revalidates under the
  * repository structural lock. No physical directory is relocated.
  */
-import {readPlacement} from "./repository-placement-store.js?v=0155";
-import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0155";
-import {moveRepositoriesByReference,readLogicalRepositoryView} from "./repositories.js?v=0155";
+import {readPlacement} from "./repository-placement-store.js?v=0156";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0156";
+import {moveRepositoriesByReference,readLogicalRepositoryView} from "./repositories.js?v=0156";
 const fail=code=>{throw Error(code)};
 export function planPreparedLogicalMove(index,sourceParentId,destinationId,ids){
  const byId=validatePlacementIndex(index);

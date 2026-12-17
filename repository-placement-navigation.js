@@ -2,10 +2,10 @@
  * Resolve every row by immutable physical identity, but display it under
  * exactly one logical parent. No production navigation is switched yet.
  */
-import {validatePlacementIndex} from "./repository-placement.js?v=0155";
-import {resolvePhysicalRepository} from "./repository-placement-resolver.js?v=0155";
-import {readJsonFile} from "./storage-json.js?v=0155";
-import {CORE} from "./linkcore.js?v=0155";
+import {validatePlacementIndex} from "./repository-placement.js?v=0156";
+import {resolvePhysicalRepository} from "./repository-placement-resolver.js?v=0156";
+import {readJsonFile} from "./storage-json.js?v=0156";
+import {CORE} from "./linkcore.js?v=0156";
 const fail=code=>{throw Error(code)};
 export function logicalBreadcrumb(index,id){
  const byId=validatePlacementIndex(index);

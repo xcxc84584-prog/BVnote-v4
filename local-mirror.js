@@ -1,13 +1,15 @@
-import {CORE} from "./linkcore.js?v=0155";
-import {sameValue} from "./sync-conflicts.js?v=0155";
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
-import {validEntry,markDirty,compareEntries} from "./workspace-index.js?v=0155";
-import {createWorkspaceLocal} from "./workspace-local.js?v=0155";
-import {createLocalStore} from "./local-store.js?v=0155";
-import {createSyncSession} from "./sync-session.js?v=0155";
-import {syncStream} from "./sync-snapshot.js?v=0155";
-import {SyncCancelled,checkSyncCancel} from "./sync-cancel.js?v=0155";
-import {readRateKBps} from "./foreground-performance.js?v=0155";
+import {CORE} from "./linkcore.js?v=0156";
+import {childRepositoryScope,workspaceDirectory} from "./repositories.js?v=0156";
+import {readPlacement} from "./repository-placement-store.js?v=0156";
+import {sameValue} from "./sync-conflicts.js?v=0156";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0156";
+import {validEntry,markDirty,compareEntries} from "./workspace-index.js?v=0156";
+import {createWorkspaceLocal} from "./workspace-local.js?v=0156";
+import {createLocalStore} from "./local-store.js?v=0156";
+import {createSyncSession} from "./sync-session.js?v=0156";
+import {syncStream} from "./sync-snapshot.js?v=0156";
+import {SyncCancelled,checkSyncCancel} from "./sync-cancel.js?v=0156";
+import {readRateKBps} from "./foreground-performance.js?v=0156";
 const R=CORE.repositories,W=CORE.workspace,A=CORE.agentAPI,C=CORE.storageProvider,M=C.mirror;
 const validId=id=>typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 const conflict=()=>Object.assign(Error("mirror_conflict"),{mirrorBlocked:true});
@@ -29,7 +31,18 @@ export async function mirrorPath({localRoot,remoteRoot,owner,container,create,ct
  const lm=await json(local,CORE.storage.manifest);if(lm?.owner!==owner||lm.schema!==CORE.schema)throw conflict();
  let rm=await json(remote,CORE.storage.manifest);if(!rm){if(!create)throw missing();if(!await empty(remote))throw conflict();check(ctx);await exclusiveJson(remote,CORE.storage.manifest,{owner,schema:CORE.schema});rm=await json(remote,CORE.storage.manifest)}
  if(rm?.owner!==owner||rm.schema!==CORE.schema)throw conflict();
- let depth=0;for(const id of ids){check(ctx);local=await (await local.getDirectoryHandle(R.directory)).getDirectoryHandle(id);const source=await json(local,R.manifest);if(source?.id!==id||source.owner!==owner||source.schema!==R.schema)throw conflict();
+ const localPlacement=await readPlacement(localRoot,owner),remotePlacement=await readPlacement(remoteRoot,owner);
+ let localScope=localRoot,remoteScope=remoteRoot,depth=0;for(const id of ids){check(ctx);
+  if(localPlacement){local=await workspaceDirectory(localScope,owner,id);localScope=await childRepositoryScope(localScope,owner,id)}
+  else local=await (await local.getDirectoryHandle(R.directory)).getDirectoryHandle(id);
+  const source=await json(local,R.manifest);if(source?.id!==id||source.owner!==owner||source.schema!==R.schema)throw conflict();
+  // A logical cloud root must already contain this exact logical route.
+  // Never create an unindexed physical directory as a substitute.
+  if(remotePlacement){
+   remote=await workspaceDirectory(remoteScope,owner,id);
+   remoteScope=await childRepositoryScope(remoteScope,owner,id);
+   phase(ctx,"path",++depth,ids.length);continue;
+  }
   const parent=await optional(()=>remote.getDirectoryHandle(R.directory));if(!parent&&!create)throw missing();const p=parent||await remote.getDirectoryHandle(R.directory,{create:true});
   const existing=await optional(()=>p.getDirectoryHandle(id));if(!existing&&!create)throw missing();remote=existing||await p.getDirectoryHandle(id,{create:true});
   const target=await json(remote,R.manifest);if(!target){if(!create)throw missing();if(!await empty(remote))throw conflict();check(ctx);const {avatar,...copy}=source;await exclusiveJson(remote,R.manifest,copy)}else if(target.owner!==owner||target.id!==id||target.schema!==R.schema)throw conflict();phase(ctx,"path",++depth,ids.length)

@@ -6,7 +6,9 @@ function node(manifest,children={}){
  return {
   async getDirectoryHandle(name){
    assert.equal(name,"repositories");
-   return {async *entries(){for(const [name,handle] of Object.entries(children))yield [name,{kind:"directory",...handle}]}};
+   return {async getFileHandle(){throw Object.assign(Error("missing"),{name:"NotFoundError"})},
+    async getDirectoryHandle(){throw Object.assign(Error("missing"),{name:"NotFoundError"})},
+    async *entries(){for(const [name,handle] of Object.entries(children))yield [name,{kind:"directory",...handle}]}};
   },
   async getFileHandle(name){assert.equal(name,"repository.json");return {async getFile(){return {text:async()=>JSON.stringify(manifest)}}}}
  };

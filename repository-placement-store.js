@@ -2,9 +2,9 @@
  * Two immutable generations + a small head pointer allow recovery after
  * interrupted writes. No legacy repository directories are changed.
  */
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0155";
-import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0155";
-import {structuralLock} from "./task-scheduler.js?v=0155";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0156";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0156";
+import {structuralLock} from "./task-scheduler.js?v=0156";
 const HEAD=".cluster-note-placement-head.json";
 const SLOT=n=>".cluster-note-placement-"+n+".json";
 const invalid=code=>{throw Error(code)};
@@ -76,4 +76,6 @@ async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisi
 // including other tabs where Web Locks are supported. No nested lock calls.
 export const initializePlacement=(root,owner,index,verify)=>structuralLock(()=>initializePlacementUnlocked(root,owner,index,verify));
 export const commitPlacement=(root,owner,expectedRevision,next)=>structuralLock(()=>commitPlacementUnlocked(root,owner,expectedRevision,next));
+// The caller must already hold the structural write lock.
+export const commitPlacementLocked=commitPlacementUnlocked;
 export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={},verify)=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions,verify));

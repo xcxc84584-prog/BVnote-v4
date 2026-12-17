@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0155";
-import {createLocalCommit} from "./local-commit.js?v=0155";
-import {saveLocalAttachment} from "./attachment-local.js?v=0155";
-import {syncStream} from "./sync-snapshot.js?v=0155";
+import {CORE} from "./linkcore.js?v=0156";
+import {createLocalCommit} from "./local-commit.js?v=0156";
+import {saveLocalAttachment} from "./attachment-local.js?v=0156";
+import {syncStream} from "./sync-snapshot.js?v=0156";
 const W=CORE.workspace,A=CORE.agentAPI;
 const validId=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const fail=reason=>new DOMException(reason,"InvalidStateError");
