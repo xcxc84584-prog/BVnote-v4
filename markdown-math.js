@@ -6,7 +6,10 @@ export function mathBoundary(line,state){
 }
 export function protectMath(input){
  let prefix="BVNOTEMATH";while(input.includes(prefix))prefix+="X";
- const tokens=[];const source=input.replace(/(^|\n)( {0,3})(`{3,}|~{3,})[^\n]*(?:\n|$)[\s\S]*?(?:\n {0,3}\3[~`]*[ \t]*(?=\n|$)|$)|(`+)[\s\S]*?\4|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\\\([^\n]*?\\\)|(?<![\\$])\$(?![\s$])(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g,(raw)=>{
+ // Accept standalone display delimiters double-escaped by Markdown exporters.
+// Do not change TeX commands or delimiters inside fenced/inline code.
+ const normalized=input.replace(/^( {0,3})\\\\([[\]])[ \t]*$/gm,(_,indent,bracket)=>indent+"\\"+bracket);
+ const tokens=[];const source=normalized.replace/(^|\n)( {0,3})(`{3,}|~{3,})[^\n]*(?:\n|$)[\s\S]*?(?:\n {0,3}\3[~`]*[ \t]*(?=\n|$)|$)|(`+)[\s\S]*?\4|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\\\([^\n]*?\\\)|(?<![\\$])\$(?![\s$])(?:\\.|[^$\n\\])+?(?<!\s)\$(?!\d)/g,(raw)=>{
  if(/^(?:\n)? {0,3}(?:`{3,}|~{3,})/.test(raw)||raw.startsWith("`"))return raw;
  const display=raw.startsWith("$$")||raw.startsWith("\\[");const width=raw.startsWith("\\")||display?2:1;const tex=raw.slice(width,-width).trim();if(!tex)return raw;const id=tokens.push({raw,tex,display})-1;const marker=prefix+id+"END";return display?"\n\n"+marker+"\n\n":marker
  });return {source,tokens,prefix}
