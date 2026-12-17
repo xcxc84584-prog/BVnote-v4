@@ -52,7 +52,17 @@
       });
     };
 
-    new MutationObserver(sync).observe(home, {
+    const onHomeMutation = () => {
+      // Record an exit immediately, even if exit and re-entry share a frame.
+      if (!homeVisible()) {
+        previouslyVisible = false;
+        awaitingRows = false;
+        reset();
+      }
+      sync();
+    };
+
+    new MutationObserver(onHomeMutation).observe(home, {
       attributes: true, attributeFilter: ['hidden', 'style', 'class']
     });
     new MutationObserver(sync).observe(document.body, {
