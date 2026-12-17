@@ -182,7 +182,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   ink=getComputedStyle(board).getPropertyValue("--border").trim()||getComputedStyle(board).color;queue();
  }
  let unlockTimer,refreshId=0,menuNode=null,toolbarPage="main",readyAt=0,toolSignature="";
- const close=()=>{clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";queue()};
+ const close=()=>{clearTimeout(unlockTimer);menuNode=null;toolbarPage="main";armed=null;readyAt=0;toolSignature="";if(!disposed)paintTools();queue()};
  function setToolbar(page,id=menuNode){
   if(id!==menuNode){clearTimeout(unlockTimer);readyAt=0}
   toolbarPage=page;menuNode=id;armed=null;paintTools();queue();
@@ -703,7 +703,7 @@ export function mountMap({store,t,record,editNode,deleteNode,fail,list,chat,acti
   disposed=true;for(const d of attachmentDialogs)if(d.open)d.close();clearTimeout(miniTimer);close();finish(true);save();observer.disconnect();theme.disconnect();cancelAnimationFrame(resizeFrame);cancelAnimationFrame(frame);host.remove();
  }};
  function reconcileVisible(onRefreshed=()=>{}){
-   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";queue();
+   const ticket=++refreshId;verifying=true;host.dataset.verifying="true";paintTools();queue();
    const began=performance.now(),valid=()=>!disposed&&!host.hidden&&ticket===refreshId&&active()&&!busy;
    // Reveal the retained canvas on the first frame; the full storage check is
    // outside the navigation critical path. Writes and node activation wait for it.
