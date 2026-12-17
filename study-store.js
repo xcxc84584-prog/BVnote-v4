@@ -147,15 +147,20 @@ export async function studyStore(root,owner,row,active,progress=()=>{},cachedChi
   if(isAttachment(target)){
    const refs=attachmentFiles(target);return commit(next,async()=>{await markCleanup(refs)},async()=>{rows.delete(id);onProgress?.(1);let cleanupFailed=refs.length;try{cleanupFailed=await recoverPersisted()}catch{}onProgress?.(2);return {cleanupFailed}});
   }
-  // Publish the reversible change first. Failed deletion restores the graph.
-  const before={...graph};
-  await commit(next);onProgress?.(1);
-  try{
-   check();
-   const result=await deleteRepositories(scope,owner,[id]);
-   if(!result.deleted.includes(id))throw Error("failed");
-   rows.delete(id);onProgress?.(2);
-  }catch(e){await commit({...before,revision:next.revision});throw e}
+  // Delete the physical repository first. Never publish a graph that hides a
+  // still-present repository: a tab crash at that point would orphan user data.
+  check();
+  const result=await deleteRepositories(scope,owner,[id]);
+  if(!result.deleted.includes(id))throw Error("failed");
+  onProgress?.(1);
+  // Once physical deletion is verified, never roll it back by restoring a
+  // stale graph. A failed graph write is repaired by refresh/reconciliation.
+  rows.delete(id);
+  try{await commit(next)}catch(e){
+   try{await refresh(()=>true)}catch{}
+   throw e;
+  }
+  onProgress?.(2);
   await patchDirectory(row.id,"delete",[id]);
  }
  async function rename(id,input){
