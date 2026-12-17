@@ -99,3 +99,73 @@ test("recovery preserves both copies when an external edit conflicts",async()=>{
  assert.equal(await (await (await a.getFileHandle("notes")).getFile()).text(),"new external edit");
  assert.equal(await (await (await b.getFileHandle("notes")).getFile()).text(),"verified original");
 });
+
+async function moveRepairFixture(phase="copying"){
+ const root=new Dir(),write=async(d,n,v)=>{const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(v);await w.close()};
+ await write(root,CORE.storage.manifest,JSON.stringify({owner:"A",schema:CORE.schema}));
+ const parent=await createRepository(root,"A",{name:"Parent"}),row=await createRepository(root,"A",{name:"Source"});
+ const source=await root.getDirectoryHandle(CORE.repositories.directory),scope=await childRepositoryScope(root,"A",parent.id),target=await scope.getDirectoryHandle(CORE.repositories.directory,{create:true});
+ const original=await source.getDirectoryHandle(row.id),copy=await target.getDirectoryHandle(row.id,{create:true});
+ await write(original,"payload.bin","original bytes");
+ await copy.getDirectoryHandle(CORE.repositories.files,{create:true});
+ await write(copy,CORE.repositories.manifest,await (await (await original.getFileHandle(CORE.repositories.manifest)).getFile()).text());
+ await write(copy,"payload.bin","divergent bytes");
+ const journal={schema:1,owner:"A",status:"active",path:"",parentId:parent.id,sourceOrder:[parent.id,row.id],targetOrder:[],items:[{id:row.id,phase,legacy:false}]};
+ const putJournal=()=>write(root,".cluster-note-relocation.json",JSON.stringify(journal));
+ await putJournal();
+ const read=async(d,n)=>await (await (await d.getFileHandle(n)).getFile()).text();
+ const recorded=async()=>JSON.parse(await read(root,".cluster-note-relocation.json"));
+ return {root,source,target,original,copy,row,parent,journal,write,read,putJournal,recorded};
+}
+test("explicit repair preserves unverified divergent destination before removing it",async()=>{
+ const {recoverRepositoryMoves,repairRepositoryMoves}=await import("../repositories.js");
+ const f=await moveRepairFixture();await f.copy.removeEntry(CORE.repositories.manifest); // interrupted copy
+ await assert.rejects(()=>recoverRepositoryMoves(f.root,"A"),/moveRollbackFailed/);
+ assert.equal(await f.read(f.copy,"payload.bin"),"divergent bytes");
+ assert.equal(await repairRepositoryMoves(f.root,"A"),true);
+ assert.equal(await f.read(await f.source.getDirectoryHandle(f.row.id),"payload.bin"),"original bytes");
+ assert.equal(f.target.children.has(f.row.id),false);
+ const j=await f.recorded(),backup=await (await f.root.getDirectoryHandle(".cluster-note-recovery")).getDirectoryHandle(j.recoveryCopies[0].name);
+ assert.equal(await f.read(backup,"payload.bin"),"divergent bytes");assert.equal(j.status,"rolledBack");
+ assert.deepEqual((await listRepositories(f.root,"A")).map(x=>x.id),[f.parent.id,f.row.id]);
+ assert.equal(await repairRepositoryMoves(f.root,"A"),false);
+});
+test("verified phase repairs divergent source while preserving it, and failure to back up leaves both",async()=>{
+ const {repairRepositoryMoves}=await import("../repositories.js");const f=await moveRepairFixture("moved");
+ const get=f.root.getDirectoryHandle.bind(f.root);
+ f.root.getDirectoryHandle=async(n,o)=>{if(n===".cluster-note-recovery")throw Object.assign(Error("disk full"),{name:"QuotaExceededError"});return get(n,o)};
+ await assert.rejects(()=>repairRepositoryMoves(f.root,"A"),{name:"QuotaExceededError"});
+ assert.equal(await f.read(f.original,"payload.bin"),"original bytes");assert.equal(await f.read(f.copy,"payload.bin"),"divergent bytes");
+ f.root.getDirectoryHandle=get;await repairRepositoryMoves(f.root,"A");
+ const j=await f.recorded(),backup=await (await f.root.getDirectoryHandle(".cluster-note-recovery")).getDirectoryHandle(j.recoveryCopies[0].name);
+ assert.equal(await f.read(backup,"payload.bin"),"original bytes");
+ assert.equal(await f.read(await f.source.getDirectoryHandle(f.row.id),"payload.bin"),"divergent bytes");
+});
+test("rollback checkpoint survives a crash during target cleanup",async()=>{
+ const {recoverRepositoryMoves,repairRepositoryMoves}=await import("../repositories.js");const f=await moveRepairFixture("verified");
+ await f.write(f.original,"payload.bin","divergent bytes");
+ const remove=f.target.removeEntry.bind(f.target);
+ f.target.removeEntry=async(id,o)=>{await f.copy.removeEntry(CORE.repositories.manifest);throw Error("interrupted cleanup")};
+ await assert.rejects(()=>recoverRepositoryMoves(f.root,"A"),/interrupted cleanup/);
+ assert.equal((await f.recorded()).items[0].phase,"rollbackReady");
+ f.target.removeEntry=remove;assert.equal(await repairRepositoryMoves(f.root,"A"),true);
+ assert.equal(await f.read(f.original,"payload.bin"),"divergent bytes");assert.equal(f.target.children.has(f.row.id),false);
+});
+test("invalid journal or foreign owner never permits repair writes",async()=>{
+ const {repairRepositoryMoves}=await import("../repositories.js");const f=await moveRepairFixture("moved");
+ const m=JSON.parse(await f.read(f.copy,CORE.repositories.manifest));await f.write(f.copy,CORE.repositories.manifest,JSON.stringify({...m,owner:"B"}));
+ await assert.rejects(()=>repairRepositoryMoves(f.root,"A"),/moveRecoveryOwnership/);
+ assert.equal(f.root.children.has(".cluster-note-recovery"),false);
+ await f.write(f.root,".cluster-note-relocation.json","{");
+ await assert.rejects(()=>repairRepositoryMoves(f.root,"A"),/moveRecoveryJournal/);
+ assert.equal(f.target.children.has(f.row.id),true);assert.equal(f.source.children.has(f.row.id),true);
+});
+test("older interrupted cleanup with missing target manifest only repairs matching surviving bytes",async()=>{
+ const {repairRepositoryMoves}=await import("../repositories.js");const f=await moveRepairFixture("moved");
+ await f.copy.removeEntry(CORE.repositories.manifest);
+ await assert.rejects(()=>repairRepositoryMoves(f.root,"A"),/moveRecoveryMissing/);
+ assert.equal(f.target.children.has(f.row.id),true);
+ await f.write(f.copy,"payload.bin","original bytes");
+ assert.equal(await repairRepositoryMoves(f.root,"A"),true);
+ assert.equal(await f.read(f.original,"payload.bin"),"original bytes");
+});

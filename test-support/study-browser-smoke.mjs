@@ -29,6 +29,24 @@ window.startStudyTest=async developer=>{
  page("home");await repoUI.load(root,user.sub);
  window.fixture={root,userSessions,version:CORE.version,repoUI,agentStorage,record,t};
 };
+window.simulateLocalMoveFailure=async()=>{
+ const suffix="?v="+CORE.version.replaceAll(".","");
+ const {createRepository,childRepositoryScope}=await import("./repositories.js"+suffix);
+ const {writeStorageFile}=await import("./storage-json.js"+suffix);
+ const h=root,owner=user.sub,parent=await createRepository(h,owner,{name:"Repair parent"}),row=await createRepository(h,owner,{name:"Repair source"});
+ const source=await h.getDirectoryHandle(CORE.repositories.directory),original=await source.getDirectoryHandle(row.id);
+ const scope=await childRepositoryScope(h,owner,parent.id),target=await scope.getDirectoryHandle(CORE.repositories.directory,{create:true}),copy=await target.getDirectoryHandle(row.id,{create:true});
+ await writeStorageFile(original,"payload.bin","source intact");
+ await writeStorageFile(copy,"payload.bin","partial destination");
+ await writeStorageFile(h,".cluster-note-relocation.json",JSON.stringify({schema:1,owner,status:"active",path:"",parentId:parent.id,sourceOrder:[parent.id,row.id],targetOrder:[],items:[{id:row.id,phase:"copying",legacy:false}]}));
+ repoUI.clear();root=null;page("setup");
+ try{await activate(h,false);throw Error("expected recovery failure")}catch(e){if(!e.recoveryRequired)throw e}
+ window.verifyLocalRepair=async()=>{
+  const journal=JSON.parse(await (await (await h.getFileHandle(".cluster-note-relocation.json")).getFile()).text());
+  const backup=await (await h.getDirectoryHandle(".cluster-note-recovery")).getDirectoryHandle(journal.recoveryCopies[0].name);
+  return journal.status==="rolledBack"&&await (await (await original.getFileHandle("payload.bin")).getFile()).text()==="source intact"&&await (await (await backup.getFileHandle("payload.bin")).getFile()).text()==="partial destination";
+ };
+};
 `;
 async function serve(){await page.route("**/*",async route=>{
  const url=new URL(route.request().url());
@@ -825,6 +843,22 @@ try{
  await page.locator("#repoCreateDialog").waitFor({state:"hidden"});
  await page.locator('#repoTableDirectory .repoTableRow[data-map="true"]').getByRole("button",{name:"Nested Map",exact:true}).click();
  await page.waitForSelector("#studyMap:not([data-verifying])");
+ // Reload scenario: ordinary storage activation fails, explicit repair
+ // reopens the exact same root without erasing either conflicting copy.
+ await page.close();
+ page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+ page.setDefaultTimeout(10000);page.on("pageerror",e=>errors.push(e.message));
+ await serve();await start(false);
+ await page.evaluate(()=>window.simulateLocalMoveFailure());
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
+ const repair=page.locator("#storageRepair");await repair.waitFor();
+ assert.equal(await repair.locator("h2").textContent(),"儲存庫修復");
+ assert.equal(await page.locator("#status").textContent(),"");
+ assert.ok(await repair.evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth));
+ await repair.getByRole("button",{name:"開始安全修復",exact:true}).click();
+ await page.waitForFunction(()=>document.body.dataset.page==="home"&&fixture.repoUI.loaded);
+ assert.ok(await page.evaluate(()=>window.verifyLocalRepair()));
+ await repair.waitFor({state:"hidden"});
  assert.deepEqual(errors,[]);
  console.log("Study workflow passed");
 } catch(e){console.error(await page.evaluate(()=>({body:document.body.innerText.slice(0,420),page:document.body.dataset.page,study:document.body.dataset.study})));throw e}
