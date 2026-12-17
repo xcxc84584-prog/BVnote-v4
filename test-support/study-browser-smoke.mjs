@@ -574,17 +574,40 @@ try{
   assert.ok(await page.locator(".studyTools").evaluate(bar=>{const b=[...bar.querySelectorAll("button")];return b.every(x=>Math.abs(x.offsetTop-b[0].offsetTop)<1&&!x.disabled)}));
  }
  await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
+ await page.setViewportSize({width:320,height:740});
+ async function assertArchiveLayout(dialog,withProgress){
+  assert.ok(await dialog.evaluate((d,withProgress)=>{
+   const r=d.getBoundingClientRect(),h=d.querySelector(".dialogHead").getBoundingClientRect(),f=d.querySelector(".studyArchiveFooter").getBoundingClientRect(),buttons=[...d.querySelectorAll(".studyArchiveFooter>*")].filter(b=>!b.hidden).map(b=>b.getBoundingClientRect());
+   const section=d.querySelector(withProgress?".studyArchiveProgress":".studyArchivePicker").getBoundingClientRect();
+   const track=d.querySelector(".studyArchiveTrack").getBoundingClientRect();
+   return r.left>=0&&r.right<=innerWidth&&d.scrollWidth<=d.clientWidth+1&&section.top-h.bottom>=16&&f.top-section.bottom>=16&&buttons.every(b=>b.width>=44&&b.height>=44&&Math.abs(b.top-buttons[0].top)<1&&b.right<=r.right)&&(buttons.length!==2||Math.abs(buttons[0].width-buttons[1].width)<=1)&&(!withProgress||track.height>=6&&track.height<=12);
+  },withProgress),"archive dialogs use spacious, one-row palette layout on phones");
+ }
  const mapDownload=page.waitForEvent("download");await tool("studyMapExport").click();const mapZip=await mapDownload;await page.getByRole("link",{name:"Download ZIP",exact:true}).waitFor();
+ const exportDialog=page.locator(".studyArchiveDialog[open]");await exportDialog.locator('.studyArchiveProgress[data-state="complete"]').waitFor();await assertArchiveLayout(exportDialog,true);
+ assert.equal(await exportDialog.locator("progress").evaluate(p=>p.value/p.max),1);
  assert.ok(mapZip.suggestedFilename().endsWith("（FromClusterNote）.zip"));
  const mapBytes=await readFile(await mapZip.path());
  await page.locator(".studyAttachmentDialog[open]").getByRole("button",{name:"Close",exact:true}).click();
  await tool("studyToolbarBack").click();await page.click("#repoBrandHome");
  await page.getByText("New map",{exact:true}).first().click();await page.waitForSelector("#studyMap:not([data-verifying])");
  await tool("studyMapFiles").click();await tool("studyMapImport").click();
- const importDialog=page.locator(".studyAttachmentDialog[open]");await importDialog.locator("input[type=file]").setInputFiles({name:"map.zip",mimeType:"application/zip",buffer:mapBytes});
+ const importDialog=page.locator(".studyArchiveDialog[open]");
+ await assertArchiveLayout(importDialog,false);
+ assert.ok(await importDialog.getByRole("button",{name:"Import",exact:true}).isDisabled());
+ assert.equal(await importDialog.locator("input[type=file]").isVisible(),false);
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="zh-TW"]').click());
+ assert.equal(await importDialog.locator(".studyArchiveChoose").textContent(),"選擇文件");
+ assert.equal(await importDialog.locator(".studyArchiveFilename").textContent(),"尚未選擇文件");
+ await importDialog.locator("input[type=file]").setInputFiles({name:"map.zip",mimeType:"application/zip",buffer:mapBytes});
+ assert.ok((await importDialog.locator(".studyArchiveFilename").textContent()).startsWith("map.zip · "));
+ await page.evaluate(()=>document.querySelector('#languages button[data-locale="en"]').click());
+ assert.ok(await importDialog.getByRole("button",{name:"Import",exact:true}).isEnabled());
  await importDialog.getByRole("button",{name:"Import",exact:true}).click();
  await page.getByText("ZIP restored as a subtree of the current root.",{exact:true}).waitFor();
+ await assertArchiveLayout(importDialog,true);assert.equal(await importDialog.locator("progress").evaluate(p=>p.value/p.max),1);
  await page.locator(".studyAttachmentDialog[open]").getByRole("button",{name:"Close",exact:true}).click();
+ await page.setViewportSize({width:390,height:844});
  assert.equal(await page.locator(".studyBoard [data-root]").count(),1);
  assert.equal(await page.locator(".studyBoard [data-node]").filter({hasText:"Calculus"}).count(),1);
  assert.ok(await page.evaluate(async()=>{
@@ -673,6 +696,19 @@ try{
    verify(child().textContent==="Child","delete rollback");
    verify(document.querySelector(".studyNodeProgress").dataset.state==="failed"&&!child().disabled,"delete failure restores node and shows notice");
    rollback.destroy();
+  }
+  {
+   const rows=new Map([["archive-root",{id:"archive-root",name:"Archive root"}]]),graph=reconcile([...rows.values()],{});
+   let emitProgress,rejectExport;
+   const map=mountMap({store:{key:"archive-progress",rows,graph,exportArchive:({progress})=>new Promise((_,reject)=>{emitProgress=progress;rejectExport=reject})},t:fixture.t,record:()=>{},active:()=>true});
+   const verify=(ok,msg)=>{if(!ok)throw Error(msg)};
+   document.querySelector('[data-tool="studyMapFiles"]').click();document.querySelector('[data-tool="studyMapExport"]').click();
+   const dialog=document.querySelector(".studyArchiveDialog[open]"),panel=dialog.querySelector(".studyArchiveProgress"),bar=panel.querySelector("progress"),close=dialog.querySelector("button");
+   verify(!bar.hasAttribute("value")&&close.disabled,"unknown stage must be indeterminate and close disabled");
+   emitProgress(1,3);verify(panel.dataset.state==="processing"&&bar.value===1&&bar.max===3,"node progress reflects actual work");
+   emitProgress(3,3);verify(panel.dataset.state==="finalizing"&&!bar.hasAttribute("value"),"last node is not archive completion");
+   rejectExport(Error("fixture failure"));await new Promise(r=>setTimeout(r,0));verify(panel.dataset.state==="failed"&&!close.disabled&&panel.querySelector(".studyArchiveTrack").hidden,"failed archive must show error and permit close");
+   close.click();map.destroy();
   }
   for(const count of [100,1000]){
    const rows=new Map(Array.from({length:count},(_,i)=>[String(i),{id:String(i),name:"Node "+i}]));
