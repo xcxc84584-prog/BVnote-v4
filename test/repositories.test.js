@@ -199,3 +199,36 @@ test("explicit repair preserves duplicate left by pending or restored row",async
  const {repairRepositoryMoves}=await import("../repositories.js");
  for(const phase of ["pending","restored"]){const f=await moveRepairFixture(phase);assert.equal(await repairRepositoryMoves(f.root,"A"),true);const j=await f.recorded();assert.equal(j.recoveryCopies.length,1);assert.equal(j.status,"rolledBack");assert.equal(await f.read(f.original,"payload.bin"),"original bytes")}
 });
+
+
+test("missing relocation destination safely closes only intact pre-deletion sources",async()=>{
+ const {recoverRepositoryMoves}=await import("../repositories.js");
+ const root=new Dir(),put=async(d,n,v)=>{const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(v);await w.close()};
+ await put(root,CORE.storage.manifest,JSON.stringify({owner:"A",schema:CORE.schema}));
+ const parent=await createRepository(root,"A",{name:"Destination"}),child=await createRepository(root,"A",{name:"Source"});
+ const base=await root.getDirectoryHandle(CORE.repositories.directory);
+ await base.removeEntry(parent.id,{recursive:true});
+ await put(root,".cluster-note-relocation.json",JSON.stringify({schema:1,owner:"A",taskId:crypto.randomUUID(),status:"active",path:"",parentId:parent.id,sourceOrder:[parent.id,child.id],targetOrder:[],items:[{id:child.id,phase:"copying",legacy:false}]}));
+ assert.equal(await recoverRepositoryMoves(root,"A"),true);
+ assert.equal(await recoverRepositoryMoves(root,"A"),false);
+ assert.ok(await base.getDirectoryHandle(child.id));
+ const journal=JSON.parse(await (await (await root.getFileHandle(".cluster-note-relocation.json")).getFile()).text());
+ assert.equal(journal.status,"rolledBack");
+ const archive=await root.getDirectoryHandle(".cluster-note-recovery");
+ assert.equal([...archive.children.keys()].filter(n=>n.startsWith("relocation-")).length,1);
+ assert.equal(base.children.has(parent.id),false);
+});
+test("missing destination with post-deletion phase stays blocked without fabricating a folder",async()=>{
+ const {recoverRepositoryMoves,repairRepositoryMoves}=await import("../repositories.js");
+ const root=new Dir(),put=async(d,n,v)=>{const w=await (await d.getFileHandle(n,{create:true})).createWritable();await w.write(v);await w.close()};
+ await put(root,CORE.storage.manifest,JSON.stringify({owner:"A",schema:CORE.schema}));
+ const parent=await createRepository(root,"A",{name:"Destination"}),child=await createRepository(root,"A",{name:"Source"});
+ const base=await root.getDirectoryHandle(CORE.repositories.directory);
+ await base.removeEntry(parent.id,{recursive:true});
+ await put(root,".cluster-note-relocation.json",JSON.stringify({schema:1,owner:"A",status:"active",path:"",parentId:parent.id,sourceOrder:[parent.id,child.id],targetOrder:[],items:[{id:child.id,phase:"verified",legacy:false}]}));
+ await assert.rejects(()=>recoverRepositoryMoves(root,"A"),/moveRecoveryDestinationMissing/);
+ await assert.rejects(()=>repairRepositoryMoves(root,"A"),/moveRecoveryDestinationMissing/);
+ assert.equal(base.children.has(parent.id),false);
+ const journal=JSON.parse(await (await (await root.getFileHandle(".cluster-note-relocation.json")).getFile()).text());
+ assert.equal(journal.status,"active");
+});
