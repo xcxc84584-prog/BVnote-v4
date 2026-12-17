@@ -532,7 +532,10 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
   }
   // Each repository is a separate structural transaction. Cancellation is
   // cooperative at transaction boundaries, never during a physical deletion.
+  // A permission prompt can remain open while the user requests cancellation;
+  // recheck the flag before starting the first irreversible operation.
   for(const id of ids){
+   if(deleteCancelRequested||token!==generation)break;
    if(deleteCancelRequested||token!==generation)break;
    const result=await deleteRepositories(root,user.sub,[id]);
    deleted.push(...result.deleted);failed.push(...result.failed);
