@@ -151,6 +151,6 @@ export function createRemoteAgentPanel({record,context,loginCredential,recoverLo
   }
   if(notice||busy){const status=el("small",busy?tr(13):notice.startsWith("error")?tr(10)+(notice.includes(":")?" · "+notice.split(":")[1]:""):tr(11)+": "+(notice==="enabled"?tw(7):tw(8)),"permissionRequestState");status.setAttribute("role","status");container.append(status)}
  }
- function poll(){clearTimeout(refreshTimer);refreshTimer=null;if(!container?.isConnected||!active())return;if(!busy)void run(refresh);refreshTimer=setTimeout(poll,C.recoveryHeartbeatMs)}
+ function poll(){clearTimeout(refreshTimer);refreshTimer=null;if(!container?.isConnected||!active())return;if(!busy&&document.visibilityState==="visible")void run(refresh);refreshTimer=setTimeout(poll,expanded.size?C.recoveryHeartbeatMs:CORE.storage.backup.pollMs)}
  return {render(){container=el("section",undefined,"remoteAgentPanel");paint();clearTimeout(refreshTimer);refreshTimer=setTimeout(poll,0);return container},clear(){clearTimeout(refreshTimer);refreshTimer=null;epoch++;rows=[];taskState.clear();commandState.clear();expanded.clear();busy=false;notice="";container=null}};
 }

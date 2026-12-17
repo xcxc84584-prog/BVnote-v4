@@ -64,6 +64,12 @@ export async function routeRemote(req,env,sql,claims){
 }
 export class RemoteAgentChannel{
  constructor(state,env){this.boardStorage=state?.storage;this.env=env;this.connection=null;this.pending=new Map();this.lastSeen=0;}
+ async heartbeat(c){
+  if(!c)return null;
+  const sql=neon(this.env.DATABASE_URL);
+  const [row]=await sql`SELECT d.device_id,p.revision,p.policy FROM cn_remote_devices d LEFT JOIN cn_agent_permission_policies p ON p.owner=d.owner AND p.scope=${"root"} WHERE d.owner=${c.owner} AND d.device_id=${c.id}::uuid AND d.digest=${c.digest} AND d.revoked_at IS NULL AND (d.expires_at IS NULL OR d.expires_at>now())`;
+  return row??null;
+ }
  async valid(c){
   if(!c)return false;
   try{const sql=neon(this.env.DATABASE_URL);const rows=await sql`SELECT device_id FROM cn_remote_devices WHERE owner=${c.owner} AND device_id=${c.id}::uuid AND digest=${c.digest} AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())`;return rows.length===1}catch{return null}
@@ -109,15 +115,18 @@ export class RemoteAgentChannel{
  async receive(c,raw){
   if(this.connection!==c)return;
   let m;try{m=parseRemoteMessage(raw)}catch{this.disconnect(c,"invalid_message");return}
-  const valid=await this.valid(c);if(valid!==true){this.disconnect(c,valid===false?"grant_revoked":"device_offline");return}
+  let heartbeatRow=null;
+  if(m.type==="ping"&&c.recovery){
+   try{heartbeatRow=await this.heartbeat(c)}catch{this.disconnect(c,"device_offline");return}
+   if(!heartbeatRow){this.disconnect(c,"grant_revoked");return}
+  }else{
+   const valid=await this.valid(c);if(valid!==true){this.disconnect(c,valid===false?"grant_revoked":"device_offline");return}
+  }
   if(this.connection!==c)return;
   this.lastSeen=Date.now();
   if(m.type==="ping"){try{
    if(c.recovery){
-    const sql=neon(this.env.DATABASE_URL);
-    const [row]=await sql`SELECT revision,policy FROM cn_agent_permission_policies WHERE owner=${c.owner} AND scope=${"root"}`;
-    if(this.connection!==c)return;
-    const frame=JSON.stringify({version:C.version,type:"policy",revision:Number(row?.revision??0),policy:row?.policy??emptyPolicy()});
+    const frame=JSON.stringify({version:C.version,type:"policy",revision:Number(heartbeatRow.revision??0),policy:heartbeatRow.policy??emptyPolicy()});
     if(new TextEncoder().encode(frame).length>C.maxMessageBytes)throw Error("policy_too_large");
     c.ws.send(frame);
    }
