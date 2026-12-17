@@ -30,7 +30,8 @@ export async function readPlacement(root,owner){
   if(index.revision!==head.revision)invalid("placement_revision_mismatch");
   return index;
 }
-async function initializePlacementUnlocked(root,owner,index){
+async function initializePlacementUnlocked(root,owner,index,verify){
+  if(verify)await verify();
   // Initialization is explicit and never guesses existing physical paths.
   if(await optionalJson(root,HEAD))invalid("placement_already_initialized");
   const first=checked({...index,owner,schema:1,revision:0},owner);
@@ -64,6 +65,6 @@ async function movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisi
 
 // All writes are serialized with existing repository structure operations,
 // including other tabs where Web Locks are supported. No nested lock calls.
-export const initializePlacement=(root,owner,index)=>structuralLock(()=>initializePlacementUnlocked(root,owner,index));
+export const initializePlacement=(root,owner,index,verify)=>structuralLock(()=>initializePlacementUnlocked(root,owner,index,verify));
 export const commitPlacement=(root,owner,expectedRevision,next)=>structuralLock(()=>commitPlacementUnlocked(root,owner,expectedRevision,next));
 export const movePlacement=(root,owner,ids,destinationId,expectedRevisions={})=>structuralLock(()=>movePlacementUnlocked(root,owner,ids,destinationId,expectedRevisions));
