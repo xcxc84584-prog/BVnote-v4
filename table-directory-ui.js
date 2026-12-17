@@ -1,7 +1,7 @@
-import {CORE} from "./linkcore.js?v=0153";
-import {directoryPage,isVolatileDirectory,invalidateVolatileDirectory,activateVolatileDirectory} from "./table-directory-index.js?v=0153";
-import {TableSelection} from "./table-directory/selection.js?v=0153";
-import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0153";
+import {CORE} from "./linkcore.js?v=0154";
+import {directoryPage,isVolatileDirectory,invalidateVolatileDirectory,activateVolatileDirectory} from "./table-directory-index.js?v=0154";
+import {TableSelection} from "./table-directory/selection.js?v=0154";
+import {beginInteraction,finishInteraction,observeFrame} from "./foreground-performance.js?v=0154";
 const C=CORE.repositories.tableDirectory;
 const element=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const button=(text,fn,cls)=>{const b=element("button",cls,text);b.type="button";b.onclick=fn;return b};
