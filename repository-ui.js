@@ -545,7 +545,7 @@ export function initRepositories({t,page,record,context:baseContext,authorizeStu
    workspace.invalidate();const gone=new Set(deleted);
    rows=rows.filter(r=>!gone.has(r.id));
    picks=new Set([...ids].filter(id=>!gone.has(id)));
-   notice=failed.length||!orderSaved?"managePartial":"";
+   notice=failed.length||!orderSaved||deleteCancelRequested||deleted.length!==ids.length?"managePartial":"";
    details=[...new Set(errors.map(e=>e.code+" @ "+e.stage))].join(", ");
    record("storage","repository_batch_delete",{taskId,ok:!failed.length&&orderSaved&&!deleteCancelRequested&&deleted.length===ids.length,count:ids.length,succeeded:deleted.length,failed:failed.length,cancelled:deleteCancelRequested,orderSaved,errors,durationMs:Math.round(performance.now()-started)});
   }
