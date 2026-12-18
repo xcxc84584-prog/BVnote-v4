@@ -2,7 +2,7 @@ import {CORE} from "./linkcore.js?v=0159";
 const C=CORE.storageProvider;
 const nonempty=v=>typeof v==="string"&&v.trim().length>0;
 export function storageDescriptor({provider,owner,rootId}={}){
- if(!Object.values(C.providers).includes(provider)||!nonempty(owner)||!nonempty(rootId))throw Error(C.errors.invalidDescriptor);
+ if(!(Object.values(C.providers).includes(provider)||provider==="pro"&&rootId==="pro-v1")||!nonempty(owner)||!nonempty(rootId))throw Error(C.errors.invalidDescriptor);
  return Object.freeze({schema:C.descriptorSchema,provider,owner,rootId});
 }
 export function storageIdentity(descriptor){

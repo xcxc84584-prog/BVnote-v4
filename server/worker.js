@@ -22,6 +22,7 @@ import {permissionControl} from "./agent-permissions.js";
 import {transferSettingsControl} from "./agent-transfer-settings.js";
 import {validateReport} from "./performance-report.js";
 import {neon} from "@neondatabase/serverless";
+import {routeProStorage,routeProAgent} from "../linker/pro-server.js";
 import {CORE} from "../linkcore.js";
 const feedback=CORE.feedback,S=CORE.adminSettings;
 export function validLogRange(from,to){const a=Date.parse(from),b=Date.parse(to);return typeof from==="string"&&typeof to==="string"&&Number.isFinite(a)&&Number.isFinite(b)&&new Date(a).toISOString()===from&&new Date(b).toISOString()===to&&a<=b&&b-a<=CORE.adminLogs.rangeExport.maxDays*86400000}
@@ -61,6 +62,8 @@ async function handle(req,env){
  const visitor=await claims(req,env,"visitor");
  if(visitor||path===CORE.auth.visitor.loginPath||path===CORE.auth.visitor.statusPath)return visitorRoute(req,sql,{claim:visitor,sign:(payload,seconds)=>token(env,payload,seconds),sanitize,body});
  if(req.headers.has("Authorization")){const c=await claims(req,env,"user")||await claims(req,env,"drive")||await claims(req,env,"agent_storage")||await claims(req,env,"plugin_mcp");if(c&&(await access(c.sub)).blocked)return fail("account_blocked",403)}
+ if(path==="/mcp/pro"||path==="/user/pro-storage/agent-grant")return routeProAgent(req,{principal:await claims(req,env,path==="/mcp/pro"?"pro_agent":"user"),access,databaseUrl:env.PRO_DATABASE_URL,enabled:env.PRO_STORAGE_ENABLED==="true"&&env.PRO_AGENT_ENABLED==="true",connect:neon,sign:(payload,seconds)=>token(env,payload,seconds)});
+ if(path.startsWith("/user/pro-storage/"))return routeProStorage(req,{owner:await claims(req,env,"user"),access,databaseUrl:env.PRO_DATABASE_URL,enabled:env.PRO_STORAGE_ENABLED==="true",connect:neon});
  if(path===aciConfig.path)return hostRequest(req,env,sql,await claims(req,env,"user"));
  if(oauthPaths.includes(path))return pluginOAuth(req,env,sql,{user:await claims(req,env,"user"),sign:(payload,seconds)=>token(env,payload,seconds)});
  if(Object.values(REMOTE_PATHS).includes(path)){const c=path===REMOTE_PATHS.connect?null:await claims(req,env,"user");return routeRemote(req,env,sql,c)}

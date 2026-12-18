@@ -74,7 +74,7 @@ export function createGlobalPsAudit({dir,record=()=>{},pageSize=40}){
  return {ready(){try{const s=lstatSync(dir);return s.isDirectory()&&!s.isSymbolicLink()}catch{return false}},
  write(log,audit){if(!audit?.owner||!audit.identity||!uuid(log.id))throw fail("invalid_ps_record");if(["queued","running"].includes(log.state)&&!audit.valid())throw fail("scope_expired");const stamp=log.submitted??log.started;if(!Number.isSafeInteger(stamp)||stamp<0)throw fail("invalid_ps_record");const file=name(audit.owner,stamp,log.id),db=store(file),prior=db.load();
  if(prior&&(prior.owner!==audit.owner||prior.identity!==audit.identity||prior.row?.id!==log.id))throw fail("audit_identity_conflict");if(prior&&!["queued","running"].includes(prior.row.psRecord.state))throw fail("audit_state_conflict");
- const safe={...log,executionLocation:audit.executionLocation??null,streams:log.streams.map(({rawBase64,...stream})=>stream)};const row={id:log.id,agentName:audit.agentName,createdAt:new Date(stamp).toISOString(),psRecord:safe};if(!db.save({owner:audit.owner,identity:audit.identity,row}))throw fail("audit_store_unavailable");record({event:"ps_global_audit",trace:log.id,ok:true,state:log.state})},
+ const safe={...log,executionLocation:audit.executionLocation??null,...(audit.storageLocation?{storageLocation:audit.storageLocation}:{}),streams:log.streams.map(({rawBase64,...stream})=>stream)};const row={id:log.id,agentName:audit.agentName,createdAt:new Date(stamp).toISOString(),psRecord:safe};if(!db.save({owner:audit.owner,identity:audit.identity,row}))throw fail("audit_store_unavailable");record({event:"ps_global_audit",trace:log.id,ok:true,state:log.state})},
  recoverInterrupted(now=Date.now()){
  for(const file of readdirSync(dir).filter(n=>/^ps-log-[a-f0-9]{64}-\d+-[a-f0-9-]{36}\.json$/i.test(n))){
   try{const db=store(file),v=db.load(),log=v?.row?.psRecord;if(!v?.owner||!log||name(v.owner,log.submitted??log.started,log.id)!==file||!["queued","running","stopping"].includes(log.state))continue;
@@ -424,7 +424,12 @@ async function main(){
       const status=await psTasks.call(name,params),auditReady=globalAudit.ready();guard();
       return {...status,auditReady,auditDestination:"global",executionReady:status.executionReady&&auditReady};
      }
-     if(name==="ps_execute"){const {requestId,...command}=params;if(requestId!==undefined&&!(typeof requestId==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)))throw wsError("invalid_request_id");const audit=await globalAuditContext(CORE.agentAPI.ai.model,identity,guard);guard();return psTasks.call(name,command,{audit,actor:identity,requestId})}
+     if(name==="ps_execute"){const {requestId,proLocation,...command}=params;if(requestId!==undefined&&!(typeof requestId==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)))throw wsError("invalid_request_id");const audit=await globalAuditContext(CORE.agentAPI.ai.model,identity,guard);
+      if(proLocation!==undefined){
+       if(!proLocation||typeof proLocation!=="object"||Array.isArray(proLocation)||Object.keys(proLocation).some(k=>!["storageLocation","executionLocation"].includes(k))||proLocation.storageLocation!=="Pro Cloud Storage"||!(proLocation.executionLocation===null||typeof proLocation.executionLocation==="string"&&proLocation.executionLocation.length<=255&&!/[\x00-\x1f\x7f]/.test(proLocation.executionLocation)))throw wsError("invalid_pro_location");
+       const location=proLocation.executionLocation;audit.storageLocation="Pro Cloud Storage";audit.resolveLocation=async()=>location;
+      }
+      guard();return psTasks.call(name,command,{audit,actor:identity,requestId})}
      return psTasks.call(name,params,{actor:identity});
     }
     if(operation==="root.locations"){
