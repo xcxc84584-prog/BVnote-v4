@@ -24,7 +24,7 @@ export function createProAgentSession({link,scope,authorize,active}){
    for(const item of p.nodes){guard();if(item.parent===id&&!item.deleted&&await authorize({right:"read",scope,node:{id:item.id,name:item.name,parent:item.parent}}))nodes.push({id:item.id,name:item.name,kind:item.metadata?.fsType,revision:item.revision,bytes:item.metadata?.file?.bytes});}
    guard();return {nodes,cursor:p.cursor};
   },
-  async read(id){const n=await scoped(id,"read");if(n.metadata?.fsType!=="file")throw Error("not_file");const blob=await request("PRO.FILE_READ",{node:n});const current=await scoped(id,"read");if(current.revision!==n.revision)throw Error("revision_conflict");return blob},
+  async read(id,{maxBytes=Infinity}={}){const n=await scoped(id,"read");if(n.metadata?.fsType!=="file")throw Error("not_file");if(n.metadata?.file?.bytes>maxBytes)throw Error("file_too_large");const blob=await request("PRO.FILE_READ",{node:n});const current=await scoped(id,"read");if(current.revision!==n.revision)throw Error("revision_conflict");return blob},
   async replace(id,blob,expectedRevision){const n=await scoped(id,"write");if(n.metadata?.fsType!=="file"||n.revision!==expectedRevision)throw Error("revision_conflict");return request("PRO.FILE_WRITE",{node:n,blob,expectedRevision,type:"UPDATE",scope})},
   close(){closed=true}
  });

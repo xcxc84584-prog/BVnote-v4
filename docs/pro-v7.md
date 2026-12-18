@@ -57,8 +57,10 @@ sync is node-metadata only; it is not complete document or repository synchroniz
   grants. Only metadata pages and requested published chunks are exposed; no
   direct agent write route. Existing MCP OAuth and Basic endpoints are unchanged.
 - Keep PRO_AGENT_ENABLED false until the UI grant flow, standard MCP OAuth
-  integration, actual API-key runtime and mode selection integration, PSChat
+  integration, API-key runtime scope wiring and mode selection integration, PSChat
   location integration, and live end-to-end acceptance are complete. Remote
   writes must be browser-mediated with the existing grants, approval and
   IndexedDB outbox; never publish directly to Neon from an agent.
 - Apply 20261218-pro-agent-read.sql only to cluster_pro after regression passes.
+
+- The existing API-key runtime now optionally advertises Pro list/read/replace tools only when the Project supplies a scoped capability; it retains the existing developer authorization, file-action budgets, and confirmation. No production UI supplies this capability yet.
