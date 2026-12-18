@@ -1,0 +1,33 @@
+name: Pro storage database
+on:
+  pull_request:
+    paths:
+      - 'Plugins/Pro/**'
+      - 'linker/pro*.js'
+      - 'server/migrations/*pro*.sql'
+      - 'server/pro-regression.sql'
+      - '.github/workflows/pro-storage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: cluster_pro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cluster_pro"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: ci_only_password
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-schema.sql
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-node-sync.sql
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/pro-regression.sql

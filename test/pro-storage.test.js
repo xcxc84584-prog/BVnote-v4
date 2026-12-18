@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {IDBFactory} from "fake-indexeddb";
+import {openProStorage} from "../Plugins/Pro/storage.js";
+import {createProPlugin} from "../Plugins/Pro/index.js";
+import {openProLinker} from "../linker/pro.js";
+import {routeProStorage} from "../linker/pro-server.js";
+import {snapshotPS,validOperation} from "../Plugins/Pro/contract.js";
+const uuid=()=>crypto.randomUUID(),workspace=uuid();
+const node=(id=uuid(),name="note")=>({id,parent:null,kind:"document",name,metadata:{},deleted:false});
+test("atomic IndexedDB write and durable queue survive reopen, isolate owner",async()=>{
+ const factory=new IDBFactory();const opts={factory,owner:"A",workspace};let s=await openProStorage(opts);const n=node();
+ await s.commit(n,{expectedRevision:0,type:"CREATE"});s.close();s=await openProStorage(opts);
+ assert.equal((await s.read(n.id)).revision,1);assert.equal((await s.batch()).length,1);
+ const other=await openProStorage({...opts,owner:"B"});assert.equal(await other.read(n.id),undefined);assert.deepEqual(await other.batch(),[]);
+ s.close();other.close();
+});
+test("remote fetch cannot overwrite pending data; ack never clears newer edits",async()=>{
+ const s=await openProStorage({factory:new IDBFactory(),owner:"A",workspace});const n=node();
+ await s.commit(n,{expectedRevision:0,type:"CREATE"});const [first]=await s.batch();
+ await s.commit({...n,name:"edited"},{expectedRevision:1,type:"UPDATE"});
+ assert.equal((await s.mergeRemote({...n,name:"remote",revision:4})).name,"edited");
+ await s.settle(first,{operationId:first.operationId,status:"ack",revision:1});
+ assert.equal((await s.read(n.id)).pending,true);
+ const [second]=await s.batch();await s.settle(second,{operationId:second.operationId,status:"ack",revision:2});
+ assert.equal((await s.read(n.id)).pending,false);assert.equal((await s.read(n.id)).name,"edited");s.close();
+});
+test("conflict persists and blocks overwrite while retaining the outbox",async()=>{
+ const s=await openProStorage({factory:new IDBFactory(),owner:"A",workspace});const n=node();
+ await s.commit(n,{expectedRevision:0,type:"CREATE"});const [op]=await s.batch();
+ await s.settle(op,{operationId:op.operationId,status:"conflict",revision:7,reason:"revision_conflict"});
+ assert.equal((await s.read(n.id)).conflict,true);
+ assert.equal((await s.batch()).length,1);
+ await assert.rejects(s.commit({...n,name:"another"},{expectedRevision:1,type:"UPDATE"}),/unresolved_conflict/);s.close();
+});
+test("write resolves independently of cloud; explicit sync reports real acknowledged progress",async()=>{
+ let release;const events=[];const n=node();let entered=false;let sent;
+ const p=await createProPlugin({owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,
+ storeFactory:o=>openProStorage({...o,factory:new IDBFactory()}),notify:v=>events.push(v),
+ request:async(op,b)=>{if(op==="init")return {workspace};if(op==="push"){entered=true;sent=b.operations;await new Promise(r=>release=r);return {results:sent.map(x=>({operationId:x.operationId,status:"ack",revision:x.baseRevision+1}))}}throw Error("unexpected") }});
+ try{await p.write(n,{expectedRevision:0,type:"CREATE"});assert.equal(entered,false);const promise=p.sync();while(!entered)await new Promise(r=>setImmediate(r));assert.equal((await p.read(n.id)).pending,true);release();await promise;assert.equal((await p.read(n.id)).pending,false);assert.ok(events.some(e=>e.state==="uploading"&&e.done===1));}finally{p.close()}
+});
+test("only requested object is retrieved, parallel reads deduplicated",async()=>{
+ let gets=0;const n=node();const plugin=await createProPlugin({owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,storeFactory:o=>openProStorage({...o,factory:new IDBFactory()}),request:async(op,b)=>{if(op==="init")return {workspace};if(op==="get"){gets++;assert.equal(b.id,n.id);return {node:{...n,revision:1}}}throw Error("unexpected")}});
+ try{const both=await Promise.all([plugin.read(n.id),plugin.read(n.id)]);assert.equal(both[0].name,n.name);assert.equal(gets,1);await plugin.read(n.id);assert.equal(gets,1);}finally{plugin.close()}
+});
+test("Linker rejects non-member, membership revocation, and unknown commands",async()=>{
+ const opts={owner:"A",deviceId:uuid(),request:async()=>({workspace}),storeFactory:o=>openProStorage({...o,factory:new IDBFactory()})};
+ await assert.rejects(openProLinker({...opts,account:()=>({sub:"A",member:false})}),/member_required/);
+ let account={sub:"A",member:true};const l=await openProLinker({...opts,account:()=>account});
+ try{await assert.rejects(l.request("UNKNOWN"),/unsupported/);account={sub:"A",member:false};await assert.rejects(l.request("PRO.READ",{id:uuid()}),/member_required/);}finally{await l.request("PRO.SHUTDOWN")}
+});
+test("server linker never connects for visitor, nonmember or feature-off",async()=>{
+ const req=new Request("https://example.test/user/pro-storage/init",{method:"POST",body:"{}"});let calls=0;
+ const opts={owner:{role:"user",sub:"a"},access:async()=>({member:false}),databaseUrl:"unused",enabled:true,connect:()=>{calls++;throw Error("should not connect")}};
+ assert.equal((await routeProStorage(req,opts)).status,403);
+ assert.equal((await routeProStorage(req,{...opts,owner:{role:"visitor",sub:"a"}})).status,401);
+ assert.equal((await routeProStorage(req,{...opts,enabled:false,access:async()=>({member:true})})).status,503);assert.equal(calls,0);
+});
+test("PS location snapshot separates virtual storage and actual directory",()=>{
+ const src={id:"repo",name:"Chat A",path:"Project/Chat A",type:"CHAT"};const s=snapshotPS({scope:src,workingDirectory:"C:/test"});src.name="renamed";
+ assert.equal(s.executionLocation.name,"Chat A");assert.equal(s.storageLocation,"Pro Cloud Storage");assert.equal(s.workingDirectory,"C:/test");assert.equal(snapshotPS().executionLocation,null);
+});
+test("invalid operations rejected",()=>{assert.equal(validOperation({operationId:uuid(),baseRevision:0,type:"CREATE",node:{...node(),deleted:true}}),false)});
