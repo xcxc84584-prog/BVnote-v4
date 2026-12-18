@@ -9,13 +9,25 @@ export async function openProLinker({account,owner,deviceId,request,notify,store
    if(command==="PRO.SHUTDOWN"){plugin.close();return}
    if(!authorized())throw Error("member_required");
    switch(command){
+    case "PRO.AUTH":return true;
     case "PRO.READ":return plugin.read(args.id,args);
     case "PRO.LIST":return plugin.list(args.parent,args.cursor,args);
     case "PRO.WRITE":return plugin.write(args.node,args);
+    case "PRO.FILE_WRITE":return plugin.writeFile(args.node,args.blob,args);
+    case "PRO.FILE_READ":return plugin.readFile(args.node,args);
     case "PRO.SYNC":return plugin.sync();
     case "PRO.PS_CONTEXT":return plugin.psContext(args);
     default:throw Error("unsupported_pro_command");
    }
   }
  });
+}
+
+export async function openProFilesystem(options){
+ const link=await openProLinker(options);
+ try{
+  const {openVirtualFilesystem}=await import("../Plugins/Pro/filesystem.js");
+  const fs=openVirtualFilesystem({link,identity:JSON.stringify([options.owner,"pro"])});
+  return {...fs,link,async dispose(){fs.dispose();await link.request("PRO.SHUTDOWN")}};
+ }catch(e){await link.request("PRO.SHUTDOWN");throw e}
 }

@@ -31,3 +31,16 @@ conflict resolution UI and recovery, explicit online/visibility scheduling, real
 progress and locale/theme integration, PSChat global history adapter, safe migration
 and account expiry/export policies, live Worker credentials and tests. Current batch
 sync is node-metadata only; it is not complete document or repository synchronization.
+
+## Stage 2 — file adapter foundation
+- IndexedDB holds immutable per-revision Blob data and atomically commits file metadata,
+  content and outbox. A filesystem-shaped Linker adapter supports direct child listing,
+  file handles, seek/truncate/abort, and directory/file operations without local folders.
+- File publish stages SHA-256 checked 256 KiB chunks; a database transaction verifies
+  exact chunk lengths, total bytes and file digest before publishing the content pointer.
+  Replays use the operation receipt; clients only download the selected file revision.
+- Provisional limit: 64 MiB per file; larger streaming files require additional design.
+  Database staging retention/quota and old revision reclamation are not yet implemented.
+- This adapter is not yet mounted in the existing Project UI. Recursive enumeration
+  and Basic-only filesystem assumptions still need adaptation. No production migration,
+  credential provisioning, user mode migration, release version or enablement in this stage.

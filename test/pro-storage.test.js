@@ -70,3 +70,27 @@ test("paged lists cache only requested metadata, preserve local overlay and surv
  offline=true;p=await createProPlugin(opts);
  try{const res=await p.list(null);assert.equal(res.source,"stale-cache");assert.equal(res.nodes.length,2);assert.equal(calls,2)}finally{p.close()}
 });
+test("virtual FS writes atomically, supports seek/truncate, abort and on-demand file reads",async()=>{
+ const {openProFilesystem}=await import("../linker/pro.js");const factory=new IDBFactory(),uploads=[];
+ let listCalls=0;
+ const fs=await openProFilesystem({owner:"A",deviceId:uuid(),account:()=>({sub:"A",member:true}),storeFactory:o=>openProStorage({...o,factory}),
+ request:async(op,b)=>{if(op==="init")return {workspace};if(op==="list"){listCalls++;return {nodes:[],cursor:null}}if(op==="stage"){uploads.push(b);return {ack:true}}if(op==="push")return {results:b.operations.map(x=>({operationId:x.operationId,status:"ack",revision:x.baseRevision+1}))};throw Error("unexpected "+op)}});
+ try{
+  const dir=await fs.root.getDirectoryHandle("repo",{create:true});
+  await dir.writeFileContent("note.md","hello");const f=await dir.getFileHandle("note.md");
+  assert.equal(await (await f.getFile()).text(),"hello");
+  let w=await f.createWritable({keepExistingData:true});await w.seek(1);await w.write("A");await w.truncate(3);await w.close();
+  assert.equal(await (await f.getFile()).text(),"hAl");
+  w=await f.createWritable();await w.write("discard");await w.abort();assert.equal(await (await f.getFile()).text(),"hAl");
+  assert.equal(uploads.length,0);await fs.link.request("PRO.SYNC");assert.equal(uploads.length,2);assert.equal(listCalls,2);
+  await assert.rejects(dir.getDirectoryHandle("note.md"),{name:"TypeMismatchError"});
+  await assert.rejects(fs.root.removeEntry("repo"),{name:"InvalidModificationError"});
+ }finally{await fs.dispose()}
+});
+test("file chunk restart retries persisted bytes and download validates digest",async()=>{
+ const {sha256,encodeChunk}=await import("../Plugins/Pro/file-contract.js");const factory=new IDBFactory(),n=node(),blob=new Blob(["remote"],{type:"text/plain"}),hash=await sha256(blob);
+ const remote={...n,metadata:{fsType:"file",file:{revision:1,bytes:blob.size,count:1,hash,mime:blob.type,modified:1}},revision:1};
+ let calls=0;const opts={owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,storeFactory:o=>openProStorage({...o,factory}),request:async(op)=>{if(op==="init")return {workspace};if(op==="get")return {node:remote};if(op==="chunk"){calls++;return {content:await encodeChunk(blob),hash}}throw Error("unexpected")}};
+ let p=await createProPlugin(opts);try{assert.equal(await (await p.readFile(await p.read(n.id))).text(),"remote")}finally{p.close()}
+ p=await createProPlugin(opts);try{assert.equal(await (await p.readFile(await p.read(n.id))).text(),"remote");assert.equal(calls,1)}finally{p.close()}
+});

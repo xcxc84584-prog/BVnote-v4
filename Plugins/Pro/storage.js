@@ -1,9 +1,10 @@
+import {validFile} from "./file-contract.js";
 import {validNode,validOperation,revision,uuid,MAX_BATCH,MAX_BYTES,size} from "./contract.js";
 const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 const done=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error("transaction_aborted"));t.onerror=()=>reject(t.error)});
 export async function openProStorage({factory=globalThis.indexedDB,owner,workspace,id=()=>crypto.randomUUID()}){
  if(typeof owner!=="string"||!owner||!uuid(workspace))throw Error("invalid_scope");
- const open=factory.open("cluster-note-pro:"+JSON.stringify([owner,workspace]),2);
+ const open=factory.open("cluster-note-pro:"+JSON.stringify([owner,workspace]),4);
  open.onupgradeneeded=()=>{
   const d=open.result;
   if(!d.objectStoreNames.contains("nodes")){
@@ -15,7 +16,9 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
   // Boolean and null are not valid IndexedDB index keys. Use a string key for root and UUID scopes.
   const nodes=open.transaction.objectStore("nodes");
   if(!nodes.indexNames.contains("parentKey"))nodes.createIndex("parentKey","parentKey");
+  if(!nodes.indexNames.contains("entryName"))nodes.createIndex("entryName",["parentKey","name"]);
   if(!d.objectStoreNames.contains("pages"))d.createObjectStore("pages",{keyPath:"key"});
+  if(!d.objectStoreNames.contains("files"))d.createObjectStore("files",{keyPath:["id","revision"]});
  };
  const db=await req(open);
  db.onversionchange=()=>db.close();
@@ -26,23 +29,31 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
   try{const result=await fn(t);await completion;return result}catch(e){try{t.abort()}catch{}await completion.catch(()=>{});throw e}
  }
  const parentKey=parent=>parent??"root";
+ const localChildren=parent=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").index("parentKey").getAll(parentKey(parent))));
  const read=key=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").get(key)));
- async function commit(node,{expectedRevision,type}){
+ async function commit(node,{expectedRevision,type,blob}){
   if(!validNode(node)||!revision(expectedRevision))throw Error("invalid_node");
-  return tx(["nodes","outbox"],"readwrite",async t=>{
+  const file=node.metadata?.file;
+  if(blob!==undefined&&(!(blob instanceof Blob)||!validFile(file)||file.bytes!==blob.size||file.revision!==expectedRevision+1))throw Error("invalid_file");
+  return tx(["nodes","outbox","files"],"readwrite",async t=>{
    const nodes=t.objectStore("nodes"),out=t.objectStore("outbox"),old=await req(nodes.get(node.id));
    if((old?.revision??0)!==expectedRevision||(old?.deleted&&type!=="DELETE"))throw Error("local_revision_conflict");
    if(old?.conflict)throw Error("unresolved_conflict");
-   const operation={operationId:id(),baseRevision:expectedRevision,node:structuredClone(node),type};
+   if(node.metadata?.fsType&&!node.deleted){
+    const matches=await req(nodes.index("entryName").getAll([parentKey(node.parent),node.name]));
+    if(matches.some(x=>x.id!==node.id&&!x.deleted&&x.metadata?.fsType))throw Error("entry_exists");
+   }
+   const operation={operationId:id(),baseRevision:expectedRevision,node:structuredClone({id:node.id,parent:node.parent,name:node.name,kind:node.kind,metadata:node.metadata,deleted:node.deleted}),type};
    if(!validOperation(operation))throw Error("invalid_operation");
    const next={...operation.node,revision:expectedRevision+1,parentKey:parentKey(node.parent),localOverlay:true,pending:true};
+   if(blob!==undefined)await req(t.objectStore("files").put({id:node.id,revision:file.revision,blob}));
    await req(out.add(operation));await req(nodes.put(next));return next;
   });
  }
  async function batch(){
   return tx(["outbox"],"readonly",async t=>{
    const rows=await req(t.objectStore("outbox").getAll(null,MAX_BATCH)),out=[];
-   for(const row of rows){if(size([...out,row])>MAX_BYTES)break;out.push(row)}
+   for(const row of rows){if(size([...out,row])>MAX_BYTES-2048)break;out.push(row)}
    return out;
   });
  }
@@ -80,9 +91,11 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    return {nodes:values,cursor:page.cursor};
   });
  }
+ async function fileRead(id,revision){return tx(["files"],"readonly",async t=>(await req(t.objectStore("files").get([id,revision])))?.blob)}
+ async function fileCache(id,revision,blob){return tx(["files"],"readwrite",t=>req(t.objectStore("files").put({id,revision,blob})))}
  async function settle(operation,result){
   if(result.operationId!==operation.operationId)throw Error("receipt_mismatch");
-  return tx(["nodes","outbox","conflicts"],"readwrite",async t=>{
+  return tx(["nodes","outbox","conflicts","files"],"readwrite",async t=>{
    const out=t.objectStore("outbox"),nodes=t.objectStore("nodes"),row=await req(out.get(operation.seq));
    if(!row)return;
    if(row.operationId!==operation.operationId)throw Error("receipt_mismatch");
@@ -92,11 +105,17 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
     await req(out.delete(row.seq));
     const pending=await req(out.index("node").count(row.node.id));
     if(current)await req(nodes.put({...current,pending:pending>0}));
+    // Acknowledged old file versions can be removed once no queued operation references them.
+    const previous=row.node.metadata?.file;
+    if(previous&&previous.revision!==current?.metadata?.file?.revision){
+     const remaining=await req(out.index("node").getAll(row.node.id));
+     if(!remaining.some(x=>x.node.metadata?.file?.revision===previous.revision))await req(t.objectStore("files").delete([row.node.id,previous.revision]));
+    }
    }else if(result.status==="conflict"){
     await req(t.objectStore("conflicts").put({operationId:row.operationId,operation:row,remoteRevision:result.revision,reason:result.reason}));
     if(current)await req(nodes.put({...current,conflict:true,pending:true}));
    }else throw Error("invalid_receipt");
   });
  }
- return Object.freeze({read,commit,batch,mergeRemote,cachePage,cachedPage,settle,close:()=>db.close()});
+ return Object.freeze({read,localChildren,commit,batch,mergeRemote,cachePage,cachedPage,fileRead,fileCache,settle,close:()=>db.close()});
 }

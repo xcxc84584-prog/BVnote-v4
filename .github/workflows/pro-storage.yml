@@ -6,6 +6,7 @@ on:
       - 'linker/pro*.js'
       - 'server/migrations/*pro*.sql'
       - 'server/pro-regression.sql'
+      - 'server/pro-file-regression.sql'
       - '.github/workflows/pro-storage.yml'
   workflow_dispatch:
 permissions:
@@ -30,4 +31,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-schema.sql
       - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-node-sync.sql
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-file-sync.sql
       - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/pro-regression.sql
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/pro-file-regression.sql

@@ -1,3 +1,4 @@
+import {validFile,isHash,CHUNK_BYTES} from "./file-contract.js";
 import {PRO_PATH,MAX_BATCH,MAX_PAGE,MAX_BYTES,uuid,plain,size,validOperation} from "./contract.js";
 const reply=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const encode=s=>new TextEncoder().encode(s);
@@ -18,7 +19,7 @@ async function boundedJSON(req){
 export async function handleProStorage(req,{owner,sql}){
  if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
  const op=new URL(req.url).pathname.slice(PRO_PATH.length+1);
- if(!["init","get","list","push"].includes(op))return reply({error:"unknown_operation"},404);
+ if(!["init","get","list","push","stage","chunk"].includes(op))return reply({error:"unknown_operation"},404);
  let b;try{b=await boundedJSON(req)}catch(e){return reply({error:e.message==="too_large"?"too_large":"invalid_body"},e.message==="too_large"?413:400)}
  if(!plain(b))return reply({error:"invalid_body"},400);
  const workspace=await workspaceFor(owner);
@@ -48,9 +49,19 @@ export async function handleProStorage(req,{owner,sql}){
    const nodes=rows.slice(0,MAX_PAGE).map(nodeRow);
    return reply({nodes,cursor:rows.length>MAX_PAGE?nodes.at(-1).id:null});
   }
-  if(!uuid(b.deviceId)||!Array.isArray(b.operations)||!b.operations.length||b.operations.length>MAX_BATCH||!b.operations.every(validOperation)||size(b.operations)>MAX_BYTES)return reply({error:"invalid_batch"},400);
+  if(op==="stage"){
+   if(!uuid(b.deviceId)||!uuid(b.operationId)||!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<1||!Number.isInteger(b.part)||b.part<0||b.part>255||!isHash(b.hash)||typeof b.content!=="string"||b.content.length>Math.ceil(CHUNK_BYTES/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.content))return reply({error:"invalid_chunk"},400);
+   const [rows]=await run([sql`SELECT pro.stage_file_chunk(${owner},${workspace},${b.deviceId},${b.operationId},${b.id},${b.revision},${b.part},decode(${b.content},'base64'),${b.hash}) AS ack`]);
+   return reply({ack:rows[0]?.ack===true});
+  }
+  if(op==="chunk"){
+   if(!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<1||!Number.isInteger(b.part)||b.part<0||b.part>255)return reply({error:"invalid_chunk"},400);
+   const [rows]=await run([sql`SELECT replace(encode(c.payload,'base64'),chr(10),'') AS content,c.checksum AS hash FROM pro.chunks c JOIN pro.objects o ON (o.owner_id,o.workspace_id,o.object_id,o.revision)=(c.owner_id,c.workspace_id,c.object_id,c.revision) JOIN pro.nodes n ON (n.owner_id,n.workspace_id,n.node_id)=(o.owner_id,o.workspace_id,o.node_id) WHERE c.owner_id=${owner} AND c.workspace_id=${workspace} AND c.object_id=${b.id} AND c.revision=${b.revision} AND c.chunk_no=${b.part} AND NOT n.deleted`]);
+   return rows.length?reply(rows[0]):reply({error:"not_found"},404);
+  }
+  if(!uuid(b.deviceId)||!Array.isArray(b.operations)||!b.operations.length||b.operations.length>MAX_BATCH||!b.operations.every(op=>validOperation(op)&&(!Object.hasOwn(op.node.metadata,"file")||validFile(op.node.metadata.file)))||size(b.operations)>MAX_BYTES)return reply({error:"invalid_batch"},400);
   const operations=await Promise.all(b.operations.map(async operation=>({...operation,digest:hex(await crypto.subtle.digest("SHA-256",encode(JSON.stringify(operation))))})));
-  const [rows]=await run([sql`SELECT pro.apply_node_batch(${owner},${workspace},${b.deviceId},${JSON.stringify(operations)}::jsonb) AS results`]);
+  const [rows]=await run([sql`SELECT pro.apply_file_batch(${owner},${workspace},${b.deviceId},${JSON.stringify(operations)}::jsonb) AS results`]);
   return reply({results:rows[0].results});
  }catch(e){
   // Do not reveal SQL text, credentials, paths, or row values.
