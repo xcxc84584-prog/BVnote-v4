@@ -3,12 +3,12 @@ import {PRO_PATH,MAX_BATCH,MAX_PAGE,MAX_BYTES,uuid,plain,size,validOperation} fr
 const reply=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 const encode=s=>new TextEncoder().encode(s);
 const hex=a=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,"0")).join("");
-async function workspaceFor(owner){
+export async function workspaceFor(owner){
  const h=hex(await crypto.subtle.digest("SHA-256",encode("cluster-note-pro:v1:"+owner)));
  return h.slice(0,8)+"-"+h.slice(8,12)+"-4"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
 }
 const nodeRow=r=>({id:r.node_id,parent:r.parent_id,kind:r.kind,name:r.name,metadata:r.metadata,revision:Number(r.revision),deleted:r.deleted});
-async function boundedJSON(req){
+export async function boundedJSON(req){
  const reader=req.body?.getReader();if(!reader)throw Error("invalid_body");
  let total=0;const parts=[];
  try {while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_BYTES){await reader.cancel();throw Error("too_large")}parts.push(value)}}

@@ -31,7 +31,7 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
  const parentKey=parent=>parent??"root";
  const localChildren=parent=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").index("parentKey").getAll(parentKey(parent))));
  const read=key=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").get(key)));
- async function commit(node,{expectedRevision,type,blob}){
+ async function commit(node,{expectedRevision,type,blob,scope}){
   if(!validNode(node)||!revision(expectedRevision))throw Error("invalid_node");
   const file=node.metadata?.file;
   if(blob!==undefined&&(!(blob instanceof Blob)||!validFile(file)||file.bytes!==blob.size||file.revision!==expectedRevision+1))throw Error("invalid_file");
@@ -39,6 +39,12 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    const nodes=t.objectStore("nodes"),out=t.objectStore("outbox"),old=await req(nodes.get(node.id));
    if((old?.revision??0)!==expectedRevision||(old?.deleted&&type!=="DELETE"))throw Error("local_revision_conflict");
    if(old?.conflict)throw Error("unresolved_conflict");
+   if(scope!==undefined){
+    if(!uuid(scope)||type!=="UPDATE"||!old||old.parent!==node.parent||old.name!==node.name||old.deleted||node.deleted)throw Error("scope_denied");
+    let current=old;const visited=new Set();
+    while(current?.id!==scope){if(!current||current.deleted||!current.parent||visited.has(current.id)||visited.size>=64)throw Error("scope_denied");visited.add(current.id);current=await req(nodes.get(current.parent))}
+    if(current.deleted||current.metadata?.fsType!=="directory")throw Error("scope_denied");
+   }
    if(node.metadata?.fsType&&!node.deleted){
     const matches=await req(nodes.index("entryName").getAll([parentKey(node.parent),node.name]));
     if(matches.some(x=>x.id!==node.id&&!x.deleted&&x.metadata?.fsType))throw Error("entry_exists");

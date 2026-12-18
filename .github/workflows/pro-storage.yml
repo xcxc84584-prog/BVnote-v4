@@ -7,6 +7,7 @@ on:
       - 'server/migrations/*pro*.sql'
       - 'server/pro-regression.sql'
       - 'server/pro-file-regression.sql'
+      - 'server/pro-agent-regression.sql'
       - '.github/workflows/pro-storage.yml'
   workflow_dispatch:
 permissions:
@@ -34,3 +35,5 @@ jobs:
       - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-file-sync.sql
       - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/pro-regression.sql
       - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/pro-file-regression.sql
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/migrations/20261218-pro-agent-read.sql
+      - run: psql -h localhost -U postgres -d cluster_pro -v ON_ERROR_STOP=1 -f server/pro-agent-regression.sql

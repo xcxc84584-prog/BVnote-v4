@@ -28,6 +28,6 @@ export async function openProFilesystem(options){
  try{
   const {openVirtualFilesystem}=await import("../Plugins/Pro/filesystem.js");
   const fs=openVirtualFilesystem({link,identity:JSON.stringify([options.owner,"pro"])});
-  return {...fs,link,async dispose(){fs.dispose();await link.request("PRO.SHUTDOWN")}};
+  return {...fs,link,async agentSession(options){const {createProAgentSession}=await import("./pro-agent.js");return createProAgentSession({...options,link})},async dispose(){fs.dispose();await link.request("PRO.SHUTDOWN")}};
  }catch(e){await link.request("PRO.SHUTDOWN");throw e}
 }

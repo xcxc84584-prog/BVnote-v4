@@ -94,3 +94,50 @@ test("file chunk restart retries persisted bytes and download validates digest",
  let p=await createProPlugin(opts);try{assert.equal(await (await p.readFile(await p.read(n.id))).text(),"remote")}finally{p.close()}
  p=await createProPlugin(opts);try{assert.equal(await (await p.readFile(await p.read(n.id))).text(),"remote");assert.equal(calls,1)}finally{p.close()}
 });
+
+test("API-key agent scope, permissions, and revision protect IndexedDB write",async()=>{
+ const {openProFilesystem}=await import("../linker/pro.js");
+ const fs=await openProFilesystem({owner:"A",deviceId:uuid(),account:()=>({sub:"A",member:true}),storeFactory:o=>openProStorage({...o,factory:new IDBFactory()}),request:async(op)=>op==="init"?{workspace}:{nodes:[],cursor:null}});
+ try{
+  const dir=await fs.root.getDirectoryHandle("allowed",{create:true}),other=await fs.root.getDirectoryHandle("other",{create:true});
+  const a=await dir.getFileHandle("a.txt",{create:true}),b=await other.getFileHandle("b.txt",{create:true});
+  let active=true,write=false;
+  const agent=await fs.agentSession({scope:dir.id,active:()=>active,authorize:async({right})=>right==="read"||write});
+  assert.equal((await agent.list()).nodes[0].id,a.id);
+  await assert.rejects(agent.read(b.id),/scope_denied/);
+  await assert.rejects(agent.replace(a.id,new Blob(["agent"]),1),/permission_denied/);
+  write=true;
+  await agent.replace(a.id,new Blob(["agent"]),1);
+  assert.equal(await (await a.getFile()).text(),"agent");
+  await assert.rejects(agent.replace(a.id,new Blob(["old"]),1),/revision_conflict/);
+  active=false;await assert.rejects(agent.read(a.id),/scope_expired/);
+ }finally{await fs.dispose()}
+});
+test("Pro MCP rejects Basic credentials and never opens DB for disabled or nonmember",async()=>{
+ const {routeProAgent}=await import("../linker/pro-server.js");
+ const request=new Request("https://example.test/mcp/pro",{method:"POST",body:"{}"});
+ let connects=0;
+ const opts={access:async()=>({member:true}),enabled:true,databaseUrl:"pro-only",connect:()=>{connects++;throw Error("unexpected")}};
+ for(const role of ["agent_storage","plugin_mcp","user","visitor"]){
+  const res=await routeProAgent(request,{...opts,principal:{sub:"A",role}});assert.equal(res.status,401);
+ }
+ const principal={sub:"A",role:"pro_agent"};
+ assert.equal((await routeProAgent(request,{...opts,principal,enabled:false})).status,503);
+ assert.equal((await routeProAgent(request,{...opts,principal,access:async()=>({member:false})})).status,403);
+ assert.equal(connects,0);
+});
+
+test("Pro MCP exposes only scoped read tools and never dispatches arbitrary writes",async()=>{
+ const {handleProAgent}=await import("../Plugins/Pro/agent-server.js");
+ const principal={sub:"A",role:"pro_agent",aud:"cluster-note:pro-mcp:v1",jti:uuid(),root:uuid()};
+ let allowed=true,queries=[];
+ const sql=(strings,...values)=>({query:strings.join("?"),values});
+ sql.transaction=async statements=>{queries.push(...statements);return statements.map(q=>q.query.includes("AS allowed")?[{allowed}]:[])};
+ const call=async(method,params)=>{const req=new Request("https://example.test/mcp/pro",{method:"POST",body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});return handleProAgent(req,{principal,sql})};
+ const catalog=await (await call("tools/list")).json();
+ assert.deepEqual(catalog.result.tools.map(t=>t.name),["pro_list","pro_read_chunk"]);
+ const denied=await (await call("tools/call",{name:"push",arguments:{}})).json();
+ assert.equal(denied.result.isError,true);
+ assert.equal(queries.some(q=>q.query.includes("INSERT")||q.query.includes("UPDATE")),false);
+ allowed=false;assert.equal((await call("tools/list")).status,401);
+});

@@ -44,3 +44,21 @@ sync is node-metadata only; it is not complete document or repository synchroniz
 - This adapter is not yet mounted in the existing Project UI. Recursive enumeration
   and Basic-only filesystem assumptions still need adaptation. No production migration,
   credential provisioning, user mode migration, release version or enablement in this stage.
+
+## Stage 3 — agent isolation foundation (disabled)
+- Browser API-key agent sessions are bound to a directory and a live authorization
+  callback; list/read/replace use the existing Pro Linker. Replacement uses the
+  atomic IndexedDB transaction and rechecks scope ancestry and expected revision.
+  The application must supply its existing policy callback and active scope; no
+  automatic permission is granted merely because a user has an API key.
+- External MCP has a separate bearer-token endpoint /mcp/pro and a member-only
+  explicit read-grant API /user/pro-storage/agent-grant. Grants refer to a published
+  directory, are revocable, expire within 24 hours, and cannot use Basic/Drive
+  grants. Only metadata pages and requested published chunks are exposed; no
+  direct agent write route. Existing MCP OAuth and Basic endpoints are unchanged.
+- Keep PRO_AGENT_ENABLED false until the UI grant flow, standard MCP OAuth
+  integration, actual API-key runtime and mode selection integration, PSChat
+  location integration, and live end-to-end acceptance are complete. Remote
+  writes must be browser-mediated with the existing grants, approval and
+  IndexedDB outbox; never publish directly to Neon from an agent.
+- Apply 20261218-pro-agent-read.sql only to cluster_pro after regression passes.

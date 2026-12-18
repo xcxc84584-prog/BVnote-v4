@@ -66,10 +66,10 @@ export async function createProPlugin({owner,deviceId,request,storeFactory=openP
     throw e}
   })().finally(()=>reads.delete("page:"+key));reads.set("page:"+key,task);return task;
  }
- async function writeFile(node,blob,{expectedRevision,type}){
+ async function writeFile(node,blob,{expectedRevision,type,scope}){
   ensure();if(!(blob instanceof Blob)||blob.size>MAX_FILE_BYTES)throw Error("file_too_large");
   const file={revision:expectedRevision+1,bytes:blob.size,count:Math.ceil(blob.size/CHUNK_BYTES),hash:await sha256(blob),mime:blob.type,modified:Date.now()};
-  ensure();return write({...node,metadata:{...node.metadata,file}},{expectedRevision,type,blob});
+  ensure();return write({...node,metadata:{...node.metadata,file}},{expectedRevision,type,blob,scope});
  }
  async function readFile(node,{onProgress=()=>{},shouldStop}={}){
   ensure();const file=node.metadata?.file;
