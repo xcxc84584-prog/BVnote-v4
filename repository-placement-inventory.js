@@ -1,9 +1,9 @@
 /* Read-only legacy repository inventory for explicit placement migration.
  * No directory creation, renames, deletions, or manifest writes.
  */
-import {validatePlacementIndex} from "./repository-placement.js?v=0158";
-import {readJsonFile} from "./storage-json.js?v=0158";
-import {readOrderState} from "./repository-order.js?v=0158";
+import {validatePlacementIndex} from "./repository-placement.js?v=0159";
+import {readJsonFile} from "./storage-json.js?v=0159";
+import {readOrderState} from "./repository-order.js?v=0159";
 const REPO=/^repo_[0-9a-f-]{36}$/;
 const fail=code=>{throw Error(code)};
 export async function inventoryLegacyRepositories(root,owner,{directoryName="repositories",manifestName="repository.json",signal,onProgress=()=>{},maxRepositories=100000,readOrder=readOrderState,includeStudy=false}={}){

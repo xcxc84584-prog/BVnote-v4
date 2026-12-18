@@ -2,9 +2,9 @@
  * Two immutable generations + a small head pointer allow recovery after
  * interrupted writes. No legacy repository directories are changed.
  */
-import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0158";
-import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0158";
-import {structuralLock} from "./task-scheduler.js?v=0158";
+import {readJsonFile,writeStorageFile} from "./storage-json.js?v=0159";
+import {validatePlacementIndex,planLogicalMove} from "./repository-placement.js?v=0159";
+import {structuralLock} from "./task-scheduler.js?v=0159";
 export const PLACEMENT_HEAD=".cluster-note-placement-head.json";
 const HEAD=PLACEMENT_HEAD;
 const SLOT=n=>".cluster-note-placement-"+n+".json";
