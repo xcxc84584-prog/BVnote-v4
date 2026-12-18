@@ -82,7 +82,7 @@ export function createGlobalPsAudit({dir,record=()=>{},pageSize=40}){
   }catch{record({event:"ps_audit_recovery_failed",ok:false})}
  }
  },
- list(owner,{offset=0,limit=pageSize}={}){if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>pageSize)throw fail("invalid_arguments");const all=entries(owner),items=all.slice(offset,offset+limit).map(e=>read(owner,e).row);return {items,total:all.length,next:offset+items.length<all.length?offset+items.length:null}},
+ list(owner,{offset=0,limit=pageSize}={}){if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>pageSize)throw fail("invalid_arguments");const all=entries(owner),slice=all.slice(offset,offset+limit),items=[];let unavailable=0;for(const entry of slice){try{items.push(read(owner,entry).row)}catch(e){unavailable++;record({event:"ps_audit_record_read_failed",ok:false,trace:entry.id,reason:e?.code==="invalid_ps_record"?"invalid_ps_record":"audit_store_unavailable"})}}const scanned=offset+slice.length;return {items,total:all.length,next:scanned<all.length?scanned:null,unavailable}},
  remove(owner,id){if(!uuid(id))throw fail("invalid_arguments");const matches=entries(owner).filter(e=>e.id===id);for(const entry of matches){const v=read(owner,entry);if(["queued","running","stopping"].includes(v.row.psRecord.state))throw fail("ps_log_active");unlinkSync(join(dir,entry.file))}return {ok:true}}
  };
 }

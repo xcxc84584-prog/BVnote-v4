@@ -173,3 +173,16 @@ test("failed durable checkpoint prevents command launch",async()=>{
  let launches=0;const api=createPsTasks({policy,ps:"powershell.exe",fullAccess:()=>true,stateStore:{load:()=>null,save:()=>false},launch:()=>{launches++;throw Error("unexpected")}});
  try{await assert.rejects(api.call("ps_execute",{command:"date"},{actor:"A"}),/scheduler_persist_failed/);assert.equal(launches,0)}finally{api.close()}
 });
+
+test("global audit page isolates malformed file without deleting it or exposing another owner",async()=>{
+ const {mkdtempSync,rmSync,readdirSync,writeFileSync,readFileSync}=await import("node:fs"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const dir=mkdtempSync(join(tmpdir(),"cluster-global-ps-"));
+ try{
+  const events=[],log=createGlobalPsAudit({dir,pageSize:1,record:e=>events.push(e)}),a={owner:"owner",identity:"actor",agentName:"Agent",valid:()=>true},first="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",second="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  for(const [id,stamp] of [[first,100],[second,200]])log.write({id,type:"powershell",state:"completed",started:stamp,submitted:stamp,streams:[]},a);
+  const broken=readdirSync(dir).find(n=>n.includes(second));writeFileSync(join(dir,broken),"{broken");
+  const page=log.list("owner",{offset:0,limit:1});assert.equal(page.total,2);assert.equal(page.items.length,0);assert.equal(page.unavailable,1);assert.equal(page.next,1);
+  const following=log.list("owner",{offset:page.next,limit:1});assert.equal(following.items[0].id,first);assert.equal(following.next,null);assert.equal(following.unavailable,0);
+  assert.equal(log.list("other").total,0);assert.equal(readFileSync(join(dir,broken),"utf8"),"{broken");assert.ok(events.some(e=>e.event==="ps_audit_record_read_failed"&&e.ok===false));
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
