@@ -23,8 +23,9 @@ test("Project storage binding uses Pro virtual root without a directory picker o
   const directory=await ctx.root.getDirectoryHandle("chat",{create:true});
   await writeStorageFile(directory,"message.json",JSON.stringify({text:"hello"}));
   assert.deepEqual(await readJsonFile(await directory.getFileHandle("message.json")),{text:"hello"});
+  await rememberStorageSelection({},owner,{schema:1,provider:"cloud",owner,rootId:"prior-basic"});
   await rememberStorageSelection(ctx.root,owner,descriptor);
-  const saved=await savedStorageBinding(owner);assert.equal(saved.root,null);assert.equal(saved.selection.provider,"pro");assert.equal(calls.includes("list"),false);assert.equal(calls.includes("push"),false);
+  const saved=await savedStorageBinding(owner);assert.equal(saved.root,null);assert.equal(saved.selection.provider,"pro");assert.equal(saved.basicSelection.rootId,"prior-basic");assert.equal(calls.includes("list"),false);assert.equal(calls.includes("push"),false);
  }finally{ctx.dispose();delete globalThis.indexedDB}
 });
 test("Pro progress is based on delivered counts, localized and never fabricates a percent",()=>{

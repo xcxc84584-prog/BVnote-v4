@@ -1,5 +1,5 @@
-import {openProSelection} from "./linker/pro-selection.js";
-import {mountProUI} from "./linker/pro-ui.js";
+import {openProSelection} from "./linker/pro-selection.js?v=0159";
+import {mountProUI} from "./linker/pro-ui.js?v=0159";
 import {createFrozenProgress} from "./repository-move-ui.js?v=0159";
 import {purgeVisitorBranches} from "./repository-branch-index.js?v=0159";
 import {loginVisitor,visitorRoot,purgeVisitor,readVisitor,cleanupExpiredVisitor} from "./visitor-session.js?v=0159";
@@ -320,11 +320,11 @@ async function canRelocateRepository(){
  try{const summary=await store.summary(cloud.descriptor);return cloudContext===cloud&&tsacSession===session&&!session.status.running&&summary.pendingCount===0&&summary.conflictCount===0}
  finally{await store.close()}
  }
-repoUI=initRepositories({t,page,record,authorizeStudy,onRecoveryRequired:routeToRepair,context:()=>({user,root,mapAllowed:!!user&&user.sub===accountSnapshot?.sub&&!featureDenial("study",accountSnapshot),busy,backupBusy:!!backupJob&&!backupJob.finished}),status,repoAttention,agentStorage,getLocalWorkspace:path=>tsacWorkspace?.(path)??null,protectCloudDelete:()=>!!cloudContext&&!!tsacSession,authorizeRelocation:canRelocateRepository });initFaq({t,record,closeMenu:()=>menu(false),openImages:(items,options)=>repoUI.openHelpImages(items,options)});
+repoUI=initRepositories({t,page,record,authorizeStudy,onRecoveryRequired:routeToRepair,context:()=>({user,root,mapAllowed:!!user&&user.sub===accountSnapshot?.sub&&!featureDenial("study",accountSnapshot),busy,backupBusy:!!backupJob&&!backupJob.finished}),status,repoAttention,agentStorage,getLocalWorkspace:path=>tsacWorkspace?.(path)??null,protectCloudDelete:()=>!!cloudContext&&!!tsacSession,authorizeRelocation:canRelocateRepository });initFaq({t,record,closeMenu:()=>menu(false),openImages:(items,options)=>repoUI.openHelpImages(items,options)});page("login");
 proUI=mountProUI({document,chooseBasic:()=>{if(!isPro())return;if(lastLocal||lastCloud)void exclusive(()=>restoreChoice());else if(!$("repositoryDialog").open)$("repositoryDialog").showModal()},choosePro:()=>void exclusive(()=>activatePro())});
 document.addEventListener("localechange",()=>proUI.paint());
 document.addEventListener("featureaccesschange",()=>{if(isPro()&&accountSnapshot?.member!==true){repoUI?.clear();cloudContext?.dispose();cloudContext=null;root=null;capabilities=null;page("setup");status("managementPermission")}paintPro()});
-page("login");
+paintPro();
 const nativeBack=installNativeBack(window,()=>{if(!user)return false;const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);if(dialog){const event=new Event("cancel",{cancelable:true});if(dialog.dispatchEvent(event))dialog.close();return true}if(cloudMenu(false,"native_back")){$("wsCloud").focus();return true}if(agentStorage.closeMenu("native_back",true))return true;if(! $("menu").hidden||!$("repoMenu").hidden){menu(false);repoMenu(false);return true}if(agentStorage.workspaceBack())return true;if(repoUI.closeWorkspaceMenu())return true;return repoUI.back()});
 document.addEventListener("click",()=>{if(user&&document.body.dataset.page!=="login")nativeBack.arm()},{capture:true});
 configureRemoteSession(sub=>user?.visitor&&user.sub===sub?user:userSessions.peek(sub),token=>{if(user?.visitor&&user.token===token){void verifyActiveAccount()}else userSessions.invalidate(token)});
