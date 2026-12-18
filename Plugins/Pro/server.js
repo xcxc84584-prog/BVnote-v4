@@ -1,3 +1,4 @@
+import {validProAudit} from "./ps-contract.js";
 import {validFile,isHash,CHUNK_BYTES} from "./file-contract.js";
 import {PRO_PATH,MAX_BATCH,MAX_PAGE,MAX_BYTES,uuid,plain,size,validOperation} from "./contract.js";
 const reply=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
@@ -19,7 +20,7 @@ export async function boundedJSON(req){
 export async function handleProStorage(req,{owner,sql}){
  if(req.method!=="POST")return reply({error:"method_not_allowed"},405);
  const op=new URL(req.url).pathname.slice(PRO_PATH.length+1);
- if(!["init","get","list","push","stage","chunk"].includes(op))return reply({error:"unknown_operation"},404);
+ if(!["init","get","list","lookup","push","stage","stage_status","chunk","ps_push","ps_list"].includes(op))return reply({error:"unknown_operation"},404);
  let b;try{b=await boundedJSON(req)}catch(e){return reply({error:e.message==="too_large"?"too_large":"invalid_body"},e.message==="too_large"?413:400)}
  if(!plain(b))return reply({error:"invalid_body"},400);
  const workspace=await workspaceFor(owner);
@@ -36,11 +37,26 @@ export async function handleProStorage(req,{owner,sql}){
     sql`SELECT revoked_at FROM pro.devices WHERE owner_id=${owner} AND workspace_id=${workspace} AND device_id=${b.deviceId}`
    ]);
    if(!results[2]?.length||results[2][0].revoked_at)return reply({error:"device_revoked"},403);
-   return reply({workspace});
+   return reply({workspace,features:{lookup:true,resume:true}});
   }
   if(op==="get"){
    if(!uuid(b.id))return reply({error:"invalid_id"},400);
    const [rows]=await run([sql`SELECT node_id,parent_id,kind,name,metadata,revision,deleted FROM pro.nodes WHERE owner_id=${owner} AND workspace_id=${workspace} AND node_id=${b.id}`]);
+   return reply({node:rows.length?nodeRow(rows[0]):null});
+  }
+  if(op==="ps_push"){
+   if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>8||!b.rows.every(validProAudit)||new Set(b.rows.map(r=>r.id)).size!==b.rows.length)return reply({error:"invalid_ps_batch"},400);
+   await run([sql`INSERT INTO pro.ps_logs(owner_id,workspace_id,log_id,task_id,execution_location,metadata,created_at) SELECT ${owner},${workspace},(r->>'id')::uuid,r->>'id',r->'psRecord'->'executionLocation',r,(r->>'createdAt')::timestamptz FROM jsonb_array_elements(${JSON.stringify(b.rows)}::jsonb) r ON CONFLICT(owner_id,workspace_id,log_id) DO NOTHING`]);
+   return reply({ids:b.rows.map(r=>r.id)});
+  }
+  if(op==="ps_list"){
+   if(!Number.isSafeInteger(b.offset)||b.offset<0||b.offset>10000||!Number.isSafeInteger(b.limit)||b.limit<1||b.limit>100)return reply({error:"invalid_page"},400);
+   const [rows,counts]=await run([sql`SELECT metadata FROM pro.ps_logs WHERE owner_id=${owner} AND workspace_id=${workspace} ORDER BY created_at DESC,log_id DESC LIMIT ${b.limit} OFFSET ${b.offset}`,sql`SELECT count(*)::int AS total FROM pro.ps_logs WHERE owner_id=${owner} AND workspace_id=${workspace}`]);
+   const total=counts[0].total;return reply({items:rows.map(r=>r.metadata).filter(validProAudit),total,next:rows.length&&b.offset+rows.length<total?b.offset+rows.length:null});
+  }
+  if(op==="lookup"){
+   if(!(b.parent===null||uuid(b.parent))||typeof b.name!=="string"||!b.name||b.name.length>255)return reply({error:"invalid_entry"},400);
+   const [rows]=await run([sql`SELECT node_id,parent_id,kind,name,metadata,revision,deleted FROM pro.nodes WHERE owner_id=${owner} AND workspace_id=${workspace} AND parent_id IS NOT DISTINCT FROM ${b.parent}::uuid AND name=${b.name} AND NOT deleted AND metadata ? 'fsType' LIMIT 1`]);
    return reply({node:rows.length?nodeRow(rows[0]):null});
   }
   if(op==="list"){
@@ -48,6 +64,11 @@ export async function handleProStorage(req,{owner,sql}){
    const [rows]=await run([sql`SELECT node_id,parent_id,kind,name,metadata,revision,deleted FROM pro.nodes WHERE owner_id=${owner} AND workspace_id=${workspace} AND parent_id IS NOT DISTINCT FROM ${b.parent}::uuid AND deleted=false AND (${b.cursor??null}::uuid IS NULL OR node_id>${b.cursor??null}::uuid) ORDER BY node_id LIMIT ${MAX_PAGE+1}`]);
    const nodes=rows.slice(0,MAX_PAGE).map(nodeRow);
    return reply({nodes,cursor:rows.length>MAX_PAGE?nodes.at(-1).id:null});
+  }
+  if(op==="stage_status"){
+   if(!uuid(b.deviceId)||!uuid(b.operationId)||!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<1)return reply({error:"invalid_chunk"},400);
+   const [rows]=await run([sql`SELECT part FROM pro.file_staging s WHERE s.owner_id=${owner} AND s.workspace_id=${workspace} AND s.device_id=${b.deviceId} AND s.operation_id=${b.operationId} AND s.node_id=${b.id} AND s.revision=${b.revision} AND EXISTS(SELECT 1 FROM pro.devices d WHERE d.owner_id=s.owner_id AND d.workspace_id=s.workspace_id AND d.device_id=s.device_id AND d.revoked_at IS NULL) ORDER BY part`]);
+   return reply({parts:rows.map(r=>r.part)});
   }
   if(op==="stage"){
    if(!uuid(b.deviceId)||!uuid(b.operationId)||!uuid(b.id)||!Number.isSafeInteger(b.revision)||b.revision<1||!Number.isInteger(b.part)||b.part<0||b.part>255||!isHash(b.hash)||typeof b.content!=="string"||b.content.length>Math.ceil(CHUNK_BYTES/3)*4||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.content))return reply({error:"invalid_chunk"},400);

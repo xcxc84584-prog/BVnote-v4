@@ -4,7 +4,7 @@ const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.
 const done=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error("transaction_aborted"));t.onerror=()=>reject(t.error)});
 export async function openProStorage({factory=globalThis.indexedDB,owner,workspace,id=()=>crypto.randomUUID()}){
  if(typeof owner!=="string"||!owner||!uuid(workspace))throw Error("invalid_scope");
- const open=factory.open("cluster-note-pro:"+JSON.stringify([owner,workspace]),4);
+ const open=factory.open("cluster-note-pro:"+JSON.stringify([owner,workspace]),6);
  open.onupgradeneeded=()=>{
   const d=open.result;
   if(!d.objectStoreNames.contains("nodes")){
@@ -19,6 +19,8 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
   if(!nodes.indexNames.contains("entryName"))nodes.createIndex("entryName",["parentKey","name"]);
   if(!d.objectStoreNames.contains("pages"))d.createObjectStore("pages",{keyPath:"key"});
   if(!d.objectStoreNames.contains("files"))d.createObjectStore("files",{keyPath:["id","revision"]});
+  if(!d.objectStoreNames.contains("pslogs")){const logs=d.createObjectStore("pslogs",{keyPath:"id"});logs.createIndex("status","status")}
+  if(!d.objectStoreNames.contains("downloads")){const downloads=d.createObjectStore("downloads",{keyPath:["id","revision","part"]});downloads.createIndex("file",["id","revision"])}
  };
  const db=await req(open);
  db.onversionchange=()=>db.close();
@@ -30,6 +32,7 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
  }
  const parentKey=parent=>parent??"root";
  const localChildren=parent=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").index("parentKey").getAll(parentKey(parent))));
+ const findLocal=(parent,name)=>tx(["nodes"],"readonly",async t=>(await req(t.objectStore("nodes").index("entryName").getAll([parentKey(parent),name]))).find(n=>!n.deleted));
  const read=key=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").get(key)));
  async function commit(node,{expectedRevision,type,blob,scope}){
   if(!validNode(node)||!revision(expectedRevision))throw Error("invalid_node");
@@ -63,6 +66,7 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    return out;
   });
  }
+ async function forgetEntry(parent,name,id){return tx(["nodes"],"readwrite",async t=>{const s=t.objectStore("nodes"),old=await req(s.get(id));if(old&&!old.pending&&!old.conflict&&old.parent===parent&&old.name===name)await req(s.delete(id))})}
  async function mergeRemote(node){
   if(!validNode(node)||!revision(node.revision)||node.revision===0)throw Error("invalid_remote_node");
   return tx(["nodes"],"readwrite",async t=>{
@@ -98,7 +102,17 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
   });
  }
  async function fileRead(id,revision){return tx(["files"],"readonly",async t=>(await req(t.objectStore("files").get([id,revision])))?.blob)}
- async function fileCache(id,revision,blob){return tx(["files"],"readwrite",t=>req(t.objectStore("files").put({id,revision,blob})))}
+ async function fileCache(id,revision,blob){return tx(["files","downloads"],"readwrite",async t=>{
+  await req(t.objectStore("files").put({id,revision,blob}));
+  const d=t.objectStore("downloads");for(const key of await req(d.index("file").getAllKeys([id,revision])))await req(d.delete(key));
+ })}
+ async function downloadRead(id,revision,part){return tx(["downloads"],"readonly",t=>req(t.objectStore("downloads").get([id,revision,part])))}
+ async function downloadWrite(id,revision,part,blob,hash){return tx(["downloads"],"readwrite",t=>req(t.objectStore("downloads").put({id,revision,part,blob,hash})))}
+ async function downloadClear(id,revision){return tx(["downloads"],"readwrite",async t=>{const d=t.objectStore("downloads");for(const key of await req(d.index("file").getAllKeys([id,revision])))await req(d.delete(key))})}
+
+ async function queuePS(rows){return tx(["pslogs"],"readwrite",async t=>{const s=t.objectStore("pslogs");let count=0;for(const row of rows){if(!await req(s.get(row.id))){await req(s.add({id:row.id,row,status:"pending"}));count++}}return count})}
+ async function batchPS(){return tx(["pslogs"],"readonly",async t=>{const rows=await req(t.objectStore("pslogs").index("status").getAll("pending",8));const result=[];for(const {row} of rows){if(size([...result,row])>MAX_BYTES-2048)break;result.push(row)}return result})}
+ async function ackPS(ids){return tx(["pslogs"],"readwrite",async t=>{const s=t.objectStore("pslogs");for(const id of ids){const row=await req(s.get(id));if(row)await req(s.put({...row,status:"ack"}))}})}
  async function settle(operation,result){
   if(result.operationId!==operation.operationId)throw Error("receipt_mismatch");
   return tx(["nodes","outbox","conflicts","files"],"readwrite",async t=>{
@@ -123,5 +137,5 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    }else throw Error("invalid_receipt");
   });
  }
- return Object.freeze({read,localChildren,commit,batch,mergeRemote,cachePage,cachedPage,fileRead,fileCache,settle,close:()=>db.close()});
+ return Object.freeze({read,findLocal,forgetEntry,localChildren,commit,batch,mergeRemote,cachePage,cachedPage,fileRead,fileCache,downloadRead,downloadWrite,downloadClear,queuePS,batchPS,ackPS,settle,close:()=>db.close()});
 }

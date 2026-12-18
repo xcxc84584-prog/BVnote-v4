@@ -18,7 +18,7 @@ export function openVirtualFilesystem({link,identity,rootName="Pro Cloud Storage
    cursor=page.cursor;if(cursor){if(cursors.has(cursor))throw fail("DataError","pagination_cycle");cursors.add(cursor)}
   }while(cursor);return [...seen.values()];
  }
- async function lookup(parent,name){return (await children(parent)).find(n=>n.name===name)}
+ async function lookup(parent,name){return call("PRO.LOOKUP",{parent,name})}
  const toHandle=n=>n.metadata.fsType==="directory"?new Directory(n.id,n.name):new FileHandle(n.id,n.name);
  class Handle {
   constructor(id,name,kind){this.id=id;this.name=name;this.kind=kind}

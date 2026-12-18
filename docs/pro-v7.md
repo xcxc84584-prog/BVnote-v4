@@ -64,3 +64,28 @@ sync is node-metadata only; it is not complete document or repository synchroniz
 - Apply 20261218-pro-agent-read.sql only to cluster_pro after regression passes.
 
 - The existing API-key runtime now optionally advertises Pro list/read/replace tools only when the Project supplies a scoped capability; it retains the existing developer authorization, file-action budgets, and confirmation. No production UI supplies this capability yet.
+
+## Stage 4 — Project pilot integration
+- Basic | Pro controls use the six existing locale choices and global CSS palette.
+  Pro uses its own account-bound virtual root and stores only the descriptor and
+  device ID in browser settings; no physical directory picker or Basic TSAC session.
+  The previous Basic descriptor is retained independently when switching modes.
+- Project manifest and storage-json writes now use the Pro adapter. The existing
+  API-key chat runtime can read only current-chat authorized attachment IDs; all
+  managed attachment mutations continue through existing confirmed chat tools.
+- Direct entry lookup avoids enumeration for a selected file; visible metadata
+  refreshes on demand after a short cache lifetime/reconnect. Verified download
+  chunks persist through browser restart; multi-chunk upload retries query staged
+  part receipts instead of retransmitting acknowledged parts.
+- Browser-dispatched PowerShell execution stores a Pro display-location snapshot
+  separately from the actual command working directory; the existing local global
+  audit remains authoritative. Finished Pro logs read from local audit pages are
+  queued durably in IndexedDB and uploaded independently; a disconnected local
+  audit can show its published Pro archive. Basic audit rows are not copied.
+- Pilot remains gated by PRO_STORAGE_ENABLED. Before enabling: validate real
+  Chat/Map/table and placement navigation with an authenticated Pro Worker,
+  ensure directory projection does not recursively download unrelated manifests,
+  add conflict-resolution UI, independent remote MCP OAuth and browser-mediated
+  CRUD, PS archive merged cross-device paging/deletion and automatic capture
+  outside the log viewer, staging/cache retention limits, and production secrets.
+  No schema migration or credentials applied to production at this stage.

@@ -141,3 +141,36 @@ test("Pro MCP exposes only scoped read tools and never dispatches arbitrary writ
  assert.equal(queries.some(q=>q.query.includes("INSERT")||q.query.includes("UPDATE")),false);
  allowed=false;assert.equal((await call("tools/list")).status,401);
 });
+
+test("download resumes verified chunks after closing and reopening IndexedDB",async()=>{
+ const {CHUNK_BYTES,sha256,encodeChunk}=await import("../Plugins/Pro/file-contract.js");
+ const factory=new IDBFactory(),blob=new Blob([new Uint8Array(CHUNK_BYTES+10).fill(3)]),file={revision:1,bytes:blob.size,count:2,hash:await sha256(blob),mime:"application/octet-stream",modified:0};
+ const n={...node(),metadata:{fsType:"file",file},revision:1};let calls=[],fail=true;
+ const opts={owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,storeFactory:o=>openProStorage({...o,factory}),request:async(op,b)=>{
+  if(op==="init")return {workspace};
+  if(op==="chunk"){calls.push(b.part);if(b.part===1&&fail)throw Error("offline");const chunk=blob.slice(b.part*CHUNK_BYTES,(b.part+1)*CHUNK_BYTES);return {content:await encodeChunk(chunk),hash:await sha256(chunk)}}throw Error("unexpected")
+ }};
+ let p=await createProPlugin(opts);await assert.rejects(p.readFile(n),/offline/);p.close();
+ fail=false;p=await createProPlugin(opts);try{assert.equal(await sha256(await p.readFile(n)),file.hash);assert.deepEqual(calls,[0,1,1]);await p.readFile(n);assert.deepEqual(calls,[0,1,1])}finally{p.close()}
+});
+
+test("Pro terminal PS logs commit locally, retry independently and never copy Basic logs",async()=>{
+ const factory=new IDBFactory(),id=uuid(),row={id,agentName:"Agent",createdAt:new Date().toISOString(),psRecord:{id,type:"powershell",storageLocation:"Pro Cloud Storage",state:"completed",ended:Date.now(),executionLocation:"Chat A",streams:[]}};
+ const basic={...row,id:uuid(),psRecord:{...row.psRecord,storageLocation:"Basic"}};
+ let attempts=0;const opts={owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,storeFactory:o=>openProStorage({...o,factory}),request:async(op,b)=>{if(op==="init")return {workspace};if(op==="ps_push"){attempts++;assert.deepEqual(b.rows,[row]);if(attempts===1)throw Error("offline");return {ids:[id]}}throw Error("unexpected")}};
+ let p=await createProPlugin(opts);assert.equal(await p.archivePS([row,basic]),1);await assert.rejects(p.syncPS(),/offline/);p.close();
+ p=await createProPlugin(opts);try{assert.equal(await p.archivePS([row]),0);await p.syncPS();await p.syncPS();assert.equal(attempts,2)}finally{p.close()}
+});
+
+test("multi-chunk upload restarts using the server's durable stage receipts",async()=>{
+ const {CHUNK_BYTES}=await import("../Plugins/Pro/file-contract.js");const factory=new IDBFactory(),n={...node(),metadata:{fsType:"file"}},parts=new Set(),sent=[];
+ let fail=true;const opts={owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,storeFactory:o=>openProStorage({...o,factory}),request:async(op,b)=>{
+  if(op==="init")return {workspace,features:{resume:true}};
+  if(op==="stage_status")return {parts:[...parts]};
+  if(op==="stage"){sent.push(b.part);if(b.part===1&&fail)throw Error("offline");parts.add(b.part);return {ack:true}}
+  if(op==="push")return {results:b.operations.map(o=>({operationId:o.operationId,status:"ack",revision:o.baseRevision+1}))};
+  throw Error("unexpected")
+ }};
+ let p=await createProPlugin(opts);await p.writeFile(n,new Blob([new Uint8Array(CHUNK_BYTES+3)]),{expectedRevision:0,type:"CREATE"});await assert.rejects(p.sync(),/offline/);p.close();
+ fail=false;p=await createProPlugin(opts);try{await p.sync();assert.deepEqual(sent,[0,1,1])}finally{p.close()}
+});
