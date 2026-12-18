@@ -62,3 +62,11 @@ test("PS location snapshot separates virtual storage and actual directory",()=>{
  assert.equal(s.executionLocation.name,"Chat A");assert.equal(s.storageLocation,"Pro Cloud Storage");assert.equal(s.workingDirectory,"C:/test");assert.equal(snapshotPS().executionLocation,null);
 });
 test("invalid operations rejected",()=>{assert.equal(validOperation({operationId:uuid(),baseRevision:0,type:"CREATE",node:{...node(),deleted:true}}),false)});
+test("paged lists cache only requested metadata, preserve local overlay and survive offline after reopen",async()=>{
+ const factory=new IDBFactory(),n=node(),local=node(),remote={...n,revision:1};let calls=0,offline=false;
+ const opts={owner:"A",deviceId:uuid(),authorized:()=>true,delay:100000,storeFactory:o=>openProStorage({...o,factory}),request:async(op,b)=>{if(op==="init")return {workspace};if(op==="list"){calls++;assert.equal(b.parent,null);if(offline)throw Error("offline");return {nodes:[remote],cursor:null}}if(op==="push")return {results:b.operations.map(x=>({operationId:x.operationId,status:"ack",revision:x.baseRevision+1}))};throw Error("unexpected")}};
+ let p=await createProPlugin(opts);
+ try{assert.equal((await p.list(null)).source,"cloud");await p.write(local,{expectedRevision:0,type:"CREATE"});assert.equal((await p.list(null)).nodes.length,2);await p.sync();assert.equal((await p.list(null)).nodes.length,2);assert.equal(calls,1)}finally{p.close()}
+ offline=true;p=await createProPlugin(opts);
+ try{const res=await p.list(null);assert.equal(res.source,"stale-cache");assert.equal(res.nodes.length,2);assert.equal(calls,2)}finally{p.close()}
+});

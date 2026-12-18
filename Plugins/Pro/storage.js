@@ -3,13 +3,19 @@ const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.
 const done=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error("transaction_aborted"));t.onerror=()=>reject(t.error)});
 export async function openProStorage({factory=globalThis.indexedDB,owner,workspace,id=()=>crypto.randomUUID()}){
  if(typeof owner!=="string"||!owner||!uuid(workspace))throw Error("invalid_scope");
- const open=factory.open("cluster-note-pro:"+JSON.stringify([owner,workspace]),1);
+ const open=factory.open("cluster-note-pro:"+JSON.stringify([owner,workspace]),2);
  open.onupgradeneeded=()=>{
   const d=open.result;
-  d.createObjectStore("nodes",{keyPath:"id"});
-  const out=d.createObjectStore("outbox",{keyPath:"seq",autoIncrement:true});
-  out.createIndex("node","node.id");out.createIndex("operation","operationId",{unique:true});
-  d.createObjectStore("conflicts",{keyPath:"operationId"});
+  if(!d.objectStoreNames.contains("nodes")){
+   d.createObjectStore("nodes",{keyPath:"id"});
+   const out=d.createObjectStore("outbox",{keyPath:"seq",autoIncrement:true});
+   out.createIndex("node","node.id");out.createIndex("operation","operationId",{unique:true});
+   d.createObjectStore("conflicts",{keyPath:"operationId"});
+  }
+  // Boolean and null are not valid IndexedDB index keys. Use a string key for root and UUID scopes.
+  const nodes=open.transaction.objectStore("nodes");
+  if(!nodes.indexNames.contains("parentKey"))nodes.createIndex("parentKey","parentKey");
+  if(!d.objectStoreNames.contains("pages"))d.createObjectStore("pages",{keyPath:"key"});
  };
  const db=await req(open);
  db.onversionchange=()=>db.close();
@@ -19,6 +25,7 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
   completion.catch(()=>{});
   try{const result=await fn(t);await completion;return result}catch(e){try{t.abort()}catch{}await completion.catch(()=>{});throw e}
  }
+ const parentKey=parent=>parent??"root";
  const read=key=>tx(["nodes"],"readonly",t=>req(t.objectStore("nodes").get(key)));
  async function commit(node,{expectedRevision,type}){
   if(!validNode(node)||!revision(expectedRevision))throw Error("invalid_node");
@@ -28,7 +35,7 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    if(old?.conflict)throw Error("unresolved_conflict");
    const operation={operationId:id(),baseRevision:expectedRevision,node:structuredClone(node),type};
    if(!validOperation(operation))throw Error("invalid_operation");
-   const next={...operation.node,revision:expectedRevision+1,pending:true};
+   const next={...operation.node,revision:expectedRevision+1,parentKey:parentKey(node.parent),localOverlay:true,pending:true};
    await req(out.add(operation));await req(nodes.put(next));return next;
   });
  }
@@ -45,7 +52,32 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    const s=t.objectStore("nodes"),old=await req(s.get(node.id));
    // An incoming fetch can never erase unsent local work or roll back a revision.
    if(old?.pending||old?.conflict||(old&&old.revision>=node.revision))return old;
-   const value={...node,pending:false};await req(s.put(value));return value;
+   const value={...node,parentKey:parentKey(node.parent),pending:false};await req(s.put(value));return value;
+  });
+ }
+ async function cachePage(parent,cursor,result){
+  if(!Array.isArray(result.nodes)||result.nodes.some(n=>!validNode(n)||!revision(n.revision)||n.revision===0||n.parent!==parent||n.deleted)||!(result.cursor===null||uuid(result.cursor)))throw Error("invalid_page");
+  return tx(["nodes","pages"],"readwrite",async t=>{
+   const nodes=t.objectStore("nodes");
+   for(const node of result.nodes){
+    const old=await req(nodes.get(node.id));
+    if(!old?.pending&&!old?.conflict&&(!old||old.revision<=node.revision))await req(nodes.put({...node,parentKey:parentKey(parent),pending:false}));
+   }
+   await req(t.objectStore("pages").put({key:JSON.stringify([parent,cursor]),ids:result.nodes.map(n=>n.id),cursor:result.cursor}));
+  });
+ }
+ async function cachedPage(parent,cursor){
+  return tx(["nodes","pages"],"readonly",async t=>{
+   const page=await req(t.objectStore("pages").get(JSON.stringify([parent,cursor]))),nodes=t.objectStore("nodes");
+   if(!page)return null;
+   const values=[];
+   for(const id of page.ids){const n=await req(nodes.get(id));if(n&&!n.deleted&&n.parent===parent&&(!cursor||!(n.pending||n.localOverlay)))values.push(n)}
+   if(!cursor){
+    const local=await req(nodes.index("parentKey").getAll(parentKey(parent)));
+    const seen=new Set(values.map(n=>n.id));
+    for(const n of local)if((n.pending||n.localOverlay)&&!n.deleted&&!seen.has(n.id))values.push(n);
+   }
+   return {nodes:values,cursor:page.cursor};
   });
  }
  async function settle(operation,result){
@@ -66,5 +98,5 @@ export async function openProStorage({factory=globalThis.indexedDB,owner,workspa
    }else throw Error("invalid_receipt");
   });
  }
- return Object.freeze({read,commit,batch,mergeRemote,settle,close:()=>db.close()});
+ return Object.freeze({read,commit,batch,mergeRemote,cachePage,cachedPage,settle,close:()=>db.close()});
 }

@@ -10,7 +10,7 @@ export async function openProLinker({account,owner,deviceId,request,notify,store
    if(!authorized())throw Error("member_required");
    switch(command){
     case "PRO.READ":return plugin.read(args.id,args);
-    case "PRO.LIST":return plugin.list(args.parent,args.cursor);
+    case "PRO.LIST":return plugin.list(args.parent,args.cursor,args);
     case "PRO.WRITE":return plugin.write(args.node,args);
     case "PRO.SYNC":return plugin.sync();
     case "PRO.PS_CONTEXT":return plugin.psContext(args);
